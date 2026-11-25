@@ -17,6 +17,7 @@ import {
   isWriteMethod,
 } from './guard.js';
 import { tokensEqual } from './token.js';
+import { findVendorFile, vendorImportMap } from './vendor.js';
 
 /**
  * The editor routes of one site, served below `/__coffer/edit/` by
@@ -254,6 +255,7 @@ function editorPage(blog, slug, title, badge) {
 <meta name="robots" content="noindex">
 <title>${escapeHtml(title)} - coffer editor</title>
 <link rel="stylesheet" href="${EDIT_PATH}/assets/editor.css">
+<script type="importmap">${vendorImportMap(`${EDIT_PATH}/assets`)}</script>
 </head>
 <body class="editor-page">
 <div id="editor" data-blog="${escapeHtml(blog)}" data-slug="${escapeHtml(slug)}">
@@ -428,7 +430,8 @@ export function createEditorHandler(options) {
       return true;
     }
     if (readOnly && url.pathname.startsWith(`${EDIT_PATH}/assets/`)) {
-      const file = findAsset(url.pathname.slice(`${EDIT_PATH}/assets/`.length));
+      const rest = url.pathname.slice(`${EDIT_PATH}/assets/`.length);
+      const file = rest.startsWith('vendor/') ? findVendorFile(rest) : findAsset(rest);
       if (file !== undefined) {
         const content = readFileSync(file);
         reply(response, 200, contentTypeFor(file), method === 'HEAD' ? '' : content);

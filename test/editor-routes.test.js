@@ -278,3 +278,50 @@ test('the editor page needs the cookie and answers 404 for an unknown post', asy
   assert.equal((await fetch(`${url}/__coffer/edit/other/wip`, { headers: { Cookie: cookie } })).status, 404);
   assert.equal((await fetch(`${url}/__coffer/edit/devlog/..%2Fx`, { headers: { Cookie: cookie } })).status, 400);
 });
+
+test('the vendor route serves only allowlisted packages, with the cookie', async () => {
+  const { url, token } = await start(true);
+  const base = `${url}/__coffer/edit/assets/vendor`;
+  assert.equal((await fetch(`${base}/@codemirror/state.js`)).status, 403);
+  const { cookie } = await login(url, token);
+  const headers = { Cookie: cookie };
+  for (const name of ['@codemirror/state', '@codemirror/view', '@codemirror/lang-markdown', '@lezer/markdown', 'style-mod']) {
+    const response = await fetch(`${base}/${name}.js`, { headers });
+    assert.equal(response.status, 200, name);
+    assert.match(response.headers.get('content-type') ?? '', /javascript/);
+    assert.ok((await response.text()).length > 100, name);
+  }
+  for (const path of [
+    'typescript.js',
+    'yaml.js',
+    '@codemirror/nope.js',
+    '@codemirror/state/package.json',
+    '@codemirror/state',
+    '@codemirror/state.css',
+    '../../../package.json',
+    '%2e%2e/%2e%2e/package.json',
+    '@codemirror%2fstate.js',
+    '%40codemirror/state.js',
+    '@codemirror/../typescript.js',
+    '',
+  ]) {
+    const response = await fetch(`${base}/${path}`, { headers });
+    assert.equal(response.status, 404, path);
+  }
+});
+
+test('the editor page has an import map that points only at the dev server', async () => {
+  const { url, token } = await start(true);
+  const { cookie } = await login(url, token);
+  const html = await (await fetch(`${url}/__coffer/edit/devlog/wip`, { headers: { Cookie: cookie } })).text();
+  const map = JSON.parse(html.match(/<script type="importmap">([^<]*)<\/script>/)?.[1] ?? 'null');
+  const entries = Object.entries(map.imports);
+  assert.ok(entries.length > 10);
+  assert.ok(map.imports['@codemirror/state']);
+  assert.ok(html.indexOf('type="importmap"') < html.indexOf('type="module"'));
+  for (const [, target] of entries) {
+    assert.match(String(target), /^\/__coffer\/edit\/assets\/vendor\/[^:]+\.js$/);
+    const response = await fetch(`${url}${target}`, { headers: { Cookie: cookie } });
+    assert.equal(response.status, 200, String(target));
+  }
+});
