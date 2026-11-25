@@ -1,8 +1,9 @@
+import { mountSource } from './source.js';
 import { createAutosave, keepMine, statusText } from './autosave.js';
 
 const page = document.getElementById('editor');
 const api = `/__coffer/edit/api/posts/${encodeURIComponent(page.dataset.blog)}/${encodeURIComponent(page.dataset.slug)}`;
-const source = document.getElementById('source');
+const sourceParent = document.getElementById('source');
 const status = document.getElementById('status');
 const notice = document.getElementById('conflict');
 const mineBox = document.getElementById('mine');
@@ -53,9 +54,14 @@ function setBusy(busy) {
 
 try {
   const initial = await load();
-  source.value = initial.text;
-  source.disabled = false;
-  const autosave = createAutosave({ save, load, restore, onState: show }, initial);
+  let autosave;
+  const source = mountSource({
+    parent: sourceParent,
+    doc: initial.text,
+    onChange: (text) => autosave.change(text),
+    onBlur: () => void autosave.flush(),
+  });
+  autosave = createAutosave({ save, load, restore, onState: show }, initial);
 
   // The server reports changes of the open file. EventSource reconnects by itself.
   const events = new EventSource(`${api}/events`);
@@ -73,8 +79,6 @@ try {
     }
   });
 
-  source.addEventListener('input', () => autosave.change(source.value));
-  source.addEventListener('blur', () => void autosave.flush());
   window.addEventListener('keydown', (event) => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
       event.preventDefault();
@@ -90,7 +94,7 @@ try {
       const { mine, disk } = await autosave.loadDisk();
       mineText.value = keepMine(mineText.value, mine);
       mineBox.hidden = false;
-      source.value = disk;
+      source.setText(disk);
     } catch (error) {
       status.textContent = `Not saved: ${error.message}`;
     } finally {

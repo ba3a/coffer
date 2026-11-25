@@ -237,7 +237,7 @@ ${rows}
 }
 
 /**
- * The editor page of one post: header, a plain textarea for the source, and
+ * The editor page of one post: header, the CodeMirror pane for the source, and
  * the conflict notice. The script loads the text through the API.
  *
  * @param {string} blog
@@ -277,7 +277,7 @@ ${badge ? `<span class="badge">${escapeHtml(badge)}</span>` : ''}
 <button type="button" id="save-new">Save as new file</button>
 </div>
 <div class="panes">
-<textarea id="source" class="source" spellcheck="true" aria-label="Markdown source" disabled></textarea>
+<div id="source" class="source"></div>
 <aside id="mine" class="mine" hidden>
 <div class="mine-head"><strong>Your text</strong> <button type="button" id="mine-close">Close</button></div>
 <textarea id="mine-text" readonly aria-label="Your text, kept to copy from"></textarea>

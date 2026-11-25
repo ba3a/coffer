@@ -249,13 +249,13 @@ test('assets are served only with the cookie, and only plain names', async () =>
   }
 });
 
-test('the editor page of a post has the header, the textarea and both conflict choices', async () => {
+test('the editor page of a post has the header, the source pane and both conflict choices', async () => {
   const { url, token } = await start(true);
   const { cookie } = await login(url, token);
   const response = await fetch(`${url}/__coffer/edit/devlog/wip`, { headers: { Cookie: cookie } });
   assert.equal(response.status, 200);
   const html = await response.text();
-  assert.match(html, /<textarea id="source"/);
+  assert.match(html, /<div id="source" class="source"><[/]div>/);
   assert.match(html, /href="\/__coffer\/edit\/" class="back">.* Posts/);
   assert.match(html, /Work &lt;b&gt;in&lt;\/b&gt; progress/);
   assert.match(html, /class="badge">Draft/);
