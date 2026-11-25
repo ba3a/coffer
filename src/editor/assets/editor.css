@@ -10,3 +10,18 @@ h1 { font-size: 1.4rem; }
 .badge { display: inline-block; padding: 0 0.4rem; margin-left: 0.4rem; border-radius: 0.3rem; background: #8884; font-size: 0.8rem; font-weight: 400; }
 .post-error { color: #b00020; font-size: 0.9rem; white-space: pre-wrap; }
 @media (prefers-color-scheme: dark) { .post-error { color: #ff8a80; } }
+
+.editor-page { max-width: none; height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; }
+#editor { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.bar { display: flex; align-items: center; gap: 0.75rem; padding-bottom: 0.5rem; }
+.bar-title { font-weight: 600; }
+.back { text-decoration: none; }
+.status { margin-left: auto; font-size: 0.9rem; opacity: 0.8; }
+.status[data-state="error"], .status[data-state="conflict"] { color: #b00020; opacity: 1; }
+.conflict { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; padding: 0.6rem; margin-bottom: 0.5rem; border: 1px solid #b00020; border-radius: 0.3rem; }
+.conflict[hidden], .mine[hidden] { display: none; }
+.panes { display: flex; gap: 0.5rem; flex: 1; min-height: 0; }
+.source { flex: 2; resize: none; font: 0.95rem/1.5 ui-monospace, monospace; padding: 0.5rem; }
+.mine { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.mine textarea { flex: 1; resize: none; font: 0.9rem/1.5 ui-monospace, monospace; padding: 0.5rem; }
+@media (max-width: 40rem) { .panes { flex-direction: column; } }

@@ -1,0 +1,85 @@
+import { createAutosave, keepMine, statusText } from './autosave.js';
+
+const page = document.getElementById('editor');
+const api = `/__coffer/edit/api/posts/${encodeURIComponent(page.dataset.blog)}/${encodeURIComponent(page.dataset.slug)}`;
+const source = document.getElementById('source');
+const status = document.getElementById('status');
+const notice = document.getElementById('conflict');
+const mineBox = document.getElementById('mine');
+const mineText = document.getElementById('mine-text');
+
+async function load() {
+  const response = await fetch(api, { credentials: 'same-origin' });
+  if (!response.ok) throw new Error(`the server answered ${response.status}`);
+  return response.json();
+}
+
+async function save(text, baseVersion, options) {
+  const response = await fetch(api, {
+    method: 'PUT',
+    credentials: 'same-origin',
+    keepalive: options.keepalive,
+    headers: { 'Content-Type': 'application/json', 'X-Coffer-Editor': '1' },
+    body: JSON.stringify({ text, baseVersion }),
+  });
+  const body = await response.json().catch(() => ({}));
+  return { status: response.status, ...body };
+}
+
+function show(state) {
+  status.textContent = statusText(state);
+  status.dataset.state = state.kind;
+  notice.hidden = state.kind !== 'conflict';
+}
+
+function setBusy(busy) {
+  for (const button of notice.querySelectorAll('button')) button.disabled = busy;
+}
+
+try {
+  const initial = await load();
+  source.value = initial.text;
+  source.disabled = false;
+  const autosave = createAutosave({ save, load, onState: show }, initial);
+
+  source.addEventListener('input', () => autosave.change(source.value));
+  source.addEventListener('blur', () => void autosave.flush());
+  window.addEventListener('keydown', (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+      event.preventDefault();
+      void autosave.flush();
+    }
+  });
+  window.addEventListener('pagehide', () => void autosave.flush({ keepalive: true }));
+  window.addEventListener('beforeunload', () => void autosave.flush({ keepalive: true }));
+
+  document.getElementById('load-disk').addEventListener('click', async () => {
+    setBusy(true);
+    try {
+      const { mine, disk } = await autosave.loadDisk();
+      mineText.value = keepMine(mineText.value, mine);
+      mineBox.hidden = false;
+      source.value = disk;
+    } catch (error) {
+      status.textContent = `Not saved: ${error.message}`;
+    } finally {
+      setBusy(false);
+    }
+  });
+  document.getElementById('overwrite').addEventListener('click', async () => {
+    setBusy(true);
+    try {
+      await autosave.overwrite();
+    } catch (error) {
+      status.textContent = `Not saved: ${error.message}`;
+    } finally {
+      setBusy(false);
+    }
+  });
+  document.getElementById('mine-close').addEventListener('click', () => {
+    mineBox.hidden = true;
+  });
+} catch (error) {
+  status.textContent = `Not saved: ${error.message}`;
+  status.dataset.state = 'error';
+}

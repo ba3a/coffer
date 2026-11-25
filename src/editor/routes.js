@@ -195,6 +195,54 @@ ${rows}
 }
 
 /**
+ * The editor page of one post: header, a plain textarea for the source, and
+ * the conflict notice. The script loads the text through the API.
+ *
+ * @param {string} blog
+ * @param {string} slug
+ * @param {string} title
+ * @param {string | null} badge
+ * @returns {string}
+ */
+function editorPage(blog, slug, title, badge) {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>${escapeHtml(title)} - coffer editor</title>
+<link rel="stylesheet" href="${EDIT_PATH}/assets/editor.css">
+</head>
+<body class="editor-page">
+<div id="editor" data-blog="${escapeHtml(blog)}" data-slug="${escapeHtml(slug)}">
+<header class="bar">
+<a href="${EDIT_PATH}/" class="back">\u2039 Posts</a>
+<span class="bar-title">${escapeHtml(title)}</span>
+${badge ? `<span class="badge">${escapeHtml(badge)}</span>` : ''}
+<span id="status" class="status" role="status" aria-live="polite"></span>
+<button type="button" id="publish" disabled>Publish</button>
+</header>
+<div id="conflict" class="conflict" role="alert" hidden>
+<strong>The file changed on disk.</strong>
+<button type="button" id="load-disk">Load the version on disk</button>
+<button type="button" id="overwrite">Overwrite it with mine</button>
+</div>
+<div class="panes">
+<textarea id="source" class="source" spellcheck="true" aria-label="Markdown source" disabled></textarea>
+<aside id="mine" class="mine" hidden>
+<div class="mine-head"><strong>Your text</strong> <button type="button" id="mine-close">Close</button></div>
+<textarea id="mine-text" readonly aria-label="Your text, kept to copy from"></textarea>
+</aside>
+</div>
+</div>
+<script type="module" src="${EDIT_PATH}/assets/editor.js"></script>
+</body>
+</html>
+`;
+}
+
+/**
  * Finds a file of the editor's own assets. Every segment must be a plain name.
  *
  * @param {string} rest The path below `assets/`.
@@ -273,6 +321,22 @@ export function createEditorHandler(options) {
     const apiPost = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)$`));
     if (apiPost !== null && (method === 'GET' || method === 'PUT')) {
       void postApi(site, method, [apiPost[1], apiPost[2]], request, response, root);
+      return true;
+    }
+    const page = url.pathname.match(new RegExp(`^${EDIT_PATH}/([^/]+)/([^/]+)$`));
+    if (readOnly && page !== null && page[1] !== 'assets' && page[1] !== 'api') {
+      try {
+        const blogId = decodeURIComponent(page[1]);
+        const slug = decodeURIComponent(page[2]);
+        const found = resolvePostFile({ timezone: site.timezone, blogs: site.blogs ?? [] }, blogId, slug);
+        const listed = listEditorPosts(site, { root }).find((post) => post.blog === blogId && post.slug === slug);
+        const html = editorPage(blogId, found.slug, listed?.title ?? found.slug, listed?.badge ?? null);
+        reply(response, 200, 'text/html; charset=utf-8', method === 'HEAD' ? '' : html);
+      } catch (error) {
+        if (error instanceof NotFoundError) reply(response, 404, 'text/plain; charset=utf-8', 'Not Found\n');
+        else if (error instanceof UnsafePathError || error instanceof URIError) reply(response, 400, 'text/plain; charset=utf-8', 'Bad Request\n');
+        else throw error;
+      }
       return true;
     }
     if (readOnly && url.pathname.startsWith(`${EDIT_PATH}/assets/`)) {

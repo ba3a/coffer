@@ -248,3 +248,33 @@ test('assets are served only with the cookie, and only plain names', async () =>
     assert.equal(response.status, 404, path);
   }
 });
+
+test('the editor page of a post has the header, the textarea and both conflict choices', async () => {
+  const { url, token } = await start(true);
+  const { cookie } = await login(url, token);
+  const response = await fetch(`${url}/__coffer/edit/devlog/wip`, { headers: { Cookie: cookie } });
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /<textarea id="source"/);
+  assert.match(html, /href="\/__coffer\/edit\/" class="back">.* Posts/);
+  assert.match(html, /Work &lt;b&gt;in&lt;\/b&gt; progress/);
+  assert.match(html, /class="badge">Draft/);
+  assert.match(html, /<button type="button" id="publish" disabled>Publish<\/button>/);
+  assert.match(html, /The file changed on disk\./);
+  assert.match(html, /Load the version on disk/);
+  assert.match(html, /Overwrite it with mine/);
+  assert.match(html, /data-blog="devlog" data-slug="wip"/);
+  for (const asset of ['editor.js', 'autosave.js']) {
+    const script = await fetch(`${url}/__coffer/edit/assets/${asset}`, { headers: { Cookie: cookie } });
+    assert.equal(script.status, 200, asset);
+  }
+});
+
+test('the editor page needs the cookie and answers 404 for an unknown post', async () => {
+  const { url, token } = await start(true);
+  assert.equal((await fetch(`${url}/__coffer/edit/devlog/wip`)).status, 403);
+  const { cookie } = await login(url, token);
+  assert.equal((await fetch(`${url}/__coffer/edit/devlog/nope`, { headers: { Cookie: cookie } })).status, 404);
+  assert.equal((await fetch(`${url}/__coffer/edit/other/wip`, { headers: { Cookie: cookie } })).status, 404);
+  assert.equal((await fetch(`${url}/__coffer/edit/devlog/..%2Fx`, { headers: { Cookie: cookie } })).status, 400);
+});

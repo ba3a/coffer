@@ -1,0 +1,247 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { AUTOSAVE_DELAY, createAutosave, formatTime, keepMine, statusText } from '../src/editor/assets/autosave.js';
+
+/** A fake clock with the timer functions autosave needs. */
+function clock() {
+  let nextId = 1;
+  /** @type {Map<number, { at: number, fn: () => void }>} */
+  const timers = new Map();
+  let time = 0;
+  return {
+    setTimer: /** @type {any} */ ((/** @type {() => void} */ fn, /** @type {number} */ ms) => {
+      const id = nextId++;
+      timers.set(id, { at: time + ms, fn });
+      return id;
+    }),
+    clearTimer: /** @type {any} */ ((/** @type {number} */ id) => void timers.delete(id)),
+    async advance(/** @type {number} */ ms) {
+      time += ms;
+      for (const [id, timer] of [...timers]) {
+        if (timer.at <= time) {
+          timers.delete(id);
+          timer.fn();
+        }
+      }
+      await new Promise((resolve) => setImmediate(resolve));
+    },
+  };
+}
+
+/** A fake server holding one file. */
+function server(/** @type {string} */ text) {
+  const state = { text, version: 'v1', counter: 1, saves: /** @type {string[]} */ ([]) };
+  return {
+    state,
+    disk(/** @type {string} */ next) {
+      state.text = next;
+      state.version = `v${++state.counter}`;
+    },
+    async load() {
+      return { text: state.text, version: state.version };
+    },
+    async save(/** @type {string} */ body, /** @type {string} */ base) {
+      if (base !== state.version) return { status: 409, version: state.version };
+      state.text = body;
+      state.version = `v${++state.counter}`;
+      state.saves.push(body);
+      return { status: 200, version: state.version, problems: [] };
+    },
+  };
+}
+
+/** @param {ReturnType<typeof server>} fake */
+function setup(fake) {
+  const time = clock();
+  /** @type {import('../src/editor/assets/autosave.js').AutosaveState[]} */
+  const states = [];
+  const autosave = createAutosave(
+    { save: fake.save, load: fake.load, onState: (state) => states.push(state), now: () => new Date(2026, 0, 5, 9, 7), ...time },
+    { text: fake.state.text, version: fake.state.version },
+  );
+  return { autosave, states, time };
+}
+
+test('the status words', () => {
+  assert.equal(formatTime(new Date(2026, 0, 5, 9, 7)), '09:07');
+  assert.equal(statusText({ kind: 'saved', time: new Date(2026, 0, 5, 12, 41) }), 'Saved 12:41');
+  assert.equal(statusText({ kind: 'saving' }), 'Saving…');
+  assert.equal(statusText({ kind: 'error', reason: 'offline' }), 'Not saved: offline');
+});
+
+test('typing saves 1 s after the last change and shows the time', async () => {
+  const fake = server('a');
+  const { autosave, states, time } = setup(fake);
+  autosave.change('ab');
+  await time.advance(AUTOSAVE_DELAY - 1);
+  autosave.change('abc');
+  await time.advance(AUTOSAVE_DELAY - 1);
+  assert.deepEqual(fake.state.saves, []);
+  await time.advance(1);
+  assert.deepEqual(fake.state.saves, ['abc']);
+  assert.deepEqual(states.map((state) => state.kind), ['saving', 'saved']);
+  assert.equal(statusText(/** @type {any} */ (states.at(-1))), 'Saved 09:07');
+});
+
+test('flush saves at once and a change back to the saved text saves nothing', async () => {
+  const fake = server('a');
+  const { autosave, time } = setup(fake);
+  autosave.change('b');
+  await autosave.flush();
+  assert.deepEqual(fake.state.saves, ['b']);
+  autosave.change('c');
+  autosave.change('b');
+  await time.advance(AUTOSAVE_DELAY);
+  assert.deepEqual(fake.state.saves, ['b']);
+});
+
+test('a network error shows the reason and the next change tries again', async () => {
+  const fake = server('a');
+  const time = clock();
+  /** @type {any[]} */
+  const states = [];
+  let fail = true;
+  const autosave = createAutosave(
+    { save: async (...args) => (fail ? Promise.reject(new Error('offline')) : fake.save(args[0], args[1])), load: fake.load, onState: (s) => states.push(s), ...time },
+    { text: 'a', version: 'v1' },
+  );
+  autosave.change('b');
+  await time.advance(AUTOSAVE_DELAY);
+  assert.equal(statusText(states.at(-1)), 'Not saved: offline');
+  fail = false;
+  autosave.change('bc');
+  await time.advance(AUTOSAVE_DELAY);
+  assert.deepEqual(fake.state.saves, ['bc']);
+});
+
+test('a change of the file on disk gives the conflict notice on the next save and stops autosave', async () => {
+  const fake = server('a');
+  const { autosave, states, time } = setup(fake);
+  fake.disk('changed elsewhere');
+  autosave.change('mine');
+  await time.advance(AUTOSAVE_DELAY);
+  assert.equal(states.at(-1)?.kind, 'conflict');
+  assert.equal(autosave.stopped, true);
+  assert.equal(fake.state.text, 'changed elsewhere');
+  autosave.change('mine more');
+  await time.advance(AUTOSAVE_DELAY * 3);
+  assert.equal(fake.state.text, 'changed elsewhere');
+  assert.equal(states.filter((state) => state.kind === 'saving').length, 1);
+});
+
+test('Load the version on disk takes the disk text and keeps mine', async () => {
+  const fake = server('a');
+  const { autosave, states, time } = setup(fake);
+  fake.disk('disk text');
+  autosave.change('my text');
+  await time.advance(AUTOSAVE_DELAY);
+  const { mine, disk } = await autosave.loadDisk();
+  assert.equal(mine, 'my text');
+  assert.equal(disk, 'disk text');
+  assert.equal(states.at(-1)?.kind, 'saved');
+  autosave.change('disk text, edited');
+  await time.advance(AUTOSAVE_DELAY);
+  assert.deepEqual(fake.state.saves, ['disk text, edited']);
+});
+
+test('Overwrite it with mine writes my text over the disk version', async () => {
+  const fake = server('a');
+  const { autosave, states, time } = setup(fake);
+  fake.disk('disk text');
+  autosave.change('my text');
+  await time.advance(AUTOSAVE_DELAY);
+  await autosave.overwrite();
+  assert.equal(fake.state.text, 'my text');
+  assert.equal(states.at(-1)?.kind, 'saved');
+  assert.equal(autosave.stopped, false);
+});
+
+test('Overwrite meeting another change shows the notice again', async () => {
+  const fake = server('a');
+  const time = clock();
+  /** @type {any[]} */
+  const states = [];
+  const autosave = createAutosave(
+    {
+      save: fake.save,
+      load: async () => {
+        const seen = await fake.load();
+        fake.disk('third');
+        return seen;
+      },
+      onState: (state) => states.push(state),
+      ...time,
+    },
+    { text: 'a', version: 'v1' },
+  );
+  fake.disk('disk');
+  autosave.change('mine');
+  await time.advance(AUTOSAVE_DELAY);
+  await autosave.overwrite();
+  assert.equal(states.at(-1).kind, 'conflict');
+  assert.equal(fake.state.text, 'third');
+});
+
+test('the side panel keeps earlier text when a second conflict loads the disk again', () => {
+  assert.equal(keepMine('', 'first'), 'first');
+  assert.equal(keepMine('first', 'first'), 'first');
+  assert.equal(keepMine('first', ''), 'first');
+  const both = keepMine('first', 'second');
+  assert.ok(both.startsWith('first'));
+  assert.ok(both.endsWith('second'));
+});
+
+test('a flush with keepalive during a running save sends the newer text with keepalive', async () => {
+  const fake = server('a');
+  const time = clock();
+  /** @type {boolean[]} */
+  const flags = [];
+  /** @type {(() => void) | undefined} */
+  let release;
+  const autosave = createAutosave(
+    {
+      save: async (body, base, options) => {
+        flags.push(options.keepalive);
+        if (flags.length === 1) await new Promise((resolve) => (release = /** @type {any} */ (resolve)));
+        return fake.save(body, base);
+      },
+      load: fake.load,
+      onState: () => {},
+      ...time,
+    },
+    { text: 'a', version: 'v1' },
+  );
+  autosave.change('b');
+  const first = autosave.flush();
+  autosave.change('bc');
+  const second = autosave.flush({ keepalive: true });
+  /** @type {() => void} */ (release)();
+  await Promise.all([first, second]);
+  assert.deepEqual(fake.state.saves, ['b', 'bc']);
+  assert.deepEqual(flags, [false, true]);
+});
+
+test('a keepalive request that fails is sent again as a normal request', async () => {
+  const fake = server('a');
+  const time = clock();
+  /** @type {boolean[]} */
+  const flags = [];
+  const autosave = createAutosave(
+    {
+      save: async (body, base, options) => {
+        flags.push(options.keepalive);
+        if (options.keepalive) throw new Error('body too large');
+        return fake.save(body, base);
+      },
+      load: fake.load,
+      onState: () => {},
+      ...time,
+    },
+    { text: 'a', version: 'v1' },
+  );
+  autosave.change('b');
+  await autosave.flush({ keepalive: true });
+  assert.deepEqual(fake.state.saves, ['b']);
+  assert.deepEqual(flags, [true, false]);
+});
