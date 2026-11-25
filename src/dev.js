@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { buildSites } from './build.js';
 import { loadConfig } from './config.js';
+import { createEditorHandler } from './editor/routes.js';
 import { generateToken, isLoopbackHost } from './editor/token.js';
 import { ENGINE_I18N_DIR } from './render/i18n.js';
 import { startServer } from './serve.js';
@@ -251,6 +252,7 @@ export async function startDev(options = {}) {
       return true;
     }
     if (phase === 'ready') return false;
+    if (request.method !== 'GET' && request.method !== 'HEAD') return false;
     const body = Buffer.from(overlayPage(phase === 'error' ? 'error' : 'building', failure ?? ''));
     response.writeHead(phase === 'error' ? 500 : 503, {
       'Content-Type': 'text/html; charset=utf-8',
@@ -262,9 +264,22 @@ export async function startDev(options = {}) {
     return true;
   };
 
+  /** @type {string | null} */
+  const editorToken = options.edit ? generateToken() : null;
+
   /** @type {import('./serve.js').ServeOptions['transform']} */
   const transform = (body, contentType) =>
     contentType.startsWith('text/html') ? Buffer.from(injectReloadScript(body.toString('utf8'))) : body;
+
+  /**
+   * Puts the editor routes of a site before the other routes.
+   *
+   * @param {ReturnType<typeof createEditorHandler>} editor
+   * @param {NonNullable<import('./serve.js').ServeOptions['intercept']>} next
+   * @returns {NonNullable<import('./serve.js').ServeOptions['intercept']>}
+   */
+  const withEditor = (editor, next) => (request, response, url) =>
+    editor(request, response, url) || next(request, response, url);
 
   /** @type {Map<string, import('./serve.js').RunningServer>} */
   const servers = new Map();
@@ -279,7 +294,7 @@ export async function startDev(options = {}) {
         dir: join(out, site.id),
         port: firstPort === 0 ? 0 : firstPort + index,
         host: options.host,
-        intercept,
+        intercept: editorToken === null ? intercept : withEditor(createEditorHandler({ token: editorToken, site }), intercept),
         transform,
         headers: { 'Cache-Control': 'no-store' },
       });
@@ -291,8 +306,6 @@ export async function startDev(options = {}) {
     clearInterval(heartbeat);
     throw error;
   }
-  /** @type {string | null} */
-  const editorToken = options.edit ? generateToken() : null;
   for (const site of sites) {
     io.out(`${site.id}: ${site.url}/ (drafts and scheduled posts included)\n`);
     if (editorToken !== null) io.out(`${site.id} editor: ${site.url}/__coffer/edit/?token=${editorToken}\n`);

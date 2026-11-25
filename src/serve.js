@@ -222,7 +222,7 @@ function readRules(root) {
  * @property {string} dir The site directory to serve.
  * @property {number} [port] Port to listen on; 0 picks a free one (default 8080).
  * @property {string} [host] Address to listen on (default `localhost`).
- * @property {(request: import('node:http').IncomingMessage, response: import('node:http').ServerResponse, url: URL) => boolean | Promise<boolean>} [intercept] Called before a request is routed; returns true when it has answered the request itself (`coffer dev` serves its events and its error page this way).
+ * @property {(request: import('node:http').IncomingMessage, response: import('node:http').ServerResponse, url: URL) => boolean | Promise<boolean>} [intercept] Called before a request is routed, for every method; returns true when it has answered the request itself (`coffer dev` serves its events and its error page this way).
  * @property {(body: Buffer, contentType: string) => Buffer} [transform] Changes the content of every file the server sends (`coffer dev` injects the reload script into HTML this way).
  * @property {Record<string, string>} [headers] Headers added to every answer.
  */
@@ -248,11 +248,7 @@ export function startServer(options) {
 
   const server = createServer((request, response) => {
     const method = request.method ?? 'GET';
-    if (method !== 'GET' && method !== 'HEAD') {
-      response.writeHead(405, { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' });
-      response.end('Method Not Allowed\n');
-      return;
-    }
+    const readOnly = method === 'GET' || method === 'HEAD';
 
     /**
      * @param {number} status
@@ -283,6 +279,10 @@ export function startServer(options) {
     const answer = async () => {
       const url = new URL(request.url ?? '/', 'http://localhost');
       if (options.intercept && (await options.intercept(request, response, url))) return;
+      if (!readOnly) {
+        send(405, 'text/plain; charset=utf-8', 'Method Not Allowed\n', { Allow: 'GET, HEAD' });
+        return;
+      }
       const resolution = resolveRequest(root, readRules(root), url.pathname, url.search);
       if (resolution.kind === 'redirect') {
         send(resolution.status, 'text/plain; charset=utf-8', `${resolution.location}\n`, {
