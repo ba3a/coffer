@@ -283,13 +283,17 @@ export function parseServeArgs(args) {
  * Reads the options of `coffer dev`.
  *
  * @param {string[]} args
- * @returns {{ configPath?: string, port: number, host?: string } | { error: string }}
+ * @returns {{ configPath?: string, port: number, host?: string, edit?: boolean } | { error: string }}
  */
 export function parseDevArgs(args) {
-  /** @type {{ configPath?: string, port: number, host?: string }} */
+  /** @type {{ configPath?: string, port: number, host?: string, edit?: boolean }} */
   const options = { port: DEFAULT_DEV_PORT };
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
+    if (arg === '--edit') {
+      options.edit = true;
+      continue;
+    }
     const [flag, inline] = arg.startsWith('--') && arg.includes('=')
       ? [arg.slice(0, arg.indexOf('=')), arg.slice(arg.indexOf('=') + 1)]
       : [arg, undefined];
@@ -366,6 +370,7 @@ const commands = {
         configPath: parsed.configPath,
         port: parsed.port,
         host: parsed.host,
+        edit: parsed.edit,
         out: services.dev?.out,
         watch: services.dev?.watch,
         io,

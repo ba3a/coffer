@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { buildSites } from './build.js';
 import { loadConfig } from './config.js';
+import { generateToken, isLoopbackHost } from './editor/token.js';
 import { ENGINE_I18N_DIR } from './render/i18n.js';
 import { startServer } from './serve.js';
 
@@ -161,6 +162,7 @@ export function watchedPaths(config) {
  * @property {string} [cwd] Directory that `configPath` and `out` resolve against (default the working directory).
  * @property {number} [port] Port of the first site; the next site gets the next port. 0 lets the system pick every port (default 4000).
  * @property {string} [host] Address to listen on (default `localhost`).
+ * @property {boolean} [edit] Serve the editor (`--edit`): makes a token for this run and prints the editor links.
  * @property {string} [out] Directory of the preview build (default `.cache/dev` beside the configuration).
  * @property {Date} [now] Replaces the clock of the build; used by tests.
  * @property {boolean} [watch] Watch for changes (default true); without it only `rebuild()` builds again.
@@ -289,8 +291,14 @@ export async function startDev(options = {}) {
     clearInterval(heartbeat);
     throw error;
   }
+  /** @type {string | null} */
+  const editorToken = options.edit ? generateToken() : null;
   for (const site of sites) {
     io.out(`${site.id}: ${site.url}/ (drafts and scheduled posts included)\n`);
+    if (editorToken !== null) io.out(`${site.id} editor: ${site.url}/__coffer/edit/?token=${editorToken}\n`);
+  }
+  if (editorToken !== null && !isLoopbackHost(options.host)) {
+    io.out('The editor accepts changes from any device on this network that has the link.\n');
   }
 
   /** @type {Promise<void> | null} */
