@@ -4,6 +4,8 @@
  * of generic provider templates that the configuration loader uses.
  */
 
+import { matchVideoUrl } from './rules.js';
+
 /** @typedef {import('./rules.js').VideoMatch} VideoMatch */
 /** @typedef {import('./rules.js').GenericProvider} GenericProvider */
 
@@ -261,4 +263,34 @@ export function templateProblem(template, groupNames, key) {
     return 'must not contain "{" or "}" outside a placeholder';
   }
   return null;
+}
+
+/** One http(s) address, without whitespace or angle brackets. */
+const ADDRESS = /^https?:\/\/[^\s<>]+$/;
+
+/**
+ * The address a piece of Markdown text consists of: trimmed, it is exactly one
+ * http(s) address, or one in angle brackets. The build and the editor both use
+ * this to find a video address that stands alone in a paragraph.
+ *
+ * @param {string} text The source text of a paragraph.
+ * @returns {string | null} The address without angle brackets, or null when the text is something else.
+ */
+export function loneAddressText(text) {
+  let trimmed = text.trim();
+  if (trimmed.startsWith('<') && trimmed.endsWith('>')) trimmed = trimmed.slice(1, -1);
+  return ADDRESS.test(trimmed) ? trimmed : null;
+}
+
+/**
+ * Whether a paragraph is only an address that one of the rules knows, which
+ * the build turns into a video.
+ *
+ * @param {string} text The source text of a paragraph.
+ * @param {readonly import('./rules.js').VideoRule[]} rules
+ * @returns {boolean}
+ */
+export function isBareVideoAddress(text, rules) {
+  const address = loneAddressText(text);
+  return address !== null && matchVideoUrl(address, rules) !== null;
 }

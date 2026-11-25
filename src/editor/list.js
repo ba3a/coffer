@@ -30,6 +30,7 @@ import { Translator, formatDate } from '../render/i18n.js';
  * @property {string} [timezone]
  * @property {string | null} [theme]
  * @property {{ id: string, dir: string, lang?: string }[]} [blogs]
+ * @property {import("./../video/rules.js").SiteVideoConfig} [video]
  */
 
 /**

@@ -4,6 +4,7 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { markdown } from '@codemirror/lang-markdown';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
+import { commentExtensions } from './comments.js';
 
 const replaced = Annotation.define();
 
@@ -21,6 +22,7 @@ export function sourceExtensions() {
     highlightSelectionMatches(),
     syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
     markdown(),
+    ...commentExtensions(),
     EditorView.lineWrapping,
     EditorView.contentAttributes.of({ spellcheck: 'true', 'aria-label': 'Markdown source' }),
     keymap.of([...searchKeymap, ...historyKeymap, ...defaultKeymap]),

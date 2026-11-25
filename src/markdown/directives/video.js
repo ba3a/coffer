@@ -5,7 +5,7 @@ import { SKIP, visit } from 'unist-util-visit';
 import { dropComments } from '../comments.js';
 import { DEFAULT_VIDEO_RULES, matchVideoUrl } from '../../video/rules.js';
 import { formatTimecode, isoDuration, parseTimecode } from '../../video/timecode.js';
-import { embedUrl, watchUrl } from '../../video/urls.js';
+import { embedUrl, loneAddressText, watchUrl } from '../../video/urls.js';
 
 /**
  * The `::video` leaf directive, the `:::video` container with its chapters,
@@ -121,9 +121,6 @@ function plainText(node) {
   return '';
 }
 
-/** One http(s) address, without whitespace or angle brackets. */
-const ADDRESS = /^https?:\/\/[^\s<>]+$/;
-
 /**
  * The address a paragraph consists of: its source text, trimmed, is exactly
  * one http(s) address, or one in angle brackets.
@@ -136,9 +133,7 @@ function loneAddress(node, source) {
   const from = node.position?.start.offset;
   const to = node.position?.end.offset;
   if (from === undefined || to === undefined) return null;
-  let text = source.slice(from, to).trim();
-  if (text.startsWith('<') && text.endsWith('>')) text = text.slice(1, -1);
-  return ADDRESS.test(text) ? text : null;
+  return loneAddressText(source.slice(from, to));
 }
 
 /**

@@ -18,6 +18,7 @@ import {
 } from './guard.js';
 import { tokensEqual } from './token.js';
 import { findVendorFile, vendorImportMap } from './vendor.js';
+import { configJson, editorConfig, findEngineFile } from './page-config.js';
 
 /**
  * The editor routes of one site, served below `/__coffer/edit/` by
@@ -244,9 +245,10 @@ ${rows}
  * @param {string} slug
  * @param {string} title
  * @param {string | null} badge
+ * @param {import('./page-config.js').EditorConfig} config
  * @returns {string}
  */
-function editorPage(blog, slug, title, badge) {
+function editorPage(blog, slug, title, badge, config) {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -258,6 +260,7 @@ function editorPage(blog, slug, title, badge) {
 <script type="importmap">${vendorImportMap(`${EDIT_PATH}/assets`)}</script>
 </head>
 <body class="editor-page">
+<script type="application/json" id="coffer-config">${configJson(config)}</script>
 <div id="editor" data-blog="${escapeHtml(blog)}" data-slug="${escapeHtml(slug)}">
 <header class="bar">
 <a href="${EDIT_PATH}/" class="back">\u2039 Posts</a>
@@ -420,7 +423,7 @@ export function createEditorHandler(options) {
         const slug = decodeURIComponent(page[2]);
         const found = resolvePostFile({ timezone: site.timezone, blogs: site.blogs ?? [] }, blogId, slug);
         const listed = listEditorPosts(site, { root }).find((post) => post.blog === blogId && post.slug === slug);
-        const html = editorPage(blogId, found.slug, listed?.title ?? found.slug, listed?.badge ?? null);
+        const html = editorPage(blogId, found.slug, listed?.title ?? found.slug, listed?.badge ?? null, editorConfig(site));
         reply(response, 200, 'text/html; charset=utf-8', method === 'HEAD' ? '' : html);
       } catch (error) {
         if (error instanceof NotFoundError) reply(response, 404, 'text/plain; charset=utf-8', 'Not Found\n');
@@ -431,7 +434,11 @@ export function createEditorHandler(options) {
     }
     if (readOnly && url.pathname.startsWith(`${EDIT_PATH}/assets/`)) {
       const rest = url.pathname.slice(`${EDIT_PATH}/assets/`.length);
-      const file = rest.startsWith('vendor/') ? findVendorFile(rest) : findAsset(rest);
+      const file = rest.startsWith('vendor/')
+        ? findVendorFile(rest)
+        : rest.startsWith('engine/')
+          ? findEngineFile(rest)
+          : findAsset(rest);
       if (file !== undefined) {
         const content = readFileSync(file);
         reply(response, 200, contentTypeFor(file), method === 'HEAD' ? '' : content);

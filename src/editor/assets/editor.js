@@ -1,6 +1,9 @@
 import { mountSource } from './source.js';
+import { directiveExtensions } from './directives.js';
+import { isBareVideoAddress } from './engine/urls.js';
 import { createAutosave, keepMine, statusText } from './autosave.js';
 
+const config = JSON.parse(document.getElementById('coffer-config').textContent);
 const page = document.getElementById('editor');
 const api = `/__coffer/edit/api/posts/${encodeURIComponent(page.dataset.blog)}/${encodeURIComponent(page.dataset.slug)}`;
 const sourceParent = document.getElementById('source');
@@ -58,6 +61,10 @@ try {
   const source = mountSource({
     parent: sourceParent,
     doc: initial.text,
+    extensions: directiveExtensions({
+      known: config.directives,
+      isVideoAddress: (paragraph) => isBareVideoAddress(paragraph, config.videoRules),
+    }),
     onChange: (text) => autosave.change(text),
     onBlur: () => void autosave.flush(),
   });

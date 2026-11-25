@@ -270,6 +270,39 @@ test('the editor page of a post has the header, the source pane and both conflic
   }
 });
 
+test('the editor page embeds the engine config and serves the engine modules behind the guard', async () => {
+  const { url, token } = await start(true);
+  const { cookie } = await login(url, token);
+  const page = await (await fetch(`${url}/__coffer/edit/devlog/wip`, { headers: { Cookie: cookie } })).text();
+  const json = page.match(/<script type="application\/json" id="coffer-config">(.*?)<\/script>/s)?.[1] ?? '';
+  const config = JSON.parse(json);
+  for (const name of ['carousel', 'video', 'verbatim', 'map', 't']) assert.ok(config.directives.includes(name), name);
+  assert.ok(Array.isArray(config.videoRules));
+  for (const file of ['urls.js', 'rules.js']) {
+    const target = `${url}/__coffer/edit/assets/engine/${file}`;
+    assert.equal((await fetch(target)).status, 403, `${file} without cookie`);
+    const response = await fetch(target, { headers: { Cookie: cookie } });
+    assert.equal(response.status, 200, file);
+    assert.match(response.headers.get('content-type') ?? '', /javascript/);
+  }
+  const unknown = await fetch(`${url}/__coffer/edit/assets/engine/unknown.js`, { headers: { Cookie: cookie } });
+  assert.equal(unknown.status, 404);
+});
+
+test('a script end tag in the video config cannot close the config block', async () => {
+  const rule = '{ pattern: "https://x.example/</script><!--(?<id>[a-z]+)", provider: youtube }';
+  const text = CONFIG.replace('    lang: en', '    lang: en' + EOL + '    video:' + EOL + '      rules: [' + rule + ']');
+  writeFileSync(join(dir, 'coffer.yaml'), text);
+  const { url, token } = await start(true);
+  const { cookie } = await login(url, token);
+  const page = await (await fetch(`${url}/__coffer/edit/devlog/wip`, { headers: { Cookie: cookie } })).text();
+  const block = page.match(/id="coffer-config">(.*?)<\/script>/s)?.[1] ?? '';
+  assert.ok(block.length > 0);
+  assert.ok(!block.includes('<'));
+  assert.ok(!page.includes('</script><!--'));
+  assert.ok(JSON.parse(block).videoRules.some((/** @type {{ pattern: string }} */ r) => r.pattern.includes('</script><!--')));
+});
+
 test('the editor page needs the cookie and answers 404 for an unknown post', async () => {
   const { url, token } = await start(true);
   assert.equal((await fetch(`${url}/__coffer/edit/devlog/wip`)).status, 403);
