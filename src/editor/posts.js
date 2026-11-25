@@ -1,4 +1,6 @@
-import { discoverPosts } from '../content/posts.js';
+import { existsSync } from 'node:fs';
+
+import { discoverPosts, listPostFiles } from '../content/posts.js';
 import { assertInside, assertSafeName } from './safe-path.js';
 
 /**
@@ -47,4 +49,29 @@ export function resolvePost(site, blogId, slug) {
   }
   assertInside(blog.dir, post.file);
   return { blog, post, file: post.file };
+}
+
+/**
+ * Resolves `{blog, slug}` to the post file, also when its front matter is
+ * broken, so the editor can open the file and fix it.
+ *
+ * @param {EditorSite} site
+ * @param {string} blogId
+ * @param {string} slug
+ * @returns {{ blog: { id: string, dir: string }, slug: string, kind: 'folder' | 'file', file: string, dir: string }}
+ * @throws {import('./safe-path.js').UnsafePathError} For an unsafe slug.
+ * @throws {NotFoundError} For an unknown blog or slug.
+ */
+export function resolvePostFile(site, blogId, slug) {
+  assertSafeName(slug);
+  const blog = site.blogs.find((candidate) => candidate.id === blogId);
+  if (blog === undefined || !existsSync(blog.dir)) {
+    throw new NotFoundError(`Blog "${blogId}" not found.`);
+  }
+  const entry = listPostFiles(blog.dir, []).find((candidate) => candidate.slug === slug);
+  if (entry === undefined) {
+    throw new NotFoundError(`Post "${slug}" not found in blog "${blogId}".`);
+  }
+  assertInside(blog.dir, entry.file);
+  return { blog, ...entry };
 }

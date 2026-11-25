@@ -1,9 +1,11 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { contentTypeFor } from '../serve.js';
 import { listEditorPosts } from './list.js';
+import { NotFoundError, resolvePostFile } from './posts.js';
+import { loadPost, savePost } from './save.js';
 import { UnsafePathError, assertInside, assertSafeName } from './safe-path.js';
 import {
   EDIT_PATH,
@@ -51,6 +53,90 @@ function reply(response, status, type, body, headers = {}) {
  */
 function forbidden(response) {
   reply(response, 403, 'text/plain; charset=utf-8', 'Forbidden\n');
+}
+
+/** Largest request body of the post API. */
+const MAX_BODY = 32 * 1024 * 1024;
+
+/**
+ * @param {import('node:http').IncomingMessage} request
+ * @returns {Promise<Buffer>}
+ */
+async function readBody(request) {
+  /** @type {Buffer[]} */
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > MAX_BODY) throw new BodyError(413, 'The request body is too large.');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+/** Error with the status to answer. */
+class BodyError extends Error {
+  /**
+   * @param {number} status
+   * @param {string} message
+   */
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/**
+ * @param {import('node:http').ServerResponse} response
+ * @param {number} status
+ * @param {unknown} value
+ */
+function json(response, status, value) {
+  reply(response, status, 'application/json; charset=utf-8', JSON.stringify(value));
+}
+
+/**
+ * Answers `GET` and `PUT` of `api/posts/{blog}/{slug}`.
+ *
+ * @param {import('./list.js').ListSite} site
+ * @param {string} method
+ * @param {string[]} parts Blog id and slug, still encoded.
+ * @param {import('node:http').IncomingMessage} request
+ * @param {import('node:http').ServerResponse} response
+ * @param {string} root
+ */
+async function postApi(site, method, parts, request, response, root) {
+  try {
+    const [blogId, slug] = parts.map((part) => decodeURIComponent(part));
+    const found = resolvePostFile({ timezone: site.timezone, blogs: site.blogs ?? [] }, blogId, slug);
+    const source = { file: found.file, slug: found.slug, kind: found.kind, dir: found.dir };
+    const shownFile = relative(root, found.file).split(sep).join('/');
+    if (method === 'GET') {
+      json(response, 200, { file: shownFile, ...loadPost(source, site.timezone) });
+      return;
+    }
+    let data;
+    try {
+      data = JSON.parse((await readBody(request)).toString('utf8'));
+    } catch (error) {
+      if (error instanceof BodyError) throw error;
+      throw new BodyError(400, 'The body is not valid JSON.');
+    }
+    if (typeof data?.text !== 'string' || typeof data?.baseVersion !== 'string') {
+      throw new BodyError(400, 'The body needs "text" and "baseVersion" as strings.');
+    }
+    const result = savePost(source, data.text, data.baseVersion, { timezone: site.timezone });
+    if (!result.ok) {
+      json(response, 409, { version: result.version });
+      return;
+    }
+    json(response, 200, { version: result.version, problems: result.problems });
+  } catch (error) {
+    if (error instanceof NotFoundError) json(response, 404, { error: error.message });
+    else if (error instanceof UnsafePathError || error instanceof URIError) json(response, 400, { error: error.message });
+    else if (error instanceof BodyError) json(response, error.status, { error: error.message });
+    else json(response, 500, { error: error instanceof Error ? error.message : String(error) });
+  }
 }
 
 /** Folder of the editor's own script and styles. */
@@ -182,6 +268,11 @@ export function createEditorHandler(options) {
     if (readOnly && url.pathname === `${EDIT_PATH}/api/posts`) {
       const body = JSON.stringify({ posts: listEditorPosts(site, { root }) });
       reply(response, 200, 'application/json; charset=utf-8', method === 'HEAD' ? '' : body);
+      return true;
+    }
+    const apiPost = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)$`));
+    if (apiPost !== null && (method === 'GET' || method === 'PUT')) {
+      void postApi(site, method, [apiPost[1], apiPost[2]], request, response, root);
       return true;
     }
     if (readOnly && url.pathname.startsWith(`${EDIT_PATH}/assets/`)) {
