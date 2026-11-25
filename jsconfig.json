@@ -13,5 +13,6 @@
     "forceConsistentCasingInFileNames": true,
     "paths": { "heic-decode": ["./src/images/heic-decode.d.ts"] }
   },
-  "include": ["bin/**/*.js", "src/**/*.js", "test/**/*.js"]
+  "include": ["bin/**/*.js", "src/**/*.js", "test/**/*.js"],
+  "exclude": ["src/editor/assets/**"]
 }

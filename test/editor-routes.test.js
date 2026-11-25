@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { EOL, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { startDev } from '../src/dev.js';
@@ -28,6 +28,12 @@ beforeEach(() => {
   writeFileSync(join(dir, 'coffer.yaml'), CONFIG);
   mkdirSync(join(dir, 'content/devlog/live'), { recursive: true });
   writeFileSync(join(dir, 'content/devlog/live/index.md'), '---\ntitle: A post\ndate: 2026-01-10\n---\n\nText.\n');
+  mkdirSync(join(dir, 'content/devlog/wip'), { recursive: true });
+  writeFileSync(
+    join(dir, 'content/devlog/wip/index.md'),
+    '---\ntitle: Work <b>in</b> progress\ndate: 2026-03-01\ntags: [Wood/Boxes, joinery]\ndraft: true\n---\n\nText.\n',
+  );
+  writeFileSync(join(dir, 'content/devlog/later.md'), '---\ntitle: Later\ndate: 2999-05-01\n---\n\nText.\n');
 });
 
 afterEach(async () => {
@@ -94,13 +100,13 @@ test('the token sets an HttpOnly SameSite=Strict cookie and redirects without th
   assert.ok(!(deep.headers.get('location') ?? '').includes(token));
 });
 
-test('with the cookie, GET of the root returns the placeholder page', async () => {
+test('with the cookie, GET of the root returns the post list page', async () => {
   const { url, token } = await start(true);
   const { cookie } = await login(url, token);
   const response = await fetch(`${url}/__coffer/edit/`, { headers: { Cookie: cookie } });
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-type') ?? '', /text\/html/);
-  assert.match(await response.text(), /coffer editor/);
+  assert.match(await response.text(), /A post/);
   const unknown = await fetch(`${url}/__coffer/edit/nope`, { headers: { Cookie: cookie } });
   assert.equal(unknown.status, 404);
 });
@@ -141,4 +147,104 @@ test('without --edit the editor paths are plain 404s', async () => {
   }
   const post = await fetch(`${url}/__coffer/edit/api/posts`, { method: 'POST' });
   assert.equal(post.status, 405);
+});
+
+/** @param {string} url @param {string} cookie */
+async function listing(url, cookie) {
+  const response = await fetch(`${url}/__coffer/edit/api/posts`, { headers: { Cookie: cookie } });
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type') ?? '', /application\/json/);
+  return /** @type {{ posts: any[] }} */ (await response.json()).posts;
+}
+
+test('the post list has drafts and scheduled posts with badges, newest first', async () => {
+  const { url, token } = await start(true);
+  const { cookie } = await login(url, token);
+  const posts = await listing(url, cookie);
+  const good = posts.filter((post) => post.error === undefined);
+  assert.deepEqual(good.map((post) => post.slug), ['later', 'wip', 'live']);
+  const [later, wip, live] = good;
+  assert.match(later.badge, /^Scheduled for .*2999/);
+  assert.equal(wip.badge, 'Draft');
+  assert.equal(live.badge, null);
+  assert.deepEqual(wip.tags, ['wood/boxes', 'joinery']);
+  assert.equal(wip.blog, 'devlog');
+  assert.equal(wip.title, 'Work <b>in</b> progress');
+  assert.equal(wip.file, 'content/devlog/wip/index.md');
+  assert.match(wip.date, /^2026-03-01/);
+});
+
+test('a post with broken front matter is listed with its file and error', async () => {
+  const { url, token } = await start(true);
+  mkdirSync(join(dir, 'content/devlog/broken'), { recursive: true });
+  writeFileSync(join(dir, 'content/devlog/broken/index.md'), ['---', 'title: [oops', '---', '', 'Text.', ''].join(EOL));
+  const { cookie } = await login(url, token);
+  const posts = await listing(url, cookie);
+  const broken = posts.filter((post) => post.error !== undefined);
+  assert.equal(broken.length, 1);
+  assert.equal(broken[0].file, 'content/devlog/broken/index.md');
+  assert.equal(broken[0].slug, 'broken');
+  assert.match(broken[0].error, /front matter/);
+  assert.ok(!broken[0].error.includes(dir));
+  assert.equal(posts.at(-1), broken[0]);
+  const page = await (await fetch(`${url}/__coffer/edit/`, { headers: { Cookie: cookie } })).text();
+  assert.match(page, /content\/devlog\/broken\/index\.md/);
+  assert.match(page, /post-error/);
+});
+
+test('the list page has a filter box, rows with title and tags to filter, and escapes titles', async () => {
+  const { url, token } = await start(true);
+  const { cookie } = await login(url, token);
+  const page = await (await fetch(`${url}/__coffer/edit/`, { headers: { Cookie: cookie } })).text();
+  assert.match(page, /id="filter"/);
+  assert.ok(page.includes('/__coffer/edit/assets/list.js'));
+  assert.ok(page.includes('/__coffer/edit/assets/editor.css'));
+  assert.ok(page.includes('data-filter="work &lt;b&gt;in&lt;/b&gt; progress wood/boxes joinery"'));
+  assert.ok(!page.includes('<b>in</b>'));
+  assert.ok(page.includes('<span class="badge">Draft</span>'));
+});
+
+test('the filter script narrows rows by title and tags', async () => {
+  const { url, token } = await start(true);
+  const { cookie } = await login(url, token);
+  const script = await (await fetch(`${url}/__coffer/edit/assets/list.js`, { headers: { Cookie: cookie } })).text();
+  /** @type {Record<string, any>} */
+  const rows = [
+    { dataset: { filter: 'work in progress wood/boxes joinery' }, hidden: false },
+    { dataset: { filter: 'a post' }, hidden: false },
+  ];
+  /** @type {Record<string, () => void>} */
+  const handlers = {};
+  const box = { value: '', addEventListener: (/** @type {string} */ name, /** @type {() => void} */ fn) => (handlers[name] = fn) };
+  const fake = { getElementById: () => box, querySelectorAll: () => rows };
+  new Function('document', script)(fake);
+  box.value = 'joinery';
+  handlers.input();
+  assert.deepEqual(rows.map((/** @type {{ hidden: boolean }} */ row) => row.hidden), [false, true]);
+  box.value = 'POST';
+  handlers.input();
+  assert.deepEqual(rows.map((/** @type {{ hidden: boolean }} */ row) => row.hidden), [true, false]);
+  box.value = 'wood nothing';
+  handlers.input();
+  assert.deepEqual(rows.map((/** @type {{ hidden: boolean }} */ row) => row.hidden), [true, true]);
+  box.value = '';
+  handlers.input();
+  assert.deepEqual(rows.map((/** @type {{ hidden: boolean }} */ row) => row.hidden), [false, false]);
+});
+
+test('assets are served only with the cookie, and only plain names', async () => {
+  const { url, token } = await start(true);
+  const without = await fetch(`${url}/__coffer/edit/assets/editor.css`);
+  assert.equal(without.status, 403);
+  const { cookie } = await login(url, token);
+  const css = await fetch(`${url}/__coffer/edit/assets/editor.css`, { headers: { Cookie: cookie } });
+  assert.equal(css.status, 200);
+  assert.match(css.headers.get('content-type') ?? '', /text\/css/);
+  const js = await fetch(`${url}/__coffer/edit/assets/list.js`, { headers: { Cookie: cookie } });
+  assert.equal(js.status, 200);
+  assert.match(js.headers.get('content-type') ?? '', /javascript/);
+  for (const path of ['nope.js', '..%2Froutes.js', '%2e%2e/routes.js', '.hidden', '%00']) {
+    const response = await fetch(`${url}/__coffer/edit/assets/${path}`, { headers: { Cookie: cookie } });
+    assert.equal(response.status, 404, path);
+  }
 });

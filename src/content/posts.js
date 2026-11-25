@@ -642,7 +642,7 @@ export function parsePostSource(source, options = {}) {
  * @param {string[]} errors
  * @returns {{ slug: string, kind: 'folder' | 'file', file: string, dir: string }[]}
  */
-function listPostFiles(blogDir, errors) {
+export function listPostFiles(blogDir, errors) {
   /** @type {{ slug: string, kind: 'folder' | 'file', file: string, dir: string }[]} */
   const found = [];
   const names = readdirSync(blogDir).sort();

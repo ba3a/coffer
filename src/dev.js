@@ -294,7 +294,7 @@ export async function startDev(options = {}) {
         dir: join(out, site.id),
         port: firstPort === 0 ? 0 : firstPort + index,
         host: options.host,
-        intercept: editorToken === null ? intercept : withEditor(createEditorHandler({ token: editorToken, site }), intercept),
+        intercept: editorToken === null ? intercept : withEditor(createEditorHandler({ token: editorToken, site, root: config.dir }), intercept),
         transform,
         headers: { 'Cache-Control': 'no-store' },
       });
