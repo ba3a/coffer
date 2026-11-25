@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { contentTypeFor } from '../serve.js';
 import { listEditorPosts } from './list.js';
 import { NotFoundError, resolvePostFile } from './posts.js';
-import { loadPost, savePost } from './save.js';
+import { createDiskEvents } from './events.js';
+import { loadPost, restorePost, savePost, versionOf } from './save.js';
 import { UnsafePathError, assertInside, assertSafeName } from './safe-path.js';
 import {
   EDIT_PATH,
@@ -104,12 +105,14 @@ function json(response, status, value) {
  * @param {import('node:http').IncomingMessage} request
  * @param {import('node:http').ServerResponse} response
  * @param {string} root
+ * @param {Map<string, import('./save.js').PostSource>} known Where each opened post lives, kept for **Save as new file**.
  */
-async function postApi(site, method, parts, request, response, root) {
+async function postApi(site, method, parts, request, response, root, known) {
   try {
     const [blogId, slug] = parts.map((part) => decodeURIComponent(part));
     const found = resolvePostFile({ timezone: site.timezone, blogs: site.blogs ?? [] }, blogId, slug);
     const source = { file: found.file, slug: found.slug, kind: found.kind, dir: found.dir };
+    known.set(`${blogId}/${slug}`, source);
     const shownFile = relative(root, found.file).split(sep).join('/');
     if (method === 'GET') {
       json(response, 200, { file: shownFile, ...loadPost(source, site.timezone) });
@@ -126,6 +129,44 @@ async function postApi(site, method, parts, request, response, root) {
       throw new BodyError(400, 'The body needs "text" and "baseVersion" as strings.');
     }
     const result = savePost(source, data.text, data.baseVersion, { timezone: site.timezone });
+    if (!result.ok) {
+      json(response, 409, { version: result.version });
+      return;
+    }
+    json(response, 200, { version: result.version, problems: result.problems });
+  } catch (error) {
+    if (error instanceof NotFoundError) json(response, 404, { error: error.message });
+    else if (error instanceof UnsafePathError || error instanceof URIError) json(response, 400, { error: error.message });
+    else if (error instanceof BodyError) json(response, error.status, { error: error.message });
+    else json(response, 500, { error: error instanceof Error ? error.message : String(error) });
+  }
+}
+
+/**
+ * Answers `POST api/posts/{blog}/{slug}/restore`: writes the text of a post
+ * that is gone from disk back to where it was.
+ *
+ * @param {import('./list.js').ListSite} site
+ * @param {string[]} parts Blog id and slug, still encoded.
+ * @param {import('node:http').IncomingMessage} request
+ * @param {import('node:http').ServerResponse} response
+ * @param {Map<string, import('./save.js').PostSource>} known
+ */
+async function restoreApi(site, parts, request, response, known) {
+  try {
+    const [blogId, slug] = parts.map((part) => decodeURIComponent(part));
+    assertSafeName(slug);
+    let data;
+    try {
+      data = JSON.parse((await readBody(request)).toString('utf8'));
+    } catch (error) {
+      if (error instanceof BodyError) throw error;
+      throw new BodyError(400, 'The body is not valid JSON.');
+    }
+    if (typeof data?.text !== 'string') throw new BodyError(400, 'The body needs "text" as a string.');
+    const source = known.get(`${blogId}/${slug}`);
+    if (source === undefined) throw new NotFoundError(`Post "${slug}" was never opened here, so its place is not known.`);
+    const result = restorePost(source, data.text, { timezone: site.timezone });
     if (!result.ok) {
       json(response, 409, { version: result.version });
       return;
@@ -228,6 +269,11 @@ ${badge ? `<span class="badge">${escapeHtml(badge)}</span>` : ''}
 <button type="button" id="load-disk">Load the version on disk</button>
 <button type="button" id="overwrite">Overwrite it with mine</button>
 </div>
+<div id="gone" class="conflict" role="alert" hidden>
+<strong id="gone-reason">The post file is gone.</strong>
+<span>Your text is kept.</span>
+<button type="button" id="save-new">Save as new file</button>
+</div>
 <div class="panes">
 <textarea id="source" class="source" spellcheck="true" aria-label="Markdown source" disabled></textarea>
 <aside id="mine" class="mine" hidden>
@@ -263,7 +309,7 @@ function findAsset(rest) {
 /**
  * @typedef {object} EditorOptions
  * @property {string} token The token of this run.
- * @property {import('./list.js').ListSite & { id: string }} site The site this server serves; the routes only reach its blogs.
+ * @property {(import('./list.js').ListSite & { id: string }) | (() => import('./list.js').ListSite & { id: string })} site The site this server serves; the routes only reach its blogs. A function is called on every request, so a changed configuration is seen.
  * @property {string} [root] Folder that file paths in the list are shown relative to (the folder of the configuration file).
  */
 
@@ -272,12 +318,36 @@ function findAsset(rest) {
  * `intercept` option of `startServer`: it returns true when it has answered.
  *
  * @param {EditorOptions} options
- * @returns {(request: import('node:http').IncomingMessage, response: import('node:http').ServerResponse, url: URL) => boolean}
+ * @returns {((request: import('node:http').IncomingMessage, response: import('node:http').ServerResponse, url: URL) => boolean) & { recheck: () => void, close: () => void }}
+ *   `recheck` tells the open editors to look at their files again; `close` ends their streams.
  */
 export function createEditorHandler(options) {
-  const { token, site, root = process.cwd() } = options;
-  return (request, response, url) => {
+  const { token, root = process.cwd() } = options;
+  const currentSite = () => (typeof options.site === 'function' ? options.site() : options.site);
+  /** @type {Map<string, import('./save.js').PostSource>} */
+  const known = new Map();
+  const events = createDiskEvents((blogId, slug) => {
+    const site = currentSite();
+    try {
+      const found = resolvePostFile({ timezone: site.timezone, blogs: site.blogs ?? [] }, blogId, slug);
+      known.set(`${blogId}/${slug}`, { file: found.file, slug: found.slug, kind: found.kind, dir: found.dir });
+      return { state: 'file', version: versionOf(readFileSync(found.file)) };
+    } catch (error) {
+      if (error instanceof NotFoundError) {
+        const blogGone = !(site.blogs ?? []).some((blog) => blog.id === blogId);
+        return {
+          state: 'missing',
+          reason: blogGone ? `The blog "${blogId}" is no longer in the configuration.` : 'The post file was deleted.',
+        };
+      }
+      // The file vanished between the lookup and the read.
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return { state: 'missing', reason: 'The post file was deleted.' };
+      throw error;
+    }
+  });
+  const handler = (/** @type {import('node:http').IncomingMessage} */ request, /** @type {import('node:http').ServerResponse} */ response, /** @type {URL} */ url) => {
     if (!isEditorPath(url.pathname)) return false;
+    const site = currentSite();
 
     const given = url.searchParams.get('token');
     if (given !== null && !isWriteMethod(request.method ?? 'GET')) {
@@ -318,9 +388,27 @@ export function createEditorHandler(options) {
       reply(response, 200, 'application/json; charset=utf-8', method === 'HEAD' ? '' : body);
       return true;
     }
+    const apiEvents = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/events$`));
+    if (apiEvents !== null && readOnly) {
+      try {
+        const blogId = decodeURIComponent(apiEvents[1]);
+        const slug = decodeURIComponent(apiEvents[2]);
+        assertSafeName(slug);
+        events.subscribe(response, blogId, slug);
+      } catch (error) {
+        if (error instanceof UnsafePathError || error instanceof URIError) json(response, 400, { error: error.message });
+        else throw error;
+      }
+      return true;
+    }
+    const apiRestore = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/restore$`));
+    if (apiRestore !== null && method === 'POST') {
+      void restoreApi(site, [apiRestore[1], apiRestore[2]], request, response, known);
+      return true;
+    }
     const apiPost = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)$`));
     if (apiPost !== null && (method === 'GET' || method === 'PUT')) {
-      void postApi(site, method, [apiPost[1], apiPost[2]], request, response, root);
+      void postApi(site, method, [apiPost[1], apiPost[2]], request, response, root, known);
       return true;
     }
     const page = url.pathname.match(new RegExp(`^${EDIT_PATH}/([^/]+)/([^/]+)$`));
@@ -350,4 +438,5 @@ export function createEditorHandler(options) {
     reply(response, 404, 'text/plain; charset=utf-8', 'Not Found\n');
     return true;
   };
+  return Object.assign(handler, { recheck: () => events.recheck(), close: () => events.close() });
 }

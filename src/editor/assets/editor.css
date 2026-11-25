@@ -17,7 +17,7 @@ h1 { font-size: 1.4rem; }
 .bar-title { font-weight: 600; }
 .back { text-decoration: none; }
 .status { margin-left: auto; font-size: 0.9rem; opacity: 0.8; }
-.status[data-state="error"], .status[data-state="conflict"] { color: #b00020; opacity: 1; }
+.status[data-state="error"], .status[data-state="conflict"], .status[data-state="missing"] { color: #b00020; opacity: 1; }
 .conflict { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; padding: 0.6rem; margin-bottom: 0.5rem; border: 1px solid #b00020; border-radius: 0.3rem; }
 .conflict[hidden], .mine[hidden] { display: none; }
 .panes { display: flex; gap: 0.5rem; flex: 1; min-height: 0; }

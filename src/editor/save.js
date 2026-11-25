@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
 import { PostError, parsePostSource } from '../content/posts.js';
@@ -119,4 +119,33 @@ export function savePost(source, text, baseVersion, options = {}) {
     throw error;
   }
   return { ok: true, version: versionOf(bytes), problems };
+}
+
+/**
+ * Writes the text of a post whose file is gone back to its place. It never
+ * replaces a file that exists: then the caller gets the version on disk.
+ *
+ * @param {PostSource} source
+ * @param {string} text Text from the editor.
+ * @param {{ timezone?: string }} [options]
+ * @returns {{ ok: true, version: string, problems: string[] } | { ok: false, version: string }}
+ */
+export function restorePost(source, text, options = {}) {
+  if (existsSync(source.file)) return { ok: false, version: versionOf(readFileSync(source.file)) };
+  const normalized = text.replace(/\r\n/g, '\n');
+  const bytes = Buffer.from(normalized, 'utf8');
+  mkdirSync(dirname(source.file), { recursive: true });
+  const temp = join(dirname(source.file), `.${basename(source.file)}.${randomBytes(6).toString('hex')}.tmp`);
+  try {
+    writeFileSync(temp, bytes, { flag: 'wx' });
+    renameSync(temp, source.file);
+  } catch (error) {
+    try {
+      unlinkSync(temp);
+    } catch {
+      // The temporary file was never made, or is gone.
+    }
+    throw error;
+  }
+  return { ok: true, version: versionOf(bytes), problems: problemsOf(source, normalized, options.timezone) };
 }

@@ -6,6 +6,8 @@ const source = document.getElementById('source');
 const status = document.getElementById('status');
 const notice = document.getElementById('conflict');
 const mineBox = document.getElementById('mine');
+const gone = document.getElementById('gone');
+const goneReason = document.getElementById('gone-reason');
 const mineText = document.getElementById('mine-text');
 
 async function load() {
@@ -26,21 +28,50 @@ async function save(text, baseVersion, options) {
   return { status: response.status, ...body };
 }
 
+async function restore(text) {
+  const response = await fetch(`${api}/restore`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-Coffer-Editor': '1' },
+    body: JSON.stringify({ text }),
+  });
+  const body = await response.json().catch(() => ({}));
+  return { status: response.status, ...body };
+}
+
 function show(state) {
   status.textContent = statusText(state);
   status.dataset.state = state.kind;
   notice.hidden = state.kind !== 'conflict';
+  gone.hidden = state.kind !== 'missing';
+  if (state.kind === 'missing') goneReason.textContent = state.reason;
 }
 
 function setBusy(busy) {
-  for (const button of notice.querySelectorAll('button')) button.disabled = busy;
+  for (const button of document.querySelectorAll('#conflict button, #gone button')) button.disabled = busy;
 }
 
 try {
   const initial = await load();
   source.value = initial.text;
   source.disabled = false;
-  const autosave = createAutosave({ save, load, onState: show }, initial);
+  const autosave = createAutosave({ save, load, restore, onState: show }, initial);
+
+  // The server reports changes of the open file. EventSource reconnects by itself.
+  const events = new EventSource(`${api}/events`);
+  events.addEventListener('disk', (event) => {
+    void autosave.diskChanged(JSON.parse(event.data));
+  });
+  document.getElementById('save-new').addEventListener('click', async () => {
+    setBusy(true);
+    try {
+      await autosave.saveAsNew();
+    } catch (error) {
+      status.textContent = `Not saved: ${error.message}`;
+    } finally {
+      setBusy(false);
+    }
+  });
 
   source.addEventListener('input', () => autosave.change(source.value));
   source.addEventListener('blur', () => void autosave.flush());

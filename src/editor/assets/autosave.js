@@ -31,6 +31,8 @@ export function statusText(state) {
       return `Not saved: ${state.reason}`;
     case 'conflict':
       return 'Not saved: the file changed on disk';
+    case 'missing':
+      return `Not saved: ${state.reason}`;
     default:
       return '';
   }
@@ -55,7 +57,7 @@ ${mine}`;
 }
 
 /**
- * @typedef {{ kind: 'idle' } | { kind: 'saving' } | { kind: 'saved', time: Date } | { kind: 'error', reason: string } | { kind: 'conflict' }} AutosaveState
+ * @typedef {{ kind: 'idle' } | { kind: 'saving' } | { kind: 'saved', time: Date } | { kind: 'error', reason: string } | { kind: 'conflict' } | { kind: 'missing', reason: string }} AutosaveState
  */
 
 /**
@@ -63,6 +65,8 @@ ${mine}`;
  * @property {(text: string, baseVersion: string, options: { keepalive: boolean }) => Promise<{ status: number, version?: string, problems?: string[], error?: string }>} save
  *   Sends a save. A rejected promise is a network error.
  * @property {() => Promise<{ text: string, version: string }>} load Reads the version on disk.
+ * @property {(text: string) => Promise<{ status: number, version?: string, error?: string }>} [restore]
+ *   Writes the text as a new file when the post is gone from disk.
  * @property {(state: AutosaveState) => void} onState
  * @property {number} [delay]
  * @property {() => Date} [now]
@@ -165,6 +169,60 @@ export function createAutosave(deps, initial) {
       }, delay);
     },
     flush,
+    /**
+     * Handles a report from the disk watcher. The editor's own save gives the
+     * version it already knows and shows nothing; any other version shows the
+     * conflict notice at once, and a gone file keeps the text.
+     *
+     * @param {{ state: 'file', version: string } | { state: 'missing', reason: string }} report
+     * @returns {Promise<void>}
+     */
+    async diskChanged(report) {
+      // Let a save in flight finish: its answer may be the version of this report.
+      await running?.catch(() => {});
+      if (stopped) return;
+      if (report.state === 'missing') {
+        stopped = true;
+        cancelTimer();
+        emit({ kind: 'missing', reason: report.reason });
+        return;
+      }
+      if (report.version === version) return;
+      // The report may be older than our last save: ask the disk before the notice.
+      let disk;
+      try {
+        disk = await deps.load();
+      } catch {
+        return;
+      }
+      if (stopped || disk.version === version) return;
+      stopped = true;
+      cancelTimer();
+      emit({ kind: 'conflict' });
+    },
+    /**
+     * Writes the editor text as a new file after the post was deleted.
+     *
+     * @returns {Promise<void>}
+     */
+    async saveAsNew() {
+      if (deps.restore === undefined) throw new Error('This page cannot restore the file.');
+      const sending = text;
+      const result = await deps.restore(sending);
+      if (result.status === 409) {
+        // The file is back with other content: let the user choose.
+        emit({ kind: 'conflict' });
+        return;
+      }
+      if (result.status !== 200 || result.version === undefined) {
+        throw new Error(result.error ?? `the server answered ${result.status}`);
+      }
+      version = result.version;
+      savedText = sending;
+      stopped = false;
+      emit({ kind: 'saved', time: now() });
+      if (text !== savedText) void flush();
+    },
     /** True while the conflict notice is up and autosave is stopped. */
     get stopped() {
       return stopped;

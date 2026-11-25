@@ -245,3 +245,102 @@ test('a keepalive request that fails is sent again as a normal request', async (
   assert.deepEqual(fake.state.saves, ['b']);
   assert.deepEqual(flags, [true, false]);
 });
+
+test('a report of an external edit shows the conflict notice at once, without a save', async () => {
+  const fake = server('a');
+  const { autosave, states, time } = setup(fake);
+  fake.disk('changed elsewhere');
+  await autosave.diskChanged({ state: 'file', version: fake.state.version });
+  assert.equal(states.at(-1)?.kind, 'conflict');
+  assert.equal(autosave.stopped, true);
+  assert.deepEqual(fake.state.saves, []);
+  // Autosave stays stopped; the text is not written over the disk.
+  autosave.change('mine');
+  await time.advance(AUTOSAVE_DELAY * 2);
+  assert.equal(fake.state.text, 'changed elsewhere');
+});
+
+test('the report of the editor own save shows nothing', async () => {
+  const fake = server('a');
+  const { autosave, states } = setup(fake);
+  autosave.change('b');
+  await autosave.flush();
+  await autosave.diskChanged({ state: 'file', version: fake.state.version });
+  assert.deepEqual(states.map((state) => state.kind), ['saving', 'saved']);
+  assert.equal(autosave.stopped, false);
+});
+
+test('a report that arrives while the own save runs waits for it', async () => {
+  const fake = server('a');
+  const { autosave, states } = setup(fake);
+  autosave.change('b');
+  const saving = autosave.flush();
+  // The watcher is quicker than the answer of the save.
+  const reported = autosave.diskChanged({ state: 'file', version: 'v2' });
+  await Promise.all([saving, reported]);
+  assert.equal(autosave.stopped, false);
+  assert.ok(!states.some((state) => state.kind === 'conflict'));
+});
+
+test('a stale report is checked against the disk before the notice shows', async () => {
+  const fake = server('a');
+  const { autosave, states } = setup(fake);
+  autosave.change('b');
+  await autosave.flush();
+  await autosave.diskChanged({ state: 'file', version: 'v1' });
+  assert.ok(!states.some((state) => state.kind === 'conflict'));
+});
+
+test('a deleted file keeps the text and Save as new file writes it back', async () => {
+  const fake = server('a');
+  const time = clock();
+  /** @type {import('../src/editor/assets/autosave.js').AutosaveState[]} */
+  const states = [];
+  /** @type {string[]} */
+  const restored = [];
+  const autosave = createAutosave(
+    {
+      save: fake.save,
+      load: fake.load,
+      restore: async (text) => {
+        restored.push(text);
+        return { status: 200, version: 'v9' };
+      },
+      onState: (state) => states.push(state),
+      now: () => new Date(2026, 0, 5, 9, 7),
+      ...time,
+    },
+    { text: 'a', version: 'v1' },
+  );
+  autosave.change('my edit');
+  await autosave.diskChanged({ state: 'missing', reason: 'The post file was deleted.' });
+  assert.deepEqual(states.at(-1), { kind: 'missing', reason: 'The post file was deleted.' });
+  assert.equal(statusText(/** @type {any} */ (states.at(-1))), 'Not saved: The post file was deleted.');
+  assert.equal(autosave.stopped, true);
+  // No save goes to a file that is gone.
+  await time.advance(AUTOSAVE_DELAY * 2);
+  assert.deepEqual(fake.state.saves, []);
+  autosave.change('my edit, more');
+  await autosave.saveAsNew();
+  assert.deepEqual(restored, ['my edit, more']);
+  assert.equal(states.at(-1)?.kind, 'saved');
+  assert.equal(autosave.stopped, false);
+  // Later saves are based on the new file.
+  fake.state.version = 'v9';
+  autosave.change('after');
+  await autosave.flush();
+  assert.deepEqual(fake.state.saves, ['after']);
+});
+
+test('Save as new file shows the conflict notice when a file is back with other content', async () => {
+  const fake = server('a');
+  const states = /** @type {any[]} */ ([]);
+  const autosave = createAutosave(
+    { save: fake.save, load: fake.load, restore: async () => ({ status: 409, version: 'v7' }), onState: (state) => states.push(state), ...clock() },
+    { text: 'a', version: 'v1' },
+  );
+  await autosave.diskChanged({ state: 'missing', reason: 'gone' });
+  await autosave.saveAsNew();
+  assert.equal(states.at(-1).kind, 'conflict');
+  assert.equal(autosave.stopped, true);
+});

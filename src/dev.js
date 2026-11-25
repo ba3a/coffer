@@ -266,6 +266,8 @@ export async function startDev(options = {}) {
 
   /** @type {string | null} */
   const editorToken = options.edit ? generateToken() : null;
+  /** @type {ReturnType<typeof createEditorHandler>[]} */
+  const editors = [];
 
   /** @type {import('./serve.js').ServeOptions['transform']} */
   const transform = (body, contentType) =>
@@ -281,6 +283,25 @@ export async function startDev(options = {}) {
   const withEditor = (editor, next) => (request, response, url) =>
     editor(request, response, url) || next(request, response, url);
 
+  /**
+   * @param {string} token
+   * @param {string} siteId
+   */
+  const makeEditor = (token, siteId) => {
+    const initial = /** @type {import('./config.js').SiteConfig} */ (config.sites.find((site) => site.id === siteId));
+    const editor = createEditorHandler({
+      token,
+      // The configuration is read again on every build: a removed blog must show.
+      site: () => {
+        const current = config.sites.find((site) => site.id === siteId);
+        return current ?? { ...initial, id: siteId, blogs: [] };
+      },
+      root: config.dir,
+    });
+    editors.push(editor);
+    return editor;
+  };
+
   /** @type {Map<string, import('./serve.js').RunningServer>} */
   const servers = new Map();
   /** @type {DevSite[]} */
@@ -294,7 +315,7 @@ export async function startDev(options = {}) {
         dir: join(out, site.id),
         port: firstPort === 0 ? 0 : firstPort + index,
         host: options.host,
-        intercept: editorToken === null ? intercept : withEditor(createEditorHandler({ token: editorToken, site, root: config.dir }), intercept),
+        intercept: editorToken === null ? intercept : withEditor(makeEditor(editorToken, site.id), intercept),
         transform,
         headers: { 'Cache-Control': 'no-store' },
       });
@@ -373,6 +394,7 @@ export async function startDev(options = {}) {
       io.err(`Build failed${reason}:\n${failure}\nThe server keeps running; fix the problem and save.\n`);
     }
     notifyPages();
+    for (const editor of editors) editor.recheck();
   };
 
   /** @returns {Promise<void>} */
@@ -406,6 +428,7 @@ export async function startDev(options = {}) {
     });
     watcher.on('all', (_event, path) => {
       if (closed) return;
+      for (const editor of editors) editor.recheck();
       changed.push(relative(config.dir, path).split(sep).join('/') || path);
       if (timer !== null) clearTimeout(timer);
       timer = setTimeout(() => {
@@ -438,6 +461,7 @@ export async function startDev(options = {}) {
       clearInterval(heartbeat);
       await watcher?.close();
       await running;
+      for (const editor of editors) editor.close();
       for (const client of clients) client.end();
       clients.clear();
       await closeServers();
