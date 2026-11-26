@@ -8,6 +8,7 @@ import { NotFoundError, resolvePostFile } from './posts.js';
 import { postUrl } from '../build.js';
 import { createDiskEvents } from './events.js';
 import { listDeck } from './deck.js';
+import { resolveDeckFile, thumbnailOf } from './thumbs.js';
 import { problemsOfPost } from './problems.js';
 import { typesetTitleOf } from './title-preview.js';
 import { fieldProblems, mergeFrontMatter, readFrontMatter } from './front-matter.js';
@@ -254,6 +255,43 @@ async function deckApi(site, parts, response, root, head) {
       root,
     });
     reply(response, 200, 'application/json; charset=utf-8', head ? '' : JSON.stringify(deck));
+  } catch (error) {
+    if (error instanceof NotFoundError) json(response, 404, { error: error.message });
+    else if (error instanceof UnsafePathError || error instanceof URIError) json(response, 400, { error: error.message });
+    else json(response, 500, { error: error instanceof Error ? error.message : String(error) });
+  }
+}
+
+/**
+ * Answers `GET api/posts/{blog}/{slug}/images/{name}/thumb`: the thumbnail as WebP.
+ *
+ * @param {import('./list.js').ListSite} site
+ * @param {string[]} parts Blog id, slug and image name, still encoded.
+ * @param {import('node:http').ServerResponse} response
+ * @param {string} root Folder of the configuration file; the cache is below it.
+ * @param {boolean} head
+ */
+async function thumbApi(site, parts, response, root, head) {
+  try {
+    const [blogId, slug, name] = parts.map((part) => decodeURIComponent(part));
+    const found = resolvePostFile({ timezone: site.timezone, blogs: site.blogs ?? [] }, blogId, slug);
+    if (found.kind !== 'folder') throw new NotFoundError('A flat post has no images.');
+    let file;
+    try {
+      file = resolveDeckFile(found.dir, name);
+    } catch (error) {
+      if (error instanceof UnsafePathError) throw error;
+      throw new NotFoundError(`There is no image "${name}".`);
+    }
+    const thumb = await thumbnailOf({ file, cacheDir: join(root, '.cache') });
+    if (thumb === null) {
+      json(response, 404, { error: `"${name}" is not an image coffer accepts.` });
+      return;
+    }
+    reply(response, 200, 'image/webp', head ? '' : thumb.bytes, {
+      'Cache-Control': 'private, max-age=31536000, immutable',
+      ETag: `"${thumb.hash}"`,
+    });
   } catch (error) {
     if (error instanceof NotFoundError) json(response, 404, { error: error.message });
     else if (error instanceof UnsafePathError || error instanceof URIError) json(response, 400, { error: error.message });
@@ -544,6 +582,11 @@ export function createEditorHandler(options) {
     const apiImages = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/images$`));
     if (apiImages !== null && readOnly) {
       void deckApi(site, [apiImages[1], apiImages[2]], response, root, method === 'HEAD');
+      return true;
+    }
+    const apiThumb = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/images/([^/]+)/thumb$`));
+    if (apiThumb !== null && readOnly) {
+      void thumbApi(site, [apiThumb[1], apiThumb[2], apiThumb[3]], response, root, method === 'HEAD');
       return true;
     }
     const apiRestore = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/restore$`));
