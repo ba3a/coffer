@@ -1,0 +1,103 @@
+/**
+ * The insert of one image: the rules of the dialog and the Markdown it writes.
+ * Pure functions, no DOM; `insert-dom.js` binds them to the page.
+ */
+
+import { bodyStart } from './front-matter.js';
+
+/**
+ * @typedef {object} ImageFields
+ * @property {string} alt
+ * @property {boolean} decorative Writes `![]`.
+ * @property {string} file File name, as the post refers to it.
+ * @property {string} [caption] Becomes the quoted title.
+ */
+
+/**
+ * Why the fields cannot be inserted yet.
+ *
+ * @param {Pick<ImageFields, 'alt' | 'decorative'>} fields
+ * @returns {string | null} A message, or null when the fields are fine.
+ */
+export function insertError({ alt, decorative }) {
+  if (!decorative && alt.trim() === '') return 'Alt text is required. Tick Decorative for an image that needs none.';
+  return null;
+}
+
+/** @param {string} text */
+const oneLine = (text) => text.replace(/\s*[\r\n]+\s*/g, ' ').trim();
+
+/**
+ * The Markdown of one image: `![alt](file "caption")`. Alt text and caption are
+ * written as typed. Only the characters that would end them are escaped.
+ *
+ * @param {ImageFields} fields
+ * @returns {string}
+ */
+export function imageMarkdown({ alt, decorative, file, caption = '' }) {
+  const text = decorative ? '' : oneLine(alt).replace(/([[\]\\])/g, '\\$1');
+  const title = oneLine(caption).replace(/(["\\])/g, '\\$1');
+  const target = /[\s()<>]/.test(file) ? `<${file}>` : file;
+  return `![${text}](${target}${title === '' ? '' : ` "${title}"`})`;
+}
+
+/**
+ * The change that puts a block at a position as its own paragraph: a blank line
+ * before and after, where the text does not have one already. A position in the
+ * front matter moves to the start of the body.
+ *
+ * @param {string} text The whole document, with `\n` line ends.
+ * @param {number} requested Where the cursor is.
+ * @param {string} block The Markdown to insert.
+ * @returns {{ from: number, to: number, insert: string, cursor: number }} `cursor` is the position after the block.
+ */
+export function blockInsertion(text, requested, block) {
+  const position = Math.max(requested, bodyStart(text));
+  const before = text.slice(0, position);
+  const after = text.slice(position);
+  let head = '';
+  if (before !== '' && !before.endsWith('\n\n')) head = before.endsWith('\n') ? '\n' : '\n\n';
+  let tail = '\n\n';
+  if (after === '' || after.startsWith('\n')) tail = after.startsWith('\n\n') ? '' : '\n';
+  const insert = `${head}${block}${tail}`;
+  const end = position + head.length + block.length;
+  return { from: position, to: position, insert, cursor: end + (tail === '' ? 0 : tail.length) };
+}
+
+/**
+ * Where an image is used, for the dialog.
+ *
+ * @param {{ used: number[] }} card Lines of the post file, ascending.
+ * @returns {string | null} Null when the image is not used.
+ */
+export function usedWhere({ used }) {
+  if (used.length === 0) return null;
+  return used.length === 1
+    ? 'Already used on line ' + used[0] + '.'
+    : `Already used on lines ${used.slice(0, -1).join(', ')} and ${used[used.length - 1]}.`;
+}
+
+/**
+ * The selection of cards after a click.
+ *
+ * @param {object} options
+ * @param {string[]} options.selected Names selected now.
+ * @param {string | null} options.anchor Name of the last plain or toggled click.
+ * @param {string[]} options.order Names in the order they are shown.
+ * @param {string} options.name The clicked card.
+ * @param {boolean} [options.range] Shift: from the anchor to the card.
+ * @param {boolean} [options.toggle] Ctrl, Cmd or a tap: add or remove the card.
+ * @returns {{ selected: string[], anchor: string | null }}
+ */
+export function selectCard({ selected, anchor, order, name, range = false, toggle = false }) {
+  if (range && anchor !== null && order.includes(anchor)) {
+    const [from, to] = [order.indexOf(anchor), order.indexOf(name)].sort((a, b) => a - b);
+    const span = order.slice(from, to + 1);
+    return { selected: toggle ? [...new Set([...selected, ...span])] : span, anchor };
+  }
+  if (toggle) {
+    const next = selected.includes(name) ? selected.filter((item) => item !== name) : [...selected, name];
+    return { selected: next, anchor: name };
+  }
+  return { selected: [name], anchor: name };
+}

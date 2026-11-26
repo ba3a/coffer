@@ -85,6 +85,25 @@ export function smallestChange(before, after) {
 }
 
 /**
+ * Where the body starts: after the closing `---` line of the front matter. Reads
+ * the front matter like the build does (`src/editor/front-matter.js`, which
+ * needs the YAML parser and so cannot load in the browser).
+ *
+ * @param {string} text
+ * @returns {number} 0 when the text has no front matter.
+ */
+export function bodyStart(text) {
+  const bom = text.startsWith('﻿') ? 1 : 0;
+  const source = text.slice(bom);
+  const open = /^---[ \t]*\r?\n/.exec(source);
+  if (open === null) return 0;
+  const rest = source.slice(open[0].length);
+  const close = /^(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/m.exec(rest);
+  if (close === null) return 0;
+  return bom + open[0].length + close.index + close[0].length;
+}
+
+/**
  * @typedef {object} ControllerOptions
  * @property {(request: { text: string, form?: FormValues, more?: string }) => Promise<ServerAnswer>} call Asks the server to read or to merge.
  * @property {() => string} getText The whole text of the Markdown pane.

@@ -8,6 +8,7 @@ import { commentExtensions } from './comments.js';
 import { cursorPosition } from './problems.js';
 import { smallestChange } from './front-matter.js';
 import { hasFiles } from './deck.js';
+import { blockInsertion } from './insert.js';
 
 const replaced = Annotation.define();
 
@@ -114,6 +115,21 @@ export function mountSource({ parent, doc, onChange, onBlur, extensions = [] }) 
       const change = smallestChange(view.state.doc.toString(), text);
       if (change.from === change.to && change.insert === '') return;
       view.dispatch({ changes: change, userEvent: 'input.front-matter' });
+    },
+    /**
+     * Inserts a block as its own paragraph at the cursor. One edit, one undo step.
+     *
+     * @param {string} block
+     */
+    insertBlock(block) {
+      const change = blockInsertion(view.state.doc.toString(), view.state.selection.main.head, block);
+      view.dispatch({
+        changes: { from: change.from, to: change.to, insert: change.insert },
+        selection: { anchor: change.cursor },
+        scrollIntoView: true,
+        userEvent: 'input.insert-image',
+      });
+      view.focus();
     },
     focus: () => view.focus(),
     /**

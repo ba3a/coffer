@@ -1,3 +1,4 @@
+import { selectCard } from './insert.js';
 import { bindDrop, bindPaste, bindPicker, createDeck, markersOf, videoNote } from './deck.js';
 
 /**
@@ -58,15 +59,21 @@ function element(tag, className, text) {
  * @param {HTMLElement} options.root The deck section.
  * @param {HTMLIFrameElement | null} [options.frame] The preview frame; a drop on it adds to the deck too.
  * @param {(images: import('./deck.js').Card[]) => void} [options.onImages] Called with the cards after each change.
+ * @param {(card: import('./deck.js').Card) => void} [options.onInsert] Called when Insert is pressed with one card selected.
  */
-export function mountDeck({ api, root, frame = null, onImages = () => {} }) {
+export function mountDeck({ api, root, frame = null, onImages = () => {}, onInsert = () => {} }) {
   const strip = /** @type {HTMLElement} */ (root.querySelector('[data-deck-cards]'));
   const note = /** @type {HTMLElement} */ (root.querySelector('[data-deck-videos]'));
   const refusals = /** @type {HTMLElement} */ (root.querySelector('[data-deck-refusals]'));
   const picker = /** @type {HTMLInputElement} */ (root.querySelector('[data-deck-input]'));
   const add = /** @type {HTMLButtonElement} */ (root.querySelector('[data-deck-add]'));
+  const insert = /** @type {HTMLButtonElement} */ (root.querySelector('[data-deck-insert]'));
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let timer;
+  /** @type {string[]} */
+  let selected = [];
+  /** @type {string | null} */
+  let anchor = null;
 
   const deck = createDeck({
     send: xhrSender(`${api}/images`),
@@ -82,13 +89,41 @@ export function mountDeck({ api, root, frame = null, onImages = () => {} }) {
     },
   });
 
+  /** @param {string} name @param {{ range?: boolean, toggle?: boolean }} how */
+  function choose(name, how) {
+    ({ selected, anchor } = selectCard({ selected, anchor, order: deck.state.cards.map((card) => card.name), name, ...how }));
+    render(deck.state);
+  }
+
+  insert.addEventListener('click', () => {
+    const card = deck.state.cards.find((candidate) => candidate.name === selected[0]);
+    if (selected.length === 1 && card) onInsert(card);
+  });
+
   /** @param {DeckState} state */
   function render(state) {
     onImages(state.cards);
+    selected = selected.filter((name) => state.cards.some((card) => card.name === name));
+    insert.disabled = selected.length !== 1;
+    insert.title = selected.length > 1 ? 'Select one image to insert it' : '';
     const nodes = state.cards.map((card) => {
       const item = element('li', 'deck-card');
       item.dataset.name = card.name;
       if (state.highlight === card.name) item.classList.add('deck-highlight');
+      const picked = selected.includes(card.name);
+      item.classList.toggle('deck-selected', picked);
+      item.setAttribute('role', 'option');
+      item.setAttribute('aria-selected', String(picked));
+      item.tabIndex = 0;
+      item.addEventListener('click', (event) => {
+        const touch = /** @type {PointerEvent} */ (event).pointerType === 'touch';
+        choose(card.name, { range: event.shiftKey, toggle: event.ctrlKey || event.metaKey || touch });
+      });
+      item.addEventListener('keydown', (event) => {
+        if (event.key !== ' ' && event.key !== 'Enter') return;
+        event.preventDefault();
+        choose(card.name, { range: event.shiftKey, toggle: event.ctrlKey || event.metaKey });
+      });
       const image = /** @type {HTMLImageElement} */ (element('img', 'deck-thumb'));
       image.loading = 'lazy';
       image.alt = '';
@@ -114,7 +149,14 @@ export function mountDeck({ api, root, frame = null, onImages = () => {} }) {
       item.append(element('span', 'deck-name', upload.name), bar);
       nodes.push(item);
     }
+    const focused = strip.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement).dataset.name : undefined;
+    strip.setAttribute('role', 'listbox');
+    strip.setAttribute('aria-multiselectable', 'true');
     strip.replaceChildren(...nodes);
+    if (focused !== undefined) {
+      const again = nodes.find((node) => node.dataset.name === focused);
+      if (again) again.focus();
+    }
     const text = videoNote(state.videos);
     note.textContent = text ?? '';
     note.hidden = text === null;

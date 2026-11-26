@@ -82,3 +82,18 @@ h1 { font-size: 1.4rem; }
 .deck-videos { margin: 0; font-size: 0.8rem; opacity: 0.8; }
 .dropping .deck { outline: 2px dashed #2f6fdb; }
 @media (prefers-color-scheme: dark) { .deck-refusals { color: #ff8a80; } }
+
+.deck-card { cursor: pointer; }
+.deck-selected { background: #2f6fdb22; border-color: #2f6fdb; }
+
+.insert-dialog { max-width: min(30rem, 92vw); width: 100%; box-sizing: border-box; }
+.insert-dialog form { display: flex; flex-direction: column; gap: 0.6rem; }
+.insert-dialog label { display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.85rem; }
+.insert-dialog .insert-check { flex-direction: row; align-items: center; gap: 0.4rem; }
+.insert-dialog input[type="text"] { font: 0.95rem system-ui, sans-serif; padding: 0.3rem 0.4rem; }
+.insert-preview { width: 100%; max-height: 10rem; object-fit: contain; background: #8882; }
+.insert-error { color: #b00020; font-size: 0.85rem; margin: 0; }
+.insert-used { font-size: 0.85rem; margin: 0; }
+.insert-error[hidden], .insert-used[hidden] { display: none; }
+.insert-actions { display: flex; gap: 0.5rem; justify-content: flex-end; }
+@media (prefers-color-scheme: dark) { .insert-error { color: #ff8a80; } }

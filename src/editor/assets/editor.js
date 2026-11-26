@@ -7,6 +7,7 @@ import { showProblems } from './problems.js';
 import { createAutosave, keepMine, statusText } from './autosave.js';
 import { mountFrontMatterForm } from './front-matter-dom.js';
 import { mountDeck } from './deck-dom.js';
+import { openInsertDialog } from './insert-dom.js';
 import { imageWidgetExtensions, setImages } from './image-widgets.js';
 
 const config = JSON.parse(document.getElementById('coffer-config').textContent);
@@ -207,6 +208,12 @@ try {
     root: document.getElementById('deck'),
     frame,
     onImages: (cards) => source.view.dispatch({ effects: setImages.of(cards) }),
+    onInsert: (card) =>
+      openInsertDialog({
+        card,
+        thumbUrl: `${api}/images/${encodeURIComponent(card.name)}/thumb`,
+        onInsert: (markdown) => source.insertBlock(markdown),
+      }),
   });
   attachSync = setUpScrollSync(source, frame);
   if (frame.contentWindow && frame.contentDocument?.readyState === 'complete') attachSync(frame.contentWindow);

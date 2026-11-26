@@ -454,7 +454,7 @@ ${badge ? `<span class="badge">${escapeHtml(badge)}</span>` : ''}
 </aside>
 </div>
 <section id="deck" class="deck" aria-label="Deck">
-<div class="deck-head"><strong>Deck</strong> <button type="button" data-deck-add>+ Add images</button><input type="file" data-deck-input multiple hidden accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"></div>
+<div class="deck-head"><strong>Deck</strong> <button type="button" data-deck-add>+ Add images</button> <button type="button" data-deck-insert disabled>Insert</button><input type="file" data-deck-input multiple hidden accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"></div>
 <ul data-deck-refusals class="deck-refusals" role="alert" hidden></ul>
 <ul data-deck-cards class="deck-cards"></ul>
 <p data-deck-videos class="deck-videos" hidden></p>
