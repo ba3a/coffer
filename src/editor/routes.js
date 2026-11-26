@@ -7,6 +7,7 @@ import { listEditorPosts } from './list.js';
 import { NotFoundError, resolvePostFile } from './posts.js';
 import { postUrl } from '../build.js';
 import { createDiskEvents } from './events.js';
+import { listDeck } from './deck.js';
 import { problemsOfPost } from './problems.js';
 import { typesetTitleOf } from './title-preview.js';
 import { fieldProblems, mergeFrontMatter, readFrontMatter } from './front-matter.js';
@@ -228,6 +229,34 @@ async function frontMatterApi(site, parts, request, response) {
     if (error instanceof NotFoundError) json(response, 404, { error: error.message });
     else if (error instanceof UnsafePathError || error instanceof URIError) json(response, 400, { error: error.message });
     else if (error instanceof BodyError) json(response, error.status, { error: error.message });
+    else json(response, 500, { error: error instanceof Error ? error.message : String(error) });
+  }
+}
+
+/**
+ * Answers `GET api/posts/{blog}/{slug}/images`: the deck of the post, as
+ * `{ images, videos }`.
+ *
+ * @param {import('./list.js').ListSite & { location?: { default: string, camera: string } }} site
+ * @param {string[]} parts Blog id and slug, still encoded.
+ * @param {import('node:http').ServerResponse} response
+ * @param {string} root
+ * @param {boolean} head
+ */
+async function deckApi(site, parts, response, root, head) {
+  try {
+    const [blogId, slug] = parts.map((part) => decodeURIComponent(part));
+    const found = resolvePostFile({ timezone: site.timezone, blogs: site.blogs ?? [] }, blogId, slug);
+    const deck = await listDeck({
+      source: { file: found.file, slug: found.slug, kind: found.kind, dir: found.dir },
+      site,
+      blogDir: found.blog.dir,
+      root,
+    });
+    reply(response, 200, 'application/json; charset=utf-8', head ? '' : JSON.stringify(deck));
+  } catch (error) {
+    if (error instanceof NotFoundError) json(response, 404, { error: error.message });
+    else if (error instanceof UnsafePathError || error instanceof URIError) json(response, 400, { error: error.message });
     else json(response, 500, { error: error instanceof Error ? error.message : String(error) });
   }
 }
@@ -510,6 +539,11 @@ export function createEditorHandler(options) {
         if (error instanceof UnsafePathError || error instanceof URIError) json(response, 400, { error: error.message });
         else throw error;
       }
+      return true;
+    }
+    const apiImages = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/images$`));
+    if (apiImages !== null && readOnly) {
+      void deckApi(site, [apiImages[1], apiImages[2]], response, root, method === 'HEAD');
       return true;
     }
     const apiRestore = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/restore$`));
