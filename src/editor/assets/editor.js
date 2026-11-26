@@ -65,6 +65,46 @@ async function renameImage(name, to) {
   return body.name;
 }
 
+/**
+ * Sets or removes the cover on the server. The text is saved first; the answer
+ * carries the new text, and the form reads it again.
+ *
+ * @param {string | null} name
+ */
+async function setCover(name) {
+  await form.flush();
+  await autosave.flush();
+  if (autosave.stopped) throw new Error('The file changed on disk. Resolve that first.');
+  const response = await fetch(`${api}/cover`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-Coffer-Editor': '1' },
+    body: JSON.stringify({ name, baseVersion: autosave.version }),
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error ?? (response.status === 409 ? 'The file changed on disk. Reload the editor.' : `The server answered ${response.status}`));
+  autosave.adopt(body.text, body.version);
+  source.setSavedText(body.text);
+  void form.load();
+}
+
+/**
+ * Deletes an image file. The server refuses while the post uses it.
+ *
+ * @param {string} name
+ */
+async function deleteImage(name) {
+  await form.flush();
+  await autosave.flush();
+  const response = await fetch(`${api}/images/${encodeURIComponent(name)}`, {
+    method: 'DELETE',
+    credentials: 'same-origin',
+    headers: { 'X-Coffer-Editor': '1' },
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error ?? `The server answered ${response.status}`);
+}
+
 async function frontMatter(request) {
   const response = await fetch(`${api}/front-matter`, {
     method: 'POST',
@@ -235,6 +275,8 @@ try {
     api,
     root: document.getElementById('deck'),
     frame,
+    onCover: setCover,
+    onDelete: deleteImage,
     onImages: (cards) => source.view.dispatch({ effects: setImages.of(cards) }),
     onInsert: (cards) =>
       openInsertDialog({

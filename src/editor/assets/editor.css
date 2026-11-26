@@ -103,3 +103,11 @@ h1 { font-size: 1.4rem; }
 .insert-handle { display: flex; gap: 0.3rem; justify-content: flex-end; }
 .insert-handle[hidden], .insert-mode[hidden] { display: none; }
 .insert-mode { display: flex; gap: 1rem; border: 0; padding: 0; margin: 0; }
+
+.deck-card { position: relative; }
+.deck-menu { position: absolute; top: 2px; right: 2px; }
+.deck-menu-button { padding: 0 6px; line-height: 1.2; }
+.deck-menu-list { position: absolute; right: 0; z-index: 5; display: flex; flex-direction: column; min-width: 9em; background: Canvas; color: CanvasText; border: 1px solid GrayText; border-radius: 4px; }
+.deck-menu-list[hidden] { display: none; }
+.deck-menu-item { text-align: left; border: 0; background: none; color: inherit; padding: 4px 8px; cursor: pointer; }
+.deck-menu-item:hover, .deck-menu-item:focus { background: Highlight; color: HighlightText; }

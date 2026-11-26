@@ -1,5 +1,5 @@
 import { selectCard } from './insert.js';
-import { bindDrop, bindPaste, bindPicker, createDeck, markersOf, videoNote } from './deck.js';
+import { bindDrop, bindPaste, bindPicker, createDeck, markersOf, menuItems, runMenuAction, videoNote } from './deck.js';
 
 /**
  * The deck on the editor page. The browser code only; the logic is in `deck.js`.
@@ -59,9 +59,11 @@ function element(tag, className, text) {
  * @param {HTMLElement} options.root The deck section.
  * @param {HTMLIFrameElement | null} [options.frame] The preview frame; a drop on it adds to the deck too.
  * @param {(images: import('./deck.js').Card[]) => void} [options.onImages] Called with the cards after each change.
+ * @param {(name: string | null) => Promise<void>} [options.onCover] Sets the cover to the image, or removes it with null; rejects with the reason.
+ * @param {(name: string) => Promise<void>} [options.onDelete] Deletes the image file; rejects with the reason.
  * @param {(cards: import('./deck.js').Card[]) => void} [options.onInsert] Called when Insert is pressed, with the selected cards in the order they were chosen.
  */
-export function mountDeck({ api, root, frame = null, onImages = () => {}, onInsert = () => {} }) {
+export function mountDeck({ api, root, frame = null, onImages = () => {}, onInsert = () => {}, onCover = async () => {}, onDelete = async () => {} }) {
   const strip = /** @type {HTMLElement} */ (root.querySelector('[data-deck-cards]'));
   const note = /** @type {HTMLElement} */ (root.querySelector('[data-deck-videos]'));
   const refusals = /** @type {HTMLElement} */ (root.querySelector('[data-deck-refusals]'));
@@ -100,6 +102,44 @@ export function mountDeck({ api, root, frame = null, onImages = () => {}, onInse
     if (cards.length > 0) onInsert(cards);
   });
 
+  /** @param {import('./deck.js').Card} card */
+  function menuOf(card) {
+    const menu = element('span', 'deck-menu');
+    const button = element('button', 'deck-menu-button', '⋯');
+    button.setAttribute('type', 'button');
+    button.setAttribute('aria-label', `Actions for ${card.name}`);
+    button.setAttribute('aria-haspopup', 'true');
+    const list = element('span', 'deck-menu-list');
+    list.setAttribute('role', 'menu');
+    list.hidden = true;
+    for (const entry of menuItems(card)) {
+      const choice = element('button', 'deck-menu-item', entry.label);
+      choice.setAttribute('type', 'button');
+      choice.setAttribute('role', 'menuitem');
+      choice.dataset.action = entry.id;
+      choice.addEventListener('click', (event) => {
+        event.stopPropagation();
+        list.hidden = true;
+        void runMenuAction(deck, card, entry.id, { onCover, onDelete, confirm: (message) => window.confirm(message) });
+      });
+      list.append(choice);
+    }
+    button.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const open = list.hidden;
+      closeMenus();
+      list.hidden = !open;
+    });
+    button.addEventListener('keydown', (event) => event.stopPropagation());
+    list.addEventListener('keydown', (event) => event.stopPropagation());
+    menu.append(button, list);
+    return menu;
+  }
+
+  function closeMenus() {
+    for (const list of strip.querySelectorAll('.deck-menu-list')) /** @type {HTMLElement} */ (list).hidden = true;
+  }
+
   /** @param {DeckState} state */
   function render(state) {
     onImages(state.cards);
@@ -135,7 +175,7 @@ export function mountDeck({ api, root, frame = null, onImages = () => {}, onInse
         mark.dataset.marker = marker.toLowerCase();
         marks.append(mark);
       }
-      item.append(image, name, marks);
+      item.append(image, name, marks, menuOf(card));
       return item;
     });
     for (const upload of state.uploads) {
@@ -177,6 +217,7 @@ export function mountDeck({ api, root, frame = null, onImages = () => {}, onInse
     }
   }
 
+  document.addEventListener('click', closeMenus);
   bindPicker(picker, add, deck);
   const page = { dropping: (/** @type {boolean} */ on) => document.body.classList.toggle('dropping', on) };
   bindDrop(document, deck, page);

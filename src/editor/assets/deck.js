@@ -213,6 +213,11 @@ export function createDeck({ send, load, onChange, onError = () => {} }) {
       });
       return running;
     },
+    /** @param {string} message A refusal of a deck action, shown with the upload refusals. */
+    refuse(message) {
+      state.refusals.push({ id: nextId++, message });
+      changed();
+    },
     clearHighlight() {
       state.highlight = null;
       changed();
@@ -223,6 +228,42 @@ export function createDeck({ send, load, onChange, onError = () => {} }) {
       changed();
     },
   };
+}
+
+/**
+ * The entries of a card's menu, in order.
+ *
+ * @param {Card} card
+ * @returns {{ id: 'cover' | 'uncover' | 'delete', label: string }[]}
+ */
+export function menuItems(card) {
+  return [
+    card.cover ? { id: 'uncover', label: 'Remove as cover' } : { id: 'cover', label: 'Set as cover' },
+    { id: 'delete', label: 'Delete' },
+  ];
+}
+
+/**
+ * Runs a menu entry. A rejection of the server is shown as a refusal of the
+ * deck; a delete asks first, and both actions read the deck again.
+ *
+ * @param {{ refuse: (message: string) => void, refresh: () => Promise<unknown> }} deck
+ * @param {Card} card
+ * @param {'cover' | 'uncover' | 'delete'} id
+ * @param {{ onCover: (name: string | null) => Promise<void>, onDelete: (name: string) => Promise<void>, confirm: (message: string) => boolean }} actions
+ * @returns {Promise<boolean>} True when the action ran.
+ */
+export async function runMenuAction(deck, card, id, { onCover, onDelete, confirm }) {
+  if (id === 'delete' && !confirm(`Delete ${card.name}? The file is removed and this cannot be undone.`)) return false;
+  try {
+    if (id === 'delete') await onDelete(card.name);
+    else await onCover(id === 'cover' ? card.name : null);
+  } catch (error) {
+    deck.refuse(error instanceof Error ? error.message : String(error));
+    return false;
+  }
+  await deck.refresh();
+  return true;
 }
 
 /**

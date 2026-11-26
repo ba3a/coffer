@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { bindDrop, bindPaste, bindPicker, createDeck, filesOf, hasFiles, markersOf, pastedFiles, sortCards, uploadName, videoNote } from '../../src/editor/assets/deck.js';
+import { bindDrop, bindPaste, bindPicker, createDeck, filesOf, hasFiles, markersOf, menuItems, pastedFiles, runMenuAction, sortCards, uploadName, videoNote } from '../../src/editor/assets/deck.js';
 import { startDev } from '../../src/dev.js';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -232,4 +232,32 @@ test('the Markdown pane skips a file drop and leaves it to the deck', async () =
   assert.equal(prevented, 1);
   assert.equal(skipFileDrop(event(['text/plain'])), false);
   assert.equal(prevented, 1);
+});
+
+test('the card menu offers cover or remove-as-cover, and delete', () => {
+  assert.deepEqual(menuItems(/** @type {any} */ ({ cover: false })).map((i) => i.id), ['cover', 'delete']);
+  assert.deepEqual(menuItems(/** @type {any} */ ({ cover: true })).map((i) => i.id), ['uncover', 'delete']);
+});
+
+test('menu actions call the handlers, refresh, and show a rejection', async () => {
+  /** @type {any[]} */
+  const calls = [];
+  const deck = { refuse: (/** @type {string} */ m) => calls.push(['refuse', m]), refresh: async () => calls.push(['refresh']) };
+  const card = /** @type {any} */ ({ name: 'a.jpg' });
+  const on = (/** @type {object} */ over = {}) => ({
+    onCover: async (/** @type {string | null} */ n) => void calls.push(['cover', n]),
+    onDelete: async (/** @type {string} */ n) => void calls.push(['delete', n]),
+    confirm: () => true,
+    ...over,
+  });
+  assert.equal(await runMenuAction(deck, card, 'cover', on()), true);
+  assert.equal(await runMenuAction(deck, card, 'uncover', on()), true);
+  assert.equal(await runMenuAction(deck, card, 'delete', on()), true);
+  assert.deepEqual(calls, [['cover', 'a.jpg'], ['refresh'], ['cover', null], ['refresh'], ['delete', 'a.jpg'], ['refresh']]);
+  calls.length = 0;
+  assert.equal(await runMenuAction(deck, card, 'delete', on({ confirm: () => false })), false);
+  assert.deepEqual(calls, []);
+  const refused = on({ onDelete: async () => { throw new Error('used at line 3'); } });
+  assert.equal(await runMenuAction(deck, card, 'delete', refused), false);
+  assert.deepEqual(calls, [['refuse', 'used at line 3']]);
 });

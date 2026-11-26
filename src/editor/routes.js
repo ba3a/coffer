@@ -8,7 +8,8 @@ import { NotFoundError, resolvePostFile } from './posts.js';
 import { postUrl } from '../build.js';
 import { createDiskEvents } from './events.js';
 import { listDeck } from './deck.js';
-import { renameImageApi, uploadImage } from './api-images.js';
+import { coverApi, deleteImageApi, renameImageApi, uploadImage } from './api-images.js';
+import { ImageActionError } from './image-actions.js';
 import { RenameError } from './rename.js';
 import { UploadError } from './upload.js';
 import { resolveDeckFile, thumbnailOf } from './thumbs.js';
@@ -317,6 +318,62 @@ async function renameApi(site, parts, request, response) {
     else if (error instanceof BodyError) json(response, error.status, { error: error.message });
     else json(response, 500, { error: error instanceof Error ? error.message : String(error) });
   }
+}
+
+/**
+ * Answers `POST api/posts/{blog}/{slug}/cover`: `{ name, baseVersion }`.
+ *
+ * @param {import('./list.js').ListSite} site
+ * @param {string[]} parts Blog id and slug, still encoded.
+ * @param {import('node:http').IncomingMessage} request
+ * @param {import('node:http').ServerResponse} response
+ */
+async function coverRoute(site, parts, request, response) {
+  try {
+    const [blogId, slug] = parts.map((part) => decodeURIComponent(part));
+    let data;
+    try {
+      data = JSON.parse((await readBody(request)).toString('utf8'));
+    } catch (error) {
+      if (error instanceof BodyError) throw error;
+      throw new BodyError(400, 'The body is not valid JSON.');
+    }
+    if (data === null || typeof data !== 'object') throw new BodyError(400, 'The body needs "name" and "baseVersion".');
+    const { status, body } = coverApi({ site, blogId, slug, data });
+    json(response, status, body);
+  } catch (error) {
+    sendActionError(response, error);
+  }
+}
+
+/**
+ * Answers `DELETE api/posts/{blog}/{slug}/images/{name}`.
+ *
+ * @param {import('./list.js').ListSite} site
+ * @param {string[]} parts Blog id, slug and image name, still encoded.
+ * @param {import('node:http').ServerResponse} response
+ * @param {string} root
+ */
+async function deleteRoute(site, parts, response, root) {
+  try {
+    const [blogId, slug, name] = parts.map((part) => decodeURIComponent(part));
+    const { status, body } = await deleteImageApi({ site, blogId, slug, name, root });
+    json(response, status, body);
+  } catch (error) {
+    sendActionError(response, error);
+  }
+}
+
+/**
+ * @param {import('node:http').ServerResponse} response
+ * @param {unknown} error
+ */
+function sendActionError(response, error) {
+  if (error instanceof ImageActionError) json(response, error.status, { error: error.message, ...error.extra });
+  else if (error instanceof NotFoundError) json(response, 404, { error: error.message });
+  else if (error instanceof UnsafePathError || error instanceof URIError) json(response, 400, { error: error.message });
+  else if (error instanceof BodyError) json(response, error.status, { error: error.message });
+  else json(response, 500, { error: error instanceof Error ? error.message : String(error) });
 }
 
 /**
@@ -660,6 +717,16 @@ export function createEditorHandler(options) {
     const apiRename = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/images/([^/]+)/rename$`));
     if (apiRename !== null && method === 'POST') {
       void renameApi(site, [apiRename[1], apiRename[2], apiRename[3]], request, response);
+      return true;
+    }
+    const apiDelete = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/images/([^/]+)$`));
+    if (apiDelete !== null && method === 'DELETE') {
+      void deleteRoute(site, [apiDelete[1], apiDelete[2], apiDelete[3]], response, root);
+      return true;
+    }
+    const apiCover = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/cover$`));
+    if (apiCover !== null && method === 'POST') {
+      void coverRoute(site, [apiCover[1], apiCover[2]], request, response);
       return true;
     }
     const apiRestore = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/restore$`));

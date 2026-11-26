@@ -245,3 +245,30 @@ export function fieldProblems(problems) {
     return { field: 'more', message };
   });
 }
+
+/**
+ * Sets or removes one top-level key of the front matter, keeping the rest of
+ * the YAML (comments, order) and the line ends of the text.
+ *
+ * @param {string} text The post text.
+ * @param {string} key
+ * @param {string | null} value The new value; null removes the key.
+ * @returns {string | null} The new text; null when the YAML is not a mapping that can be edited.
+ */
+export function setFrontMatterKey(text, key, value) {
+  const parts = split(text);
+  if (parts === undefined) return null;
+  const document = parseDocument(parts.yaml, { uniqueKeys: false });
+  const contents = document.contents;
+  if (document.errors.length > 0 || (contents !== null && (!isMap(contents) || contents.flow === true))) return null;
+  if (value === null) {
+    if (contents === null) return text;
+    document.delete(key);
+  } else {
+    document.set(key, value);
+  }
+  let yaml = document.contents === null || (isMap(document.contents) && document.contents.items.length === 0) ? '' : document.toString({ lineWidth: 0 });
+  if (yaml !== '' && !yaml.endsWith('\n')) yaml += '\n';
+  if (parts.open.includes('\r\n')) yaml = yaml.replace(/\r?\n/g, '\r\n');
+  return `${parts.open}${yaml}${parts.close}${parts.body}`;
+}
