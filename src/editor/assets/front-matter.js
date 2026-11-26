@@ -30,6 +30,7 @@ export const FIELDS = Object.freeze(['title', 'date', 'tags', 'summary', 'draft'
  * @property {FormValues} form
  * @property {string} more
  * @property {FieldProblem[]} problems
+ * @property {string} typesetTitle The title as the page shows it; empty when there is none.
  */
 
 /**
@@ -39,7 +40,19 @@ export const FIELDS = Object.freeze(['title', 'date', 'tags', 'summary', 'draft'
  * @property {FormValues} form
  * @property {string} more
  * @property {FieldProblem[]} problems
+ * @property {string} [typesetTitle]
  */
+
+/**
+ * The muted line under the title field.
+ *
+ * @param {FormState} state
+ * @returns {string} The typeset title, or an empty string when it equals the typed title (the line is hidden then).
+ */
+export function typesetLine(state) {
+  const shown = state.typesetTitle;
+  return shown === '' || shown === state.form.title.trim() || shown === state.form.title ? '' : shown;
+}
 
 /**
  * Sorts problems under their field.
@@ -99,6 +112,7 @@ export function createFrontMatterForm(options) {
     form: { title: '', date: '', tags: '', summary: '', draft: false },
     more: '',
     problems: [],
+    typesetTitle: '',
   };
   /** @type {any} */
   let timer = null;
@@ -111,7 +125,13 @@ export function createFrontMatterForm(options) {
 
   /** @param {ServerAnswer} answer */
   const take = (answer) => {
-    state = { parsed: answer.parsed, form: answer.form, more: answer.more, problems: answer.problems };
+    state = {
+      parsed: answer.parsed,
+      form: answer.form,
+      more: answer.more,
+      problems: answer.problems,
+      typesetTitle: answer.typesetTitle ?? '',
+    };
   };
 
   /** Reads the form values and the other YAML out of the text of the pane. */
@@ -160,7 +180,7 @@ export function createFrontMatterForm(options) {
       }
     }
     // The fields keep what was typed; only the problems are new.
-    state = { ...state, problems: answer.problems };
+    state = { ...state, problems: answer.problems, typesetTitle: answer.typesetTitle ?? '' };
     render(state, 'form');
   }
 

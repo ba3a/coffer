@@ -1,4 +1,4 @@
-import { FIELDS, createFrontMatterForm, groupProblems } from './front-matter.js';
+import { FIELDS, createFrontMatterForm, groupProblems, typesetLine } from './front-matter.js';
 
 /**
  * The fields of the front matter form on the editor page. The browser code
@@ -25,7 +25,8 @@ export function mountFrontMatterForm({ root, call, getText, replaceText, onError
   /** @param {string} field */
   const input = (field) => /** @type {HTMLInputElement} */ (root.querySelector(`[data-field="${field}"]`));
   const more = /** @type {HTMLTextAreaElement} */ (root.querySelector('[data-field="more"]'));
-  const top = /** @type {HTMLElement} */ (root.querySelector('[data-fm-errors]'));
+  const typeset = /** @type {HTMLElement} */ (root.querySelector('[data-typeset-title]'));
+  const top =/** @type {HTMLElement} */ (root.querySelector('[data-fm-errors]'));
   const errorBoxes = /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll('[data-error-for]'));
   const details = /** @type {HTMLDetailsElement | null} */ (root.querySelector('[data-fm-more]'));
 
@@ -44,6 +45,9 @@ export function mountFrontMatterForm({ root, call, getText, replaceText, onError
       if (more.value !== state.more) more.value = state.more;
     }
     for (const element of [...FIELDS.map(input), more]) element.disabled = !state.parsed;
+    const line = typesetLine(state);
+    typeset.textContent = line;
+    typeset.hidden = line === '';
     const { all, byField } = groupProblems(state.problems);
     for (const box of errorBoxes) {
       const messages = byField[/** @type {string} */ (box.dataset.errorFor)] ?? [];

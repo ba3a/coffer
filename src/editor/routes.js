@@ -8,6 +8,7 @@ import { NotFoundError, resolvePostFile } from './posts.js';
 import { postUrl } from '../build.js';
 import { createDiskEvents } from './events.js';
 import { problemsOfPost } from './problems.js';
+import { typesetTitleOf } from './title-preview.js';
 import { fieldProblems, mergeFrontMatter, readFrontMatter } from './front-matter.js';
 import { loadPost, problemsOf as textProblems, restorePost, savePost, versionOf } from './save.js';
 import { UnsafePathError, assertInside, assertSafeName } from './safe-path.js';
@@ -186,7 +187,7 @@ async function restoreApi(site, parts, request, response, known) {
 }
 
 /**
- * Answers `POST api/posts/{blog}/{slug}/front-matter`. With `text` alone it
+ * Answers `POST api/posts/{blog}/{slug}/front-matter`. The answer also has `typesetTitle`, the title as the page shows it. With `text` alone it
  * reads the form values and the other YAML out of the text. With `form` and
  * `more` as well it writes them into the text and returns the new text. Both
  * answer with the problems of the text, found by `parsePostSource`, sorted by
@@ -221,6 +222,7 @@ async function frontMatterApi(site, parts, request, response) {
       text,
       ...readFrontMatter(text),
       problems: fieldProblems(textProblems(source, text, site.timezone)),
+      typesetTitle: typesetTitleOf(site, blogId, source, text, site.timezone),
     });
   } catch (error) {
     if (error instanceof NotFoundError) json(response, 404, { error: error.message });
@@ -321,7 +323,7 @@ ${badge ? `<span class="badge">${escapeHtml(badge)}</span>` : ''}
 <section id="front-matter" class="front-matter" aria-label="Front matter">
 <ul data-fm-errors class="fm-errors" role="alert" aria-label="Problems of the front matter" hidden></ul>
 <div class="fm-fields">
-<label class="fm-field fm-title">Title <input type="text" data-field="title" autocomplete="off" disabled><span class="fm-error" data-error-for="title" hidden></span></label>
+<label class="fm-field fm-title">Title <input type="text" data-field="title" autocomplete="off" disabled><span class="fm-typeset" data-typeset-title aria-label="Title as the page shows it" hidden></span><span class="fm-error" data-error-for="title" hidden></span></label>
 <label class="fm-field">Date <input type="text" data-field="date" placeholder="YYYY-MM-DD HH:mm" autocomplete="off" disabled><span class="fm-error" data-error-for="date" hidden></span></label>
 <label class="fm-field">Tags <input type="text" data-field="tags" placeholder="woodworking/boxes, joinery" autocomplete="off" disabled><span class="fm-error" data-error-for="tags" hidden></span></label>
 <label class="fm-field fm-summary">Summary <input type="text" data-field="summary" autocomplete="off" disabled><span class="fm-error" data-error-for="summary" hidden></span></label>
