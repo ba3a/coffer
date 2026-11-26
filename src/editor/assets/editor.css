@@ -97,3 +97,9 @@ h1 { font-size: 1.4rem; }
 .insert-error[hidden], .insert-used[hidden] { display: none; }
 .insert-actions { display: flex; gap: 0.5rem; justify-content: flex-end; }
 @media (prefers-color-scheme: dark) { .insert-error { color: #ff8a80; } }
+.insert-rows { display: flex; flex-direction: column; gap: 0.8rem; max-height: 60vh; overflow-y: auto; }
+.insert-row { display: flex; flex-direction: column; gap: 0.4rem; margin: 0; padding: 0.5rem; border: 1px solid #8884; border-radius: 4px; }
+.insert-row[draggable="true"] { cursor: grab; }
+.insert-handle { display: flex; gap: 0.3rem; justify-content: flex-end; }
+.insert-handle[hidden], .insert-mode[hidden] { display: none; }
+.insert-mode { display: flex; gap: 1rem; border: 0; padding: 0; margin: 0; }

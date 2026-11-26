@@ -59,7 +59,7 @@ function element(tag, className, text) {
  * @param {HTMLElement} options.root The deck section.
  * @param {HTMLIFrameElement | null} [options.frame] The preview frame; a drop on it adds to the deck too.
  * @param {(images: import('./deck.js').Card[]) => void} [options.onImages] Called with the cards after each change.
- * @param {(card: import('./deck.js').Card) => void} [options.onInsert] Called when Insert is pressed with one card selected.
+ * @param {(cards: import('./deck.js').Card[]) => void} [options.onInsert] Called when Insert is pressed, with the selected cards in the order they were chosen.
  */
 export function mountDeck({ api, root, frame = null, onImages = () => {}, onInsert = () => {} }) {
   const strip = /** @type {HTMLElement} */ (root.querySelector('[data-deck-cards]'));
@@ -96,16 +96,15 @@ export function mountDeck({ api, root, frame = null, onImages = () => {}, onInse
   }
 
   insert.addEventListener('click', () => {
-    const card = deck.state.cards.find((candidate) => candidate.name === selected[0]);
-    if (selected.length === 1 && card) onInsert(card);
+    const cards = selected.flatMap((name) => deck.state.cards.filter((card) => card.name === name));
+    if (cards.length > 0) onInsert(cards);
   });
 
   /** @param {DeckState} state */
   function render(state) {
     onImages(state.cards);
     selected = selected.filter((name) => state.cards.some((card) => card.name === name));
-    insert.disabled = selected.length !== 1;
-    insert.title = selected.length > 1 ? 'Select one image to insert it' : '';
+    insert.disabled = selected.length === 0;
     const nodes = state.cards.map((card) => {
       const item = element('li', 'deck-card');
       item.dataset.name = card.name;

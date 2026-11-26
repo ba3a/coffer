@@ -1,9 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { EditorSelection } from '@codemirror/state';
 import { undo } from '@codemirror/commands';
 
-import { blockInsertion, imageMarkdown, insertError, selectCard, usedWhere } from '../../src/editor/assets/insert.js';
+import { buildSites } from '../../src/build.js';
+import { loadConfig } from '../../src/config.js';
+import { blockInsertion, imageMarkdown, insertError, moveItem, multiMarkdown, selectCard, usedWhere } from '../../src/editor/assets/insert.js';
 import { createSourceState } from '../../src/editor/assets/source.js';
 
 test('alt text is required unless the image is decorative', () => {
@@ -81,4 +87,90 @@ test('cards are selected by click, Shift and Ctrl or tap', () => {
   assert.deepEqual(s.selected, ['b', 'd']);
   s = selectCard({ ...s, order, name: 'a' });
   assert.deepEqual(s.selected, ['a']);
+});
+
+const BS = String.fromCharCode(92);
+const MIST = { alt: 'Mist in the valley below the camp.', decorative: false, file: 'mist.jpg', caption: 'Six in the morning.' };
+const TENT = { alt: 'The tent, from inside.', decorative: false, file: 'tent.jpg' };
+
+test('a carousel is exactly the block of the spec', () => {
+  assert.equal(
+    multiMarkdown({ mode: 'carousel', name: 'Day two on the ridge', images: [MIST, TENT] }),
+    [
+      ':::carousel[Day two on the ridge]',
+      '![Mist in the valley below the camp.](mist.jpg "Six in the morning.")',
+      '',
+      '![The tent, from inside.](tent.jpg)',
+      ':::',
+    ].join('\n'),
+  );
+});
+
+test('a carousel without a name has no brackets, and a name is escaped', () => {
+  assert.equal(multiMarkdown({ mode: 'carousel', name: '  ', images: [MIST, TENT] }).split('\n')[0], ':::carousel');
+  assert.equal(multiMarkdown({ mode: 'carousel', name: 'a [b]', images: [MIST, TENT] }).split('\n')[0], ':::carousel[a ' + BS + '[b' + BS + ']]');
+});
+
+test('separate images are one paragraph each', () => {
+  assert.equal(
+    multiMarkdown({ mode: 'separate', name: 'ignored', images: [MIST, TENT] }),
+    '![Mist in the valley below the camp.](mist.jpg "Six in the morning.")\n\n![The tent, from inside.](tent.jpg)',
+  );
+});
+
+test('rows move before the insert and the output follows their order', () => {
+  assert.deepEqual(moveItem(['a', 'b', 'c'], 0, 2), ['b', 'c', 'a']);
+  assert.deepEqual(moveItem(['a', 'b', 'c'], 2, 0), ['c', 'a', 'b']);
+  assert.deepEqual(moveItem(['a', 'b', 'c'], 1, 9), ['a', 'c', 'b']);
+  assert.deepEqual(moveItem(['a', 'b'], 5, 0), ['a', 'b']);
+  const moved = moveItem([MIST, TENT], 1, 0);
+  assert.deepEqual(multiMarkdown({ mode: 'carousel', images: moved }).split('\n'), [
+    ':::carousel',
+    '![The tent, from inside.](tent.jpg)',
+    '',
+    '![Mist in the valley below the camp.](mist.jpg "Six in the morning.")',
+    ':::',
+  ]);
+});
+
+test('a carousel goes in as its own block, in one undo step', () => {
+  let state = createSourceState('One.\n\nTwo.');
+  const block = multiMarkdown({ mode: 'carousel', name: 'Day', images: [MIST, TENT] });
+  const r = blockInsertion(state.doc.toString(), 6, block);
+  state = state.update({ changes: { from: r.from, to: r.to, insert: r.insert }, userEvent: 'input.insert-image' }).state;
+  assert.equal(state.doc.toString(), `One.\n\n${block}\n\nTwo.`);
+  undo({ state, dispatch: (tr) => (state = tr.state) });
+  assert.equal(state.doc.toString(), 'One.\n\nTwo.');
+});
+
+test('the example site builds with the inserted Markdown', async () => {
+  const example = join(fileURLToPath(new URL('../..', import.meta.url)), 'example');
+  const root = mkdtempSync(join(tmpdir(), 'coffer-insert-'));
+  try {
+    cpSync(example, root, { recursive: true, filter: (src) => !/[\/]dist([\/]|$)/.test(src) });
+    const post = join(root, 'content', 'journal', 'first-dovetail', 'index.md');
+    const gauge = { alt: 'A marking gauge.', decorative: false, file: 'marking-gauge.jpg', caption: 'On the bench.' };
+    const joint = { alt: 'The finished joint.', decorative: false, file: 'dovetail-joint.jpg' };
+    const fit = { alt: 'A dry fit.', decorative: false, file: 'dry-fit.jpg' };
+    const original = readFileSync(post, 'utf8');
+    const carousel = multiMarkdown({ mode: 'carousel', name: 'Day two', images: [gauge, joint] });
+    const separate = multiMarkdown({ mode: 'separate', images: [fit, joint] });
+    writeFileSync(post, `${original.replace(/\n*$/, '')}\n\n${carousel}\n\n${separate}\n`);
+    const offline = async () => {
+      throw new Error('no network');
+    };
+    const [result] = await buildSites(loadConfig({ configPath: join(root, 'coffer.yaml') }), {
+      out: join(root, 'out'),
+      now: new Date('2026-06-01T12:00:00Z'),
+      cacheDir: join(root, 'out', '.cache'),
+      videoFetch: { fetch: offline },
+    });
+    assert.ok(result);
+    const page = readFileSync(join(result.outDir, 'journal', 'first-dovetail', 'index.html'), 'utf8');
+    assert.match(page, /<section class="carousel" aria-label="Day two"/);
+    assert.match(page, /A marking gauge\./);
+    assert.match(page, /A dry fit\./);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

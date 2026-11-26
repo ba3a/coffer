@@ -42,6 +42,49 @@ export function imageMarkdown({ alt, decorative, file, caption = '' }) {
 }
 
 /**
+ * @param {string} text
+ * @returns {string} The text of a directive label, with the characters that would end it escaped.
+ */
+const label = (text) => oneLine(text).replace(/([[\]\\])/g, '\\$1');
+
+/**
+ * The Markdown of several images. A carousel is a `:::carousel[name]` block with
+ * each image as its own paragraph; separate images are one paragraph each.
+ * The images are written in the order given.
+ *
+ * @param {object} options
+ * @param {'carousel' | 'separate'} options.mode
+ * @param {string} [options.name] Name of the carousel; left out when empty.
+ * @param {ImageFields[]} options.images
+ * @returns {string} Blocks separated by one blank line, no final line end.
+ */
+export function multiMarkdown({ mode, name = '', images }) {
+  const paragraphs = images.map(imageMarkdown);
+  const gap = '\n\n';
+  if (mode === 'separate') return paragraphs.join(gap);
+  const title = label(name);
+  return [`:::carousel${title === '' ? '' : `[${title}]`}`, paragraphs.join(gap), ':::'].join('\n');
+}
+
+/**
+ * A list with one item moved, for the reorder of rows.
+ *
+ * @template T
+ * @param {T[]} list
+ * @param {number} from Index of the item.
+ * @param {number} to Index it gets; clamped to the list.
+ * @returns {T[]} A new list.
+ */
+export function moveItem(list, from, to) {
+  const target = Math.min(Math.max(to, 0), list.length - 1);
+  if (from < 0 || from >= list.length || from === target) return [...list];
+  const next = [...list];
+  const [item] = next.splice(from, 1);
+  next.splice(target, 0, /** @type {T} */ (item));
+  return next;
+}
+
+/**
  * The change that puts a block at a position as its own paragraph: a blank line
  * before and after, where the text does not have one already. A position in the
  * front matter moves to the start of the body.

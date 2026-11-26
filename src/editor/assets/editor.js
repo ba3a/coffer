@@ -208,10 +208,10 @@ try {
     root: document.getElementById('deck'),
     frame,
     onImages: (cards) => source.view.dispatch({ effects: setImages.of(cards) }),
-    onInsert: (card) =>
+    onInsert: (cards) =>
       openInsertDialog({
-        card,
-        thumbUrl: `${api}/images/${encodeURIComponent(card.name)}/thumb`,
+        cards,
+        thumbUrl: (card) => `${api}/images/${encodeURIComponent(card.name)}/thumb`,
         onInsert: (markdown) => source.insertBlock(markdown),
       }),
   });

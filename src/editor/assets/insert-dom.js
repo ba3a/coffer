@@ -1,4 +1,4 @@
-import { imageMarkdown, insertError, usedWhere } from './insert.js';
+import { imageMarkdown, insertError, moveItem, multiMarkdown, usedWhere } from './insert.js';
 
 /**
  * @param {string} tag
@@ -13,42 +13,36 @@ function element(tag, className, text) {
   return node;
 }
 
+/** @param {string} type @param {string} [value] */
+function input(type, value = '') {
+  const node = /** @type {HTMLInputElement} */ (element('input'));
+  node.type = type;
+  node.value = value;
+  return node;
+}
+
+/** @param {string} label @param {HTMLInputElement} control */
+function field(label, control) {
+  const wrap = element('label', '', label);
+  wrap.append(control);
+  return wrap;
+}
+
 /**
- * The insert dialog for one image: alt text (focused, required), Decorative,
- * caption and file name. Calls `onInsert` with the Markdown and closes.
+ * One row of the dialog: the fields of one image.
  *
- * @param {object} options
- * @param {import('./deck.js').Card} options.card
- * @param {string} options.thumbUrl
- * @param {(markdown: string) => void} options.onInsert
- * @returns {HTMLDialogElement}
+ * @param {import('./deck.js').Card} card
+ * @param {string} thumbUrl
  */
-export function openInsertDialog({ card, thumbUrl, onInsert }) {
-  const dialog = /** @type {HTMLDialogElement} */ (element('dialog', 'insert-dialog'));
-  dialog.setAttribute('aria-label', `Insert ${card.name}`);
-  const form = element('form');
-  form.setAttribute('method', 'dialog');
-  form.noValidate = true;
-
-  /** @param {string} label @param {HTMLInputElement} input */
-  const field = (label, input) => {
-    const wrap = element('label', '', label);
-    wrap.append(input);
-    return wrap;
-  };
-  /** @param {string} type @param {string} [value] */
-  const input = (type, value = '') => {
-    const node = /** @type {HTMLInputElement} */ (element('input'));
-    node.type = type;
-    node.value = value;
-    return node;
-  };
-
+function createRow(card, thumbUrl) {
+  const node = element('fieldset', 'insert-row');
+  node.setAttribute('aria-label', card.name);
   const preview = /** @type {HTMLImageElement} */ (element('img', 'insert-preview'));
   preview.alt = '';
   preview.src = thumbUrl;
-  const used = element('p', 'insert-used', usedWhere(card) ?? '');
-  used.hidden = usedWhere(card) === null;
+  const usedText = usedWhere(card);
+  const used = element('p', 'insert-used', usedText ?? '');
+  used.hidden = usedText === null;
   const alt = input('text');
   alt.required = true;
   alt.setAttribute('aria-required', 'true');
@@ -59,6 +53,69 @@ export function openInsertDialog({ card, thumbUrl, onInsert }) {
   // The file is renamed in a later step; until then the name is shown, not edited.
   const file = input('text', card.name);
   file.readOnly = true;
+  const handle = element('div', 'insert-handle');
+  const up = /** @type {HTMLButtonElement} */ (element('button', '', 'Up'));
+  const down = /** @type {HTMLButtonElement} */ (element('button', '', 'Down'));
+  up.type = down.type = 'button';
+  up.setAttribute('aria-label', `Move ${card.name} up`);
+  down.setAttribute('aria-label', `Move ${card.name} down`);
+  handle.append(up, down);
+  node.append(handle, preview, used, field('Alt text', alt), decorativeLabel, field('Caption', caption), field('File name', file));
+  decorative.addEventListener('change', () => {
+    alt.disabled = decorative.checked;
+    alt.required = !decorative.checked;
+    if (decorative.checked) alt.removeAttribute('aria-invalid');
+  });
+  return {
+    node,
+    alt,
+    up,
+    down,
+    fields: () => ({ alt: alt.value, decorative: decorative.checked, file: file.value, caption: caption.value }),
+  };
+}
+
+/**
+ * The insert dialog for one or more images. Each image has a row with alt text
+ * (required), Decorative, caption and file name. With several images the dialog
+ * asks for Carousel (default) or Separate images; a carousel has an optional
+ * name, and the rows can be dragged (or moved with the buttons) to set the
+ * order. Calls `onInsert` with the Markdown and closes.
+ *
+ * @param {object} options
+ * @param {import('./deck.js').Card[]} options.cards In the order selected.
+ * @param {(card: import('./deck.js').Card) => string} options.thumbUrl
+ * @param {(markdown: string) => void} options.onInsert
+ * @returns {HTMLDialogElement}
+ */
+export function openInsertDialog({ cards, thumbUrl, onInsert }) {
+  const many = cards.length > 1;
+  const dialog = /** @type {HTMLDialogElement} */ (element('dialog', 'insert-dialog'));
+  dialog.setAttribute('aria-label', many ? `Insert ${cards.length} images` : `Insert ${cards[0]?.name ?? 'image'}`);
+  const form = element('form');
+  form.setAttribute('method', 'dialog');
+  form.noValidate = true;
+
+  const rows = cards.map((card) => createRow(card, thumbUrl(card)));
+  const list = element('div', 'insert-rows');
+
+  const carousel = input('radio', 'carousel');
+  carousel.name = 'insert-mode';
+  carousel.checked = true;
+  const separate = input('radio', 'separate');
+  separate.name = 'insert-mode';
+  const modeBox = element('fieldset', 'insert-mode');
+  const legend = element('legend', '', 'Insert as');
+  const carouselLabel = element('label', 'insert-check');
+  carouselLabel.append(carousel, document.createTextNode('Carousel'));
+  const separateLabel = element('label', 'insert-check');
+  separateLabel.append(separate, document.createTextNode('Separate images'));
+  modeBox.append(legend, carouselLabel, separateLabel);
+  modeBox.hidden = !many;
+  const name = input('text');
+  const nameLabel = field('Carousel name (optional)', name);
+  nameLabel.hidden = !many;
+
   const error = element('p', 'insert-error');
   error.setAttribute('role', 'alert');
   error.hidden = true;
@@ -68,33 +125,79 @@ export function openInsertDialog({ card, thumbUrl, onInsert }) {
   const submit = /** @type {HTMLButtonElement} */ (element('button', '', 'Insert'));
   submit.type = 'submit';
   actions.append(cancel, submit);
-  form.append(preview, used, field('Alt text', alt), decorativeLabel, field('Caption', caption), field('File name', file), error, actions);
+  form.append(modeBox, nameLabel, list, error, actions);
   dialog.append(form);
 
-  decorative.addEventListener('change', () => {
-    alt.disabled = decorative.checked;
-    alt.required = !decorative.checked;
-    if (decorative.checked) error.hidden = true;
+  function layout() {
+    list.replaceChildren(...rows.map((row) => row.node));
+    rows.forEach((row, index) => {
+      row.up.disabled = index === 0;
+      row.down.disabled = index === rows.length - 1;
+      /** @type {HTMLElement} */ (row.up.parentElement).hidden = !many || !carousel.checked;
+      row.node.draggable = many && carousel.checked;
+    });
+  }
+  /** @param {number} from @param {number} to */
+  function move(from, to) {
+    const next = moveItem(rows, from, to);
+    rows.splice(0, rows.length, ...next);
+    layout();
+  }
+  let dragged = -1;
+  rows.forEach((row) => {
+    row.up.addEventListener('click', () => {
+      move(rows.indexOf(row), rows.indexOf(row) - 1);
+      row.up.disabled ? row.down.focus() : row.up.focus();
+    });
+    row.down.addEventListener('click', () => {
+      move(rows.indexOf(row), rows.indexOf(row) + 1);
+      row.down.disabled ? row.up.focus() : row.down.focus();
+    });
+    row.node.addEventListener('dragstart', (event) => {
+      dragged = rows.indexOf(row);
+      event.dataTransfer?.setData('text/plain', String(dragged));
+      if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+    });
+    row.node.addEventListener('dragover', (event) => {
+      if (dragged >= 0) event.preventDefault();
+    });
+    row.node.addEventListener('drop', (event) => {
+      event.preventDefault();
+      if (dragged >= 0) move(dragged, rows.indexOf(row));
+      dragged = -1;
+    });
+    row.node.addEventListener('dragend', () => {
+      dragged = -1;
+    });
   });
+  for (const radio of [carousel, separate]) {
+    radio.addEventListener('change', () => {
+      nameLabel.hidden = !carousel.checked;
+      layout();
+    });
+  }
+  layout();
+
   cancel.addEventListener('click', () => dialog.close());
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    const fields = { alt: alt.value, decorative: decorative.checked, file: file.value, caption: caption.value };
-    const problem = insertError(fields);
-    if (problem !== null) {
-      error.textContent = problem;
+    const all = rows.map((row) => row.fields());
+    const bad = rows.findIndex((row, index) => insertError(all[index]) !== null);
+    if (bad >= 0) {
+      error.textContent = (many ? `${all[bad].file}: ` : '') + insertError(all[bad]);
       error.hidden = false;
-      alt.setAttribute('aria-invalid', 'true');
-      alt.focus();
+      rows[bad].alt.setAttribute('aria-invalid', 'true');
+      rows[bad].alt.focus();
       return;
     }
-    onInsert(imageMarkdown(fields));
+    const markdown = many ? multiMarkdown({ mode: carousel.checked ? 'carousel' : 'separate', name: name.value, images: all }) : imageMarkdown(all[0]);
+    onInsert(markdown);
     dialog.close();
   });
   dialog.addEventListener('close', () => dialog.remove());
 
   document.body.append(dialog);
   dialog.showModal();
-  alt.focus();
+  rows[0]?.alt.focus();
   return dialog;
 }
