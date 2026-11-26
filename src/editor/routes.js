@@ -8,7 +8,8 @@ import { NotFoundError, resolvePostFile } from './posts.js';
 import { postUrl } from '../build.js';
 import { createDiskEvents } from './events.js';
 import { problemsOfPost } from './problems.js';
-import { loadPost, restorePost, savePost, versionOf } from './save.js';
+import { fieldProblems, mergeFrontMatter, readFrontMatter } from './front-matter.js';
+import { loadPost, problemsOf as textProblems, restorePost, savePost, versionOf } from './save.js';
 import { UnsafePathError, assertInside, assertSafeName } from './safe-path.js';
 import {
   EDIT_PATH,
@@ -184,6 +185,51 @@ async function restoreApi(site, parts, request, response, known) {
   }
 }
 
+/**
+ * Answers `POST api/posts/{blog}/{slug}/front-matter`. With `text` alone it
+ * reads the form values and the other YAML out of the text. With `form` and
+ * `more` as well it writes them into the text and returns the new text. Both
+ * answer with the problems of the text, found by `parsePostSource`, sorted by
+ * field. Nothing is written to disk: the save is the editor's own.
+ *
+ * @param {import('./list.js').ListSite} site
+ * @param {string[]} parts Blog id and slug, still encoded.
+ * @param {import('node:http').IncomingMessage} request
+ * @param {import('node:http').ServerResponse} response
+ */
+async function frontMatterApi(site, parts, request, response) {
+  try {
+    const [blogId, slug] = parts.map((part) => decodeURIComponent(part));
+    const found = resolvePostFile({ timezone: site.timezone, blogs: site.blogs ?? [] }, blogId, slug);
+    const source = { file: found.file, slug: found.slug, kind: found.kind, dir: found.dir };
+    let data;
+    try {
+      data = JSON.parse((await readBody(request)).toString('utf8'));
+    } catch (error) {
+      if (error instanceof BodyError) throw error;
+      throw new BodyError(400, 'The body is not valid JSON.');
+    }
+    if (typeof data?.text !== 'string') throw new BodyError(400, 'The body needs "text" as a string.');
+    let text = data.text.replace(/\r\n/g, '\n');
+    if (data.form !== undefined || data.more !== undefined) {
+      if (typeof data.form !== 'object' || data.form === null || typeof data.more !== 'string') {
+        throw new BodyError(400, 'The body needs "form" as an object and "more" as a string.');
+      }
+      text = mergeFrontMatter(text, data.form, data.more);
+    }
+    json(response, 200, {
+      text,
+      ...readFrontMatter(text),
+      problems: fieldProblems(textProblems(source, text, site.timezone)),
+    });
+  } catch (error) {
+    if (error instanceof NotFoundError) json(response, 404, { error: error.message });
+    else if (error instanceof UnsafePathError || error instanceof URIError) json(response, 400, { error: error.message });
+    else if (error instanceof BodyError) json(response, error.status, { error: error.message });
+    else json(response, 500, { error: error instanceof Error ? error.message : String(error) });
+  }
+}
+
 /** Folder of the editor's own script and styles. */
 const ASSETS_DIR = fileURLToPath(new URL('./assets/', import.meta.url));
 
@@ -272,6 +318,21 @@ ${badge ? `<span class="badge">${escapeHtml(badge)}</span>` : ''}
 <span id="status" class="status" role="status" aria-live="polite"></span>
 <button type="button" id="publish" disabled>Publish</button>
 </header>
+<section id="front-matter" class="front-matter" aria-label="Front matter">
+<ul data-fm-errors class="fm-errors" role="alert" aria-label="Problems of the front matter" hidden></ul>
+<div class="fm-fields">
+<label class="fm-field fm-title">Title <input type="text" data-field="title" autocomplete="off" disabled><span class="fm-error" data-error-for="title" hidden></span></label>
+<label class="fm-field">Date <input type="text" data-field="date" placeholder="YYYY-MM-DD HH:mm" autocomplete="off" disabled><span class="fm-error" data-error-for="date" hidden></span></label>
+<label class="fm-field">Tags <input type="text" data-field="tags" placeholder="woodworking/boxes, joinery" autocomplete="off" disabled><span class="fm-error" data-error-for="tags" hidden></span></label>
+<label class="fm-field fm-summary">Summary <input type="text" data-field="summary" autocomplete="off" disabled><span class="fm-error" data-error-for="summary" hidden></span></label>
+<label class="fm-check"><input type="checkbox" data-field="draft" disabled> Draft<span class="fm-error" data-error-for="draft" hidden></span></label>
+</div>
+<details data-fm-more class="fm-more">
+<summary>More front matter (YAML)</summary>
+<textarea data-field="more" rows="6" spellcheck="false" aria-label="More front matter, as YAML" disabled></textarea>
+<span class="fm-error" data-error-for="more" hidden></span>
+</details>
+</section>
 <div id="conflict" class="conflict" role="alert" hidden>
 <strong>The file changed on disk.</strong>
 <button type="button" id="load-disk">Load the version on disk</button>
@@ -452,6 +513,11 @@ export function createEditorHandler(options) {
     const apiRestore = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/restore$`));
     if (apiRestore !== null && method === 'POST') {
       void restoreApi(site, [apiRestore[1], apiRestore[2]], request, response, known);
+      return true;
+    }
+    const apiFrontMatter = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/front-matter$`));
+    if (apiFrontMatter !== null && method === 'POST') {
+      void frontMatterApi(site, [apiFrontMatter[1], apiFrontMatter[2]], request, response);
       return true;
     }
     const apiPost = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)$`));

@@ -6,6 +6,7 @@ import { markdown } from '@codemirror/lang-markdown';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { commentExtensions } from './comments.js';
 import { cursorPosition } from './problems.js';
+import { smallestChange } from './front-matter.js';
 
 const replaced = Annotation.define();
 
@@ -86,6 +87,17 @@ export function mountSource({ parent, doc, onChange, onBlur, extensions = [] }) 
         changes: { from: 0, to: view.state.doc.length, insert: text },
         annotations: [replaced.of(true), Transaction.addToHistory.of(false)],
       });
+    },
+    /**
+     * Replaces the whole text as an edit of the user: it is reported, saved and
+     * one undo step. Only the part that differs changes, so the cursor stays.
+     *
+     * @param {string} text
+     */
+    replaceText(text) {
+      const change = smallestChange(view.state.doc.toString(), text);
+      if (change.from === change.to && change.insert === '') return;
+      view.dispatch({ changes: change, userEvent: 'input.front-matter' });
     },
     focus: () => view.focus(),
     /**

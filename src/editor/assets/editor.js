@@ -5,6 +5,7 @@ import { attachIfLoaded, createScrollKeeper, isTogglePreviewKey, splitRatio } fr
 import { collectMarks, connectDocument, createScrollSync } from './sync.js';
 import { showProblems } from './problems.js';
 import { createAutosave, keepMine, statusText } from './autosave.js';
+import { mountFrontMatterForm } from './front-matter-dom.js';
 
 const config = JSON.parse(document.getElementById('coffer-config').textContent);
 const page = document.getElementById('editor');
@@ -33,6 +34,17 @@ async function save(text, baseVersion, options) {
   });
   const body = await response.json().catch(() => ({}));
   return { status: response.status, ...body };
+}
+
+async function frontMatter(request) {
+  const response = await fetch(`${api}/front-matter`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-Coffer-Editor': '1' },
+    body: JSON.stringify(request),
+  });
+  if (!response.ok) throw new Error(`the server answered ${response.status}`);
+  return response.json();
 }
 
 async function restore(text) {
@@ -161,6 +173,7 @@ try {
   const frame = setUpPreview((w) => attachSync(w));
   const initial = await load();
   let autosave;
+  let form;
   const source = mountSource({
     parent: sourceParent,
     doc: initial.text,
@@ -168,9 +181,22 @@ try {
       known: config.directives,
       isVideoAddress: (paragraph) => isBareVideoAddress(paragraph, config.videoRules),
     }),
-    onChange: (text) => autosave.change(text),
+    onChange: (text) => {
+      autosave.change(text);
+      form.docChanged();
+    },
     onBlur: () => void autosave.flush(),
   });
+  form = mountFrontMatterForm({
+    root: document.getElementById('front-matter'),
+    call: frontMatter,
+    getText: source.getText,
+    replaceText: source.replaceText,
+    onError: (error) => {
+      status.textContent = `Front matter: ${error.message}`;
+    },
+  });
+  void form.load();
   attachSync = setUpScrollSync(source, frame);
   if (frame.contentWindow && frame.contentDocument?.readyState === 'complete') attachSync(frame.contentWindow);
   autosave = createAutosave({ save, load, restore, onState: show }, initial);
@@ -206,7 +232,7 @@ try {
   window.addEventListener('keydown', (event) => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
       event.preventDefault();
-      void autosave.flush();
+      void form.flush().then(() => autosave.flush());
     }
   });
   window.addEventListener('pagehide', () => void autosave.flush({ keepalive: true }));
@@ -219,6 +245,7 @@ try {
       mineText.value = keepMine(mineText.value, mine);
       mineBox.hidden = false;
       source.setText(disk);
+      void form.load();
     } catch (error) {
       status.textContent = `Not saved: ${error.message}`;
     } finally {

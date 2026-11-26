@@ -1,0 +1,207 @@
+/**
+ * The front matter form of the editor page. The server does the reading and
+ * writing of the YAML (`api/.../front-matter`); this module keeps the form and
+ * the text of the Markdown pane in step. The controller has no DOM and no
+ * globals, so node tests can drive it with a fake server and fake timers.
+ */
+
+/** Milliseconds of quiet after the last keystroke before the form is written into the text. */
+export const FORM_DELAY = 300;
+
+/** The keys of the form, in the order of the fields. */
+export const FIELDS = Object.freeze(['title', 'date', 'tags', 'summary', 'draft']);
+
+/**
+ * @typedef {object} FormValues
+ * @property {string} title
+ * @property {string} date
+ * @property {string} tags
+ * @property {string} summary
+ * @property {boolean} draft
+ */
+
+/**
+ * @typedef {{ field: string | null, message: string }} FieldProblem
+ */
+
+/**
+ * @typedef {object} FormState
+ * @property {boolean} parsed False when the YAML cannot be read: the form has nothing to show then.
+ * @property {FormValues} form
+ * @property {string} more
+ * @property {FieldProblem[]} problems
+ */
+
+/**
+ * @typedef {object} ServerAnswer
+ * @property {string} text
+ * @property {boolean} parsed
+ * @property {FormValues} form
+ * @property {string} more
+ * @property {FieldProblem[]} problems
+ */
+
+/**
+ * Sorts problems under their field.
+ *
+ * @param {FieldProblem[]} problems
+ * @returns {{ all: string[], byField: Record<string, string[]> }} `all` is the list at the top: every problem, with the field named; `byField` has the messages for under each field (`more` for the YAML text).
+ */
+export function groupProblems(problems) {
+  /** @type {Record<string, string[]>} */
+  const byField = {};
+  for (const problem of problems) {
+    if (problem.field === null) continue;
+    (byField[problem.field] ??= []).push(problem.message);
+  }
+  return { all: problems.map((problem) => problem.message), byField };
+}
+
+/**
+ * @param {string} before
+ * @param {string} after
+ * @returns {{ from: number, to: number, insert: string }} The smallest single change that turns `before` into `after`, so the cursor in the body stays where it is.
+ */
+export function smallestChange(before, after) {
+  let start = 0;
+  const limit = Math.min(before.length, after.length);
+  while (start < limit && before[start] === after[start]) start++;
+  let end = 0;
+  while (end < limit - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end++;
+  return { from: start, to: before.length - end, insert: after.slice(start, after.length - end) };
+}
+
+/**
+ * @typedef {object} ControllerOptions
+ * @property {(request: { text: string, form?: FormValues, more?: string }) => Promise<ServerAnswer>} call Asks the server to read or to merge.
+ * @property {() => string} getText The whole text of the Markdown pane.
+ * @property {(text: string) => void} replaceText Puts a new whole text into the pane as an edit of the user (saved, one undo step).
+ * @property {(state: FormState, source: 'text' | 'form') => void} render Shows the state; `source` says what changed it. For `form` the fields keep what was typed.
+ * @property {(error: Error) => void} [onError] Called when a request fails. The pane text stays as it is; `flush` still resolves.
+ * @property {number} [delay]
+ * @property {(fn: () => void, ms: number) => any} [setTimer]
+ * @property {(id: any) => void} [clearTimer]
+ */
+
+/**
+ * @param {ControllerOptions} options
+ */
+export function createFrontMatterForm(options) {
+  const { call, getText, replaceText, render } = options;
+  const onError = options.onError ?? (() => {});
+  const delay = options.delay ?? FORM_DELAY;
+  const setTimer = options.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
+  const clearTimer = options.clearTimer ?? ((id) => clearTimeout(id));
+
+  /** @type {FormState} */
+  let state = {
+    parsed: false,
+    form: { title: '', date: '', tags: '', summary: '', draft: false },
+    more: '',
+    problems: [],
+  };
+  /** @type {any} */
+  let timer = null;
+  /** True while the form itself puts text into the pane. */
+  let internal = false;
+  /** Answers of older requests are dropped. */
+  let latest = 0;
+  /** The form has changes that are not in the text yet. */
+  let dirty = false;
+
+  /** @param {ServerAnswer} answer */
+  const take = (answer) => {
+    state = { parsed: answer.parsed, form: answer.form, more: answer.more, problems: answer.problems };
+  };
+
+  /** Reads the form values and the other YAML out of the text of the pane. */
+  async function read() {
+    const id = ++latest;
+    const text = getText();
+    let answer;
+    try {
+      answer = await call({ text });
+    } catch (error) {
+      onError(/** @type {Error} */ (error));
+      return;
+    }
+    if (id !== latest || dirty) return;
+    take(answer);
+    render(state, 'text');
+  }
+
+  /** Writes the form into the text of the pane, if the text did not change meanwhile. */
+  async function write() {
+    timer = null;
+    if (!dirty) return;
+    const id = ++latest;
+    const text = getText();
+    let answer;
+    try {
+      answer = await call({ text, form: state.form, more: state.more });
+    } catch (error) {
+      // The form stays dirty; the next edit or flush tries again. The text is not touched.
+      onError(/** @type {Error} */ (error));
+      return;
+    }
+    if (id !== latest) return;
+    if (getText() !== text) {
+      // The body changed while the server worked; merge again into the new text.
+      schedule();
+      return;
+    }
+    dirty = false;
+    if (answer.text !== text) {
+      internal = true;
+      try {
+        replaceText(answer.text);
+      } finally {
+        internal = false;
+      }
+    }
+    // The fields keep what was typed; only the problems are new.
+    state = { ...state, problems: answer.problems };
+    render(state, 'form');
+  }
+
+  function schedule() {
+    if (timer !== null) clearTimer(timer);
+    timer = setTimer(() => void write(), delay);
+  }
+
+  return {
+    get state() {
+      return state;
+    },
+    /** First read, when the page has loaded the text. */
+    load: read,
+    /** Called after each edit of the Markdown pane by the user. */
+    docChanged() {
+      if (internal) return;
+      if (timer !== null) clearTimer(timer);
+      timer = setTimer(() => {
+        timer = null;
+        void read();
+      }, delay);
+    },
+    /**
+     * Called when a field of the form changes.
+     *
+     * @param {Partial<FormValues> & { more?: string }} patch
+     */
+    edit(patch) {
+      const { more, ...values } = patch;
+      state = { ...state, form: { ...state.form, ...values }, more: more ?? state.more };
+      dirty = true;
+      schedule();
+    },
+    /** Writes at once: on blur of a field, and before a save. */
+    async flush() {
+      if (timer !== null) {
+        clearTimer(timer);
+        timer = null;
+      }
+      if (dirty) await write();
+    },
+  };
+}
