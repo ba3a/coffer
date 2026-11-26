@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { contentTypeFor } from '../serve.js';
 import { listEditorPosts } from './list.js';
 import { NotFoundError, resolvePostFile } from './posts.js';
+import { postUrl } from '../build.js';
 import { createDiskEvents } from './events.js';
 import { loadPost, restorePost, savePost, versionOf } from './save.js';
 import { UnsafePathError, assertInside, assertSafeName } from './safe-path.js';
@@ -246,9 +247,10 @@ ${rows}
  * @param {string} title
  * @param {string | null} badge
  * @param {import('./page-config.js').EditorConfig} config
+ * @param {string} previewUrl Site-relative address of the post's page.
  * @returns {string}
  */
-function editorPage(blog, slug, title, badge, config) {
+function editorPage(blog, slug, title, badge, config, previewUrl) {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -281,6 +283,10 @@ ${badge ? `<span class="badge">${escapeHtml(badge)}</span>` : ''}
 </div>
 <div class="panes">
 <div id="source" class="source"></div>
+<div id="splitter" class="splitter" role="separator" aria-orientation="vertical" aria-label="Resize the panes" tabindex="0"></div>
+<section id="preview-pane" class="preview-pane" aria-label="Preview">
+<iframe id="preview" class="preview" title="The page as built" src="${escapeHtml(previewUrl)}"></iframe>
+</section>
 <aside id="mine" class="mine" hidden>
 <div class="mine-head"><strong>Your text</strong> <button type="button" id="mine-close">Close</button></div>
 <textarea id="mine-text" readonly aria-label="Your text, kept to copy from"></textarea>
@@ -423,7 +429,7 @@ export function createEditorHandler(options) {
         const slug = decodeURIComponent(page[2]);
         const found = resolvePostFile({ timezone: site.timezone, blogs: site.blogs ?? [] }, blogId, slug);
         const listed = listEditorPosts(site, { root }).find((post) => post.blog === blogId && post.slug === slug);
-        const html = editorPage(blogId, found.slug, listed?.title ?? found.slug, listed?.badge ?? null, editorConfig(site));
+        const html = editorPage(blogId, found.slug, listed?.title ?? found.slug, listed?.badge ?? null, editorConfig(site), postUrl(/** @type {import('../config.js').BlogConfig} */ ({ prefix: found.blog.prefix ?? '' }), found.slug));
         reply(response, 200, 'text/html; charset=utf-8', method === 'HEAD' ? '' : html);
       } catch (error) {
         if (error instanceof NotFoundError) reply(response, 404, 'text/plain; charset=utf-8', 'Not Found\n');

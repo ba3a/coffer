@@ -22,7 +22,7 @@ export class NotFoundError extends Error {
 /**
  * @typedef {object} EditorSite
  * @property {string} [timezone]
- * @property {{ id: string, dir: string }[]} blogs
+ * @property {{ id: string, dir: string, prefix?: string }[]} blogs
  */
 
 /**
@@ -58,7 +58,7 @@ export function resolvePost(site, blogId, slug) {
  * @param {EditorSite} site
  * @param {string} blogId
  * @param {string} slug
- * @returns {{ blog: { id: string, dir: string }, slug: string, kind: 'folder' | 'file', file: string, dir: string }}
+ * @returns {{ blog: { id: string, dir: string, prefix?: string }, slug: string, kind: 'folder' | 'file', file: string, dir: string }}
  * @throws {import('./safe-path.js').UnsafePathError} For an unsafe slug.
  * @throws {NotFoundError} For an unknown blog or slug.
  */

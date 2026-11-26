@@ -21,10 +21,19 @@ h1 { font-size: 1.4rem; }
 .conflict { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; padding: 0.6rem; margin-bottom: 0.5rem; border: 1px solid #b00020; border-radius: 0.3rem; }
 .conflict[hidden], .mine[hidden] { display: none; }
 .panes { display: flex; gap: 0.5rem; flex: 1; min-height: 0; }
-.source { flex: 2; min-width: 0; overflow: hidden; display: flex; }
+.panes { --source-share: 0.5; }
+.source { flex: var(--source-share) 1 0; min-width: 0; overflow: hidden; display: flex; }
 .source .cm-editor { flex: 1; min-width: 0; height: 100%; font: 0.95rem/1.5 ui-monospace, monospace; }
 .source .cm-scroller { overflow: auto; font: inherit; }
 .source .cm-editor.cm-focused { outline: 2px solid #2f6fdb; outline-offset: -2px; }
 .mine { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .mine textarea { flex: 1; resize: none; font: 0.9rem/1.5 ui-monospace, monospace; padding: 0.5rem; }
 @media (max-width: 40rem) { .panes { flex-direction: column; } }
+
+.splitter { flex: 0 0 0.4rem; cursor: col-resize; background: #8884; border-radius: 0.2rem; touch-action: none; }
+.splitter:hover, .splitter:focus-visible, .panes.resizing .splitter { background: #2f6fdb; }
+.preview-pane { flex: calc(1 - var(--source-share)) 1 0; min-width: 0; display: flex; }
+.preview { flex: 1; width: 100%; border: 1px solid #8884; background: #fff; }
+.panes.resizing .preview { pointer-events: none; }
+.panes.no-preview .splitter, .panes.no-preview .preview-pane { display: none; }
+@media (max-width: 40rem) { .splitter { display: none; } .panes > .source, .panes > .preview-pane { flex: 1 1 0; min-height: 12rem; } }

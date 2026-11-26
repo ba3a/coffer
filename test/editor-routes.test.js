@@ -270,6 +270,24 @@ test('the editor page of a post has the header, the source pane and both conflic
   }
 });
 
+test('the editor page has a preview iframe of the real page of the post', async () => {
+  const { url, token } = await start(true);
+  const { cookie } = await login(url, token);
+  const html = await (await fetch(`${url}/__coffer/edit/devlog/wip`, { headers: { Cookie: cookie } })).text();
+  assert.match(html, /<iframe id="preview"[^>]* src="\/devlog\/wip\/"/);
+  assert.match(html, /id="preview-pane"/);
+  assert.match(html, /id="splitter"/);
+  const preview = await fetch(`${url}/devlog/wip/`);
+  assert.equal(preview.status, 200);
+  const page = await preview.text();
+  assert.match(page, /preview-banner-draft/);
+  assert.match(page, /reload\.js/);
+  const scheduled = await (await fetch(`${url}/__coffer/edit/devlog/later`, { headers: { Cookie: cookie } })).text();
+  assert.match(scheduled, / src="\/devlog\/later\/"/);
+  const script = await fetch(`${url}/__coffer/edit/assets/preview.js`, { headers: { Cookie: cookie } });
+  assert.equal(script.status, 200);
+});
+
 test('the editor page embeds the engine config and serves the engine modules behind the guard', async () => {
   const { url, token } = await start(true);
   const { cookie } = await login(url, token);

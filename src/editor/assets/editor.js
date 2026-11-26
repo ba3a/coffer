@@ -1,6 +1,7 @@
 import { mountSource } from './source.js';
 import { directiveExtensions } from './directives.js';
 import { isBareVideoAddress } from './engine/urls.js';
+import { attachIfLoaded, createScrollKeeper, isTogglePreviewKey, splitRatio } from './preview.js';
 import { createAutosave, keepMine, statusText } from './autosave.js';
 
 const config = JSON.parse(document.getElementById('coffer-config').textContent);
@@ -55,7 +56,61 @@ function setBusy(busy) {
   for (const button of document.querySelectorAll('#conflict button, #gone button')) button.disabled = busy;
 }
 
+/** The preview iframe: scroll kept across reloads, resizable, hidden with Ctrl+\\. */
+function setUpPreview() {
+  const frame = /** @type {HTMLIFrameElement} */ (document.getElementById('preview'));
+  const panes = /** @type {HTMLElement} */ (document.querySelector('.panes'));
+  const splitter = /** @type {HTMLElement} */ (document.getElementById('splitter'));
+  const keeper = createScrollKeeper();
+  // The page in the frame reloads itself on the dev server's event stream; each load gets the old position back.
+  const onKey = (event) => {
+    if (!isTogglePreviewKey(event)) return;
+    event.preventDefault();
+    toggle();
+  };
+  const keyed = new WeakSet();
+  // Used for the first document and for each reload; the key handler is added once per document.
+  const attachFrame = () => {
+    const win = frame.contentWindow;
+    if (!win) return;
+    keeper.attach(/** @type {any} */ (win));
+    try {
+      const doc = win.document;
+      if (keyed.has(doc)) return;
+      keyed.add(doc);
+      // Ctrl+ also works while the focus is inside the preview.
+      win.addEventListener('keydown', onKey);
+    } catch {
+      // A window that cannot be read keeps the browser's own behavior.
+    }
+  };
+  frame.addEventListener('load', attachFrame);
+  // The frame may have loaded before this code ran.
+  attachIfLoaded(frame, attachFrame);
+  const toggle = () => {
+    panes.classList.toggle('no-preview');
+  };
+  const setRatio = (ratio) => panes.style.setProperty('--source-share', String(ratio));
+  const move = (event) => {
+    const box = panes.getBoundingClientRect();
+    setRatio(splitRatio(event.clientX, box.left, box.width));
+  };
+  splitter.addEventListener('pointerdown', (event) => {
+    splitter.setPointerCapture(event.pointerId);
+    panes.classList.add('resizing');
+    splitter.addEventListener('pointermove', move);
+  });
+  const stop = () => {
+    panes.classList.remove('resizing');
+    splitter.removeEventListener('pointermove', move);
+  };
+  splitter.addEventListener('pointerup', stop);
+  splitter.addEventListener('pointercancel', stop);
+  window.addEventListener('keydown', onKey);
+}
+
 try {
+  setUpPreview();
   const initial = await load();
   let autosave;
   const source = mountSource({
