@@ -145,6 +145,7 @@ export class BuildError extends Error {
  * @property {{ timeoutMs?: number, env?: Record<string, string | undefined> }} [reference] How the reference commands of tool projects are run: the time one command can take, and the environment it gets (default the process's). Used by tests.
  * @property {{ fetch?: typeof fetch, timeoutMs?: number }} [videoFetch] How the previews of remote videos are fetched: the `fetch` that makes the requests (default the global one) and the time one request can take, in milliseconds (default 10000). Used by tests.
  * @property {boolean} [sourceLines] Internal, set only by `coffer dev --edit`: the page of each post marks its top-level blocks with `data-source-line` (default false).
+ * @property {(report: import('./report.js').ReportData) => void} [onReport] Internal, set only by `coffer dev --edit`: receives the report of the build (also of a failed one) and `report.json` is not written.
  * @property {string} [reportDir] Directory that receives `report.json`, the errors, warnings and notes of the build (default `.coffer` beside the configuration file; an absolute path, or relative to the working directory). It is never inside the output.
  */
 
@@ -3980,7 +3981,8 @@ export async function buildSites(config, options = {}) {
       for (const message of lines) report.addError(message);
     }
   }
-  writeReport(report, reportFile);
+  if (options.onReport === undefined) writeReport(report, reportFile);
+  else options.onReport(report.toJSON());
   if (failure !== undefined) throw failure;
   return results;
 }

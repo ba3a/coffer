@@ -19,10 +19,22 @@ function frame(state) {
 }
 
 /**
- * @param {(blog: string, slug: string) => DiskState} check Reads the current state of a post.
+ * @param {import('./problems.js').Problem[]} problems
+ * @returns {string}
  */
-export function createDiskEvents(check) {
-  /** @type {Set<{ response: import('node:http').ServerResponse, blog: string, slug: string, last: string }>} */
+function problemsFrame(problems) {
+  return `event: problems
+data: ${JSON.stringify(problems)}
+
+`;
+}
+
+/**
+ * @param {(blog: string, slug: string) => DiskState} check Reads the current state of a post.
+ * @param {(blog: string, slug: string) => import('./problems.js').Problem[]} [problemsOf] The problems of a post in the last dev build.
+ */
+export function createDiskEvents(check, problemsOf = () => []) {
+  /** @type {Set<{ response: import('node:http').ServerResponse, blog: string, slug: string, last: string, problems: string }>} */
   const clients = new Set();
 
   /**
@@ -36,6 +48,19 @@ export function createDiskEvents(check) {
   function safeFrame(blog, slug) {
     try {
       return frame(check(blog, slug));
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * @param {string} blog
+   * @param {string} slug
+   * @returns {string | undefined}
+   */
+  function safeProblems(blog, slug) {
+    try {
+      return problemsFrame(problemsOf(blog, slug));
     } catch {
       return undefined;
     }
@@ -56,8 +81,9 @@ export function createDiskEvents(check) {
         Connection: 'keep-alive',
       });
       const state = safeFrame(blog, slug);
-      response.write(`retry: 500\n${state ?? ''}`);
-      const client = { response, blog, slug, last: state ?? '' };
+      const problems = safeProblems(blog, slug);
+      response.write(`retry: 500\n${state ?? ''}${problems ?? ''}`);
+      const client = { response, blog, slug, last: state ?? '', problems: problems ?? '' };
       clients.add(client);
       response.once('close', () => clients.delete(client));
     },
@@ -68,6 +94,15 @@ export function createDiskEvents(check) {
         if (state === undefined || state === client.last) continue;
         client.last = state;
         client.response.write(state);
+      }
+    },
+    /** Sends the problems of each open post again, where they changed (after a build). */
+    sendProblems() {
+      for (const client of clients) {
+        const frameText = safeProblems(client.blog, client.slug);
+        if (frameText === undefined || frameText === client.problems) continue;
+        client.problems = frameText;
+        client.response.write(frameText);
       }
     },
     close() {

@@ -3,6 +3,7 @@ import { directiveExtensions } from './directives.js';
 import { isBareVideoAddress } from './engine/urls.js';
 import { attachIfLoaded, createScrollKeeper, isTogglePreviewKey, splitRatio } from './preview.js';
 import { collectMarks, connectDocument, createScrollSync } from './sync.js';
+import { showProblems } from './problems.js';
 import { createAutosave, keepMine, statusText } from './autosave.js';
 
 const config = JSON.parse(document.getElementById('coffer-config').textContent);
@@ -174,11 +175,23 @@ try {
   if (frame.contentWindow && frame.contentDocument?.readyState === 'complete') attachSync(frame.contentWindow);
   autosave = createAutosave({ save, load, restore, onState: show }, initial);
 
+  const problemParts = {
+    panel: document.getElementById('problems'),
+    title: document.getElementById('problems-title'),
+    list: document.getElementById('problems-list'),
+  };
+  const showAll = (problems) =>
+    showProblems(problemParts, problems, (problem) => {
+      if (problem.line !== undefined) source.goTo(problem.line, problem.column);
+    });
+
   // The server reports changes of the open file. EventSource reconnects by itself.
   const events = new EventSource(`${api}/events`);
   events.addEventListener('disk', (event) => {
     void autosave.diskChanged(JSON.parse(event.data));
   });
+  // The problems of this post come with the stream, after each build.
+  events.addEventListener('problems', (event) => showAll(JSON.parse(event.data)));
   document.getElementById('save-new').addEventListener('click', async () => {
     setBusy(true);
     try {

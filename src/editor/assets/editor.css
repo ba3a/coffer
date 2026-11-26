@@ -32,8 +32,19 @@ h1 { font-size: 1.4rem; }
 
 .splitter { flex: 0 0 0.4rem; cursor: col-resize; background: #8884; border-radius: 0.2rem; touch-action: none; }
 .splitter:hover, .splitter:focus-visible, .panes.resizing .splitter { background: #2f6fdb; }
-.preview-pane { flex: calc(1 - var(--source-share)) 1 0; min-width: 0; display: flex; }
-.preview { flex: 1; width: 100%; border: 1px solid #8884; background: #fff; }
+.preview-pane { flex: calc(1 - var(--source-share)) 1 0; min-width: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.preview { flex: 1; min-height: 0; width: 100%; border: 1px solid #8884; background: #fff; }
 .panes.resizing .preview { pointer-events: none; }
 .panes.no-preview .splitter, .panes.no-preview .preview-pane { display: none; }
 @media (max-width: 40rem) { .splitter { display: none; } .panes > .source, .panes > .preview-pane { flex: 1 1 0; min-height: 12rem; } }
+
+.problems { flex: 0 0 auto; max-height: 30%; overflow: auto; border: 1px solid #8884; border-radius: 0.2rem; font-size: 0.85rem; }
+.problems[hidden] { display: none; }
+.problems-title { margin: 0; padding: 0.3rem 0.5rem; font-size: 0.85rem; background: #8882; }
+.problems-list { list-style: none; margin: 0; padding: 0; }
+.problem { display: block; width: 100%; text-align: left; border: 0; border-top: 1px solid #8883; background: none; color: inherit; font: inherit; padding: 0.3rem 0.5rem; cursor: pointer; }
+.problem:hover, .problem:focus-visible { background: #2f6fdb22; }
+.problem-place { font-family: ui-monospace, monospace; opacity: 0.7; margin-right: 0.5rem; }
+.problem[data-kind="error"] .problem-kind { color: #c0392b; }
+.problem[data-kind="warning"] .problem-kind { color: #b9770e; }
+.problem-kind { font-weight: 600; margin-right: 0.4rem; }

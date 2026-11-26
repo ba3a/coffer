@@ -7,6 +7,7 @@ import { listEditorPosts } from './list.js';
 import { NotFoundError, resolvePostFile } from './posts.js';
 import { postUrl } from '../build.js';
 import { createDiskEvents } from './events.js';
+import { problemsOfPost } from './problems.js';
 import { loadPost, restorePost, savePost, versionOf } from './save.js';
 import { UnsafePathError, assertInside, assertSafeName } from './safe-path.js';
 import {
@@ -286,6 +287,10 @@ ${badge ? `<span class="badge">${escapeHtml(badge)}</span>` : ''}
 <div id="splitter" class="splitter" role="separator" aria-orientation="vertical" aria-label="Resize the panes" tabindex="0"></div>
 <section id="preview-pane" class="preview-pane" aria-label="Preview">
 <iframe id="preview" class="preview" title="The page as built" src="${escapeHtml(previewUrl)}"></iframe>
+<section id="problems" class="problems" aria-label="Problems of this post" hidden>
+<h2 id="problems-title" class="problems-title"></h2>
+<ul id="problems-list" class="problems-list"></ul>
+</section>
 </section>
 <aside id="mine" class="mine" hidden>
 <div class="mine-head"><strong>Your text</strong> <button type="button" id="mine-close">Close</button></div>
@@ -329,14 +334,33 @@ function findAsset(rest) {
  * `intercept` option of `startServer`: it returns true when it has answered.
  *
  * @param {EditorOptions} options
- * @returns {((request: import('node:http').IncomingMessage, response: import('node:http').ServerResponse, url: URL) => boolean) & { recheck: () => void, close: () => void }}
- *   `recheck` tells the open editors to look at their files again; `close` ends their streams.
+ * @returns {((request: import('node:http').IncomingMessage, response: import('node:http').ServerResponse, url: URL) => boolean) & { recheck: () => void, close: () => void, setReport: (report: import('../report.js').ReportData | null) => void }}
+ *   `recheck` tells the open editors to look at their files again; `setReport` keeps the report of the last dev build (in memory only) and sends the new problems to the open editors; `close` ends their streams.
  */
 export function createEditorHandler(options) {
   const { token, root = process.cwd() } = options;
   const currentSite = () => (typeof options.site === 'function' ? options.site() : options.site);
   /** @type {Map<string, import('./save.js').PostSource>} */
   const known = new Map();
+  /** @type {import('../report.js').ReportData | null} */
+  let lastReport = null;
+  /**
+   * The problems of one post in the last dev build: only findings whose file is that post.
+   *
+   * @param {string} blogId
+   * @param {string} slug
+   * @returns {import('./problems.js').Problem[]}
+   */
+  const problemsOf = (blogId, slug) => {
+    const site = currentSite();
+    try {
+      const found = resolvePostFile({ timezone: site.timezone, blogs: site.blogs ?? [] }, blogId, slug);
+      return problemsOfPost(lastReport, relative(root, found.file).split(sep).join('/'), site.id);
+    } catch (error) {
+      if (error instanceof NotFoundError) return [];
+      throw error;
+    }
+  };
   const events = createDiskEvents((blogId, slug) => {
     const site = currentSite();
     try {
@@ -355,7 +379,7 @@ export function createEditorHandler(options) {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return { state: 'missing', reason: 'The post file was deleted.' };
       throw error;
     }
-  });
+  }, problemsOf);
   const handler = (/** @type {import('node:http').IncomingMessage} */ request, /** @type {import('node:http').ServerResponse} */ response, /** @type {URL} */ url) => {
     if (!isEditorPath(url.pathname)) return false;
     const site = currentSite();
@@ -412,6 +436,19 @@ export function createEditorHandler(options) {
       }
       return true;
     }
+    const apiProblems = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/problems$`));
+    if (apiProblems !== null && readOnly) {
+      try {
+        const blogId = decodeURIComponent(apiProblems[1]);
+        const slug = decodeURIComponent(apiProblems[2]);
+        assertSafeName(slug);
+        json(response, 200, { problems: problemsOf(blogId, slug) });
+      } catch (error) {
+        if (error instanceof UnsafePathError || error instanceof URIError) json(response, 400, { error: error.message });
+        else throw error;
+      }
+      return true;
+    }
     const apiRestore = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/restore$`));
     if (apiRestore !== null && method === 'POST') {
       void restoreApi(site, [apiRestore[1], apiRestore[2]], request, response, known);
@@ -454,5 +491,12 @@ export function createEditorHandler(options) {
     reply(response, 404, 'text/plain; charset=utf-8', 'Not Found\n');
     return true;
   };
-  return Object.assign(handler, { recheck: () => events.recheck(), close: () => events.close() });
+  return Object.assign(handler, {
+    recheck: () => events.recheck(),
+    setReport: (/** @type {import('../report.js').ReportData | null} */ report) => {
+      lastReport = report;
+      events.sendProblems();
+    },
+    close: () => events.close(),
+  });
 }

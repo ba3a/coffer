@@ -380,6 +380,8 @@ export async function startDev(options = {}) {
         out,
         drafts: true,
         sourceLines: editorToken !== null,
+        // The editor keeps the report in memory; the report file of a real build stays as it is.
+        ...(editorToken === null ? {} : { onReport: (report) => { for (const editor of editors) editor.setReport(report); } }),
         now: options.now,
         siteIds: config.sites.map((site) => site.id).filter((id) => servers.has(id)),
       });

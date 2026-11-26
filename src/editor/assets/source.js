@@ -5,6 +5,7 @@ import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { markdown } from '@codemirror/lang-markdown';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { commentExtensions } from './comments.js';
+import { cursorPosition } from './problems.js';
 
 const replaced = Annotation.define();
 
@@ -87,5 +88,16 @@ export function mountSource({ parent, doc, onChange, onBlur, extensions = [] }) 
       });
     },
     focus: () => view.focus(),
+    /**
+     * Moves the cursor to a place of the text and shows it.
+     *
+     * @param {number} line 1-based.
+     * @param {number} [column] 1-based.
+     */
+    goTo(line, column) {
+      const at = cursorPosition(view.state.doc, line, column);
+      view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: 'center' }) });
+      view.focus();
+    },
   };
 }
