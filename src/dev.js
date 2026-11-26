@@ -379,6 +379,7 @@ export async function startDev(options = {}) {
       const results = await buildSites(config, {
         out,
         drafts: true,
+        sourceLines: editorToken !== null,
         now: options.now,
         siteIds: config.sites.map((site) => site.id).filter((id) => servers.has(id)),
       });

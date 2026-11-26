@@ -144,6 +144,7 @@ export class BuildError extends Error {
  * @property {{ timeoutMs?: number, exec?: import('./docs/sources.js').FetchOptions['exec'], env?: Record<string, string | undefined> }} [docsFetch] How the documentation sources of tool projects are fetched: the time one git call can take, a replacement for running git, and the environment git's is made from. Used by tests.
  * @property {{ timeoutMs?: number, env?: Record<string, string | undefined> }} [reference] How the reference commands of tool projects are run: the time one command can take, and the environment it gets (default the process's). Used by tests.
  * @property {{ fetch?: typeof fetch, timeoutMs?: number }} [videoFetch] How the previews of remote videos are fetched: the `fetch` that makes the requests (default the global one) and the time one request can take, in milliseconds (default 10000). Used by tests.
+ * @property {boolean} [sourceLines] Internal, set only by `coffer dev --edit`: the page of each post marks its top-level blocks with `data-source-line` (default false).
  * @property {string} [reportDir] Directory that receives `report.json`, the errors, warnings and notes of the build (default `.coffer` beside the configuration file; an absolute path, or relative to the working directory). It is never inside the output.
  */
 
@@ -500,7 +501,9 @@ function localVideoName(file) {
   return `${stem === '' ? 'video' : stem}${extension.toLowerCase()}`;
 }
 
-const VIDEO_PLACEHOLDER_RE = new RegExp(`<div ${VIDEO_PLACEHOLDER_ATTRIBUTE}="(\\d+)"></div>`, 'g');
+const SOURCE_LINE_RE = / data-source-line="\d+"/g;
+
+const VIDEO_PLACEHOLDER_RE = new RegExp(`<div ${VIDEO_PLACEHOLDER_ATTRIBUTE}="(\\d+)"(?: data-source-line="(\\d+)")?></div>`, 'g');
 
 /**
  * The HTML of a text without the placeholders of its videos, for excerpts:
@@ -528,9 +531,11 @@ function withoutVideoPlaceholders(html) {
  * @returns {string}
  */
 function fillVideoPlaceholders(html, videos, { sizes, labels, feed }) {
-  return html.replace(VIDEO_PLACEHOLDER_RE, (_whole, index) => {
+  return html.replace(VIDEO_PLACEHOLDER_RE, (_whole, index, line) => {
     const resolved = videos[Number(index)];
-    return resolved ? renderVideoHtml({ ...resolved, sizes, labels, feed }) : '';
+    if (!resolved) return '';
+    const sourceLine = line === undefined || feed ? {} : { sourceLine: Number(line) };
+    return renderVideoHtml({ ...resolved, sizes, labels, feed, ...sourceLine });
   });
 }
 
@@ -759,6 +764,8 @@ function checkSitePicture(site, outDir, setting, path, square) {
 async function buildSite(config, site, options, outRoot, version, report) {
   const outDir = join(outRoot, site.id);
   const drafts = options.drafts === true;
+  // Internal: only `coffer dev --edit` marks the blocks of a post with their source lines.
+  const sourceLines = options.sourceLines === true;
 
   /** @type {Date} */
   let now;
@@ -1597,6 +1604,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
               carousel: carouselLabels,
               video,
               typography,
+              sourceLines,
             }),
           ),
         );
@@ -1626,6 +1634,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
             carousel: carouselLabels,
             video,
             typography,
+            sourceLines,
           }),
         ),
       );
@@ -2890,9 +2899,11 @@ async function buildSite(config, site, options, outRoot, version, report) {
         });
       }
       // The text of the post for feeds: without maps, with the videos as feed readers can show them.
-      const feedHtml = fillVideoPlaceholders(mapped.feedHtml, videos, { sizes: site.images.sizes, labels: videoLabels, feed: true });
+      // The marks of the source lines belong to the post page only.
+      const feedSource = mapped.feedHtml.replace(SOURCE_LINE_RE, '');
+      const feedHtml = fillVideoPlaceholders(feedSource, videos, { sizes: site.images.sizes, labels: videoLabels, feed: true });
       // The text of the post for excerpts: without maps and videos, so no label of a video becomes part of a summary.
-      const excerptHtml = withoutVideoPlaceholders(mapped.feedHtml);
+      const excerptHtml = withoutVideoPlaceholders(feedSource);
 
       const aboutProjects = aboutPost.get(post) ?? [];
       if (!unpublished) {

@@ -45,6 +45,7 @@ export const DEFAULT_CODE_THEMES = Object.freeze({
  * @property {Partial<import('./directives/video.js').VideoOptions>} [video] The rules that recognise remote videos, how they load, and where the local videos of the text are published (default: `DEFAULT_VIDEO_RULES`, `click`, and no local video exists).
  * @property {string} [idPrefix] Text put in front of every `id` of the output, so that several texts on one page have none in common (default: none; it must not contain whitespace). It applies to the ids of headings, of footnotes and of elements and anchors written as raw HTML, to the `aria-describedby`, `aria-labelledby` and `aria-controls` that point at them, and to every link of the text whose target is `#id` of such an id (links to other pages and to ids the text does not have stay as written). `toc`, `ids` and `links` in the result keep the values without the prefix, since they describe the text, not the page.
  * @property {Pick<import('../typography/settings.js').TypographySettings, 'enabled' | 'locale' | 'dashStyle'> & Partial<Pick<import('../typography/settings.js').TypographySettings, 'headings' | 'keep' | 'hanging' | 'widows'>> & { plain?: boolean }} [typography] The resolved typography settings; `widows` and `hanging` (off when left out) join the last two words and wrap a hanging mark in `<span class="hang">`, and `plain` emits neither and uses normal spaces only. Given, the text is typeset by the rules of `locale` (unless `enabled` is false), backslash escapes and `:verbatim` are honoured, and unpaired quotes come back in `typographyWarnings`. Left out, the output is not typeset at all.
+ * @property {boolean} [sourceLines] Internal, set only by `coffer dev --edit`: every top-level block gets `data-source-line`, the 1-based line of the file on which it starts (default false: the output has no such attribute).
  * @property {string} [videoIdPrefix] Text put between `idPrefix` and `video-` in the id of each video, and in everything that points at it, so that the videos of several texts on one page have different ids while the other ids of the texts stay as they are (default: none; it must not contain whitespace). `ids` keeps the ids of the videos without it.
  */
 
@@ -429,6 +430,25 @@ export function rejectDirectives({ file, lineOffset, allowed }) {
         },
       );
     });
+  };
+}
+
+/**
+ * Rehype plugin: marks each top-level element with `data-source-line`, the
+ * line of the file on which it starts. Used by the editor only. The
+ * placeholder of a video keeps the mark for the figure that replaces it.
+ *
+ * @param {{ lineOffset: number }} options
+ * @returns {(tree: import('hast').Root) => void}
+ */
+function markSourceLines({ lineOffset }) {
+  return (tree) => {
+    for (const node of tree.children) {
+      if (node.type !== 'element' || !node.position) continue;
+      // The placeholders of maps and README sections are matched as written.
+      if (node.properties.dataCofferMap !== undefined || node.properties.dataCofferReadme !== undefined) continue;
+      node.properties.dataSourceLine = String(node.position.start.line + lineOffset);
+    }
   };
 }
 
@@ -877,6 +897,9 @@ function responsiveImages({ images, lineOffset, onViewerImages }) {
           const replacement = node.children.flatMap((child) =>
             child.type === 'element' ? [figure(child) ?? element('p', {}, [child])] : [],
           );
+          const mark = node.properties.dataSourceLine;
+          const [head] = replacement;
+          if (mark !== undefined && head?.type === 'element') head.properties.dataSourceLine = mark;
           parent.children.splice(index, 1, ...replacement);
           return [SKIP, index + replacement.length];
         }
@@ -904,7 +927,7 @@ const INLINE_TAGS = new Set(['a', 'em', 'strong', 'code', 'del', 'span', 'sup', 
  */
 function highlightCode({ themes }) {
   return async (tree) => {
-    /** @type {{ parent: import('hast').Parents, index: number, code: string, lang: string }[]} */
+    /** @type {{ parent: import('hast').Parents, index: number, code: string, lang: string, mark: import('hast').Properties[string] }[]} */
     const blocks = [];
 
     visit(tree, 'element', (node, index, parent) => {
@@ -919,7 +942,7 @@ function highlightCode({ themes }) {
       );
       const requested = typeof marker === 'string' ? marker.slice('language-'.length) : '';
       const lang = Object.hasOwn(bundledLanguages, requested) ? requested : 'text';
-      blocks.push({ parent, index, code: toString(code).replace(/\n$/, ''), lang });
+      blocks.push({ parent, index, code: toString(code).replace(/\n$/, ''), lang, mark: node.properties.dataSourceLine });
       return SKIP;
     });
 
@@ -933,7 +956,10 @@ function highlightCode({ themes }) {
         defaultColor: false,
       });
       const pre = root.children[0];
-      if (pre) block.parent.children[block.index] = /** @type {import('hast').ElementContent} */ (pre);
+      if (pre) {
+        if (block.mark !== undefined && pre.type === 'element') pre.properties.dataSourceLine = block.mark;
+        block.parent.children[block.index] = /** @type {import('hast').ElementContent} */ (pre);
+      }
     }
   };
 }
@@ -1036,6 +1062,7 @@ export async function renderMarkdown(source, options = {}) {
     })
     .use(remarkRehype, { allowDangerousHtml: true })
     .use(dropComments)
+    .use(options.sourceLines === true ? markSourceLines : noop, { lineOffset })
     .use(rehypeSlug)
     .use(collect, {
       lineOffset,

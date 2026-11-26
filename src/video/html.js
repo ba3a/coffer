@@ -40,6 +40,7 @@ import { embedUrl, watchUrl } from './urls.js';
  * @property {string} sizes The site's `images.sizes`.
  * @property {VideoLabels} labels
  * @property {boolean} feed
+ * @property {number} [sourceLine] The line of the text on which the video starts; the figure of a page then carries it as `data-source-line` (editor builds only).
  */
 
 /** The English UI strings of a video. */
@@ -236,6 +237,9 @@ function localLines({ video, title, titleShown, preview, labels }) {
  */
 export function renderVideoHtml(input) {
   const lines = input.video.provider === 'file' ? localLines(input) : remoteLines(input);
+  if (input.sourceLine !== undefined && !input.feed && typeof lines[0] === 'string') {
+    lines[0] = `${lines[0].slice(0, -1)} data-source-line="${esc(input.sourceLine)}">`;
+  }
   const html = lines.filter((line) => line !== null).join('\n');
   return input.feed ? removeDataAttributes(html) : html;
 }
