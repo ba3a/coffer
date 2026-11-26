@@ -7,6 +7,7 @@ import { showProblems } from './problems.js';
 import { createAutosave, keepMine, statusText } from './autosave.js';
 import { mountFrontMatterForm } from './front-matter-dom.js';
 import { mountDeck } from './deck-dom.js';
+import { imageWidgetExtensions, setImages } from './image-widgets.js';
 
 const config = JSON.parse(document.getElementById('coffer-config').textContent);
 const page = document.getElementById('editor');
@@ -178,10 +179,13 @@ try {
   const source = mountSource({
     parent: sourceParent,
     doc: initial.text,
-    extensions: directiveExtensions({
+    extensions: [
+      ...imageWidgetExtensions({ thumbUrl: (name) => `${api}/images/${encodeURIComponent(name)}/thumb` }),
+      ...directiveExtensions({
       known: config.directives,
       isVideoAddress: (paragraph) => isBareVideoAddress(paragraph, config.videoRules),
-    }),
+      }),
+    ],
     onChange: (text) => {
       autosave.change(text);
       form.docChanged();
@@ -198,7 +202,12 @@ try {
     },
   });
   void form.load();
-  mountDeck({ api, root: document.getElementById('deck'), frame });
+  mountDeck({
+    api,
+    root: document.getElementById('deck'),
+    frame,
+    onImages: (cards) => source.view.dispatch({ effects: setImages.of(cards) }),
+  });
   attachSync = setUpScrollSync(source, frame);
   if (frame.contentWindow && frame.contentDocument?.readyState === 'complete') attachSync(frame.contentWindow);
   autosave = createAutosave({ save, load, restore, onState: show }, initial);

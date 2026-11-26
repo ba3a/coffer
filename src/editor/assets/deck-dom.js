@@ -57,8 +57,9 @@ function element(tag, className, text) {
  * @param {string} options.api Address of the post's API.
  * @param {HTMLElement} options.root The deck section.
  * @param {HTMLIFrameElement | null} [options.frame] The preview frame; a drop on it adds to the deck too.
+ * @param {(images: import('./deck.js').Card[]) => void} [options.onImages] Called with the cards after each change.
  */
-export function mountDeck({ api, root, frame = null }) {
+export function mountDeck({ api, root, frame = null, onImages = () => {} }) {
   const strip = /** @type {HTMLElement} */ (root.querySelector('[data-deck-cards]'));
   const note = /** @type {HTMLElement} */ (root.querySelector('[data-deck-videos]'));
   const refusals = /** @type {HTMLElement} */ (root.querySelector('[data-deck-refusals]'));
@@ -83,6 +84,7 @@ export function mountDeck({ api, root, frame = null }) {
 
   /** @param {DeckState} state */
   function render(state) {
+    onImages(state.cards);
     const nodes = state.cards.map((card) => {
       const item = element('li', 'deck-card');
       item.dataset.name = card.name;
