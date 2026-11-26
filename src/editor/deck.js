@@ -116,7 +116,7 @@ function walk(folder, prefix = '') {
  * @param {string} address As written in the post.
  * @returns {string | null} Path below the post folder with `/`, or null for a remote or outside address.
  */
-function localPath(address) {
+export function localPath(address) {
   if (/^[a-z][a-z0-9+.-]*:/i.test(address) || address.startsWith('/') || address.startsWith('//')) return null;
   const cut = address.search(/[?#]/);
   let path = cut < 0 ? address : address.slice(0, cut);

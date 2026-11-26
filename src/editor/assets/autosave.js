@@ -223,6 +223,24 @@ export function createAutosave(deps, initial) {
       emit({ kind: 'saved', time: now() });
       if (text !== savedText) void flush();
     },
+    /** The version of the file that the editor text is based on. */
+    get version() {
+      return version;
+    },
+    /**
+     * Takes a text that the server saved as part of another request (a rename)
+     * as the saved state, so the next autosave builds on it.
+     *
+     * @param {string} nextText
+     * @param {string} nextVersion
+     */
+    adopt(nextText, nextVersion) {
+      cancelTimer();
+      text = nextText;
+      savedText = nextText;
+      version = nextVersion;
+      emit({ kind: 'saved', time: now() });
+    },
     /** True while the conflict notice is up and autosave is stopped. */
     get stopped() {
       return stopped;

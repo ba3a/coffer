@@ -8,7 +8,8 @@ import { NotFoundError, resolvePostFile } from './posts.js';
 import { postUrl } from '../build.js';
 import { createDiskEvents } from './events.js';
 import { listDeck } from './deck.js';
-import { uploadImage } from './api-images.js';
+import { renameImageApi, uploadImage } from './api-images.js';
+import { RenameError } from './rename.js';
 import { UploadError } from './upload.js';
 import { resolveDeckFile, thumbnailOf } from './thumbs.js';
 import { problemsOfPost } from './problems.js';
@@ -285,6 +286,36 @@ async function uploadApi(site, parts, request, response, root, maxBytes) {
     else if (error instanceof NotFoundError) json(response, 404, { error: error.message });
     else if (error instanceof UnsafePathError || error instanceof URIError) json(response, 400, { error: error.message });
     else if (!response.writableEnded) json(response, 500, { error: error instanceof Error ? error.message : String(error) });
+  }
+}
+
+/**
+ * Answers `POST api/posts/{blog}/{slug}/images/{name}/rename`: `{ to, baseVersion }`.
+ *
+ * @param {import('./list.js').ListSite} site
+ * @param {string[]} parts Blog id, slug and image name, still encoded.
+ * @param {import('node:http').IncomingMessage} request
+ * @param {import('node:http').ServerResponse} response
+ */
+async function renameApi(site, parts, request, response) {
+  try {
+    const [blogId, slug, name] = parts.map((part) => decodeURIComponent(part));
+    let data;
+    try {
+      data = JSON.parse((await readBody(request)).toString('utf8'));
+    } catch (error) {
+      if (error instanceof BodyError) throw error;
+      throw new BodyError(400, 'The body is not valid JSON.');
+    }
+    if (data === null || typeof data !== 'object') throw new BodyError(400, 'The body needs "to" and "baseVersion".');
+    const { status, body } = renameImageApi({ site, blogId, slug, name, data });
+    json(response, status, body);
+  } catch (error) {
+    if (error instanceof RenameError) json(response, error.status, { error: error.message });
+    else if (error instanceof NotFoundError) json(response, 404, { error: error.message });
+    else if (error instanceof UnsafePathError || error instanceof URIError) json(response, 400, { error: error.message });
+    else if (error instanceof BodyError) json(response, error.status, { error: error.message });
+    else json(response, 500, { error: error instanceof Error ? error.message : String(error) });
   }
 }
 
@@ -624,6 +655,11 @@ export function createEditorHandler(options) {
     const apiThumb = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/images/([^/]+)/thumb$`));
     if (apiThumb !== null && readOnly) {
       void thumbApi(site, [apiThumb[1], apiThumb[2], apiThumb[3]], response, root, method === 'HEAD');
+      return true;
+    }
+    const apiRename = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/images/([^/]+)/rename$`));
+    if (apiRename !== null && method === 'POST') {
+      void renameApi(site, [apiRename[1], apiRename[2], apiRename[3]], request, response);
       return true;
     }
     const apiRestore = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/restore$`));

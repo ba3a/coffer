@@ -1,5 +1,6 @@
 import { listDeck } from './deck.js';
 import { resolvePostFile } from './posts.js';
+import { renameImage } from './rename.js';
 import { saveUpload } from './upload.js';
 
 /**
@@ -47,4 +48,32 @@ export async function uploadImage({ site, blogId, slug, request, root, maxBytes 
   const card = deck.images.find((image) => image.name === result.name);
   if (card === undefined) throw new Error(`"${result.name}" is not an image coffer accepts.`);
   return { status: result.existing ? 200 : 201, body: { ...card, existing: result.existing } };
+}
+
+/**
+ * Handles `POST api/posts/{blog}/{slug}/images/{name}/rename`: renames the file
+ * and rewrites every reference to it in the post, in one save.
+ *
+ * @param {object} options
+ * @param {import('./list.js').ListSite} options.site
+ * @param {string} options.blogId
+ * @param {string} options.slug
+ * @param {string} options.name Path of the image below the post folder.
+ * @param {{ to?: unknown, baseVersion?: unknown }} options.data The parsed body.
+ * @returns {{ status: number, body: unknown }} 200 with the new name, text and version; 409 with the version when the post changed on disk.
+ */
+export function renameImageApi({ site, blogId, slug, name, data }) {
+  const found = resolvePostFile({ timezone: site.timezone, blogs: site.blogs ?? [] }, blogId, slug);
+  if (found.kind !== 'folder') {
+    return { status: 409, body: { error: 'A flat post has no folder for images. Convert it to a folder post first.' } };
+  }
+  const result = renameImage({
+    source: { file: found.file, slug: found.slug, kind: found.kind, dir: found.dir },
+    name,
+    to: data.to,
+    baseVersion: data.baseVersion,
+    timezone: site.timezone,
+  });
+  if (!result.ok) return { status: 409, body: { version: result.version } };
+  return { status: 200, body: { name: result.name, text: result.text, version: result.version, problems: result.problems } };
 }

@@ -39,6 +39,32 @@ async function save(text, baseVersion, options) {
   return { status: response.status, ...body };
 }
 
+/**
+ * Renames an image and rewrites its references on the server. The text in the
+ * editor is saved first, so the server works on what the author sees.
+ *
+ * @param {string} name Path of the image below the post folder.
+ * @param {string} to The new path.
+ * @returns {Promise<string>} The new path.
+ */
+async function renameImage(name, to) {
+  await form.flush();
+  await autosave.flush();
+  if (autosave.stopped) throw new Error('The file changed on disk. Resolve that first, then rename.');
+  const response = await fetch(`${api}/images/${encodeURIComponent(name)}/rename`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-Coffer-Editor': '1' },
+    body: JSON.stringify({ to: to.slice(to.lastIndexOf('/') + 1), baseVersion: autosave.version }),
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error ?? (response.status === 409 ? 'The file changed on disk. Reload the editor.' : `The server answered ${response.status}`));
+  autosave.adopt(body.text, body.version);
+  source.setSavedText(body.text);
+  void deckView.refresh();
+  return body.name;
+}
+
 async function frontMatter(request) {
   const response = await fetch(`${api}/front-matter`, {
     method: 'POST',
@@ -172,12 +198,14 @@ function setUpScrollSync(source, frame) {
 }
 
 let attachSync = (_win) => {};
+let autosave;
+let form;
+let source;
+let deckView;
 try {
   const frame = setUpPreview((w) => attachSync(w));
   const initial = await load();
-  let autosave;
-  let form;
-  const source = mountSource({
+  source = mountSource({
     parent: sourceParent,
     doc: initial.text,
     extensions: [
@@ -203,7 +231,7 @@ try {
     },
   });
   void form.load();
-  mountDeck({
+  deckView = mountDeck({
     api,
     root: document.getElementById('deck'),
     frame,
@@ -212,6 +240,7 @@ try {
       openInsertDialog({
         cards,
         thumbUrl: (card) => `${api}/images/${encodeURIComponent(card.name)}/thumb`,
+        onRename: renameImage,
         onInsert: (markdown) => source.insertBlock(markdown),
       }),
   });

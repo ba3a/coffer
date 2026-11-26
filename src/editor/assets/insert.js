@@ -144,3 +144,48 @@ export function selectCard({ selected, anchor, order, name, range = false, toggl
   }
   return { selected: [name], anchor: name };
 }
+
+/**
+ * The file name without its folder and extension.
+ *
+ * @param {string} name Path below the post folder.
+ * @returns {string}
+ */
+export function stemOf(name) {
+  const base = name.slice(name.lastIndexOf('/') + 1);
+  const dot = base.lastIndexOf('.');
+  return dot > 0 ? base.slice(0, dot) : base;
+}
+
+/**
+ * Whether a file name is one a camera, a phone or a paste gave, not one a
+ * person chose: `img-4021`, `dsc01234`, `pxl_20260101_120000`, `pasted-...`.
+ *
+ * @param {string} name With or without folder and extension.
+ * @returns {boolean}
+ */
+export function looksLikeCameraName(name) {
+  const stem = stemOf(name).toLowerCase();
+  return (
+    /^(img|dsc|dscn|dscf|dji|mvimg|gopr|pano|pxl)[-_ ]?\d/.test(stem) ||
+    /^pxl[-_]/.test(stem) ||
+    /^pasted-/.test(stem) ||
+    /^\d{8}[-_]\d{6}/.test(stem)
+  );
+}
+
+/**
+ * The file name that Tab out of the alt text pre-fills: the alt text through
+ * `slugify`, only when the current name looks like a camera name.
+ *
+ * @param {object} options
+ * @param {string} options.current Current file name, with or without extension.
+ * @param {string} options.alt
+ * @param {(text: string) => string} options.slugify
+ * @returns {string | null} The name without extension; null when nothing is pre-filled.
+ */
+export function prefillName({ current, alt, slugify }) {
+  if (!looksLikeCameraName(current)) return null;
+  const slug = slugify(alt);
+  return slug === '' ? null : slug;
+}

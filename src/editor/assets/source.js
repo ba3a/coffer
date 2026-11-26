@@ -117,6 +117,18 @@ export function mountSource({ parent, doc, onChange, onBlur, extensions = [] }) 
       view.dispatch({ changes: change, userEvent: 'input.front-matter' });
     },
     /**
+     * Replaces the text with one the server already saved (after a rename). It
+     * is not reported as an edit and not an undo step; only the part that
+     * differs changes, so the cursor stays.
+     *
+     * @param {string} text
+     */
+    setSavedText(text) {
+      const change = smallestChange(view.state.doc.toString(), text);
+      if (change.from === change.to && change.insert === '') return;
+      view.dispatch({ changes: change, annotations: [replaced.of(true), Transaction.addToHistory.of(false)] });
+    },
+    /**
      * Inserts a block as its own paragraph at the cursor. One edit, one undo step.
      *
      * @param {string} block

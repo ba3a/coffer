@@ -1,4 +1,5 @@
-import { imageMarkdown, insertError, moveItem, multiMarkdown, usedWhere } from './insert.js';
+import { slugify } from './engine/slugify.js';
+import { imageMarkdown, insertError, moveItem, multiMarkdown, prefillName, stemOf, usedWhere } from './insert.js';
 
 /**
  * @param {string} tag
@@ -34,7 +35,8 @@ function field(label, control) {
  * @param {import('./deck.js').Card} card
  * @param {string} thumbUrl
  */
-function createRow(card, thumbUrl) {
+function createRow(initial, thumbUrl) {
+  let card = initial;
   const node = element('fieldset', 'insert-row');
   node.setAttribute('aria-label', card.name);
   const preview = /** @type {HTMLImageElement} */ (element('img', 'insert-preview'));
@@ -50,9 +52,21 @@ function createRow(card, thumbUrl) {
   const decorativeLabel = element('label', 'insert-check');
   decorativeLabel.append(decorative, document.createTextNode('Decorative (writes ![])'));
   const caption = input('text');
-  // The file is renamed in a later step; until then the name is shown, not edited.
-  const file = input('text', card.name);
-  file.readOnly = true;
+  // The field holds the name without folder and extension; editing it renames the file.
+  const base = card.name.slice(card.name.lastIndexOf('/') + 1);
+  const folder = card.name.slice(0, card.name.length - base.length);
+  const extension = base.slice(stemOf(base).length);
+  const file = input('text', stemOf(base));
+  let touched = false;
+  file.addEventListener('input', () => {
+    touched = true;
+  });
+  // Tab out of the alt text pre-fills the name when the file still has a camera name.
+  alt.addEventListener('keydown', (event) => {
+    if (event.key !== 'Tab' || event.shiftKey || touched || decorative.checked) return;
+    const next = prefillName({ current: file.value, alt: alt.value, slugify });
+    if (next !== null) file.value = next;
+  });
   const handle = element('div', 'insert-handle');
   const up = /** @type {HTMLButtonElement} */ (element('button', '', 'Up'));
   const down = /** @type {HTMLButtonElement} */ (element('button', '', 'Down'));
@@ -71,7 +85,18 @@ function createRow(card, thumbUrl) {
     alt,
     up,
     down,
-    fields: () => ({ alt: alt.value, decorative: decorative.checked, file: file.value, caption: caption.value }),
+    /** The name the user typed, as a path below the post folder; null when the file keeps its name. */
+    newName: () => {
+      const typed = file.value.trim();
+      if (typed === '' || typed === stemOf(base)) return null;
+      return `${folder}${/\.[a-z0-9]+$/i.test(typed) ? typed : typed + extension}`;
+    },
+    /** @param {string} name The name after a rename. */
+    renamed: (name) => {
+      card = { ...card, name };
+      node.setAttribute('aria-label', name);
+    },
+    fields: () => ({ alt: alt.value, decorative: decorative.checked, file: card.name, caption: caption.value }),
   };
 }
 
@@ -86,9 +111,10 @@ function createRow(card, thumbUrl) {
  * @param {import('./deck.js').Card[]} options.cards In the order selected.
  * @param {(card: import('./deck.js').Card) => string} options.thumbUrl
  * @param {(markdown: string) => void} options.onInsert
+ * @param {(name: string, to: string) => Promise<string>} [options.onRename] Renames the file and its references; resolves with the new path, rejects with the reason.
  * @returns {HTMLDialogElement}
  */
-export function openInsertDialog({ cards, thumbUrl, onInsert }) {
+export function openInsertDialog({ cards, thumbUrl, onInsert, onRename = async (_name, to) => to }) {
   const many = cards.length > 1;
   const dialog = /** @type {HTMLDialogElement} */ (element('dialog', 'insert-dialog'));
   dialog.setAttribute('aria-label', many ? `Insert ${cards.length} images` : `Insert ${cards[0]?.name ?? 'image'}`);
@@ -179,7 +205,7 @@ export function openInsertDialog({ cards, thumbUrl, onInsert }) {
   layout();
 
   cancel.addEventListener('click', () => dialog.close());
-  form.addEventListener('submit', (event) => {
+  form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const all = rows.map((row) => row.fields());
     const bad = rows.findIndex((row, index) => insertError(all[index]) !== null);
@@ -190,6 +216,20 @@ export function openInsertDialog({ cards, thumbUrl, onInsert }) {
       rows[bad].alt.focus();
       return;
     }
+    submit.disabled = true;
+    try {
+      for (const row of rows) {
+        const to = row.newName();
+        if (to !== null) row.renamed(await onRename(row.fields().file, to));
+      }
+    } catch (failure) {
+      error.textContent = failure instanceof Error ? failure.message : String(failure);
+      error.hidden = false;
+      submit.disabled = false;
+      return;
+    }
+    const final = rows.map((row) => row.fields());
+    for (const [index, fields] of final.entries()) all[index].file = fields.file;
     const markdown = many ? multiMarkdown({ mode: carousel.checked ? 'carousel' : 'separate', name: name.value, images: all }) : imageMarkdown(all[0]);
     onInsert(markdown);
     dialog.close();

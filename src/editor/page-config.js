@@ -59,6 +59,7 @@ export function configJson(config) {
 const ENGINE_FILES = Object.freeze({
   'urls.js': new URL('../video/urls.js', import.meta.url),
   'rules.js': new URL('../video/rules.js', import.meta.url),
+  'slugify.js': new URL('../slugify.js', import.meta.url),
   'timecode.js': new URL('../video/timecode.js', import.meta.url),
 });
 
