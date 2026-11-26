@@ -1,0 +1,156 @@
+import { bindDrop, bindPaste, bindPicker, createDeck, markersOf, videoNote } from './deck.js';
+
+/**
+ * The deck on the editor page. The browser code only; the logic is in `deck.js`.
+ *
+ * @typedef {import('./deck.js').DeckState} DeckState
+ * @typedef {import('./deck.js').SendFile} SendFile
+ */
+
+/**
+ * Uploads one file with a progress report.
+ *
+ * @param {string} url
+ * @returns {SendFile}
+ */
+export function xhrSender(url) {
+  return (file, name, onProgress) =>
+    new Promise((resolve) => {
+      const request = new XMLHttpRequest();
+      request.open('POST', url);
+      request.setRequestHeader('X-Coffer-Editor', '1');
+      if (name !== undefined) request.setRequestHeader('X-File-Name', encodeURIComponent(name));
+      request.upload.onprogress = (event) => {
+        if (event.lengthComputable) onProgress(event.loaded / event.total);
+      };
+      request.onload = () => {
+        let body = {};
+        try {
+          body = JSON.parse(request.responseText);
+        } catch {
+          // Not JSON: the status says enough.
+        }
+        resolve({ status: request.status, body });
+      };
+      request.onerror = () => resolve({ status: 0, body: {} });
+      request.send(file);
+    });
+}
+
+/**
+ * @param {string} tag
+ * @param {string} [className]
+ * @param {string} [text]
+ * @returns {HTMLElement}
+ */
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+/**
+ * Binds the deck to the page: the strip, drop anywhere, paste and the picker.
+ *
+ * @param {object} options
+ * @param {string} options.api Address of the post's API.
+ * @param {HTMLElement} options.root The deck section.
+ * @param {HTMLIFrameElement | null} [options.frame] The preview frame; a drop on it adds to the deck too.
+ */
+export function mountDeck({ api, root, frame = null }) {
+  const strip = /** @type {HTMLElement} */ (root.querySelector('[data-deck-cards]'));
+  const note = /** @type {HTMLElement} */ (root.querySelector('[data-deck-videos]'));
+  const refusals = /** @type {HTMLElement} */ (root.querySelector('[data-deck-refusals]'));
+  const picker = /** @type {HTMLInputElement} */ (root.querySelector('[data-deck-input]'));
+  const add = /** @type {HTMLButtonElement} */ (root.querySelector('[data-deck-add]'));
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let timer;
+
+  const deck = createDeck({
+    send: xhrSender(`${api}/images`),
+    load: async () => {
+      const response = await fetch(`${api}/images`, { credentials: 'same-origin' });
+      if (!response.ok) throw new Error(`the deck could not be read (${response.status})`);
+      return /** @type {Promise<any>} */ (response.json());
+    },
+    onChange: render,
+    onError: (error) => {
+      refusals.replaceChildren(element('li', 'deck-refusal', error.message));
+      refusals.hidden = false;
+    },
+  });
+
+  /** @param {DeckState} state */
+  function render(state) {
+    const nodes = state.cards.map((card) => {
+      const item = element('li', 'deck-card');
+      item.dataset.name = card.name;
+      if (state.highlight === card.name) item.classList.add('deck-highlight');
+      const image = /** @type {HTMLImageElement} */ (element('img', 'deck-thumb'));
+      image.loading = 'lazy';
+      image.alt = '';
+      image.src = `${api}/images/${encodeURIComponent(card.name)}/thumb`;
+      const name = element('span', 'deck-name', card.name);
+      name.title = card.name;
+      const marks = element('span', 'deck-marks');
+      for (const marker of markersOf(card)) {
+        const mark = element('span', 'deck-mark', marker);
+        mark.dataset.marker = marker.toLowerCase();
+        marks.append(mark);
+      }
+      item.append(image, name, marks);
+      return item;
+    });
+    for (const upload of state.uploads) {
+      const item = element('li', 'deck-card deck-uploading');
+      item.dataset.upload = String(upload.id);
+      const bar = /** @type {HTMLProgressElement} */ (element('progress', 'deck-progress'));
+      bar.max = 1;
+      bar.value = upload.progress;
+      bar.setAttribute('aria-label', `Uploading ${upload.name}`);
+      item.append(element('span', 'deck-name', upload.name), bar);
+      nodes.push(item);
+    }
+    strip.replaceChildren(...nodes);
+    const text = videoNote(state.videos);
+    note.textContent = text ?? '';
+    note.hidden = text === null;
+    refusals.replaceChildren(
+      ...state.refusals.map((refusal) => {
+        const item = element('li', 'deck-refusal', refusal.message);
+        const close = element('button', 'deck-dismiss', 'Dismiss');
+        close.setAttribute('type', 'button');
+        close.addEventListener('click', () => deck.dismiss(refusal.id));
+        item.append(close);
+        return item;
+      }),
+    );
+    refusals.hidden = state.refusals.length === 0;
+    if (state.highlight !== null) {
+      strip.querySelector('.deck-highlight')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      clearTimeout(timer);
+      timer = setTimeout(() => deck.clearHighlight(), 2500);
+    }
+  }
+
+  bindPicker(picker, add, deck);
+  const page = { dropping: (/** @type {boolean} */ on) => document.body.classList.toggle('dropping', on) };
+  bindDrop(document, deck, page);
+  bindPaste(document, deck);
+  // Drag events in the preview frame do not reach the page: bind its document too, after each load.
+  if (frame) {
+    const attach = () => {
+      try {
+        if (frame.contentDocument) bindDrop(frame.contentDocument, deck, page);
+      } catch {
+        // A frame from another origin cannot be reached.
+      }
+    };
+    frame.addEventListener('load', attach);
+    if (frame.contentDocument?.readyState === 'complete') attach();
+  }
+
+  void deck.refresh();
+  return deck;
+}

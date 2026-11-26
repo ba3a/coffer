@@ -6,6 +6,7 @@ import { collectMarks, connectDocument, createScrollSync } from './sync.js';
 import { showProblems } from './problems.js';
 import { createAutosave, keepMine, statusText } from './autosave.js';
 import { mountFrontMatterForm } from './front-matter-dom.js';
+import { mountDeck } from './deck-dom.js';
 
 const config = JSON.parse(document.getElementById('coffer-config').textContent);
 const page = document.getElementById('editor');
@@ -197,6 +198,7 @@ try {
     },
   });
   void form.load();
+  mountDeck({ api, root: document.getElementById('deck'), frame });
   attachSync = setUpScrollSync(source, frame);
   if (frame.contentWindow && frame.contentDocument?.readyState === 'complete') attachSync(frame.contentWindow);
   autosave = createAutosave({ save, load, restore, onState: show }, initial);

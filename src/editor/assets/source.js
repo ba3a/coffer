@@ -7,8 +7,22 @@ import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { commentExtensions } from './comments.js';
 import { cursorPosition } from './problems.js';
 import { smallestChange } from './front-matter.js';
+import { hasFiles } from './deck.js';
 
 const replaced = Annotation.define();
+
+/**
+ * Stops CodeMirror from reading a dropped file as text. The event is not
+ * stopped, so the deck still receives it from the document.
+ *
+ * @param {{ dataTransfer?: { types?: ArrayLike<string> } | null, preventDefault(): void }} event
+ * @returns {boolean} True when CodeMirror must skip the event.
+ */
+export function skipFileDrop(event) {
+  if (!hasFiles(event.dataTransfer)) return false;
+  event.preventDefault();
+  return true;
+}
 
 /**
  * The extensions of the Markdown pane. Nothing here changes typed text: no
@@ -65,6 +79,8 @@ export function mountSource({ parent, doc, onChange, onBlur, extensions = [] }) 
         }
       }),
       EditorView.domEventHandlers({
+        drop: skipFileDrop,
+        dragover: skipFileDrop,
         blur: () => {
           onBlur?.();
         },

@@ -1,0 +1,295 @@
+/**
+ * The deck under the panes: the image files beside the post, and the upload of
+ * new ones by drop, paste or the file picker. `createDeck` holds the logic and
+ * has no DOM; `mountDeck` binds it to the page.
+ */
+
+/**
+ * @typedef {object} Card
+ * @property {string} name
+ * @property {number} bytes
+ * @property {number} width
+ * @property {number} height
+ * @property {number[]} used
+ * @property {boolean} cover
+ * @property {boolean} gps
+ */
+
+/**
+ * @typedef {object} Upload
+ * @property {number} id
+ * @property {string} name Name shown on the card.
+ * @property {number} progress 0 to 1.
+ * @property {'queued' | 'sending'} state
+ */
+
+/**
+ * @typedef {object} DeckState
+ * @property {Card[]} cards
+ * @property {{ name: string, bytes: number }[]} videos
+ * @property {Upload[]} uploads
+ * @property {{ id: number, message: string }[]} refusals
+ * @property {string | null} highlight Name of the card to show, after a duplicate upload.
+ */
+
+/**
+ * @typedef {{ status: number, body: any }} SendResult
+ * @typedef {(file: File, name: string | undefined, onProgress: (share: number) => void) => Promise<SendResult>} SendFile
+ */
+
+/**
+ * Unused cards first, then by name, as the server lists them.
+ *
+ * @param {Card[]} cards
+ * @returns {Card[]}
+ */
+export function sortCards(cards) {
+  return [...cards].sort((a, b) => {
+    const unusedA = a.used.length === 0 ? 0 : 1;
+    const unusedB = b.used.length === 0 ? 0 : 1;
+    if (unusedA !== unusedB) return unusedA - unusedB;
+    return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+  });
+}
+
+/**
+ * The markers of a card, in the order they are shown.
+ *
+ * @param {Card} card
+ * @returns {string[]}
+ */
+export function markersOf(card) {
+  const markers = [];
+  if (card.used.length > 0) markers.push('used');
+  if (card.cover) markers.push('cover');
+  if (card.gps) markers.push('GPS');
+  return markers;
+}
+
+/**
+ * The note at the end of the deck about video files beside the post.
+ *
+ * @param {{ name: string }[]} videos
+ * @returns {string | null}
+ */
+export function videoNote(videos) {
+  if (videos.length === 0) return null;
+  const names = videos.map((video) => video.name).join(', ');
+  return videos.length === 1
+    ? `1 video beside this post is not shown: ${names}`
+    : `${videos.length} videos beside this post are not shown: ${names}`;
+}
+
+/**
+ * The files of a drop or a paste. A paste takes only files, so pasted text goes to the editor.
+ *
+ * @param {{ files?: ArrayLike<File> | null } | null | undefined} data
+ * @returns {File[]}
+ */
+export function filesOf(data) {
+  return data?.files ? Array.from(data.files) : [];
+}
+
+/**
+ * The files of a paste, when the paste is an image. A clipboard that also holds
+ * text (a copy from a spreadsheet or word processor) is a text paste: no files.
+ *
+ * @param {{ files?: ArrayLike<File> | null, types?: ArrayLike<string> | null } | null | undefined} data
+ * @returns {File[]}
+ */
+export function pastedFiles(data) {
+  const types = data?.types ? Array.from(data.types) : [];
+  if (types.includes('text/plain') || types.includes('text/html')) return [];
+  return filesOf(data);
+}
+
+/**
+ * Whether a drag carries files.
+ *
+ * @param {{ types?: ArrayLike<string> | null } | null | undefined} data
+ * @returns {boolean}
+ */
+export function hasFiles(data) {
+  return data?.types ? Array.from(data.types).includes('Files') : false;
+}
+
+/**
+ * The name sent to the server. A pasted image has the name `image.png` that
+ * browsers give it, so none is sent and the server makes a dated one.
+ *
+ * @param {{ name: string }} file
+ * @param {boolean} pasted
+ * @returns {string | undefined}
+ */
+export function uploadName(file, pasted) {
+  if (file.name === '' || (pasted && /^image\.[a-z0-9]+$/i.test(file.name))) return undefined;
+  return file.name;
+}
+
+/**
+ * @param {object} options
+ * @param {SendFile} options.send Uploads one file.
+ * @param {() => Promise<{ images: Card[], videos: { name: string, bytes: number }[] }>} options.load Reads the deck.
+ * @param {(state: DeckState) => void} options.onChange Called after every change of the state.
+ * @param {(error: Error) => void} [options.onError]
+ */
+export function createDeck({ send, load, onChange, onError = () => {} }) {
+  /** @type {DeckState} */
+  const state = { cards: [], videos: [], uploads: [], refusals: [], highlight: null };
+  let nextId = 1;
+  /** @type {{ id: number, file: File, name: string | undefined }[]} */
+  const queue = [];
+  /** @type {Promise<void> | null} */
+  let running = null;
+
+  const changed = () => onChange(state);
+
+  async function refresh() {
+    try {
+      const deck = await load();
+      state.cards = sortCards(deck.images);
+      state.videos = deck.videos;
+      changed();
+    } catch (error) {
+      onError(error instanceof Error ? error : new Error(String(error)));
+    }
+  }
+
+  /** @param {string} fileName @param {string} message */
+  function refuse(fileName, message) {
+    state.refusals.push({ id: nextId++, message: message.includes(fileName) ? message : `${fileName}: ${message}` });
+  }
+
+  async function drain() {
+    for (let item = queue.shift(); item !== undefined; item = queue.shift()) {
+      const upload = state.uploads.find((candidate) => candidate.id === item.id);
+      if (upload) upload.state = 'sending';
+      changed();
+      /** @type {SendResult} */
+      let result;
+      try {
+        result = await send(item.file, item.name, (share) => {
+          if (upload) upload.progress = share;
+          changed();
+        });
+      } catch {
+        result = { status: 0, body: {} };
+      }
+      state.uploads = state.uploads.filter((candidate) => candidate.id !== item.id);
+      const shown = item.name ?? item.file.name ?? 'pasted image';
+      if (result.status === 200 || result.status === 201) {
+        const card = /** @type {Card} */ (result.body);
+        state.cards = sortCards([...state.cards.filter((existing) => existing.name !== card.name), card]);
+        if (result.status === 200) state.highlight = card.name;
+      } else if (result.status === 0) {
+        refuse(shown, 'the upload failed; check the connection to the dev server');
+      } else {
+        refuse(shown, typeof result.body?.error === 'string' ? result.body.error : `the server answered ${result.status}`);
+      }
+      changed();
+    }
+  }
+
+  return {
+    state,
+    refresh,
+    /**
+     * Queues files. They go one at a time, and a refusal does not stop the rest.
+     *
+     * @param {File[]} files
+     * @param {{ pasted?: boolean }} [options]
+     * @returns {Promise<void>} Settles when the queue is empty.
+     */
+    add(files, { pasted = false } = {}) {
+      for (const file of files) {
+        const id = nextId++;
+        const name = uploadName(file, pasted);
+        state.uploads.push({ id, name: name ?? 'pasted image', progress: 0, state: 'queued' });
+        queue.push({ id, file, name });
+      }
+      changed();
+      running ??= drain().finally(() => {
+        running = null;
+      });
+      return running;
+    },
+    clearHighlight() {
+      state.highlight = null;
+      changed();
+    },
+    /** @param {number} id */
+    dismiss(id) {
+      state.refusals = state.refusals.filter((refusal) => refusal.id !== id);
+      changed();
+    },
+  };
+}
+
+/**
+ * @typedef {{ add: (files: File[], options?: { pasted?: boolean }) => unknown }} FileSink
+ * @typedef {Pick<EventTarget, 'addEventListener'>} Listenable
+ */
+
+/**
+ * The button opens the picker; the chosen files go to the deck.
+ *
+ * @param {EventTarget & { click(): void, value: string, files?: ArrayLike<File> | null }} picker
+ * @param {Listenable} button
+ * @param {FileSink} deck
+ */
+export function bindPicker(picker, button, deck) {
+  button.addEventListener('click', () => picker.click());
+  picker.addEventListener('change', () => {
+    const files = filesOf(picker);
+    picker.value = '';
+    void deck.add(files);
+  });
+}
+
+/**
+ * A drop anywhere on the document only adds to the deck.
+ *
+ * @param {Listenable} target
+ * @param {FileSink} deck
+ * @param {{ dropping: (on: boolean) => void }} page
+ */
+export function bindDrop(target, deck, page) {
+  let depth = 0;
+  /** @param {any} event @returns {any} */
+  const data = (event) => /** @type {any} */ (event).dataTransfer;
+  target.addEventListener('dragenter', (event) => {
+    if (!hasFiles(data(event))) return;
+    depth += 1;
+    page.dropping(true);
+  });
+  target.addEventListener('dragleave', (event) => {
+    if (!hasFiles(data(event))) return;
+    depth = Math.max(0, depth - 1);
+    if (depth === 0) page.dropping(false);
+  });
+  target.addEventListener('dragover', (event) => {
+    if (hasFiles(data(event))) event.preventDefault();
+  });
+  target.addEventListener('drop', (event) => {
+    if (!hasFiles(data(event))) return;
+    event.preventDefault();
+    depth = 0;
+    page.dropping(false);
+    void deck.add(filesOf(data(event)));
+  });
+}
+
+/**
+ * A paste of an image adds to the deck; a paste with text stays with the editor.
+ *
+ * @param {Listenable} target
+ * @param {FileSink} deck
+ */
+export function bindPaste(target, deck) {
+  target.addEventListener('paste', (event) => {
+    const files = pastedFiles(/** @type {any} */ (event).clipboardData);
+    if (files.length === 0) return;
+    event.preventDefault();
+    void deck.add(files, { pasted: true });
+  });
+}
