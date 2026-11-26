@@ -2,6 +2,7 @@ import { mountSource } from './source.js';
 import { directiveExtensions } from './directives.js';
 import { isBareVideoAddress } from './engine/urls.js';
 import { attachIfLoaded, createScrollKeeper, isTogglePreviewKey, splitRatio } from './preview.js';
+import { collectMarks, connectDocument, createScrollSync } from './sync.js';
 import { createAutosave, keepMine, statusText } from './autosave.js';
 
 const config = JSON.parse(document.getElementById('coffer-config').textContent);
@@ -57,7 +58,7 @@ function setBusy(busy) {
 }
 
 /** The preview iframe: scroll kept across reloads, resizable, hidden with Ctrl+\\. */
-function setUpPreview() {
+function setUpPreview(onFrameLoad = (_win) => {}) {
   const frame = /** @type {HTMLIFrameElement} */ (document.getElementById('preview'));
   const panes = /** @type {HTMLElement} */ (document.querySelector('.panes'));
   const splitter = /** @type {HTMLElement} */ (document.getElementById('splitter'));
@@ -74,6 +75,7 @@ function setUpPreview() {
     const win = frame.contentWindow;
     if (!win) return;
     keeper.attach(/** @type {any} */ (win));
+    onFrameLoad(win);
     try {
       const doc = win.document;
       if (keyed.has(doc)) return;
@@ -107,10 +109,55 @@ function setUpPreview() {
   splitter.addEventListener('pointerup', stop);
   splitter.addEventListener('pointercancel', stop);
   window.addEventListener('keydown', onKey);
+  return frame;
 }
 
+/**
+ * Links the scroll of the source and the preview through the `data-source-line` marks.
+ *
+ * @param {ReturnType<typeof mountSource>} source
+ * @param {HTMLIFrameElement} frame
+ * @returns {(win: any) => void} Call it for each document that loads in the frame.
+ */
+function setUpScrollSync(source, frame) {
+  const view = source.view;
+  const win = () => frame.contentWindow;
+  const sync = createScrollSync({
+    source: {
+      get: () => view.state.doc.lineAt(view.lineBlockAtHeight(view.scrollDOM.scrollTop).from).number,
+      set: (line) => {
+        const n = Math.min(Math.max(1, Math.round(line)), view.state.doc.lines);
+        view.scrollDOM.scrollTop = view.lineBlockAt(view.state.doc.line(n).from).top;
+      },
+    },
+    preview: {
+      get: () => win()?.scrollY ?? 0,
+      set: (y) => win()?.scrollTo({ top: y, left: win()?.scrollX ?? 0, behavior: 'instant' }),
+    },
+    marks: () => {
+      try {
+        const doc = frame.contentDocument;
+        return doc ? collectMarks(doc, win()?.scrollY ?? 0) : [];
+      } catch {
+        return [];
+      }
+    },
+    tolerance: { source: 0, preview: 2 },
+  });
+  view.scrollDOM.addEventListener('scroll', () => sync.sourceScrolled(), { passive: true });
+  const seen = new WeakSet();
+  return (w) => {
+    try {
+      connectDocument(sync, w, seen);
+    } catch {
+      // A window that cannot be read keeps the browser's own behavior.
+    }
+  };
+}
+
+let attachSync = (_win) => {};
 try {
-  setUpPreview();
+  const frame = setUpPreview((w) => attachSync(w));
   const initial = await load();
   let autosave;
   const source = mountSource({
@@ -123,6 +170,8 @@ try {
     onChange: (text) => autosave.change(text),
     onBlur: () => void autosave.flush(),
   });
+  attachSync = setUpScrollSync(source, frame);
+  if (frame.contentWindow && frame.contentDocument?.readyState === 'complete') attachSync(frame.contentWindow);
   autosave = createAutosave({ save, load, restore, onState: show }, initial);
 
   // The server reports changes of the open file. EventSource reconnects by itself.
