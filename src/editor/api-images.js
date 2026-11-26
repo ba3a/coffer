@@ -1,0 +1,50 @@
+import { listDeck } from './deck.js';
+import { resolvePostFile } from './posts.js';
+import { saveUpload } from './upload.js';
+
+/**
+ * Handles `POST api/posts/{blog}/{slug}/images`: one raw image in the body,
+ * its name in `X-File-Name` (percent-encoded when it is not ASCII).
+ *
+ * @param {object} options
+ * @param {import('./list.js').ListSite & { location?: { default: string, camera: string } }} options.site
+ * @param {string} options.blogId
+ * @param {string} options.slug
+ * @param {import('node:http').IncomingMessage} options.request
+ * @param {string} options.root Folder of the configuration file.
+ * @param {number} [options.maxBytes]
+ * @returns {Promise<{ status: number, body: unknown }>} 201 with the new card, 200 with the existing card for the same bytes, or the refusal.
+ */
+export async function uploadImage({ site, blogId, slug, request, root, maxBytes }) {
+  const found = resolvePostFile({ timezone: site.timezone, blogs: site.blogs ?? [] }, blogId, slug);
+  if (found.kind !== 'folder') {
+    request.resume();
+    return { status: 409, body: { error: 'A flat post has no folder for images. Convert it to a folder post first.' } };
+  }
+  const header = request.headers['x-file-name'];
+  let fileName = Array.isArray(header) ? header[0] : header;
+  if (fileName !== undefined) {
+    try {
+      fileName = decodeURIComponent(fileName);
+    } catch {
+      // Not encoded: use as is.
+    }
+  }
+  const announced = Number(request.headers['content-length']);
+  const result = await saveUpload({
+    folder: found.dir,
+    fileName,
+    body: request,
+    contentLength: Number.isFinite(announced) ? announced : undefined,
+    maxBytes,
+  });
+  const deck = await listDeck({
+    source: { file: found.file, slug: found.slug, kind: found.kind, dir: found.dir },
+    site,
+    blogDir: found.blog.dir,
+    root,
+  });
+  const card = deck.images.find((image) => image.name === result.name);
+  if (card === undefined) throw new Error(`"${result.name}" is not an image coffer accepts.`);
+  return { status: result.existing ? 200 : 201, body: { ...card, existing: result.existing } };
+}

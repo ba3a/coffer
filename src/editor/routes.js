@@ -8,6 +8,8 @@ import { NotFoundError, resolvePostFile } from './posts.js';
 import { postUrl } from '../build.js';
 import { createDiskEvents } from './events.js';
 import { listDeck } from './deck.js';
+import { uploadImage } from './api-images.js';
+import { UploadError } from './upload.js';
 import { resolveDeckFile, thumbnailOf } from './thumbs.js';
 import { problemsOfPost } from './problems.js';
 import { typesetTitleOf } from './title-preview.js';
@@ -263,6 +265,30 @@ async function deckApi(site, parts, response, root, head) {
 }
 
 /**
+ * Answers `POST api/posts/{blog}/{slug}/images`: one uploaded image.
+ *
+ * @param {import('./list.js').ListSite} site
+ * @param {string[]} parts Blog id and slug, still encoded.
+ * @param {import('node:http').IncomingMessage} request
+ * @param {import('node:http').ServerResponse} response
+ * @param {string} root
+ * @param {number | undefined} maxBytes
+ */
+async function uploadApi(site, parts, request, response, root, maxBytes) {
+  try {
+    const [blogId, slug] = parts.map((part) => decodeURIComponent(part));
+    const { status, body } = await uploadImage({ site, blogId, slug, request, root, maxBytes });
+    json(response, status, body);
+  } catch (error) {
+    request.resume();
+    if (error instanceof UploadError) json(response, error.status, { error: error.message });
+    else if (error instanceof NotFoundError) json(response, 404, { error: error.message });
+    else if (error instanceof UnsafePathError || error instanceof URIError) json(response, 400, { error: error.message });
+    else if (!response.writableEnded) json(response, 500, { error: error instanceof Error ? error.message : String(error) });
+  }
+}
+
+/**
  * Answers `GET api/posts/{blog}/{slug}/images/{name}/thumb`: the thumbnail as WebP.
  *
  * @param {import('./list.js').ListSite} site
@@ -457,6 +483,7 @@ function findAsset(rest) {
  * @property {string} token The token of this run.
  * @property {(import('./list.js').ListSite & { id: string }) | (() => import('./list.js').ListSite & { id: string })} site The site this server serves; the routes only reach its blogs. A function is called on every request, so a changed configuration is seen.
  * @property {string} [root] Folder that file paths in the list are shown relative to (the folder of the configuration file).
+ * @property {number} [maxUpload] Largest image upload in bytes; 100 MB when missing.
  */
 
 /**
@@ -582,6 +609,10 @@ export function createEditorHandler(options) {
     const apiImages = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/images$`));
     if (apiImages !== null && readOnly) {
       void deckApi(site, [apiImages[1], apiImages[2]], response, root, method === 'HEAD');
+      return true;
+    }
+    if (apiImages !== null && method === 'POST') {
+      void uploadApi(site, [apiImages[1], apiImages[2]], request, response, root, options.maxUpload);
       return true;
     }
     const apiThumb = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/images/([^/]+)/thumb$`));

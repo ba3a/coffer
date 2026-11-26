@@ -1,0 +1,64 @@
+import { posix } from 'node:path';
+
+import { IMAGE_EXTENSIONS } from '../images/defaults.js';
+
+/** Image formats the editor accepts, as the build does. */
+export const ACCEPTED_FORMATS = 'JPEG, PNG, WebP and HEIC';
+
+/** Video extensions that the editor refuses with their own reason. */
+export const VIDEO_EXTENSIONS = Object.freeze(['.mp4', '.webm']);
+
+/**
+ * Makes a file name safe: only the last path segment, lower case, anything but
+ * letters, digits, `.`, `-` and `_` becomes `-`, no leading dot.
+ *
+ * @param {string} name As sent by the browser.
+ * @returns {string} The safe name; empty when nothing is left.
+ */
+export function sanitizeName(name) {
+  const last = name.split(/[/\\]/).pop() ?? '';
+  // eslint-disable-next-line no-control-regex
+  return last.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}._-]/gu, '-').replace(/^\.+/, '');
+}
+
+/**
+ * The name of an image pasted without a name.
+ *
+ * @param {Date} date
+ * @param {string} [extension] With the dot.
+ * @returns {string} `pasted-YYYYMMDD-HHmmss.png`
+ */
+export function pastedName(date, extension = '.png') {
+  const two = (/** @type {number} */ n) => String(n).padStart(2, '0');
+  const day = `${date.getFullYear()}${two(date.getMonth() + 1)}${two(date.getDate())}`;
+  const time = `${two(date.getHours())}${two(date.getMinutes())}${two(date.getSeconds())}`;
+  return `pasted-${day}-${time}${extension}`;
+}
+
+/**
+ * Gives a name an image extension when it has none the build knows.
+ *
+ * @param {string} name A safe name.
+ * @param {string} extension Extension of the detected format, with the dot.
+ * @returns {string}
+ */
+export function withImageExtension(name, extension) {
+  return IMAGE_EXTENSIONS.includes(posix.extname(name)) ? name : `${name}${extension}`;
+}
+
+/**
+ * The name with `-2`, `-3`, ... before the extension until it is free.
+ *
+ * @param {string} name
+ * @param {(candidate: string) => boolean} taken
+ * @returns {string}
+ */
+export function freeName(name, taken) {
+  if (!taken(name)) return name;
+  const extension = posix.extname(name);
+  const stem = name.slice(0, name.length - extension.length);
+  for (let n = 2; ; n += 1) {
+    const candidate = `${stem}-${n}${extension}`;
+    if (!taken(candidate)) return candidate;
+  }
+}
