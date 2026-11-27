@@ -37,7 +37,7 @@ export class ImageActionError extends Error {
  * @param {string} verb For the message of a video: "deleted", "used as a cover".
  * @returns {string} Absolute path.
  */
-function imageFile(source, name, verb) {
+export function imageFile(source, name, verb) {
   const extension = posix.extname(name).toLowerCase();
   if (VIDEO_EXTENSIONS.includes(extension)) throw new ImageActionError(400, `"${name}" is a video file; video files are never ${verb}.`);
   if (!IMAGE_EXTENSIONS.includes(extension)) throw new ImageActionError(400, `"${name}" is not an image file.`);

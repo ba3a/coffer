@@ -1,6 +1,7 @@
 import { listDeck } from './deck.js';
 import { resolvePostFile } from './posts.js';
 import { ImageActionError, deleteImage, setCover } from './image-actions.js';
+import { describeLocation, setImagePolicy } from './location.js';
 import { renameImage } from './rename.js';
 import { saveUpload } from './upload.js';
 
@@ -128,4 +129,61 @@ export async function deleteImageApi({ site, blogId, slug, name, root }) {
     root,
   });
   return { status: 200, body: result };
+}
+
+/**
+ * Handles `GET api/posts/{blog}/{slug}/images/{name}/location`: what the
+ * original holds, the policy in force with its source, and what the published
+ * image carries.
+ *
+ * @param {object} options
+ * @param {import('./list.js').ListSite & { location?: { default: string, camera: string } }} options.site
+ * @param {string} options.blogId
+ * @param {string} options.slug
+ * @param {string} options.name Path of the image below the post folder.
+ * @param {string} options.root
+ * @returns {Promise<{ status: number, body: unknown }>}
+ */
+export async function locationApi({ site, blogId, slug, name, root }) {
+  const found = resolvePostFile({ timezone: site.timezone, blogs: site.blogs ?? [] }, blogId, slug);
+  if (found.kind !== 'folder') {
+    return { status: 409, body: { error: 'A flat post has no folder for images. Convert it to a folder post first.' } };
+  }
+  const body = await describeLocation({
+    source: { file: found.file, slug: found.slug, kind: found.kind, dir: found.dir },
+    name,
+    site,
+    blogDir: found.blog.dir,
+    root,
+  });
+  return { status: 200, body };
+}
+
+/**
+ * Handles `POST api/posts/{blog}/{slug}/images/{name}/location`:
+ * `{ setting, value, baseVersion }`; `value: null` uses the post's policy.
+ *
+ * @param {object} options
+ * @param {import('./list.js').ListSite} options.site
+ * @param {string} options.blogId
+ * @param {string} options.slug
+ * @param {string} options.name
+ * @param {{ setting?: unknown, value?: unknown, baseVersion?: unknown }} options.data The parsed body.
+ * @returns {{ status: number, body: unknown }} 200 with the new text and version; 409 with the version when the post changed on disk.
+ */
+export function setLocationApi({ site, blogId, slug, name, data }) {
+  const found = resolvePostFile({ timezone: site.timezone, blogs: site.blogs ?? [] }, blogId, slug);
+  if (found.kind !== 'folder') {
+    return { status: 409, body: { error: 'A flat post has no folder for images. Convert it to a folder post first.' } };
+  }
+  const result = setImagePolicy({
+    source: { file: found.file, slug: found.slug, kind: found.kind, dir: found.dir },
+    name,
+    setting: data.setting,
+    value: data.value ?? null,
+    baseVersion: data.baseVersion,
+    timezone: site.timezone,
+  });
+  if (!result.ok) return { status: 409, body: { version: result.version } };
+  return { status: 200, body: { text: result.text, version: result.version, problems: result.problems } };
 }

@@ -234,11 +234,12 @@ export function createDeck({ send, load, onChange, onError = () => {} }) {
  * The entries of a card's menu, in order.
  *
  * @param {Card} card
- * @returns {{ id: 'cover' | 'uncover' | 'delete', label: string }[]}
+ * @returns {{ id: 'cover' | 'uncover' | 'location' | 'delete', label: string }[]}
  */
 export function menuItems(card) {
   return [
     card.cover ? { id: 'uncover', label: 'Remove as cover' } : { id: 'cover', label: 'Set as cover' },
+    ...(card.gps ? [{ id: /** @type {'location'} */ ('location'), label: 'Location and camera…' }] : []),
     { id: 'delete', label: 'Delete' },
   ];
 }
@@ -249,11 +250,15 @@ export function menuItems(card) {
  *
  * @param {{ refuse: (message: string) => void, refresh: () => Promise<unknown> }} deck
  * @param {Card} card
- * @param {'cover' | 'uncover' | 'delete'} id
- * @param {{ onCover: (name: string | null) => Promise<void>, onDelete: (name: string) => Promise<void>, confirm: (message: string) => boolean }} actions
+ * @param {'cover' | 'uncover' | 'location' | 'delete'} id
+ * @param {{ onCover: (name: string | null) => Promise<void>, onDelete: (name: string) => Promise<void>, onLocation?: (name: string) => void, confirm: (message: string) => boolean }} actions
  * @returns {Promise<boolean>} True when the action ran.
  */
-export async function runMenuAction(deck, card, id, { onCover, onDelete, confirm }) {
+export async function runMenuAction(deck, card, id, { onCover, onDelete, onLocation = () => {}, confirm }) {
+  if (id === 'location') {
+    onLocation(card.name);
+    return true;
+  }
   if (id === 'delete' && !confirm(`Delete ${card.name}? The file is removed and this cannot be undone.`)) return false;
   try {
     if (id === 'delete') await onDelete(card.name);

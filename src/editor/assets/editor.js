@@ -8,6 +8,7 @@ import { createAutosave, keepMine, statusText } from './autosave.js';
 import { mountFrontMatterForm } from './front-matter-dom.js';
 import { mountDeck } from './deck-dom.js';
 import { openInsertDialog } from './insert-dom.js';
+import { openLocationPanel } from './location-panel-dom.js';
 import { imageWidgetExtensions, setImages } from './image-widgets.js';
 
 const config = JSON.parse(document.getElementById('coffer-config').textContent);
@@ -103,6 +104,37 @@ async function deleteImage(name) {
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body.error ?? `The server answered ${response.status}`);
+}
+
+async function loadLocation(name) {
+  const response = await fetch(`${api}/images/${encodeURIComponent(name)}/location`, { credentials: 'same-origin' });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error ?? `The server answered ${response.status}`);
+  return body;
+}
+
+/**
+ * Writes or removes the `images:` override of an image, then shows the new text.
+ *
+ * @param {string} name
+ * @param {'location' | 'camera'} setting
+ * @param {string | null} value
+ */
+async function saveLocation(name, setting, value) {
+  await form.flush();
+  await autosave.flush();
+  if (autosave.stopped) throw new Error('The file changed on disk. Resolve that first.');
+  const response = await fetch(`${api}/images/${encodeURIComponent(name)}/location`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-Coffer-Editor': '1' },
+    body: JSON.stringify({ setting, value, baseVersion: autosave.version }),
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error ?? (response.status === 409 ? 'The file changed on disk. Reload the editor.' : `The server answered ${response.status}`));
+  autosave.adopt(body.text, body.version);
+  source.setSavedText(body.text);
+  void form.load();
 }
 
 async function frontMatter(request) {
@@ -277,6 +309,12 @@ try {
     frame,
     onCover: setCover,
     onDelete: deleteImage,
+    onLocation: (name) =>
+      openLocationPanel({
+        name,
+        load: () => loadLocation(name),
+        save: (setting, value) => saveLocation(name, setting, value),
+      }),
     onImages: (cards) => source.view.dispatch({ effects: setImages.of(cards) }),
     onInsert: (cards) =>
       openInsertDialog({

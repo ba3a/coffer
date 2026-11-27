@@ -111,3 +111,8 @@ h1 { font-size: 1.4rem; }
 .deck-menu-list[hidden] { display: none; }
 .deck-menu-item { text-align: left; border: 0; background: none; color: inherit; padding: 4px 8px; cursor: pointer; }
 .deck-menu-item:hover, .deck-menu-item:focus { background: Highlight; color: HighlightText; }
+.location-panel { max-width: min(30rem, 92vw); width: 100%; box-sizing: border-box; }
+.location-section { margin-bottom: 0.8rem; }
+.location-choices { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.location-choice[aria-pressed="true"] { font-weight: 600; outline: 2px solid Highlight; }
+.location-error { color: crimson; }

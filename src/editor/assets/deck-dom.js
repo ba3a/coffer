@@ -60,10 +60,11 @@ function element(tag, className, text) {
  * @param {HTMLIFrameElement | null} [options.frame] The preview frame; a drop on it adds to the deck too.
  * @param {(images: import('./deck.js').Card[]) => void} [options.onImages] Called with the cards after each change.
  * @param {(name: string | null) => Promise<void>} [options.onCover] Sets the cover to the image, or removes it with null; rejects with the reason.
+ * @param {(name: string) => void} [options.onLocation] Opens the location and camera panel of the image.
  * @param {(name: string) => Promise<void>} [options.onDelete] Deletes the image file; rejects with the reason.
  * @param {(cards: import('./deck.js').Card[]) => void} [options.onInsert] Called when Insert is pressed, with the selected cards in the order they were chosen.
  */
-export function mountDeck({ api, root, frame = null, onImages = () => {}, onInsert = () => {}, onCover = async () => {}, onDelete = async () => {} }) {
+export function mountDeck({ api, root, frame = null, onImages = () => {}, onInsert = () => {}, onCover = async () => {}, onDelete = async () => {}, onLocation = () => {} }) {
   const strip = /** @type {HTMLElement} */ (root.querySelector('[data-deck-cards]'));
   const note = /** @type {HTMLElement} */ (root.querySelector('[data-deck-videos]'));
   const refusals = /** @type {HTMLElement} */ (root.querySelector('[data-deck-refusals]'));
@@ -120,7 +121,7 @@ export function mountDeck({ api, root, frame = null, onImages = () => {}, onInse
       choice.addEventListener('click', (event) => {
         event.stopPropagation();
         list.hidden = true;
-        void runMenuAction(deck, card, entry.id, { onCover, onDelete, confirm: (message) => window.confirm(message) });
+        void runMenuAction(deck, card, entry.id, { onCover, onDelete, onLocation, confirm: (message) => window.confirm(message) });
       });
       list.append(choice);
     }

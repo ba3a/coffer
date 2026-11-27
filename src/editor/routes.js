@@ -8,7 +8,7 @@ import { NotFoundError, resolvePostFile } from './posts.js';
 import { postUrl } from '../build.js';
 import { createDiskEvents } from './events.js';
 import { listDeck } from './deck.js';
-import { coverApi, deleteImageApi, renameImageApi, uploadImage } from './api-images.js';
+import { coverApi, deleteImageApi, locationApi, renameImageApi, setLocationApi, uploadImage } from './api-images.js';
 import { ImageActionError } from './image-actions.js';
 import { RenameError } from './rename.js';
 import { UploadError } from './upload.js';
@@ -341,6 +341,38 @@ async function coverRoute(site, parts, request, response) {
     if (data === null || typeof data !== 'object') throw new BodyError(400, 'The body needs "name" and "baseVersion".');
     const { status, body } = coverApi({ site, blogId, slug, data });
     json(response, status, body);
+  } catch (error) {
+    sendActionError(response, error);
+  }
+}
+
+/**
+ * Answers `GET` and `POST api/posts/{blog}/{slug}/images/{name}/location`.
+ *
+ * @param {import('./list.js').ListSite} site
+ * @param {string[]} parts Blog id, slug and image name, still encoded.
+ * @param {import('node:http').IncomingMessage} request
+ * @param {import('node:http').ServerResponse} response
+ * @param {string} root
+ */
+async function locationRoute(site, parts, request, response, root) {
+  try {
+    const [blogId, slug, name] = parts.map((part) => decodeURIComponent(part));
+    if (request.method === 'POST') {
+      let data;
+      try {
+        data = JSON.parse((await readBody(request)).toString('utf8'));
+      } catch (error) {
+        if (error instanceof BodyError) throw error;
+        throw new BodyError(400, 'The body is not valid JSON.');
+      }
+      if (data === null || typeof data !== 'object') throw new BodyError(400, 'The body needs "setting", "value" and "baseVersion".');
+      const { status, body } = setLocationApi({ site, blogId, slug, name, data });
+      json(response, status, body);
+      return;
+    }
+    const { status, body } = await locationApi({ site, blogId, slug, name, root });
+    json(response, status, request.method === 'HEAD' ? {} : body);
   } catch (error) {
     sendActionError(response, error);
   }
@@ -717,6 +749,11 @@ export function createEditorHandler(options) {
     const apiRename = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/images/([^/]+)/rename$`));
     if (apiRename !== null && method === 'POST') {
       void renameApi(site, [apiRename[1], apiRename[2], apiRename[3]], request, response);
+      return true;
+    }
+    const apiLocation = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/images/([^/]+)/location$`));
+    if (apiLocation !== null && (readOnly || method === 'POST')) {
+      void locationRoute(site, [apiLocation[1], apiLocation[2], apiLocation[3]], request, response, root);
       return true;
     }
     const apiDelete = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/images/([^/]+)$`));

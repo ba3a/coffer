@@ -272,3 +272,24 @@ export function setFrontMatterKey(text, key, value) {
   if (parts.open.includes('\r\n')) yaml = yaml.replace(/\r?\n/g, '\r\n');
   return `${parts.open}${yaml}${parts.close}${parts.body}`;
 }
+
+/**
+ * Edits the front matter through its parsed YAML document, keeping comments,
+ * key order and the line ends of the text.
+ *
+ * @param {string} text The post text.
+ * @param {(document: import('yaml').Document) => void} change Edits the document in place.
+ * @returns {string | null} The new text; null when the YAML is not a mapping that can be edited.
+ */
+export function editFrontMatter(text, change) {
+  const parts = split(text);
+  if (parts === undefined) return null;
+  const document = parseDocument(parts.yaml, { uniqueKeys: false });
+  const contents = document.contents;
+  if (document.errors.length > 0 || (contents !== null && (!isMap(contents) || contents.flow === true))) return null;
+  change(document);
+  let yaml = document.contents === null || (isMap(document.contents) && document.contents.items.length === 0) ? '' : document.toString({ lineWidth: 0, flowCollectionPadding: false });
+  if (yaml !== '' && !yaml.endsWith('\n')) yaml += '\n';
+  if (parts.open.includes('\r\n')) yaml = yaml.replace(/\r?\n/g, '\r\n');
+  return `${parts.open}${yaml}${parts.close}${parts.body}`;
+}
