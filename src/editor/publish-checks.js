@@ -1,6 +1,6 @@
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, sep } from 'node:path';
+import { basename, dirname, join, relative, sep } from 'node:path';
 
 import { buildSites } from '../build.js';
 import { PostError, parsePostSource, resolveNow } from '../content/posts.js';
@@ -59,7 +59,9 @@ function real(path) {
   try {
     return realpathSync.native(path);
   } catch {
-    return path;
+    // A file that does not exist yet (the lock file): resolve its nearest existing folder.
+    const parent = dirname(path);
+    return parent === path ? path : join(real(parent), basename(path));
   }
 }
 
