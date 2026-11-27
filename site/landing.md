@@ -168,6 +168,8 @@ We left at six. The ridge was clear by nine.
 - **📝 Post editor.** `coffer dev --edit` serves a Markdown editor with a live preview, image drop and one-button publish. It runs on your machine and is never part of a build.
 - **🕒 Scheduled posts.** A post dated next Tuesday appears on Tuesday, without a rebuild every hour.
 
+![The post editor of coffer dev --edit showing the example site: the Markdown source on the left and the built page on the right.](editor.png)
+
 <div class="section-marker" id="compare"></div>
 
 ###### Why not Hugo
@@ -254,6 +256,10 @@ npx coffer serve example/dist/workshop
 
 # live preview with drafts, reloads on save
 npx coffer dev --config example/coffer.yaml
+
+# the same, with the post editor; it prints the link to open
+npx coffer dev --edit --config example/coffer.yaml
+# workshop editor: http://localhost:4000/__coffer/edit/?token=...
 
 # in your own project
 npm install git+https://github.com/ba3a/coffer.git#v0.3.2

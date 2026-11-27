@@ -97,3 +97,12 @@ test('the links that were adjusted when the text moved point into the repository
     assert.ok(existsSync(resolve(dirname(landingFile), now)), `${now} exists`);
   }
 });
+
+test('the features and the quick start describe the editor, with a screenshot that exists', () => {
+  const { body } = readLanding();
+  const section = (/** @type {string} */ id) => body.split(`id="${id}"></div>`)[1]?.split('<div class="section-marker"')[0] ?? '';
+  assert.match(section('features'), /Post editor\.\*\* `coffer dev --edit`/);
+  assert.match(section('features'), /!\[[^\]]+\]\(editor\.png\)/);
+  assert.match(section('quick-start'), /npx coffer dev --edit --config example\/coffer\.yaml/);
+  assert.ok(existsSync(join(root, 'site', 'editor.png')), 'site/editor.png exists');
+});
