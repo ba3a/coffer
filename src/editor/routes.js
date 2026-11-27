@@ -9,7 +9,7 @@ import { postUrl } from '../build.js';
 import { createDiskEvents } from './events.js';
 import { listDeck } from './deck.js';
 import { coverApi, deleteImageApi, locationApi, renameImageApi, setLocationApi, uploadImage } from './api-images.js';
-import { convertApi } from './api-posts.js';
+import { convertApi, createPostApi } from './api-posts.js';
 import { ConvertError } from './convert.js';
 import { ImageActionError } from './image-actions.js';
 import { RenameError } from './rename.js';
@@ -349,6 +349,30 @@ async function convertRoute(site, parts, request, response) {
 }
 
 /**
+ * Answers `POST api/posts`: `{ blog, title, date?, tags?, slug? }`.
+ *
+ * @param {import('./list.js').ListSite} site
+ * @param {import('node:http').IncomingMessage} request
+ * @param {import('node:http').ServerResponse} response
+ */
+async function createRoute(site, request, response) {
+  try {
+    let data;
+    try {
+      data = JSON.parse((await readBody(request)).toString('utf8'));
+    } catch (error) {
+      if (error instanceof BodyError) throw error;
+      throw new BodyError(400, 'The body is not valid JSON.');
+    }
+    if (data === null || typeof data !== 'object' || Array.isArray(data)) throw new BodyError(400, 'The body needs "blog" and "title".');
+    const { status, body } = createPostApi({ site, data });
+    json(response, status, body);
+  } catch (error) {
+    sendActionError(response, error);
+  }
+}
+
+/**
  * Answers `POST api/posts/{blog}/{slug}/cover`: `{ name, baseVersion }`.
  *
  * @param {import('./list.js').ListSite} site
@@ -478,14 +502,38 @@ async function thumbApi(site, parts, response, root, head) {
 const ASSETS_DIR = fileURLToPath(new URL('./assets/', import.meta.url));
 
 /**
+ * The **New post** form. The script sends it; it does nothing without scripts.
+ *
+ * @param {{ id: string }[]} blogs
+ * @returns {string}
+ */
+function newPostForm(blogs) {
+  if (blogs.length === 0) return '';
+  const options = blogs.map((blog) => `<option value="${escapeHtml(blog.id)}">${escapeHtml(blog.id)}</option>`).join('');
+  return `<details id="new-post" class="new-post">
+<summary>New post</summary>
+<form id="new-post-form" class="new-post-form">
+<label>Blog <select name="blog">${options}</select></label>
+<label>Title <input type="text" name="title" required autocomplete="off"></label>
+<label>Date <input type="text" name="date" placeholder="YYYY-MM-DD HH:mm (default now)" autocomplete="off"></label>
+<label>Tags <input type="text" name="tags" placeholder="woodworking/boxes, joinery" autocomplete="off"></label>
+<label>Slug <input type="text" name="slug" placeholder="made from the title" autocomplete="off"></label>
+<button type="submit">Create post</button>
+<p id="new-post-error" class="new-post-error" role="alert" hidden></p>
+</form>
+</details>`;
+}
+
+/**
  * The post list page. Rows are made on the server, so the list reads without
  * scripts; the script only adds the filter.
  *
  * @param {string} siteId
  * @param {import('./list.js').ListedPost[]} posts
+ * @param {{ id: string }[]} blogs
  * @returns {string}
  */
-function listPage(siteId, posts) {
+function listPage(siteId, posts, blogs) {
   const rows = posts
     .map((post) => {
       const tags = post.tags ?? [];
@@ -519,6 +567,7 @@ function listPage(siteId, posts) {
 </head>
 <body>
 <h1>Posts of ${escapeHtml(siteId)}</h1>
+${newPostForm(blogs)}
 <input id="filter" class="filter" type="search" placeholder="Filter by title or tag" aria-label="Filter by title or tag" autocomplete="off">
 <ul class="posts">
 ${rows}
@@ -726,13 +775,17 @@ export function createEditorHandler(options) {
 
     const readOnly = method === 'GET' || method === 'HEAD';
     if (readOnly && url.pathname === `${EDIT_PATH}/`) {
-      const page = listPage(site.id, listEditorPosts(site, { root }));
+      const page = listPage(site.id, listEditorPosts(site, { root }), site.blogs ?? []);
       reply(response, 200, 'text/html; charset=utf-8', method === 'HEAD' ? '' : page);
       return true;
     }
     if (readOnly && url.pathname === `${EDIT_PATH}/api/posts`) {
       const body = JSON.stringify({ posts: listEditorPosts(site, { root }) });
       reply(response, 200, 'application/json; charset=utf-8', method === 'HEAD' ? '' : body);
+      return true;
+    }
+    if (method === 'POST' && url.pathname === `${EDIT_PATH}/api/posts`) {
+      void createRoute(site, request, response);
       return true;
     }
     const apiEvents = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/events$`));

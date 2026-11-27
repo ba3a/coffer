@@ -127,7 +127,8 @@ test('writes need the header and the same origin', async () => {
       `${method} wrong origin`,
     );
     const ok = await fetch(target, { method, headers: { Cookie: cookie, 'X-Coffer-Editor': '1', Origin: origin } });
-    assert.equal(ok.status, 404, `${method} passes the guard`);
+    // POST `api/posts` is the create route: it passes the guard and then refuses the empty body.
+    assert.equal(ok.status, method === 'POST' ? 400 : 404, `${method} passes the guard`);
   }
 });
 

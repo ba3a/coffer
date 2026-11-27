@@ -116,3 +116,8 @@ h1 { font-size: 1.4rem; }
 .location-choices { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 .location-choice[aria-pressed="true"] { font-weight: 600; outline: 2px solid Highlight; }
 .location-error { color: crimson; }
+
+.new-post { margin: 0 0 1rem; }
+.new-post-form { display: grid; gap: 0.5rem; max-width: 32rem; margin-top: 0.5rem; }
+.new-post-form label { display: grid; gap: 0.2rem; }
+.new-post-error { color: #b00020; white-space: pre-line; margin: 0; }
