@@ -7,6 +7,7 @@ coffer is a static site engine for people who make things and write about them. 
 - [Configuration](configuration.md): `coffer.yaml`, the one file that describes your sites, with every key.
 - [Building a site](build.md): `coffer build`, the output, the build manifest and the report.
 - [Authoring](authoring.md): the live preview, `coffer dev`, and the new-post command, `coffer new`.
+- [The editor](editor.md): `coffer dev --edit`, a browser editor for posts with a live preview, an image deck and a Publish button.
 - [Checking a finished build](checks.md): `coffer check`, what it verifies and how to use it in CI.
 
 ## Writing

@@ -29,6 +29,7 @@ The screenshot shows the home page and a post of the example site that ships wit
 - **Home page, 404 page and footer** whose texts, links and license note come from content and configuration. See [The home page, the 404 page and the footer](docs/home.md).
 - **Stable addresses**: one canonical URL per page, redirects for old slugs, a 404 page per site. See [URLs, redirects and hosting](docs/urls.md).
 - **Mistakes fail the build**: broken links, missing images and unknown project references stop the build with a pointer to the file, and `coffer check` inspects the finished output. See [Links, images and the build report](docs/links.md) and [Checking a finished build](docs/checks.md).
+- **Editor** in the browser, started with `coffer dev --edit`: Markdown beside the real page, a deck of images to drop, insert and arrange, and a Publish button that commits and pushes. See [The editor](docs/editor.md).
 - **Authoring tools**: a live preview with drafts, a new-post command, and scheduled rebuilds. See [Authoring](docs/authoring.md) and [Scheduled rebuilds](docs/scheduling.md).
 
 The [documentation index](docs/README.md) lists every page, including [Configuration](docs/configuration.md) and [Building a site](docs/build.md).

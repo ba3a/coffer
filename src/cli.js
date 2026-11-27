@@ -38,7 +38,8 @@ Commands:
   dev             Preview every site with live reload, drafts and scheduled posts
                   included, each site on its own port, built into .cache/dev
                   (--config <path>, --port <number> for the first site
-                  [default: ${DEFAULT_DEV_PORT}], --host <address>)
+                  [default: ${DEFAULT_DEV_PORT}], --host <address>,
+                  --edit to serve the post editor, see docs/editor.md)
   new <blog> "Title"
                   Create {blogDir}/{slug}/index.md as a draft, with the front
                   matter filled in and a slug made from the title

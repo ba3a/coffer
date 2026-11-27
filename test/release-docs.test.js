@@ -216,6 +216,18 @@ test('the changelog follows Keep a Changelog and has a section for the next rele
   assert.match(text, /^## Unreleased$/m);
 });
 
+test('the editor has a page, linked from the index, authoring and the README, and the changelog lists it', () => {
+  assert.ok(featurePages().includes('editor.md'));
+  assert.ok(relativeLinks(read('docs/README.md')).includes('editor.md'));
+  assert.ok(relativeLinks(read('docs/authoring.md')).includes('editor.md'));
+  assert.ok(relativeLinks(read('README.md')).includes('docs/editor.md'));
+  assert.match(read('docs/authoring.md'), /--edit/);
+  const text = read('CHANGELOG.md');
+  const unreleased = text.slice(text.indexOf('## Unreleased'), text.indexOf('## 0.3.2'));
+  assert.match(unreleased, /### Added/);
+  assert.match(unreleased, /--edit/);
+});
+
 test('the 0.1.0 section lists the features and has a date, or YYYY-MM-DD until it is dated', () => {
   const text = read('CHANGELOG.md');
   const heading = /^## 0\.1\.0 - (YYYY-MM-DD|\d{4}-\d{2}-\d{2})$/m.exec(text);

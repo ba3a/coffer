@@ -90,7 +90,7 @@ rsync -av public/ host:/var/www/
 - **🧰 Tool authors.** Your docs stay in your repository. The site pulls them at build time and renders them in your theme.
 - **🔒 Privacy-minded photographers.** Location and camera data are stripped unless you say otherwise, and every build lists the posts that publish an exact position.
 
-**Not for you** if you want a CMS with a web editor, thousands of ready-made themes or a large community. coffer is a one-person project at version 0.3.2.
+**Not for you** if you want a hosted CMS, thousands of ready-made themes or a large community. coffer is a one-person project at version 0.3.2.
 
 <div class="section-marker" id="how-it-works"></div>
 
@@ -116,7 +116,7 @@ The build records what it wrote in a manifest, so the checks read facts instead 
 
 You write. Git hooks and CI do the rest. This is the pipeline behind ba3a.dev.
 
-- **Write** · *you* · A Markdown post and its photos in one folder. `coffer dev` shows it with live reload, drafts included.
+- **Write** · *you* · A Markdown post and its photos in one folder. `coffer dev` shows it with live reload, drafts included. `coffer dev --edit` adds a browser editor with a Publish button.
 - **Commit** · *you* · The pre-commit hook records the originals in `media.lock.json`: a path, a SHA-256 and a size per file. The photos stay out of git.
 - **Push** · *you* · The pre-push hook uploads the originals the store lacks to a private bucket, and stops the push if that fails.
 - **Build** · CI pulls the originals, runs `coffer build`, then `coffer check --w3c`.
@@ -165,6 +165,7 @@ We left at six. The ridge was clear by nine.
 - **🔎 Search and feeds.** Search is built at build time and runs in the visitor's browser. Atom feeds exist per blog, tag, series and project.
 - **📰 Full-post index pages.** A blog can show whole posts on its index, tag pages and series pages, split into pages of a size you choose. Search still finds one hit per post.
 - **✒️ Typography by language.** Curly quotes, dashes, ellipses and non-breaking spaces follow the rules of the text's language (English, Russian, German, French and Armenian, which is experimental), and a post can set its own `lang`. The Markdown stays plain, and one setting turns it off.
+- **📝 Post editor.** `coffer dev --edit` serves a Markdown editor with a live preview, image drop and one-button publish. It runs on your machine and is never part of a build.
 - **🕒 Scheduled posts.** A post dated next Tuesday appears on Tuesday, without a rebuild every hour.
 
 <div class="section-marker" id="compare"></div>

@@ -10,6 +10,10 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 ## Unreleased
 
+### Added
+
+- `coffer dev --edit` serves an editor for blog posts: Markdown beside a live preview, a form for the front matter, a deck of the post's images that you can drop or paste photos onto and insert as images or carousels, and a Publish button that commits the post and pushes it. Documented in `docs/editor.md`.
+
 ## 0.3.2 - 2026-11-21
 
 ### Fixed

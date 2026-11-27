@@ -5,8 +5,10 @@ Two commands cover the daily work of writing: `coffer dev` shows the sites while
 ## The live preview: `coffer dev`
 
 ```
-coffer dev [--config <path>] [--port <number>] [--host <address>]
+coffer dev [--edit] [--config <path>] [--port <number>] [--host <address>]
 ```
+
+Add `--edit` to write posts in the browser. See [The editor](editor.md).
 
 `coffer dev` builds every site in [preview mode](posts.md#which-posts-are-published) into `.cache/dev/{siteId}` (beside the configuration file), serves each site on its own port and rebuilds when something changes. It prints one line per site when it starts:
 
