@@ -10,7 +10,7 @@ import { createDiskEvents } from './events.js';
 import { listDeck } from './deck.js';
 import { coverApi, deleteImageApi, locationApi, renameImageApi, setLocationApi, uploadImage } from './api-images.js';
 import { convertApi, createPostApi } from './api-posts.js';
-import { publishChecksApi } from './api-publish.js';
+import { publishApi, publishChecksApi } from './api-publish.js';
 import { ConvertError } from './convert.js';
 import { ImageActionError } from './image-actions.js';
 import { RenameError } from './rename.js';
@@ -390,6 +390,65 @@ async function publishRoute(site, parts, response, root, media, config) {
     json(response, status, body);
   } catch (error) {
     sendActionError(response, error);
+  }
+}
+
+/**
+ * Answers `POST api/posts/{blog}/{slug}/publish`. Progress goes out as
+ * Server-Sent Events once the checks have passed (`progress`, then `result`);
+ * a refusal before that answers plain JSON with its status.
+ *
+ * @param {import('./list.js').ListSite} site
+ * @param {string[]} parts Blog id and slug, still encoded.
+ * @param {import('node:http').IncomingMessage} request
+ * @param {import('node:http').ServerResponse} response
+ * @param {string} root
+ * @param {import('../media/config.js').MediaConfig | undefined} media
+ * @param {import('../config.js').CofferConfig | undefined} config
+ */
+async function publishPostRoute(site, parts, request, response, root, media, config) {
+  let streaming = false;
+  /** @param {string} event @param {unknown} data */
+  const send = (event, data) => {
+    if (!streaming) {
+      streaming = true;
+      response.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
+    }
+    response.write(['event: ' + event, 'data: ' + JSON.stringify(data), '', ''].join('\n'));
+  };
+  try {
+    const [blogId, slug] = parts.map((part) => decodeURIComponent(part));
+    let data;
+    try {
+      data = JSON.parse((await readBody(request)).toString('utf8'));
+    } catch (error) {
+      if (error instanceof BodyError) throw error;
+      throw new BodyError(400, 'The body is not valid JSON.');
+    }
+    if (data === null || typeof data !== 'object' || Array.isArray(data)) throw new BodyError(400, 'The body needs "message" and "baseVersion".');
+    const { status, body } = await publishApi({
+      site,
+      blogId,
+      slug,
+      data,
+      root,
+      media,
+      config,
+      onProgress: (step, text) => send('progress', { step, text }),
+    });
+    if (streaming) {
+      send('result', { status, ...body });
+      response.end();
+    } else {
+      json(response, status, body);
+    }
+  } catch (error) {
+    if (streaming) {
+      send('result', { status: 500, error: error instanceof Error ? error.message : String(error) });
+      response.end();
+    } else {
+      sendActionError(response, error);
+    }
   }
 }
 
@@ -869,6 +928,10 @@ export function createEditorHandler(options) {
     const apiPublish = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/publish$`));
     if (apiPublish !== null && readOnly) {
       void publishRoute(site, [apiPublish[1], apiPublish[2]], response, root, options.media, options.config?.());
+      return true;
+    }
+    if (apiPublish !== null && method === 'POST') {
+      void publishPostRoute(site, [apiPublish[1], apiPublish[2]], request, response, root, options.media, options.config?.());
       return true;
     }
     const apiCover = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/cover$`));
