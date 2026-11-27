@@ -297,6 +297,7 @@ export async function startDev(options = {}) {
         return current ?? { ...initial, id: siteId, blogs: [] };
       },
       root: config.dir,
+      media: config.media,
     });
     editors.push(editor);
     return editor;

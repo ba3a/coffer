@@ -10,6 +10,7 @@ import { createDiskEvents } from './events.js';
 import { listDeck } from './deck.js';
 import { coverApi, deleteImageApi, locationApi, renameImageApi, setLocationApi, uploadImage } from './api-images.js';
 import { convertApi, createPostApi } from './api-posts.js';
+import { publishChecksApi } from './api-publish.js';
 import { ConvertError } from './convert.js';
 import { ImageActionError } from './image-actions.js';
 import { RenameError } from './rename.js';
@@ -373,6 +374,25 @@ async function createRoute(site, request, response) {
 }
 
 /**
+ * Answers `GET api/posts/{blog}/{slug}/publish`: the checks before Publish.
+ *
+ * @param {import('./list.js').ListSite} site
+ * @param {string[]} parts Blog id and slug, still encoded.
+ * @param {import('node:http').ServerResponse} response
+ * @param {string} root
+ * @param {import('../media/config.js').MediaConfig | undefined} media
+ */
+async function publishRoute(site, parts, response, root, media) {
+  try {
+    const [blogId, slug] = parts.map((part) => decodeURIComponent(part));
+    const { status, body } = await publishChecksApi({ site, blogId, slug, root, media });
+    json(response, status, body);
+  } catch (error) {
+    sendActionError(response, error);
+  }
+}
+
+/**
  * Answers `POST api/posts/{blog}/{slug}/cover`: `{ name, baseVersion }`.
  *
  * @param {import('./list.js').ListSite} site
@@ -687,6 +707,7 @@ function findAsset(rest) {
  * @property {string} token The token of this run.
  * @property {(import('./list.js').ListSite & { id: string }) | (() => import('./list.js').ListSite & { id: string })} site The site this server serves; the routes only reach its blogs. A function is called on every request, so a changed configuration is seen.
  * @property {string} [root] Folder that file paths in the list are shown relative to (the folder of the configuration file).
+ * @property {import('../media/config.js').MediaConfig} [media] The `media` block of the configuration, when it has one.
  * @property {number} [maxUpload] Largest image upload in bytes; 100 MB when missing.
  */
 
@@ -841,6 +862,11 @@ export function createEditorHandler(options) {
     const apiDelete = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/images/([^/]+)$`));
     if (apiDelete !== null && method === 'DELETE') {
       void deleteRoute(site, [apiDelete[1], apiDelete[2], apiDelete[3]], response, root);
+      return true;
+    }
+    const apiPublish = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/publish$`));
+    if (apiPublish !== null && readOnly) {
+      void publishRoute(site, [apiPublish[1], apiPublish[2]], response, root, options.media);
       return true;
     }
     const apiCover = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/cover$`));
