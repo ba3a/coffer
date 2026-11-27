@@ -12,10 +12,13 @@ import { checkPublish } from './publish-checks.js';
  * @param {string} options.root Folder of the configuration file.
  * @param {import('../media/config.js').MediaConfig} [options.media]
  * @param {NodeJS.ProcessEnv} [options.env]
+ * @param {import('../config.js').CofferConfig} [options.config] The configuration; the site is built for the checks.
+ * @param {import('../build.js').BuildOptions} [options.buildOptions]
+ * @param {Date} [options.now]
  * @returns {Promise<{ status: number, body: unknown }>}
  * @throws {import('./posts.js').NotFoundError}
  */
-export async function publishChecksApi({ site, blogId, slug, root, media, env }) {
+export async function publishChecksApi({ site, blogId, slug, root, media, env, config, buildOptions, now }) {
   const found = resolvePostFile({ timezone: site.timezone, blogs: site.blogs ?? [] }, blogId, slug);
   const result = await checkPublish({
     source: { file: found.file, slug: found.slug, kind: found.kind, dir: found.dir },
@@ -23,8 +26,15 @@ export async function publishChecksApi({ site, blogId, slug, root, media, env })
     media,
     timezone: site.timezone,
     env,
+    config,
+    siteId: /** @type {{ id?: string }} */ (site).id,
+    buildOptions,
+    now,
   });
-  if (!result.ok) return { status: 409, body: { refused: result.code, error: result.message } };
+  if (!result.ok) {
+    const { ok: _no, code, message, ...rest } = result;
+    return { status: 409, body: { refused: code, error: message, ...rest } };
+  }
   const { ok: _ok, ...body } = result;
   return { status: 200, body };
 }

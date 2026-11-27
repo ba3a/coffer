@@ -1,7 +1,9 @@
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 
-import { PostError, parsePostSource } from '../content/posts.js';
+import { buildSites } from '../build.js';
+import { PostError, parsePostSource, resolveNow } from '../content/posts.js';
 import { git, parseStatus } from './git.js';
 
 /**
@@ -28,6 +30,9 @@ export const GITHUB_FILE_LIMIT = 100 * 1024 * 1024;
  * @property {PublishFile[]} others Other changes that Publish does not commit.
  * @property {'Publish' | 'Update'} prefix
  * @property {string} message The suggested commit message.
+ * @property {import('../report.js').ReportIssue[]} warnings Warnings of the production build; they need one more click.
+ * @property {boolean} draft True when the post has `draft: true`.
+ * @property {string | null} scheduled The date of the post (ISO 8601) when it lies after now, else null.
  */
 
 /**
@@ -35,6 +40,8 @@ export const GITHUB_FILE_LIMIT = 100 * 1024 * 1024;
  * @property {false} ok
  * @property {string} code
  * @property {string} message What is wrong and what to do in a terminal.
+ * @property {import('../report.js').ReportIssue[]} [errors] The errors of the production build, for the code `build-errors`.
+ * @property {import('../report.js').ReportIssue[]} [warnings] The warnings of the same build.
  */
 
 /**
@@ -67,9 +74,13 @@ function real(path) {
  * @param {import('../media/config.js').MediaConfig} [options.media] The `media` block, when the site has one.
  * @param {string} [options.timezone]
  * @param {NodeJS.ProcessEnv} [options.env]
+ * @param {import('../config.js').CofferConfig} [options.config] When given, the site is built as `coffer build` does (see {@link checkBuild}).
+ * @param {string} [options.siteId] The site to build.
+ * @param {Date} [options.now]
+ * @param {import('../build.js').BuildOptions} [options.buildOptions] Extra options of the build; used by tests.
  * @returns {Promise<PublishChecks | PublishRefusal>}
  */
-export async function checkPublish({ source, root, media, timezone, env }) {
+export async function checkPublish({ source, root, media, timezone, env, config, siteId, now, buildOptions }) {
   const run = (/** @type {string[]} */ args, /** @type {string} */ cwd = root) =>
     git(args, { cwd, env, literal: args[0] !== 'check-ignore' });
 
@@ -184,14 +195,72 @@ export async function checkPublish({ source, root, media, timezone, env }) {
     }
   }
 
+  // The production build, and the draft and future-date states.
+  let warnings = /** @type {import('../report.js').ReportIssue[]} */ ([]);
+  if (config !== undefined) {
+    const built = await checkBuild({ config, siteId, now, buildOptions });
+    if (built.errors.length > 0) {
+      return {
+        ok: false,
+        code: 'build-errors',
+        message: `The build of the site has ${built.errors.length} error(s). Fix them and publish again.`,
+        errors: built.errors,
+        warnings: built.warnings,
+      };
+    }
+    warnings = built.warnings;
+  }
+
   // The prefix: has the post file ever been committed?
   const log = await run(['log', '-1', '--format=%H', '--', rel(source.file)]);
   const prefix = log.code === 0 && log.stdout.trim() !== '' ? 'Update' : 'Publish';
   let title = source.slug;
+  let draft = false;
+  /** @type {string | null} */
+  let scheduled = null;
   try {
-    title = parsePostSource({ ...source, text: readFileSync(source.file, 'utf8') }, { timezone }).title || title;
+    const post = parsePostSource({ ...source, text: readFileSync(source.file, 'utf8') }, { timezone });
+    title = post.title || title;
+    draft = post.draft === true;
+    if (post.date.getTime() > (now ?? resolveNow({ env, timezone })).getTime()) scheduled = post.date.toISOString();
   } catch (error) {
     if (!(error instanceof PostError)) throw error;
   }
-  return { ok: true, branch, upstream, remote, files, others, prefix, message: `${prefix}: ${title}` };
+  return { ok: true, branch, upstream, remote, files, others, prefix, message: `${prefix}: ${title}`, warnings, draft, scheduled };
+}
+
+/**
+ * Builds the site as `coffer build` does (not preview mode) into a temporary
+ * folder, which is removed after. No `report.json` is written. A failed video
+ * preview fetch is a warning of the build, so it never stops Publish.
+ *
+ * @param {object} options
+ * @param {import('../config.js').CofferConfig} options.config
+ * @param {string} [options.siteId] The site to build; all sites when missing.
+ * @param {Date} [options.now]
+ * @param {import('../build.js').BuildOptions} [options.buildOptions]
+ * @returns {Promise<{ errors: import('../report.js').ReportIssue[], warnings: import('../report.js').ReportIssue[] }>}
+ */
+export async function checkBuild({ config, siteId, now, buildOptions = {} }) {
+  const out = mkdtempSync(join(tmpdir(), 'coffer-publish-build-'));
+  /** @type {import('../report.js').ReportData | null} */
+  let report = null;
+  try {
+    await buildSites(config, {
+      ...buildOptions,
+      out,
+      drafts: false,
+      ...(now === undefined ? {} : { now }),
+      ...(siteId === undefined ? {} : { siteIds: [siteId] }),
+      onReport: (data) => {
+        report = data;
+      },
+    });
+  } catch {
+    // The failure is in the report.
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+  const data = /** @type {import('../report.js').ReportData | null} */ (report);
+  return { errors: data?.errors ?? [], warnings: data?.warnings ?? [] };
 }

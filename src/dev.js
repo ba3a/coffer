@@ -298,6 +298,7 @@ export async function startDev(options = {}) {
       },
       root: config.dir,
       media: config.media,
+      config: () => config,
     });
     editors.push(editor);
     return editor;

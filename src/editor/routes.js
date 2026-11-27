@@ -381,11 +381,12 @@ async function createRoute(site, request, response) {
  * @param {import('node:http').ServerResponse} response
  * @param {string} root
  * @param {import('../media/config.js').MediaConfig | undefined} media
+ * @param {import('../config.js').CofferConfig | undefined} config
  */
-async function publishRoute(site, parts, response, root, media) {
+async function publishRoute(site, parts, response, root, media, config) {
   try {
     const [blogId, slug] = parts.map((part) => decodeURIComponent(part));
-    const { status, body } = await publishChecksApi({ site, blogId, slug, root, media });
+    const { status, body } = await publishChecksApi({ site, blogId, slug, root, media, config });
     json(response, status, body);
   } catch (error) {
     sendActionError(response, error);
@@ -708,6 +709,7 @@ function findAsset(rest) {
  * @property {(import('./list.js').ListSite & { id: string }) | (() => import('./list.js').ListSite & { id: string })} site The site this server serves; the routes only reach its blogs. A function is called on every request, so a changed configuration is seen.
  * @property {string} [root] Folder that file paths in the list are shown relative to (the folder of the configuration file).
  * @property {import('../media/config.js').MediaConfig} [media] The `media` block of the configuration, when it has one.
+ * @property {() => import('../config.js').CofferConfig} [config] Gives the current configuration; Publish builds the site with it.
  * @property {number} [maxUpload] Largest image upload in bytes; 100 MB when missing.
  */
 
@@ -866,7 +868,7 @@ export function createEditorHandler(options) {
     }
     const apiPublish = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/publish$`));
     if (apiPublish !== null && readOnly) {
-      void publishRoute(site, [apiPublish[1], apiPublish[2]], response, root, options.media);
+      void publishRoute(site, [apiPublish[1], apiPublish[2]], response, root, options.media, options.config?.());
       return true;
     }
     const apiCover = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/cover$`));
