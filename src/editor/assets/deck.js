@@ -30,6 +30,7 @@
  * @property {Upload[]} uploads
  * @property {{ id: number, message: string }[]} refusals
  * @property {string | null} highlight Name of the card to show, after a duplicate upload.
+ * @property {boolean} flat Whether the post is a flat file, which has no folder for images yet.
  */
 
 /**
@@ -129,13 +130,15 @@ export function uploadName(file, pasted) {
 /**
  * @param {object} options
  * @param {SendFile} options.send Uploads one file.
- * @param {() => Promise<{ images: Card[], videos: { name: string, bytes: number }[] }>} options.load Reads the deck.
+ * @param {() => Promise<{ images: Card[], videos: { name: string, bytes: number }[], flat?: boolean }>} options.load Reads the deck.
+ * @param {() => boolean | Promise<boolean>} [options.confirmConvert] Offers **Convert to a folder post** when files are added to a flat post; false cancels the add.
+ * @param {() => Promise<void>} [options.convert] Converts the post to a folder post; rejects with the reason.
  * @param {(state: DeckState) => void} options.onChange Called after every change of the state.
  * @param {(error: Error) => void} [options.onError]
  */
-export function createDeck({ send, load, onChange, onError = () => {} }) {
+export function createDeck({ send, load, onChange, onError = () => {}, confirmConvert = () => true, convert = async () => {} }) {
   /** @type {DeckState} */
-  const state = { cards: [], videos: [], uploads: [], refusals: [], highlight: null };
+  const state = { cards: [], videos: [], uploads: [], refusals: [], highlight: null, flat: false };
   let nextId = 1;
   /** @type {{ id: number, file: File, name: string | undefined }[]} */
   const queue = [];
@@ -149,6 +152,7 @@ export function createDeck({ send, load, onChange, onError = () => {} }) {
       const deck = await load();
       state.cards = sortCards(deck.images);
       state.videos = deck.videos;
+      state.flat = deck.flat === true;
       changed();
     } catch (error) {
       onError(error instanceof Error ? error : new Error(String(error)));
@@ -158,6 +162,54 @@ export function createDeck({ send, load, onChange, onError = () => {} }) {
   /** @param {string} fileName @param {string} message */
   function refuse(fileName, message) {
     state.refusals.push({ id: nextId++, message: message.includes(fileName) ? message : `${fileName}: ${message}` });
+  }
+
+  /** @type {Promise<boolean> | null} */
+  let converting = null;
+
+  /**
+   * Offers the conversion of a flat post once, also when several drops come
+   * while the question is open.
+   *
+   * @returns {Promise<boolean>} True when the post has a folder for the files.
+   */
+  function ensureFolder() {
+    if (!state.flat) return Promise.resolve(true);
+    converting ??= (async () => {
+      try {
+        if (!(await confirmConvert())) return false;
+        await convert();
+        state.flat = false;
+        changed();
+        return true;
+      } catch (error) {
+        state.refusals.push({ id: nextId++, message: error instanceof Error ? error.message : String(error) });
+        changed();
+        return false;
+      }
+    })().finally(() => {
+      converting = null;
+    });
+    return converting;
+  }
+
+  /**
+   * @param {File[]} files
+   * @param {boolean} pasted
+   * @returns {Promise<void>}
+   */
+  function enqueue(files, pasted) {
+    for (const file of files) {
+      const id = nextId++;
+      const name = uploadName(file, pasted);
+      state.uploads.push({ id, name: name ?? 'pasted image', progress: 0, state: 'queued' });
+      queue.push({ id, file, name });
+    }
+    changed();
+    running ??= drain().finally(() => {
+      running = null;
+    });
+    return running;
   }
 
   async function drain() {
@@ -195,23 +247,15 @@ export function createDeck({ send, load, onChange, onError = () => {} }) {
     refresh,
     /**
      * Queues files. They go one at a time, and a refusal does not stop the rest.
+     * A flat post is converted first, when the author agrees.
      *
      * @param {File[]} files
      * @param {{ pasted?: boolean }} [options]
      * @returns {Promise<void>} Settles when the queue is empty.
      */
-    add(files, { pasted = false } = {}) {
-      for (const file of files) {
-        const id = nextId++;
-        const name = uploadName(file, pasted);
-        state.uploads.push({ id, name: name ?? 'pasted image', progress: 0, state: 'queued' });
-        queue.push({ id, file, name });
-      }
-      changed();
-      running ??= drain().finally(() => {
-        running = null;
-      });
-      return running;
+    async add(files, { pasted = false } = {}) {
+      if (!(await ensureFolder())) return;
+      await enqueue(files, pasted);
     },
     /** @param {string} message A refusal of a deck action, shown with the upload refusals. */
     refuse(message) {

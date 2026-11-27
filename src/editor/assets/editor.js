@@ -90,6 +90,27 @@ async function setCover(name) {
 }
 
 /**
+ * Converts a flat post to a folder post. The text is saved first; the answer
+ * carries the text with the moved references.
+ */
+async function convertPost() {
+  await form.flush();
+  await autosave.flush();
+  if (autosave.stopped) throw new Error('The file changed on disk. Resolve that first.');
+  const response = await fetch(`${api}/convert`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-Coffer-Editor': '1' },
+    body: JSON.stringify({ baseVersion: autosave.version }),
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error ?? (response.status === 409 ? 'The file changed on disk. Reload the editor.' : `The server answered ${response.status}`));
+  autosave.adopt(body.text, body.version);
+  source.setSavedText(body.text);
+  void form.load();
+}
+
+/**
  * Deletes an image file. The server refuses while the post uses it.
  *
  * @param {string} name
@@ -309,6 +330,7 @@ try {
     frame,
     onCover: setCover,
     onDelete: deleteImage,
+    onConvert: convertPost,
     onLocation: (name) =>
       openLocationPanel({
         name,

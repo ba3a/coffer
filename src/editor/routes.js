@@ -9,6 +9,8 @@ import { postUrl } from '../build.js';
 import { createDiskEvents } from './events.js';
 import { listDeck } from './deck.js';
 import { coverApi, deleteImageApi, locationApi, renameImageApi, setLocationApi, uploadImage } from './api-images.js';
+import { convertApi } from './api-posts.js';
+import { ConvertError } from './convert.js';
 import { ImageActionError } from './image-actions.js';
 import { RenameError } from './rename.js';
 import { UploadError } from './upload.js';
@@ -258,7 +260,7 @@ async function deckApi(site, parts, response, root, head) {
       blogDir: found.blog.dir,
       root,
     });
-    reply(response, 200, 'application/json; charset=utf-8', head ? '' : JSON.stringify(deck));
+    reply(response, 200, 'application/json; charset=utf-8', head ? '' : JSON.stringify(found.kind === 'file' ? { ...deck, flat: true } : deck));
   } catch (error) {
     if (error instanceof NotFoundError) json(response, 404, { error: error.message });
     else if (error instanceof UnsafePathError || error instanceof URIError) json(response, 400, { error: error.message });
@@ -317,6 +319,32 @@ async function renameApi(site, parts, request, response) {
     else if (error instanceof UnsafePathError || error instanceof URIError) json(response, 400, { error: error.message });
     else if (error instanceof BodyError) json(response, error.status, { error: error.message });
     else json(response, 500, { error: error instanceof Error ? error.message : String(error) });
+  }
+}
+
+/**
+ * Answers `POST api/posts/{blog}/{slug}/convert`: `{ baseVersion }` is optional.
+ *
+ * @param {import('./list.js').ListSite} site
+ * @param {string[]} parts Blog id and slug, still encoded.
+ * @param {import('node:http').IncomingMessage} request
+ * @param {import('node:http').ServerResponse} response
+ */
+async function convertRoute(site, parts, request, response) {
+  try {
+    const [blogId, slug] = parts.map((part) => decodeURIComponent(part));
+    const raw = (await readBody(request)).toString('utf8');
+    let data;
+    try {
+      data = raw.trim() === '' ? {} : JSON.parse(raw);
+    } catch {
+      throw new BodyError(400, 'The body is not valid JSON.');
+    }
+    if (data === null || typeof data !== 'object') throw new BodyError(400, 'The body must be a JSON object.');
+    const { status, body } = convertApi({ site, blogId, slug, data });
+    json(response, status, body);
+  } catch (error) {
+    sendActionError(response, error);
   }
 }
 
@@ -402,6 +430,7 @@ async function deleteRoute(site, parts, response, root) {
  */
 function sendActionError(response, error) {
   if (error instanceof ImageActionError) json(response, error.status, { error: error.message, ...error.extra });
+  else if (error instanceof ConvertError) json(response, error.status, { error: error.message });
   else if (error instanceof NotFoundError) json(response, 404, { error: error.message });
   else if (error instanceof UnsafePathError || error instanceof URIError) json(response, 400, { error: error.message });
   else if (error instanceof BodyError) json(response, error.status, { error: error.message });
@@ -764,6 +793,11 @@ export function createEditorHandler(options) {
     const apiCover = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/cover$`));
     if (apiCover !== null && method === 'POST') {
       void coverRoute(site, [apiCover[1], apiCover[2]], request, response);
+      return true;
+    }
+    const apiConvert = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/convert$`));
+    if (apiConvert !== null && method === 'POST') {
+      void convertRoute(site, [apiConvert[1], apiConvert[2]], request, response);
       return true;
     }
     const apiRestore = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/restore$`));

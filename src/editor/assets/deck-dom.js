@@ -61,10 +61,11 @@ function element(tag, className, text) {
  * @param {(images: import('./deck.js').Card[]) => void} [options.onImages] Called with the cards after each change.
  * @param {(name: string | null) => Promise<void>} [options.onCover] Sets the cover to the image, or removes it with null; rejects with the reason.
  * @param {(name: string) => void} [options.onLocation] Opens the location and camera panel of the image.
+ * @param {() => Promise<void>} [options.onConvert] Converts the flat post to a folder post; rejects with the reason.
  * @param {(name: string) => Promise<void>} [options.onDelete] Deletes the image file; rejects with the reason.
  * @param {(cards: import('./deck.js').Card[]) => void} [options.onInsert] Called when Insert is pressed, with the selected cards in the order they were chosen.
  */
-export function mountDeck({ api, root, frame = null, onImages = () => {}, onInsert = () => {}, onCover = async () => {}, onDelete = async () => {}, onLocation = () => {} }) {
+export function mountDeck({ api, root, frame = null, onImages = () => {}, onInsert = () => {}, onCover = async () => {}, onDelete = async () => {}, onLocation = () => {}, onConvert = async () => {} }) {
   const strip = /** @type {HTMLElement} */ (root.querySelector('[data-deck-cards]'));
   const note = /** @type {HTMLElement} */ (root.querySelector('[data-deck-videos]'));
   const refusals = /** @type {HTMLElement} */ (root.querySelector('[data-deck-refusals]'));
@@ -86,6 +87,9 @@ export function mountDeck({ api, root, frame = null, onImages = () => {}, onInse
       return /** @type {Promise<any>} */ (response.json());
     },
     onChange: render,
+    convert: onConvert,
+    confirmConvert: () =>
+      window.confirm('This post is a single file, so it has no folder for images. Convert to a folder post?\n\nThe slug and the address stay the same, and the images the post uses now stay where they are.'),
     onError: (error) => {
       refusals.replaceChildren(element('li', 'deck-refusal', error.message));
       refusals.hidden = false;

@@ -29,38 +29,46 @@ function retarget(address, from, to) {
 }
 
 /**
+ * What a rewrite does to the addresses of a post.
+ *
+ * @typedef {object} Mapper
+ * @property {(address: string, definition: boolean) => string | null} address The new address, or null to keep it.
+ * @property {(written: string) => string | null} key The new key of the `images:` map, or null to keep it.
+ * @property {string[]} attributes Directive attributes that hold an address.
+ * @property {boolean} [links] Whether the addresses of links, not only of images, are mapped.
+ */
+
+/**
  * @param {string} line
- * @param {string} from
- * @param {string} to
+ * @param {Mapper} mapper
  * @returns {string}
  */
-function rewriteImages(line, from, to) {
+function rewriteImages(line, mapper) {
   const inline = /(!\[(?:\\.|[^\]\\])*\]\(\s*)(<[^>\n]*>|[^\s)]+)/g;
-  const definition = /^(\s{0,3}\[(?:\\.|[^\]\\])+\]:\s*)(<[^>\n]*>|\S+)/;
-  /**
-   * @param {string} _
-   * @param {string} head
-   * @param {string} target
-   */
-  const swap = (_, head, target) => {
+  const definition = /^(\s{0,3}\[(?!\^)(?:\\.|[^\]\\])+\]:\s*)(<[^>\n]*>|\S+)/;
+  // A link may hold an image as its label; the image is mapped on its own.
+  const link = /((?<!!)\[(?:!\[(?:\\.|[^\]\\])*\]\([^)\s]*\)|\\.|[^\]\\])*\]\(\s*)(<[^>\n]*>|[^\s)]+)/g;
+  const swapWith = (/** @type {boolean} */ isDefinition) => (/** @type {string} */ _, /** @type {string} */ head, /** @type {string} */ target) => {
     const wrapped = target.startsWith('<');
-    const next = retarget(wrapped ? target.slice(1, -1) : target, from, to);
+    const next = mapper.address(wrapped ? target.slice(1, -1) : target, isDefinition);
     if (next === null) return `${head}${target}`;
     return `${head}${wrapped ? `<${next}>` : next}`;
   };
-  return line.replace(inline, swap).replace(definition, swap);
+  const images = line.replace(inline, swapWith(false)).replace(definition, swapWith(true));
+  return mapper.links === true ? images.replace(link, swapWith(false)) : images;
 }
 
 /**
  * @param {string} line
- * @param {string} from
- * @param {string} to
+ * @param {Mapper} mapper
  * @returns {string}
  */
-function rewritePoster(line, from, to) {
-  return line.replace(/(\bposter\s*=\s*)("[^"]*"|'[^']*'|[^\s}"']+)/g, (whole, head, value) => {
+function rewriteAttributes(line, mapper) {
+  const names = mapper.attributes.join('|');
+  const pattern = new RegExp(String.raw`(\b(?:${names})\s*=\s*)("[^"]*"|'[^']*'|[^\s}"']+)`, 'g');
+  return line.replace(pattern, (whole, head, value) => {
     const quote = value[0] === '"' || value[0] === "'" ? value[0] : '';
-    const next = retarget(quote === '' ? value : value.slice(1, -1), from, to);
+    const next = mapper.address(quote === '' ? value : value.slice(1, -1), false);
     return next === null ? whole : `${head}${quote}${next}${quote}`;
   });
 }
@@ -75,13 +83,10 @@ const quoteOf = (value) => (value[0] === '"' || value[0] === "'" ? value[0] : ''
 
 /**
  * @param {string[]} lines The lines of the front matter, with the dashes.
- * @param {string} from
- * @param {string} to
+ * @param {Mapper} mapper
  * @returns {string[]}
  */
-function rewriteFrontMatter(lines, from, to) {
-  const fromName = posix.basename(from);
-  const toName = posix.basename(to);
+function rewriteFrontMatter(lines, mapper) {
   let inImages = false;
   let keyIndent = -1;
   return lines.map((line) => {
@@ -89,7 +94,7 @@ function rewriteFrontMatter(lines, from, to) {
     if (cover !== null) {
       inImages = false;
       const quote = quoteOf(cover[2]);
-      const next = retarget(quote === '' ? cover[2] : cover[2].slice(1, -1), from, to);
+      const next = mapper.address(quote === '' ? cover[2] : cover[2].slice(1, -1), false);
       return next === null ? line : `${cover[1]}${quote}${next}${quote}${cover[3]}`;
     }
     if (/^images\s*:\s*(#.*)?$/.test(line)) {
@@ -108,9 +113,7 @@ function rewriteFrontMatter(lines, from, to) {
     if (key[1].length !== keyIndent) return line;
     const quote = quoteOf(key[2]);
     const written = quote === '' ? key[2] : key[2].slice(1, -1);
-    let next = normalizeImageKey(written) === from ? retarget(written, from, to) : null;
-    // A bare file name also stands for the image in a sub-folder.
-    if (next === null && !written.includes('/') && written === fromName && from !== fromName) next = toName;
+    const next = mapper.key(written);
     return next === null ? line : `${key[1]}${quote}${next}${quote}${key[3]}`;
   });
 }
@@ -123,13 +126,61 @@ function rewriteFrontMatter(lines, from, to) {
  */
 export function rewriteReferences(text, from, to) {
   if (from === to) return text;
+  const fromName = posix.basename(from);
+  const toName = posix.basename(to);
+  return rewriteWith(text, {
+    address: (address) => retarget(address, from, to),
+    key: (written) => {
+      const next = normalizeImageKey(written) === from ? retarget(written, from, to) : null;
+      // A bare file name also stands for the image in a sub-folder.
+      if (next === null && !written.includes('/') && written === fromName && from !== fromName) return toName;
+      return next;
+    },
+    attributes: ['poster'],
+  });
+}
+
+/**
+ * Whether an address is a path that is read from the post folder.
+ *
+ * @param {string} address
+ * @returns {boolean}
+ */
+function isRelative(address) {
+  return address !== '' && !/^[a-z][a-z0-9+.-]*:/i.test(address) && !/^[/#?\\]/.test(address);
+}
+
+/**
+ * Moves the references of a flat post one folder down: every relative image
+ * and link address, video `poster` and `src`, `cover` and key of `images:`
+ * gets `../` in front, so it still points at the same file.
+ *
+ * @param {string} text Post text with LF line ends.
+ * @returns {string}
+ */
+export function liftReferences(text) {
+  const lift = (/** @type {string} */ address) => `../${address.replace(/^(?:\.\/)+/, '')}`;
+  return rewriteWith(text, {
+    address: (address) => (isRelative(address) ? lift(address) : null),
+    key: (written) => (isRelative(written.trim()) ? lift(written.trim()) : null),
+    attributes: ['poster', 'src'],
+    links: true,
+  });
+}
+
+/**
+ * @param {string} text
+ * @param {Mapper} mapper
+ * @returns {string}
+ */
+function rewriteWith(text, mapper) {
   const lines = text.split('\n');
   let bodyAt = 0;
   if (lines[0] === '---') {
     const close = lines.findIndex((line, index) => index > 0 && /^(---|\.\.\.)\s*$/.test(line));
     if (close > 0) {
       bodyAt = close + 1;
-      lines.splice(0, bodyAt, ...rewriteFrontMatter(lines.slice(0, bodyAt), from, to));
+      lines.splice(0, bodyAt, ...rewriteFrontMatter(lines.slice(0, bodyAt), mapper));
     }
   }
   /** @type {string | null} */
@@ -155,14 +206,14 @@ export function rewriteReferences(text, from, to) {
       verbatim = true;
       continue;
     }
-    let next = rewriteImages(line, from, to);
+    let next = rewriteImages(line, mapper);
     if (/:{2,3}video\b/.test(next)) {
-      next = rewritePoster(next, from, to);
+      next = rewriteAttributes(next, mapper);
       const open = next.lastIndexOf('{');
       videoOpen = open >= 0 && !next.includes('}', open);
     } else if (videoOpen) {
       // The attribute block of a directive may go on over several lines.
-      next = rewritePoster(next, from, to);
+      next = rewriteAttributes(next, mapper);
       videoOpen = !next.includes('}');
     }
     lines[index] = next;

@@ -9,7 +9,7 @@ import { PostError, parsePostSource } from '../content/posts.js';
  * The version is the SHA-256 of the file's bytes.
  */
 
-const BOM = Buffer.from([0xef, 0xbb, 0xbf]);
+export const BOM = Buffer.from([0xef, 0xbb, 0xbf]);
 
 /**
  * @param {Buffer} bytes
@@ -53,7 +53,7 @@ export function problemsOf(source, text, timezone) {
  * @param {Buffer} bytes
  * @returns {{ bom: boolean, crlf: boolean, text: string }}
  */
-function decode(bytes) {
+export function decode(bytes) {
   const bom = bytes.subarray(0, 3).equals(BOM);
   const raw = bytes.subarray(bom ? 3 : 0).toString('utf8');
   const crlfCount = (raw.match(/\r\n/g) ?? []).length;
