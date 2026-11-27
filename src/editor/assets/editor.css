@@ -121,3 +121,17 @@ h1 { font-size: 1.4rem; }
 .new-post-form { display: grid; gap: 0.5rem; max-width: 32rem; margin-top: 0.5rem; }
 .new-post-form label { display: grid; gap: 0.2rem; }
 .new-post-error { color: #b00020; white-space: pre-line; margin: 0; }
+
+.publish-dialog { max-width: min(36rem, 92vw); width: 100%; box-sizing: border-box; }
+.publish-body { display: flex; flex-direction: column; gap: 0.6rem; max-height: 60vh; overflow-y: auto; }
+.publish-body h3 { margin: 0 0 0.2rem; font-size: 0.9rem; }
+.publish-body ul { margin: 0; padding-left: 1.2rem; font-size: 0.85rem; overflow-wrap: anywhere; }
+.publish-message { width: 100%; box-sizing: border-box; font: 0.95rem system-ui, sans-serif; padding: 0.3rem 0.4rem; }
+.publish-body label { display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.85rem; }
+.publish-notice { margin: 0; font-weight: 600; }
+.publish-refusal, .publish-errors { color: #b00020; margin: 0; }
+.publish-warnings { color: #8a5a00; }
+.publish-why { margin: 0; font-size: 0.85rem; opacity: 0.8; }
+.publish-output { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8rem; background: #8882; padding: 0.4rem; margin: 0; }
+.publish-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; margin-top: 0.8rem; }
+@media (prefers-color-scheme: dark) { .publish-refusal, .publish-errors { color: #ff8a80; } .publish-warnings { color: #ffcc66; } }

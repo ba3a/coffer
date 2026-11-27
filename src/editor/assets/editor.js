@@ -9,6 +9,8 @@ import { mountFrontMatterForm } from './front-matter-dom.js';
 import { mountDeck } from './deck-dom.js';
 import { openInsertDialog } from './insert-dom.js';
 import { openLocationPanel } from './location-panel-dom.js';
+import { readPublishResponse } from './publish-dialog.js';
+import { openPublishDialog } from './publish-dialog-dom.js';
 import { imageWidgetExtensions, setImages } from './image-widgets.js';
 
 const config = JSON.parse(document.getElementById('coffer-config').textContent);
@@ -411,6 +413,41 @@ try {
       setBusy(false);
     }
   });
+  const publishButton = document.getElementById('publish');
+  publishButton.disabled = false;
+  publishButton.addEventListener('click', () =>
+    openPublishDialog({
+      flush: async () => {
+        await form.flush();
+        await autosave.flush();
+        if (autosave.stopped) throw new Error('The file changed on disk. Resolve that first, then publish.');
+      },
+      checks: async () => {
+        const response = await fetch(`${api}/publish`, { credentials: 'same-origin' });
+        return { status: response.status, body: await response.json().catch(() => ({})) };
+      },
+      publish: async (request, onProgress) => {
+        const response = await fetch(`${api}/publish`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', 'X-Coffer-Editor': '1' },
+          body: JSON.stringify({ ...request, baseVersion: autosave.version }),
+        });
+        return readPublishResponse(response, onProgress);
+      },
+      // Removing the draft key changed the file on disk; read it again.
+      onPublished: async () => {
+        try {
+          const disk = await load();
+          if (disk.text !== source.getText()) source.setSavedText(disk.text);
+          autosave.adopt(disk.text, disk.version);
+          void form.load();
+        } catch {
+          // The disk notice of the editor takes over.
+        }
+      },
+    }),
+  );
   document.getElementById('mine-close').addEventListener('click', () => {
     mineBox.hidden = true;
   });
