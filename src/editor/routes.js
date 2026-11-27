@@ -716,7 +716,11 @@ ${badge ? `<span class="badge">${escapeHtml(badge)}</span>` : ''}
 <span>Your text is kept.</span>
 <button type="button" id="save-new">Save as new file</button>
 </div>
-<div class="panes">
+<div class="pane-tabs" role="group" aria-label="Panes">
+<button type="button" data-pane-tab="source" aria-pressed="true">Source</button>
+<button type="button" data-pane-tab="preview" aria-pressed="false">Preview</button>
+</div>
+<div class="panes" data-pane="source">
 <div id="source" class="source"></div>
 <div id="splitter" class="splitter" role="separator" aria-orientation="vertical" aria-label="Resize the panes" tabindex="0"></div>
 <section id="preview-pane" class="preview-pane" aria-label="Preview">

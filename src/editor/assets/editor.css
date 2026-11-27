@@ -135,3 +135,32 @@ h1 { font-size: 1.4rem; }
 .publish-output { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8rem; background: #8882; padding: 0.4rem; margin: 0; }
 .publish-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; margin-top: 0.8rem; }
 @media (prefers-color-scheme: dark) { .publish-refusal, .publish-errors { color: #ff8a80; } .publish-warnings { color: #ffcc66; } }
+
+/* Narrow screens: the front matter, source and deck stack; the preview sits behind a tab. */
+.pane-tabs { display: none; }
+@media (max-width: 40rem) {
+  html, body { overflow-x: hidden; }
+  .editor-page { height: auto; min-height: 100vh; }
+  #editor { min-width: 0; }
+  .bar { flex-wrap: wrap; }
+  .pane-tabs { display: flex; gap: 0.4rem; padding-bottom: 0.4rem; }
+  .pane-tabs button { flex: 1; }
+  .panes { flex: none; flex-direction: column; }
+  .panes > .splitter { display: none; }
+  .panes > .source, .panes > .preview-pane { width: auto; flex-basis: auto; min-width: 0; }
+  .panes > .source { min-height: 60vh; flex: none; }
+  .panes[data-pane="source"] > .preview-pane { display: none; }
+  .panes[data-pane="preview"] > .source { display: none; }
+  .panes[data-pane="preview"] > .preview-pane, .panes[data-pane="preview"].no-preview > .preview-pane { display: flex; flex: none; height: 70vh; }
+  .deck { max-height: none; }
+  .deck-cards { flex-wrap: wrap; overflow-x: visible; }
+  .deck-card { flex: 1 1 8rem; }
+  .fm-field, .fm-title, .fm-summary { flex-basis: 100%; }
+  button, summary, .deck-menu-item, .problem { min-height: 2.75rem; }
+  input[type="text"], input[type="search"], textarea { font-size: 1rem; min-height: 2.5rem; }
+  .deck-menu-button { min-width: 2.75rem; min-height: 2.75rem; }
+  .insert-dialog, .location-panel, .publish-dialog { max-width: calc(100vw - 1rem); max-height: calc(100vh - 1rem); overflow-y: auto; margin: 0.5rem auto; padding: 0.75rem; }
+  .insert-rows, .publish-body { max-height: 55vh; }
+  .insert-actions, .publish-actions { flex-wrap: wrap; }
+  .insert-actions button, .publish-actions button { flex: 1 1 auto; }
+}

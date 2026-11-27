@@ -3,6 +3,7 @@ import { directiveExtensions } from './directives.js';
 import { isBareVideoAddress } from './engine/urls.js';
 import { attachIfLoaded, createScrollKeeper, isTogglePreviewKey, splitRatio } from './preview.js';
 import { collectMarks, connectDocument, createScrollSync } from './sync.js';
+import { mountPaneTabs } from './pane-tabs.js';
 import { showProblems } from './problems.js';
 import { createAutosave, keepMine, statusText } from './autosave.js';
 import { mountFrontMatterForm } from './front-matter-dom.js';
@@ -246,6 +247,8 @@ function setUpPreview(onFrameLoad = (_win) => {}) {
   splitter.addEventListener('pointerup', stop);
   splitter.addEventListener('pointercancel', stop);
   window.addEventListener('keydown', onKey);
+  // On a narrow screen the preview sits behind a tab; the CSS shows the tabs only there.
+  mountPaneTabs(document, panes);
   return frame;
 }
 
