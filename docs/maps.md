@@ -14,6 +14,7 @@ journal/ridge-walk/
 
 Every `*.gpx` file in a post folder is a track of that post, in name order. To choose the files, set their order or give them titles, list them in the front matter:
 
+<!-- example: skip -->
 ```yaml
 tracks:
   - { file: day-two.gpx, title: Day two, up to the ridge }

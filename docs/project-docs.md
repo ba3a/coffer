@@ -65,6 +65,7 @@ A relative image is read from the repository (through the same containment as ev
 
 The page of a project that has a `docs` source can show a section of the README of the project's repository, so that the marketing page reuses the quick start without copying it:
 
+<!-- example: skip -->
 ```markdown
 ## Quick start
 

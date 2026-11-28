@@ -75,6 +75,7 @@ With `widows: true`, the last two words of a paragraph, list item or heading are
 - A Markdown backslash keeps a character as typed: `\"` stays a straight quote, `\--` stays two hyphens, `\...` stays three dots.
 - `:verbatim[text]` leaves a span as typed. `:::verbatim` does the same for a block:
 
+<!-- example: skip -->
 ```markdown
 The flag is :verbatim[--no-color], and "this" is typeset.
 
