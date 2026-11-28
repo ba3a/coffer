@@ -709,6 +709,41 @@ test('pre-push and push need no store, so no credentials, when there is no lock 
   }
 });
 
+test('hooks run pre-push reads the refs from its standard input: a deletion and an empty or missing lock pass, a push of a ref is stopped once', { skip: NO_GIT }, async () => {
+  const { PassThrough } = await import('node:stream');
+  const w = workingCopy({ config: S3_CONFIG });
+  try {
+    photo(w.repo, PHOTO, 'photo');
+    assert.equal(await runHook('pre-commit', capture().io, hookOptions(w.repo)), 0);
+    /** @param {string} lines */
+    const push = async (lines) => {
+      const c = capture();
+      const stdin = new PassThrough();
+      stdin.end(lines);
+      const args = ['hooks', 'run', 'pre-push', '--', 'origin', 'https://example.invalid/r.git'];
+      const code = await run(args, c.io, { env: testEnv(), hooks: { cwd: w.repo }, stdin });
+      return { code, out: c.out(), err: c.err() };
+    };
+
+    for (const lines of [DELETE_BRANCH_LINE, DELETE_TAG_LINE, DELETE_BRANCH_LINE + DELETE_TAG_LINE, '']) {
+      assert.deepEqual(await push(lines), { code: 0, out: '', err: '' }, JSON.stringify(lines));
+    }
+    for (const lines of [BRANCH_LINE, TAG_LINE, DELETE_BRANCH_LINE + BRANCH_LINE]) {
+      const pushed = await push(lines);
+      assert.equal(pushed.code, 1, JSON.stringify(lines));
+      assert.equal(pushed.err.match(/COFFER_MEDIA_ACCESS_KEY_ID, COFFER_MEDIA_SECRET_ACCESS_KEY are not set/g)?.length, 1, 'the credentials message, once');
+    }
+
+    // Nothing in the lock: nothing to upload, so nothing to ask for.
+    writeFileSync(join(w.repo, 'media.lock.json'), EMPTY_LOCK);
+    assert.deepEqual(await push(BRANCH_LINE), { code: 0, out: '', err: '' }, 'empty lock');
+    rmSync(join(w.repo, 'media.lock.json'));
+    assert.deepEqual(await push(BRANCH_LINE), { code: 0, out: '', err: '' }, 'no lock file');
+  } finally {
+    cleanup(w.root);
+  }
+});
+
 test('a .env.local that git tracks or does not ignore is warned about; every other case is silent', { skip: NO_GIT }, async () => {
   const w = workingCopy();
   const outside = mkdtempSync(join(tmpdir(), 'coffer-hooks-outside-'));
@@ -948,7 +983,9 @@ test('the pre-push script hands the ref lines on its standard input to coffer, u
   }
 });
 
-test('the pre-push script, with the real program: a deletion passes without credentials, a push of a branch is stopped once, an empty lock passes', { skip: NO_SH }, async () => {
+// The one end-to-end run of pre-push. Each run starts the whole program (more than
+// a second), so the cases are covered in process by the "hooks run pre-push" test.
+test('the pre-push script, with the real program: a deletion passes without credentials, a push of a branch is stopped once', { skip: NO_SH }, async () => {
   const w = workingCopy({ config: S3_CONFIG });
   try {
     await installHooks({ cwd: w.repo });
@@ -963,25 +1000,16 @@ test('the pre-push script, with the real program: a deletion passes without cred
     for (const shell of [SH, DASH]) {
       if (shell === null) continue;
       const label = `through ${shell}`;
-      for (const lines of [DELETE_BRANCH_LINE, DELETE_TAG_LINE, DELETE_BRANCH_LINE + DELETE_TAG_LINE, '']) {
-        const deletion = runScript(w.repo, 'pre-push', args, env, lines, shell);
-        assert.deepEqual([deletion.status, deletion.stdout, deletion.stderr], [0, '', ''], `${label}: ${JSON.stringify(lines)}`);
-      }
-      for (const lines of [BRANCH_LINE, TAG_LINE, DELETE_BRANCH_LINE + BRANCH_LINE]) {
-        const pushed = runScript(w.repo, 'pre-push', args, env, lines, shell);
-        assert.equal(pushed.status, 1, `${label}: ${JSON.stringify(lines)}`);
-        assert.equal(pushed.stderr.match(/COFFER_MEDIA_ACCESS_KEY_ID, COFFER_MEDIA_SECRET_ACCESS_KEY are not set/g)?.length, 1, 'the credentials message, once');
-        assert.match(pushed.stderr, /the push was stopped because the originals could not be uploaded/);
-      }
+      const deletion = runScript(w.repo, 'pre-push', args, env, DELETE_BRANCH_LINE, shell);
+      assert.deepEqual([deletion.status, deletion.stdout, deletion.stderr], [0, '', ''], `${label}: a deletion`);
+      // The branch is on the second line: a script that passes only the first line fails here.
+      const pushed = runScript(w.repo, 'pre-push', args, env, DELETE_BRANCH_LINE + BRANCH_LINE, shell);
+      assert.equal(pushed.status, 1, `${label}: a push of a branch`);
+      assert.equal(pushed.stderr.match(/COFFER_MEDIA_ACCESS_KEY_ID, COFFER_MEDIA_SECRET_ACCESS_KEY are not set/g)?.length, 1, 'the credentials message, once');
+      assert.match(pushed.stderr, /the push was stopped because the originals could not be uploaded/);
     }
-
-    // Nothing in the lock: nothing to upload, so nothing to ask for.
-    writeFileSync(join(w.repo, 'media.lock.json'), EMPTY_LOCK);
-    const empty = runScript(w.repo, 'pre-push', args, env, BRANCH_LINE);
-    assert.deepEqual([empty.status, empty.stdout, empty.stderr], [0, '', '']);
-    rmSync(join(w.repo, 'media.lock.json'));
-    const missing = runScript(w.repo, 'pre-push', args, env, BRANCH_LINE);
-    assert.deepEqual([missing.status, missing.stdout, missing.stderr], [0, '', '']);
+    // One line only: a script that reads the first line itself fails here. One shell is enough.
+    assert.equal(runScript(w.repo, 'pre-push', args, env, BRANCH_LINE).status, 1, 'a push of one branch');
   } finally {
     cleanup(w.root);
   }
