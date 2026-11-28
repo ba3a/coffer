@@ -35,7 +35,7 @@ Tests are written with `node:test` and `node:assert/strict`. A few guidelines:
 - Tests must not need the network, an account or a secret. Replace git, HTTP and the clock with the parameters the code offers for it.
 - Tests leave nothing behind. Use a temporary directory and remove it.
 
-`test/landing.test.js` checks that `site/landing.md` exists and uses only known, unrepeated section markers, and that `site/brand` and `site/card.png` exist.
+`test/landing.test.js` checks that `site/landing.md` exists and uses only known, unrepeated section markers, that its relative links and images resolve, and that `site/brand` and `site/card.png` exist.
 
 The test suite takes several minutes, because it builds sites and processes images.
 
@@ -57,9 +57,9 @@ The workflow expects `package-lock.json` to be committed in this repository, bec
 
 ## The neutrality rule
 
-coffer is a general tool. Nothing in the code, the example, the tests or the documentation may name its author, their projects or their sites, apart from the license, the notice and the credits section of the README. The example site is made up, and so are all the names in it.
+The engine has no behaviour or default tied to its author's sites or projects. `test/neutrality.test.js` checks `bin/`, `src/`, `theme/` and `i18n/` for that.
 
-`test/neutrality.test.js` enforces this by scanning every file for a list of words kept at the top of that file. If it fails on your change, rephrase and use a made-up name. Write examples with names such as `lathe`, `example.org` and `octo-org`, and use a reserved domain (`.example`) for addresses.
+We recommend made-up names such as `lathe`, `example.org` and `octo-org` in examples, and a reserved domain (`.example`) for addresses.
 
 ## Proposing a feature
 
