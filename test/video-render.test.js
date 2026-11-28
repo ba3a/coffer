@@ -1022,3 +1022,16 @@ test('raw HTML links in chapter titles are prefixed too', async () => {
   const result = await renderMarkdown(source, { file: 'post.md', idPrefix: 'p-' });
   assert.equal(result.videos[0].chapters[0].html, 'See <a href="#p-notes">the notes</a>');
 });
+
+test('an image, a footnote reference or a seek link in a chapter title is not a chapter', async () => {
+  const video = (/** @type {string} */ title) => `:::video{src="${YT}"}\n- 0:05 ${title}\n:::\n\n[^1]: Note.\n`;
+  for (const title of ['A ![b](c.jpg)', 'A note[^1]', 'From :t[0:10]']) {
+    assert.equal(await errorOf(video(title)).then((message) => message.includes('a chapter must start with a timecode, a space and a title')), true, title);
+  }
+});
+
+test('a chapter title keeps emphasis, code, a link and raw HTML, and loses an HTML comment', async () => {
+  const source = `:::video{src="${YT}"}\n- 0:05 *A* \`b\` [c](https://example.org/) <b>d</b><!-- gone -->\n:::\n`;
+  const result = await renderMarkdown(source, { file: 'post.md' });
+  assert.equal(result.videos[0].chapters[0].html, '<em>A</em> <code>b</code> <a href="https://example.org/">c</a> <b>d</b>');
+});

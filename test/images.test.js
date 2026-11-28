@@ -1003,3 +1003,10 @@ test('a corrupt HEIC image fails the build and names the file', async () => {
     },
   );
 });
+
+test('process rejects an invalid base name with a TypeError', () => {
+  const pipeline = createImagePipeline({ cacheDir: join(tmpdir(), 'coffer-images-never-created') });
+  for (const name of ['Preview', 'a--b', '-a', 'a_b', 'a'.repeat(61), '']) {
+    assert.throws(() => pipeline.process(join(tmpdir(), 'none.jpg'), {}, { name }), TypeError, JSON.stringify(name));
+  }
+});
