@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
@@ -19,16 +19,14 @@ const bin = join(root, 'bin', 'coffer.js');
 const NOW = new Date('2026-06-01T12:00:00Z');
 
 /**
- * Builds the example site into a temporary directory and passes the site's
- * output directory and its manifest to `body`. The example must build without
- * any network request, so the build gets a `fetch` that records every call and
- * the build fails the test if there was one.
+ * Builds the example site into `out`. The example must build without any
+ * network request, so the build gets a `fetch` that records every call and
+ * fails if there was one.
  *
+ * @param {string} out
  * @param {{ drafts?: boolean }} options
- * @param {(site: string, manifest: import('../src/build.js').Manifest) => void | Promise<void>} body
  */
-async function withExample(options, body) {
-  const out = mkdtempSync(join(tmpdir(), 'coffer-example-'));
+async function buildExample(out, options) {
   /** @type {string[]} */
   const requests = [];
   /** @type {typeof globalThis.fetch} */
@@ -36,20 +34,43 @@ async function withExample(options, body) {
     requests.push(input instanceof Request ? input.url : String(input));
     throw new Error('the example build must not use the network');
   };
-  try {
-    const config = loadConfig({ configPath: exampleConfig });
-    const [result] = await buildSites(config, {
-      out,
-      now: NOW,
-      cacheDir: join(out, '.cache'),
-      videoFetch: { fetch: noNetwork },
-      ...options,
-    });
-    assert.deepEqual(requests, [], 'the example build made no request');
-    await body(result.outDir, result.manifest);
-  } finally {
-    rmSync(out, { recursive: true, force: true });
-  }
+  const config = loadConfig({ configPath: exampleConfig });
+  const [result] = await buildSites(config, {
+    out,
+    now: NOW,
+    cacheDir: join(out, '.cache'),
+    videoFetch: { fetch: noNetwork },
+    ...options,
+  });
+  assert.deepEqual(requests, [], 'the example build made no request');
+  return result;
+}
+
+/** The directory of the shared builds. @type {string} */
+let sharedDir;
+/** @type {import('../src/build.js').SiteResult} */
+let normalBuild;
+/** @type {import('../src/build.js').SiteResult} */
+let previewBuild;
+
+// The tests that only read the output share these builds. Do not write into them.
+before(async () => {
+  sharedDir = mkdtempSync(join(tmpdir(), 'coffer-example-'));
+  normalBuild = await buildExample(join(sharedDir, 'normal'), {});
+  previewBuild = await buildExample(join(sharedDir, 'preview'), { drafts: true });
+});
+
+after(() => rmSync(sharedDir, { recursive: true, force: true }));
+
+/**
+ * Passes the output directory and the manifest of a shared build to `body`.
+ *
+ * @param {{ drafts?: boolean }} options `drafts` selects the preview build.
+ * @param {(site: string, manifest: import('../src/build.js').Manifest) => void | Promise<void>} body
+ */
+async function withExample(options, body) {
+  const { outDir, manifest } = options.drafts ? previewBuild : normalBuild;
+  await body(outDir, manifest);
 }
 
 /**

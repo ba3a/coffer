@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -28,9 +28,17 @@ const META_SITE = {
 };
 
 /**
- * Copies the example site (without a previous build) into a temporary
- * directory, lets `prepare` change the copy, runs `body` with the copy's root
- * and removes it.
+ * Copies the example site (without a previous build) into `root`.
+ *
+ * @param {string} root
+ */
+function copyExample(root) {
+  cpSync(exampleDir, root, { recursive: true, filter: (source) => !/[\\/]dist([\\/]|$)/.test(source) });
+}
+
+/**
+ * Copies the example site into a temporary directory, lets `prepare` change the
+ * copy, runs `body` with the copy's root and removes it.
  *
  * @param {(root: string) => Promise<void>} body
  * @param {(root: string) => void} [prepare]
@@ -38,7 +46,7 @@ const META_SITE = {
 async function withExampleCopy(body, prepare) {
   const root = mkdtempSync(join(tmpdir(), 'coffer-meta-'));
   try {
-    cpSync(exampleDir, root, { recursive: true, filter: (source) => !/[\\/]dist([\\/]|$)/.test(source) });
+    copyExample(root);
     prepare?.(root);
     await body(root);
   } finally {
@@ -73,6 +81,20 @@ async function build(root, options = {}) {
   });
   return result;
 }
+
+/** The directory of the copy that the shared build uses. @type {string} */
+let sharedRoot;
+/** @type {import('../src/build.js').SiteResult} */
+let sharedBuild;
+
+// The tests that only read the output of the unchanged example share this build. Do not write into it.
+before(async () => {
+  sharedRoot = mkdtempSync(join(tmpdir(), 'coffer-meta-'));
+  copyExample(sharedRoot);
+  sharedBuild = await build(sharedRoot);
+});
+
+after(() => rmSync(sharedRoot, { recursive: true, force: true }));
 
 /**
  * @param {string} dir
@@ -222,87 +244,79 @@ test('renderRobots allows crawling and names the sitemap', () => {
   );
 });
 
-test('every built page has a title, description, canonical, Open Graph and Twitter tags with absolute URLs', async () => {
-  await withExampleCopy(async (root) => {
-    const result = await build(root);
-    const files = htmlFiles(result.outDir);
-    const redirectStubs = new Set(result.manifest.redirects.map((entry) => `${entry.from.slice(1)}index.html`));
-    // A generated reference is a plain page of its own, not made by the theme, so it has no preview tags.
-    const referenceDirs = result.manifest.projects.flatMap((project) => (project.docs?.reference ? [project.docs.reference.url.slice(1)] : []));
-    assert.ok(referenceDirs.length > 0, 'the example has a reference');
-    const isReference = (/** @type {string} */ file) => referenceDirs.some((dir) => file.startsWith(dir));
-    let checked = 0;
-    for (const file of files) {
-      if (redirectStubs.has(file) || isReference(file)) continue;
-      const html = readFileSync(join(result.outDir, file), 'utf8');
-      const here = `${file}:`;
-      assert.match(html, /<title>[^<]+<\/title>/, `${here} title`);
-      const description = metaContent(html, 'name', 'description');
-      assert.equal(description.length, 1, `${here} description`);
-      assert.notEqual(description[0], '', `${here} description is empty`);
-      const found = canonicals(html);
-      assert.equal(found.length, 1, `${here} one canonical`);
-      const [canonical] = found;
-      assert.ok(canonical.startsWith(`${SITE}/`), `${here} canonical ${canonical}`);
-      for (const key of ['og:title', 'og:description', 'og:url', 'og:image', 'og:type', 'og:site_name', 'og:locale']) {
-        assert.equal(metaContent(html, 'property', key).length, 1, `${here} ${key}`);
-      }
-      for (const key of ['twitter:card', 'twitter:title', 'twitter:description', 'twitter:image']) {
-        assert.equal(metaContent(html, 'name', key).length, 1, `${here} ${key}`);
-      }
-      assert.deepEqual(metaContent(html, 'name', 'twitter:card'), ['summary_large_image']);
-      assert.equal(metaContent(html, 'property', 'og:url')[0], canonical);
-      assert.equal(metaContent(html, 'property', 'og:locale')[0], 'en_US');
-      for (const image of [metaContent(html, 'property', 'og:image')[0], metaContent(html, 'name', 'twitter:image')[0]]) {
-        assert.ok(image.startsWith(`${SITE}/`), `${here} image ${image}`);
-      }
-      checked += 1;
+test('every built page has a title, description, canonical, Open Graph and Twitter tags with absolute URLs', () => {
+  const result = sharedBuild;
+  const files = htmlFiles(result.outDir);
+  const redirectStubs = new Set(result.manifest.redirects.map((entry) => `${entry.from.slice(1)}index.html`));
+  // A generated reference is a plain page of its own, not made by the theme, so it has no preview tags.
+  const referenceDirs = result.manifest.projects.flatMap((project) => (project.docs?.reference ? [project.docs.reference.url.slice(1)] : []));
+  assert.ok(referenceDirs.length > 0, 'the example has a reference');
+  const isReference = (/** @type {string} */ file) => referenceDirs.some((dir) => file.startsWith(dir));
+  let checked = 0;
+  for (const file of files) {
+    if (redirectStubs.has(file) || isReference(file)) continue;
+    const html = readFileSync(join(result.outDir, file), 'utf8');
+    const here = `${file}:`;
+    assert.match(html, /<title>[^<]+<\/title>/, `${here} title`);
+    const description = metaContent(html, 'name', 'description');
+    assert.equal(description.length, 1, `${here} description`);
+    assert.notEqual(description[0], '', `${here} description is empty`);
+    const found = canonicals(html);
+    assert.equal(found.length, 1, `${here} one canonical`);
+    const [canonical] = found;
+    assert.ok(canonical.startsWith(`${SITE}/`), `${here} canonical ${canonical}`);
+    for (const key of ['og:title', 'og:description', 'og:url', 'og:image', 'og:type', 'og:site_name', 'og:locale']) {
+      assert.equal(metaContent(html, 'property', key).length, 1, `${here} ${key}`);
     }
-    assert.ok(checked >= 10, `expected many pages, checked ${checked}`);
-    assert.equal(checked, files.filter((file) => !redirectStubs.has(file) && !isReference(file)).length);
-  });
-});
-
-test('a post is an article with its published time and tags; the home page is a website', async () => {
-  await withExampleCopy(async (root) => {
-    const result = await build(root);
-    const post = result.manifest.posts.find((entry) => entry.tags.length > 0 && entry.published);
-    assert.ok(post, 'the example has a tagged post');
-    const html = readFileSync(join(result.outDir, post.file), 'utf8');
-    assert.deepEqual(canonicals(html), [`${SITE}${post.url}`]);
-    assert.deepEqual(metaContent(html, 'property', 'og:type'), ['article']);
-    assert.deepEqual(metaContent(html, 'property', 'article:published_time'), [post.date]);
-    assert.equal(metaContent(html, 'property', 'article:tag').length, post.tags.length);
-    assert.ok(/<title>[^<]+ \| Tove Marlowe<\/title>/.test(html));
-
-    const home = readFileSync(join(result.outDir, 'index.html'), 'utf8');
-    assert.deepEqual(canonicals(home), [`${SITE}/`]);
-    assert.deepEqual(metaContent(home, 'property', 'og:type'), ['website']);
-    assert.deepEqual(metaContent(home, 'property', 'article:published_time'), []);
-    assert.deepEqual(metaContent(home, 'property', 'og:image'), [`${SITE}${DEFAULT_IMAGE}`]);
-  });
-});
-
-test('the text of a post describes it when it has no summary', async () => {
-  await withExampleCopy(async (root) => {
-    const result = await build(root);
-    for (const entry of result.manifest.posts.filter((post) => post.published)) {
-      const html = readFileSync(join(result.outDir, entry.file), 'utf8');
-      const [description] = metaContent(html, 'name', 'description');
-      assert.ok(description.length > 20, `${entry.url}: ${description}`);
-      assert.notEqual(description, 'Small wooden things, and notes on making them.', entry.url);
+    for (const key of ['twitter:card', 'twitter:title', 'twitter:description', 'twitter:image']) {
+      assert.equal(metaContent(html, 'name', key).length, 1, `${here} ${key}`);
     }
-  });
+    assert.deepEqual(metaContent(html, 'name', 'twitter:card'), ['summary_large_image']);
+    assert.equal(metaContent(html, 'property', 'og:url')[0], canonical);
+    assert.equal(metaContent(html, 'property', 'og:locale')[0], 'en_US');
+    for (const image of [metaContent(html, 'property', 'og:image')[0], metaContent(html, 'name', 'twitter:image')[0]]) {
+      assert.ok(image.startsWith(`${SITE}/`), `${here} image ${image}`);
+    }
+    checked += 1;
+  }
+  assert.ok(checked >= 10, `expected many pages, checked ${checked}`);
+  assert.equal(checked, files.filter((file) => !redirectStubs.has(file) && !isReference(file)).length);
 });
 
-test('the 404 page has metadata and stays out of search results', async () => {
-  await withExampleCopy(async (root) => {
-    const result = await build(root);
-    const html = readFileSync(join(result.outDir, '404.html'), 'utf8');
-    assert.deepEqual(canonicals(html), [`${SITE}/404.html`]);
-    assert.match(html, /<meta name="robots" content="noindex">/);
-    assert.equal(metaContent(html, 'property', 'og:image').length, 1);
-  });
+test('a post is an article with its published time and tags; the home page is a website', () => {
+  const result = sharedBuild;
+  const post = result.manifest.posts.find((entry) => entry.tags.length > 0 && entry.published);
+  assert.ok(post, 'the example has a tagged post');
+  const html = readFileSync(join(result.outDir, post.file), 'utf8');
+  assert.deepEqual(canonicals(html), [`${SITE}${post.url}`]);
+  assert.deepEqual(metaContent(html, 'property', 'og:type'), ['article']);
+  assert.deepEqual(metaContent(html, 'property', 'article:published_time'), [post.date]);
+  assert.equal(metaContent(html, 'property', 'article:tag').length, post.tags.length);
+  assert.ok(/<title>[^<]+ \| Tove Marlowe<\/title>/.test(html));
+
+  const home = readFileSync(join(result.outDir, 'index.html'), 'utf8');
+  assert.deepEqual(canonicals(home), [`${SITE}/`]);
+  assert.deepEqual(metaContent(home, 'property', 'og:type'), ['website']);
+  assert.deepEqual(metaContent(home, 'property', 'article:published_time'), []);
+  assert.deepEqual(metaContent(home, 'property', 'og:image'), [`${SITE}${DEFAULT_IMAGE}`]);
+});
+
+test('the text of a post describes it when it has no summary', () => {
+  const result = sharedBuild;
+  for (const entry of result.manifest.posts.filter((post) => post.published)) {
+    const html = readFileSync(join(result.outDir, entry.file), 'utf8');
+    const [description] = metaContent(html, 'name', 'description');
+    assert.ok(description.length > 20, `${entry.url}: ${description}`);
+    assert.notEqual(description, 'Small wooden things, and notes on making them.', entry.url);
+  }
+});
+
+test('the 404 page has metadata and stays out of search results', () => {
+  const result = sharedBuild;
+  const html = readFileSync(join(result.outDir, '404.html'), 'utf8');
+  assert.deepEqual(canonicals(html), [`${SITE}/404.html`]);
+  assert.match(html, /<meta name="robots" content="noindex">/);
+  assert.equal(metaContent(html, 'property', 'og:image').length, 1);
 });
 
 test('<html lang> is the language of the site', async () => {
@@ -320,42 +334,37 @@ test('<html lang> is the language of the site', async () => {
     },
     (root) => editConfig(root, 'lang: en', 'lang: ru'),
   );
-  await withExampleCopy(async (root) => {
-    const result = await build(root);
-    const home = readFileSync(join(result.outDir, 'index.html'), 'utf8');
-    assert.match(home, /<html lang="en">/);
-  });
+  const home = readFileSync(join(sharedBuild.outDir, 'index.html'), 'utf8');
+  assert.match(home, /<html lang="en">/);
 });
 
-test('the sitemap lists exactly the published canonical pages, and robots.txt points at it', async () => {
-  await withExampleCopy(async (root) => {
-    const result = await build(root);
-    const { manifest } = result;
-    const listed = sitemapLocations(readFileSync(join(result.outDir, 'sitemap.xml'), 'utf8'));
-    const expected = manifest.pages
-      .filter((entry) => entry.type !== 'not-found' && entry.type !== 'search')
-      .map((entry) => `${SITE}${entry.url}`)
-      .sort();
-    assert.deepEqual([...listed].sort(), expected);
-    assert.deepEqual(listed, [...listed].sort(), 'sorted');
-    assert.equal(new Set(listed).size, listed.length, 'no duplicates');
-    assert.ok(listed.every((url) => url.endsWith('/')), 'every address ends in a slash');
-    assert.ok(!listed.some((url) => url.includes('404')));
-    assert.deepEqual(
-      manifest.sitemap.map((url) => `${SITE}${url}`),
-      listed,
-    );
-    for (const post of manifest.posts) {
-      assert.equal(listed.includes(`${SITE}${post.url}`), post.published && !post.draft, post.url);
-    }
-    for (const redirect of manifest.redirects) {
-      assert.ok(!listed.includes(`${SITE}${redirect.from}`), `${redirect.from} is a redirect`);
-    }
-    assert.equal(
-      readFileSync(join(result.outDir, 'robots.txt'), 'utf8'),
-      `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`,
-    );
-  });
+test('the sitemap lists exactly the published canonical pages, and robots.txt points at it', () => {
+  const result = sharedBuild;
+  const { manifest } = result;
+  const listed = sitemapLocations(readFileSync(join(result.outDir, 'sitemap.xml'), 'utf8'));
+  const expected = manifest.pages
+    .filter((entry) => entry.type !== 'not-found' && entry.type !== 'search')
+    .map((entry) => `${SITE}${entry.url}`)
+    .sort();
+  assert.deepEqual([...listed].sort(), expected);
+  assert.deepEqual(listed, [...listed].sort(), 'sorted');
+  assert.equal(new Set(listed).size, listed.length, 'no duplicates');
+  assert.ok(listed.every((url) => url.endsWith('/')), 'every address ends in a slash');
+  assert.ok(!listed.some((url) => url.includes('404')));
+  assert.deepEqual(
+    manifest.sitemap.map((url) => `${SITE}${url}`),
+    listed,
+  );
+  for (const post of manifest.posts) {
+    assert.equal(listed.includes(`${SITE}${post.url}`), post.published && !post.draft, post.url);
+  }
+  for (const redirect of manifest.redirects) {
+    assert.ok(!listed.includes(`${SITE}${redirect.from}`), `${redirect.from} is a redirect`);
+  }
+  assert.equal(
+    readFileSync(join(result.outDir, 'robots.txt'), 'utf8'),
+    `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`,
+  );
 });
 
 test('drafts and future-dated posts that a preview builds are not in the sitemap', async () => {
