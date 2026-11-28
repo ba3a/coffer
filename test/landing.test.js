@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parse } from 'yaml';
@@ -63,6 +63,24 @@ test('the check reports a missing file, bad front matter, unknown and duplicate 
 test('site/landing.md exists, parses and uses only known, unrepeated markers', () => {
   const file = join(root, 'site', 'landing.md');
   assert.deepEqual(problems(existsSync(file) ? readFileSync(file, 'utf8') : null), []);
+});
+
+/** Code fences are not links: blank them out, keeping the line count. */
+function withoutCode(/** @type {string} */ body) {
+  return body.replace(/^```[\s\S]*?^```$/gm, (block) => block.replace(/[^\n]/g, ' '));
+}
+
+test('every relative link and image target of site/landing.md exists', () => {
+  const landingFile = join(root, 'site', 'landing.md');
+  const text = readFileSync(landingFile, 'utf8');
+  const targets = [...withoutCode(text).matchAll(/!?\[[^\]]*\]\(([^)\s]+)\)/g)].map((m) => /** @type {string} */ (m[1]));
+  assert.ok(targets.length > 0);
+  for (const target of targets) {
+    if (/^(https?:|mailto:|ref:|#)/.test(target)) continue;
+    assert.ok(!target.startsWith('/'), `${target} is a site address, not a path in the repository`);
+    const path = resolve(dirname(landingFile), decodeURIComponent(target.replace(/[?#].*$/, '')));
+    assert.ok(existsSync(path), `${target} does not exist`);
+  }
 });
 
 test('the brand folder and the share card exist', () => {
