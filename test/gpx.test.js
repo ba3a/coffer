@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Worker } from 'node:worker_threads';
 
 import { buildSites } from '../src/build.js';
 import { loadConfig } from '../src/config.js';
@@ -99,15 +100,34 @@ test('simplifying drops points inside the tolerance and keeps the ends and the c
   assert.ok(simplifyLine(wobbly, 0).length >= simplifyLine(wobbly, 1).length, 'a tolerance of 0 keeps what is not on the line');
 });
 
-test('simplifying a very long line needs no recursion', () => {
-  const points = Array.from({ length: 200_000 }, (_, index) => ({
-    latitude: 47 + index * 1e-6,
-    longitude: 11 + Math.sin(index / 50) * 1e-4,
+test('simplifying a very long line needs no recursion', async () => {
+  // A straight line, too long to pass its points as the arguments of one call.
+  const straight = Array.from({ length: 200_000 }, (_, index) => ({ latitude: 47 + index * 1e-6, longitude: 11 }));
+  // A zigzag that Douglas-Peucker splits one point at a time, so a recursion goes as deep as the line is long.
+  const depth = 5000;
+  const zigzag = Array.from({ length: depth }, (_, index) => ({
+    latitude: 47 + index * 1e-5,
+    longitude: index === depth - 1 ? 11 : 11 + (index % 2 === 0 ? 1e-4 : -1e-4),
   }));
-  const kept = simplifyLine(points, 5);
-  assert.ok(kept.length > 2 && kept.length < points.length);
-  assert.equal(kept[0], points[0]);
-  assert.equal(kept[kept.length - 1], points[points.length - 1]);
+  // Reversed, the deep side of every split is the other one.
+  const lines = [straight, zigzag, [...zigzag].reverse()];
+
+  /** @type {import('./helpers/simplify-worker.js').Reply} */
+  const reply = await new Promise((resolve, reject) => {
+    // 0.375 MB holds under 2,000 calls of even the smallest recursion.
+    // A much smaller stack leaves no room to load the module.
+    const worker = new Worker(new URL('./helpers/simplify-worker.js', import.meta.url), {
+      workerData: { lines, tolerance: 5, depth },
+      resourceLimits: { stackSizeMb: 0.375 },
+    });
+    worker.once('message', resolve);
+    worker.once('error', reject);
+    worker.once('exit', (code) => reject(new Error(`the worker exited with code ${code} and no reply`)));
+  });
+
+  assert.equal(reply.overflows, true, 'the stack must be too small for a recursion of this depth');
+  const every = [...zigzag.keys()];
+  assert.deepEqual(reply.kept, [[0, straight.length - 1], every, every]);
 });
 
 test('elevation gain ignores noise below the threshold and counts real climbs', () => {
