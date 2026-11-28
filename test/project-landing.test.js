@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -81,6 +81,18 @@ function siteWith(tool = {}, site = {}) {
 }
 
 /**
+ * @param {string} dir
+ * @param {Record<string, string | Buffer>} files
+ */
+function writeSite(dir, files) {
+  for (const [name, content] of Object.entries(files)) {
+    const target = join(dir, ...name.split('/'));
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, content);
+  }
+}
+
+/**
  * @template T
  * @param {Record<string, string | Buffer>} files
  * @param {(dir: string) => Promise<T> | T} body
@@ -89,11 +101,7 @@ function siteWith(tool = {}, site = {}) {
 async function inSite(files, body) {
   const dir = mkdtempSync(join(tmpdir(), 'coffer-landing-'));
   try {
-    for (const [name, content] of Object.entries(files)) {
-      const target = join(dir, ...name.split('/'));
-      mkdirSync(dirname(target), { recursive: true });
-      writeFileSync(target, content);
-    }
+    writeSite(dir, files);
     return await body(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -130,13 +138,22 @@ function projectPage(dir) {
   return readFileSync(join(dir, 'out', 'demo', 'made', 'lathe', 'index.html'), 'utf8');
 }
 
-test('the text of the landing file is the body of the project page', async () => {
-  await inSite(siteWith(), async (dir) => {
-    await build(dir);
-    const html = projectPage(dir);
-    assert.match(html, /<div class="project-body">\s*<p>Welcome to the lathe\.<\/p>/);
-    assert.match(html, /<h2[^>]*>Features<\/h2>/);
-  });
+/** The directory of the shared build of the default site. @type {string} */
+let sharedDir;
+
+// The tests that only read the output of `siteWith()` share this build. Do not write into it.
+before(async () => {
+  sharedDir = mkdtempSync(join(tmpdir(), 'coffer-landing-shared-'));
+  writeSite(sharedDir, siteWith());
+  await build(sharedDir);
+});
+
+after(() => rmSync(sharedDir, { recursive: true, force: true }));
+
+test('the text of the landing file is the body of the project page', () => {
+  const html = projectPage(sharedDir);
+  assert.match(html, /<div class="project-body">\s*<p>Welcome to the lathe\.<\/p>/);
+  assert.match(html, /<h2[^>]*>Features<\/h2>/);
 });
 
 test('the first level-1 heading stays in the text, with its generated id', async () => {
@@ -149,30 +166,21 @@ test('the first level-1 heading stays in the text, with its generated id', async
   });
 });
 
-test('a relative image is resolved from the folder of the landing file and published', async () => {
-  await inSite(siteWith(), async (dir) => {
-    await build(dir);
-    const html = projectPage(dir);
-    const src = /<img src="(\/[^"]+)" alt="A lathe"/.exec(html)?.[1];
-    assert.ok(src, html);
-    assert.ok(existsSync(join(dir, 'out', 'demo', ...src.split('/').filter(Boolean))), `${src} is published`);
-  });
+test('a relative image is resolved from the folder of the landing file and published', () => {
+  const html = projectPage(sharedDir);
+  const src = /<img src="(\/[^"]+)" alt="A lathe"/.exec(html)?.[1];
+  assert.ok(src, html);
+  assert.ok(existsSync(join(sharedDir, 'out', 'demo', ...src.split('/').filter(Boolean))), `${src} is published`);
 });
 
-test('a link to a guide becomes its site address and a link to another file its GitHub address', async () => {
-  await inSite(siteWith(), async (dir) => {
-    await build(dir);
-    const html = projectPage(dir);
-    assert.match(html, /<a href="\/made\/lathe\/docs\/start\/#first-steps">guide<\/a>/);
-    assert.match(html, /<a href="https:\/\/github\.com\/me\/lathe\/blob\/main\/LICENSE">licence<\/a>/);
-  });
+test('a link to a guide becomes its site address and a link to another file its GitHub address', () => {
+  const html = projectPage(sharedDir);
+  assert.match(html, /<a href="\/made\/lathe\/docs\/start\/#first-steps">guide<\/a>/);
+  assert.match(html, /<a href="https:\/\/github\.com\/me\/lathe\/blob\/main\/LICENSE">licence<\/a>/);
 });
 
-test('raw HTML is kept as written', async () => {
-  await inSite(siteWith(), async (dir) => {
-    await build(dir);
-    assert.match(projectPage(dir), /<div class="section-marker" id="hero"><\/div>/);
-  });
+test('raw HTML is kept as written', () => {
+  assert.match(projectPage(sharedDir), /<div class="section-marker" id="hero"><\/div>/);
 });
 
 test('ref: links and the ::readme directive work as in a guide', async () => {
@@ -206,11 +214,8 @@ test('the front matter is project.landing in the templates, with the path of the
   });
 });
 
-test('without front matter project.landing holds only the file', async () => {
-  await inSite(siteWith(), async (dir) => {
-    await build(dir);
-    assert.match(projectPage(dir), /<p id="landing">\|\|site\/landing\.md\|1<\/p>/);
-  });
+test('without front matter project.landing holds only the file', () => {
+  assert.match(projectPage(sharedDir), /<p id="landing">\|\|site\/landing\.md\|1<\/p>/);
 });
 
 test('a front matter key "file" is refused because project.landing.file is the path of the file', async () => {

@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -80,6 +80,20 @@ function game(yaml, extra = {}, page = 'The page text.\n') {
 }
 
 /**
+ * @param {string} root
+ * @param {Record<string, string | Buffer>} files
+ * @param {string} [config] The text of coffer.yaml.
+ */
+function writeSite(root, files, config = configOf()) {
+  const all = { 'coffer.yaml': config, 'content/home.md': HOME, 'content/journal/first/index.md': POST, ...files };
+  for (const [name, content] of Object.entries(all)) {
+    const target = join(root, ...name.split('/'));
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, content);
+  }
+}
+
+/**
  * Writes a site into a temporary directory, runs `body` with its root and removes it.
  *
  * @param {Record<string, string | Buffer>} files
@@ -89,12 +103,7 @@ function game(yaml, extra = {}, page = 'The page text.\n') {
 async function inSite(files, body, config = configOf()) {
   const root = mkdtempSync(join(tmpdir(), 'coffer-press-'));
   try {
-    const all = { 'coffer.yaml': config, 'content/home.md': HOME, 'content/journal/first/index.md': POST, ...files };
-    for (const [name, content] of Object.entries(all)) {
-      const target = join(root, ...name.split('/'));
-      mkdirSync(dirname(target), { recursive: true });
-      writeFileSync(target, content);
-    }
+    writeSite(root, files, config);
     await body(root);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -1185,43 +1194,50 @@ test('the location policy of the site applies to the downloads: keep and coarse 
   );
 });
 
+/** The root of the shared build of the game with the full press kit. @type {string} */
+let fullKitRoot;
+
+// The tests that only read the output of the full press kit (`KIT_FILES`, default configuration)
+// share this build. Do not write into it.
+before(async () => {
+  fullKitRoot = mkdtempSync(join(tmpdir(), 'coffer-press-shared-'));
+  writeSite(fullKitRoot, game(`${MINIMAL}${FULL_KIT}`, await KIT_FILES()));
+  await build(fullKitRoot);
+});
+
+after(() => rmSync(fullKitRoot, { recursive: true, force: true }));
+
 test('a PNG logo is downloaded as a PNG with its transparency, and an SVG logo as the very same file', async () => {
-  const png = await halfTransparentPng(300, 100);
-  await inSite(game(`${MINIMAL}${FULL_KIT}`, { ...(await KIT_FILES()), 'logo.png': png }), async (root) => {
-    await build(root);
-    const { data, info } = await sharp(publishedPath(root, '/made/tumble/press-kit/tumble-logo-01.png')).raw().toBuffer({ resolveWithObject: true });
-    assert.deepEqual([info.width, info.height, info.channels], [300, 100, 4]);
-    assert.equal(data[3], 0);
-    assert.equal(data[150 * 4 + 3], 255);
-    assert.deepEqual(readFileSync(publishedPath(root, '/made/tumble/press-kit/tumble-logo-02.svg')), Buffer.from(LOGO_SVG));
-  });
+  const { data, info } = await sharp(publishedPath(fullKitRoot, '/made/tumble/press-kit/tumble-logo-01.png')).raw().toBuffer({ resolveWithObject: true });
+  assert.deepEqual([info.width, info.height, info.channels], [300, 100, 4]);
+  assert.equal(data[3], 0);
+  assert.equal(data[150 * 4 + 3], 255);
+  assert.deepEqual(readFileSync(publishedPath(fullKitRoot, '/made/tumble/press-kit/tumble-logo-02.svg')), Buffer.from(LOGO_SVG));
 });
 
 test('the manifest lists every download with its policy, position, camera and size, and coffer check passes', async () => {
-  await inSite(game(`${MINIMAL}${FULL_KIT}`, await KIT_FILES()), async (root) => {
-    await build(root);
-    const manifest = JSON.parse(readFileSync(join(root, 'out', 'demo', '.coffer-manifest.json'), 'utf8'));
-    const downloads = manifest.projects[0].downloads;
-    assert.deepEqual(
-      downloads.map((/** @type {any} */ entry) => [entry.field, entry.source, entry.file, entry.fileName, entry.type, entry.width, entry.height]),
-      [
-        ['logos', 'content/projects/tumble/logo.png', 'made/tumble/press-kit/tumble-logo-01.png', 'tumble-logo-01.png', 'image/png', 300, 100],
-        ['logos', 'content/projects/tumble/logo.svg', 'made/tumble/press-kit/tumble-logo-02.svg', 'tumble-logo-02.svg', 'image/svg+xml', 120, 60],
-        ['screenshots', 'content/projects/tumble/shot.jpg', 'made/tumble/press-kit/tumble-screenshot-01.jpg', 'tumble-screenshot-01.jpg', 'image/jpeg', 1600, 900],
-      ],
-    );
-    assert.equal(downloads[0].policy.location.value, 'strip');
-    assert.equal(downloads[0].gps, null);
-    assert.equal(downloads[1].policy, null, 'an SVG is published as it is');
-    assert.match(downloads[2].sha256, /^[0-9a-f]{64}$/);
-    for (const entry of downloads) {
-      assert.equal(readFileSync(join(root, 'out', 'demo', ...entry.file.split('/'))).length, entry.bytes);
-    }
-    assert.deepEqual(await checkFailures(root), []);
-    const result = await checkOutput(loadConfig({ configPath: join(root, 'coffer.yaml') }), { out: join(root, 'out') });
-    // The card, the PNG logo and the screenshot (the SVG is not re-encoded), and the three downloads.
-    assert.equal(result.sites[0]?.checked.images, 3 + 3);
-  });
+  const root = fullKitRoot;
+  const manifest = JSON.parse(readFileSync(join(root, 'out', 'demo', '.coffer-manifest.json'), 'utf8'));
+  const downloads = manifest.projects[0].downloads;
+  assert.deepEqual(
+    downloads.map((/** @type {any} */ entry) => [entry.field, entry.source, entry.file, entry.fileName, entry.type, entry.width, entry.height]),
+    [
+      ['logos', 'content/projects/tumble/logo.png', 'made/tumble/press-kit/tumble-logo-01.png', 'tumble-logo-01.png', 'image/png', 300, 100],
+      ['logos', 'content/projects/tumble/logo.svg', 'made/tumble/press-kit/tumble-logo-02.svg', 'tumble-logo-02.svg', 'image/svg+xml', 120, 60],
+      ['screenshots', 'content/projects/tumble/shot.jpg', 'made/tumble/press-kit/tumble-screenshot-01.jpg', 'tumble-screenshot-01.jpg', 'image/jpeg', 1600, 900],
+    ],
+  );
+  assert.equal(downloads[0].policy.location.value, 'strip');
+  assert.equal(downloads[0].gps, null);
+  assert.equal(downloads[1].policy, null, 'an SVG is published as it is');
+  assert.match(downloads[2].sha256, /^[0-9a-f]{64}$/);
+  for (const entry of downloads) {
+    assert.equal(readFileSync(join(root, 'out', 'demo', ...entry.file.split('/'))).length, entry.bytes);
+  }
+  assert.deepEqual(await checkFailures(root), []);
+  const result = await checkOutput(loadConfig({ configPath: join(root, 'coffer.yaml') }), { out: join(root, 'out') });
+  // The card, the PNG logo and the screenshot (the SVG is not re-encoded), and the three downloads.
+  assert.equal(result.sites[0]?.checked.images, 3 + 3);
 });
 
 test('coffer check fails a download that leaks a position, was resized, or is a modified SVG', async () => {
