@@ -293,7 +293,8 @@ test('an image with EXIF orientation 6 is made upright, with its true size and n
 
 test('processed images are cached by the hash of the original and the options', async () => {
   await inTemp(async (root) => {
-    addFiles(root, { 'big.jpg': await noisyImage(3000, 2000), 'other.jpg': await solidImage(900, 600) });
+    // Noise of this size makes the first run slow enough for the time comparison below.
+    addFiles(root, { 'big.jpg': await noisyImage(1500, 1000), 'other.jpg': await solidImage(900, 600) });
     const cacheDir = join(root, 'cache');
 
     const first = createImagePipeline({ cacheDir });
@@ -329,7 +330,7 @@ test('processed images are cached by the hash of the original and the options', 
     const quality = createImagePipeline({ cacheDir, webpQuality: 50 });
     assert.notEqual((await quality.process(join(root, 'big.jpg'))).key, processed.key);
 
-    addFiles(root, { 'big.jpg': await solidImage(3000, 2000) });
+    addFiles(root, { 'big.jpg': await solidImage(1500, 1000) });
     const changed = await createImagePipeline({ cacheDir }).process(join(root, 'big.jpg'));
     assert.notEqual(changed.sha256, processed.sha256);
     assert.notEqual(changed.key, processed.key);

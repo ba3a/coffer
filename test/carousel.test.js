@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { parse, stringify } from 'yaml';
 
 import { buildSites } from '../src/build.js';
 import { loadConfig } from '../src/config.js';
@@ -467,7 +468,12 @@ test('the example site has a post with carousels, and only that page loads the s
       recursive: true,
       filter: (source) => !/[\\/](dist|\.cache|\.coffer)([\\/]|$)/.test(source),
     });
-    const [result] = await buildSites(loadConfig({ configPath: join(root, 'coffer.yaml') }), {
+    // This test reads no image variant, so one narrow width is enough and saves time.
+    const configFile = join(root, 'coffer.yaml');
+    const config = parse(readFileSync(configFile, 'utf8'));
+    config.sites[0].images = { widths: [480] };
+    writeFileSync(configFile, stringify(config));
+    const [result] = await buildSites(loadConfig({ configPath: configFile }), {
       out: join(root, 'dist'),
       now: NOW,
     });

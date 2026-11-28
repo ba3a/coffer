@@ -307,6 +307,9 @@ test('a build writes build-info.json with the documentation commits and the next
       // The "now" of the build decides which posts are waiting: at the date of the first one it is published, and the next is named.
       await build(new Date('2026-06-04T20:00:00Z'));
       assert.equal(JSON.parse(readFileSync(join(dir, 'out', 'demo', BUILD_INFO_FILE_NAME), 'utf8')).nextScheduledAt, '2026-07-01T06:00:00.000Z');
+      // The builds below only read the post dates, so they go without the docs source and its git work.
+      const projectFile = 'content/projects/lathe/project.yaml';
+      writeFileSync(join(dir, ...projectFile.split('/')), siteFiles(null)[projectFile]);
       await build(new Date('2026-08-01T00:00:00Z'));
       assert.equal(JSON.parse(readFileSync(join(dir, 'out', 'demo', BUILD_INFO_FILE_NAME), 'utf8')).nextScheduledAt, null);
 

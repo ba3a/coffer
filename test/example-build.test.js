@@ -24,9 +24,10 @@ const NOW = new Date('2026-06-01T12:00:00Z');
  * fails if there was one.
  *
  * @param {string} out
+ * @param {string} cacheDir
  * @param {{ drafts?: boolean }} options
  */
-async function buildExample(out, options) {
+async function buildExample(out, cacheDir, options) {
   /** @type {string[]} */
   const requests = [];
   /** @type {typeof globalThis.fetch} */
@@ -38,7 +39,7 @@ async function buildExample(out, options) {
   const [result] = await buildSites(config, {
     out,
     now: NOW,
-    cacheDir: join(out, '.cache'),
+    cacheDir,
     videoFetch: { fetch: noNetwork },
     ...options,
   });
@@ -56,8 +57,10 @@ let previewBuild;
 // The tests that only read the output share these builds. Do not write into them.
 before(async () => {
   sharedDir = mkdtempSync(join(tmpdir(), 'coffer-example-'));
-  normalBuild = await buildExample(join(sharedDir, 'normal'), {});
-  previewBuild = await buildExample(join(sharedDir, 'preview'), { drafts: true });
+  // One cache for both: the preview build does not process the same images again.
+  const cacheDir = join(sharedDir, 'cache');
+  normalBuild = await buildExample(join(sharedDir, 'normal'), cacheDir, {});
+  previewBuild = await buildExample(join(sharedDir, 'preview'), cacheDir, { drafts: true });
 });
 
 after(() => rmSync(sharedDir, { recursive: true, force: true }));

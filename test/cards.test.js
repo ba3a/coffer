@@ -19,6 +19,7 @@ import {
 import { loadConfig } from '../src/config.js';
 import { readFontMetrics } from '../src/font-metrics.js';
 import { solidImage } from './helpers/images.js';
+import { writeOnePostSite } from './helpers/one-post-site.js';
 
 const exampleDir = fileURLToPath(new URL('../example/', import.meta.url));
 const fontsDir = join(ENGINE_THEME_DIR, 'fonts');
@@ -338,21 +339,19 @@ test('a second build reuses the cached cards', async () => {
 });
 
 test('a changed title is drawn again and the other cards stay cached', async () => {
-  await withExampleCopy(
-    async (root) => {
-      await build(root);
-      addFiles(root, {
-        'content/journal/russkiy-post.md':
-          '---\ntitle: Как я две недели шёл по горам Алтая\ndate: 2025-05-01\ntags: [workshop]\n---\n\nТекст записи.\n',
-      });
-      const second = await build(root);
-      assert.equal(second.cards.generated, 1);
-    },
-    {
-      'content/journal/russkiy-post.md':
-        '---\ntitle: Как я неделю шёл по горам Алтая\ndate: 2025-05-01\ntags: [workshop]\n---\n\nТекст записи.\n',
-    },
-  );
+  await inTemp(async (root) => {
+    await writeOnePostSite(root);
+    const post = (/** @type {string} */ title) => ({
+      'content/journal/russkiy-post.md': `---\ntitle: ${title}\ndate: 2025-05-01\ntags: [workshop]\n---\n\nТекст записи.\n`,
+    });
+    addFiles(root, post(RUSSIAN_TITLE));
+    const first = await build(root);
+    assert.ok(first.cards.generated > 1, 'there are other cards');
+    addFiles(root, post('Как я две недели шёл по горам Алтая'));
+    const second = await build(root);
+    assert.equal(second.cards.generated, 1);
+    assert.equal(second.cards.reused, first.cards.generated + first.cards.reused - 1, 'every other card comes from the cache');
+  });
 });
 
 test('a post with a cover uses the cover, not a generated card', async () => {
