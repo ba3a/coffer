@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -56,18 +56,27 @@ function addFiles(root, files) {
 }
 
 /**
- * Copies the example site (without a previous build or cache) into a temporary
- * directory, adds files, and runs `body` with its root.
+ * Copies the example site (without a previous build or cache) into `root`.
+ *
+ * @param {string} root
+ */
+function copyExample(root) {
+  cpSync(exampleDir, root, {
+    recursive: true,
+    filter: (source) => !/[\\/](dist|\.cache|\.coffer)([\\/]|$)/.test(source),
+  });
+}
+
+/**
+ * Copies the example site into a temporary directory, adds files, and runs
+ * `body` with its root.
  *
  * @param {(root: string) => Promise<void>} body
  * @param {Record<string, string | Buffer>} [extra]
  */
 async function withExampleCopy(body, extra = {}) {
   await inTemp(async (root) => {
-    cpSync(exampleDir, root, {
-      recursive: true,
-      filter: (source) => !/[\\/](dist|\.cache|\.coffer)([\\/]|$)/.test(source),
-    });
+    copyExample(root);
     addFiles(root, extra);
     await body(root);
   });
@@ -86,6 +95,20 @@ async function build(root, options = {}) {
   });
   return result;
 }
+
+/** The directory of the copy that the shared build uses. @type {string} */
+let sharedRoot;
+/** @type {import('../src/build.js').SiteResult} */
+let sharedBuild;
+
+// The tests that only read the unchanged example and its output share this build. Do not write into it.
+before(async () => {
+  sharedRoot = mkdtempSync(join(tmpdir(), 'coffer-images-'));
+  copyExample(sharedRoot);
+  sharedBuild = await build(sharedRoot);
+});
+
+after(() => rmSync(sharedRoot, { recursive: true, force: true }));
 
 /**
  * Build errors of a build that is expected to fail because of its sources.
@@ -555,141 +578,135 @@ test('simplifyPictures keeps the img with its size and drops srcset, loading and
   assert.equal(simplifyPictures(foreign), foreign, 'a picture written by hand is left as it was');
 });
 
-test('the example site publishes resized WebP variants and never the originals', async () => {
-  await withExampleCopy(async (root) => {
-    const result = await build(root);
-    const files = listFiles(result.outDir);
-    assert.ok(files.some((name) => /^img\/[0-9a-f]{16}\/dovetail-joint-1200\.webp$/.test(name)), files.join('\n'));
-    assert.ok(files.some((name) => /^img\/[0-9a-f]{16}\/dovetail-joint-full\.jpg$/.test(name)));
-    for (const name of files) {
-      assert.ok(!/(^|\/)(dovetail-joint|marking-gauge|ridge)\.jpe?g$/.test(name), `${name} is an original`);
-      if (name.startsWith('img/')) assert.match(name, /^img\/[0-9a-f]{16}\/[a-z0-9-]+-(\d+\.webp|full\.jpg)$/);
-    }
-    assert.ok(!files.some((name) => name.startsWith('covers/')));
+test('the example site publishes resized WebP variants and never the originals', () => {
+  const root = sharedRoot;
+  const result = sharedBuild;
+  const files = listFiles(result.outDir);
+  assert.ok(files.some((name) => /^img\/[0-9a-f]{16}\/dovetail-joint-1200\.webp$/.test(name)), files.join('\n'));
+  assert.ok(files.some((name) => /^img\/[0-9a-f]{16}\/dovetail-joint-full\.jpg$/.test(name)));
+  for (const name of files) {
+    assert.ok(!/(^|\/)(dovetail-joint|marking-gauge|ridge)\.jpe?g$/.test(name), `${name} is an original`);
+    if (name.startsWith('img/')) assert.match(name, /^img\/[0-9a-f]{16}\/[a-z0-9-]+-(\d+\.webp|full\.jpg)$/);
+  }
+  assert.ok(!files.some((name) => name.startsWith('covers/')));
 
-    // Every image in the output is the same bytes as in the manifest, and not larger than its original.
-    for (const image of result.manifest.images) {
-      for (const output of image.outputs) {
-        assert.ok(existsSync(join(result.outDir, ...output.file.split('/'))), output.file);
-      }
-      const original = statSync(join(root, ...image.source.split('/'))).size;
-      const viewer = image.outputs.find((output) => output.role === 'viewer');
-      // Only the logo of the press kit is exempt: a tiny palette PNG grows when its viewer copy becomes a JPEG on white.
-      // Every other picture, PNG or not, stays within 1.5 times its original.
-      const exempt = image.source.endsWith('.png') && image.use === 'press-kit';
-      if (!exempt) {
-        assert.ok(viewer && statSync(join(result.outDir, ...viewer.file.split('/'))).size <= original * 1.5);
-      }
+  // Every image in the output is the same bytes as in the manifest, and not larger than its original.
+  for (const image of result.manifest.images) {
+    for (const output of image.outputs) {
+      assert.ok(existsSync(join(result.outDir, ...output.file.split('/'))), output.file);
     }
-  });
+    const original = statSync(join(root, ...image.source.split('/'))).size;
+    const viewer = image.outputs.find((output) => output.role === 'viewer');
+    // Only the logo of the press kit is exempt: a tiny palette PNG grows when its viewer copy becomes a JPEG on white.
+    // Every other picture, PNG or not, stays within 1.5 times its original.
+    const exempt = image.source.endsWith('.png') && image.use === 'press-kit';
+    if (!exempt) {
+      assert.ok(viewer && statSync(join(result.outDir, ...viewer.file.split('/'))).size <= original * 1.5);
+    }
+  }
 });
 
 test('a photo with EXIF orientation 6 is published upright with matching width and height attributes', async () => {
-  await withExampleCopy(async (root) => {
-    const original = await sharp(join(root, 'content', 'journal', 'photos', 'ridge.jpg')).metadata();
-    assert.deepEqual([original.width, original.height, original.orientation], [1200, 800, 6]);
-    assert.ok(original.exif, 'the example photo has EXIF data, with a made-up position');
+  const root = sharedRoot;
+  const original = await sharp(join(root, 'content', 'journal', 'photos', 'ridge.jpg')).metadata();
+  assert.deepEqual([original.width, original.height, original.orientation], [1200, 800, 6]);
+  assert.ok(original.exif, 'the example photo has EXIF data, with a made-up position');
 
-    const result = await build(root);
-    const html = pageHtml(result, '/journal/mountain-weekend/');
-    const [tag] = imgTags(html);
-    assert.equal(attribute(tag, 'width'), '800');
-    assert.equal(attribute(tag, 'height'), '1200');
-    const src = attribute(tag, 'src') ?? '';
-    const metadata = await sharp(join(result.outDir, ...src.split('/').filter(Boolean))).metadata();
-    assert.deepEqual([metadata.width, metadata.height], [800, 1200], 'the file has the size the attributes say');
-    assert.equal(metadata.exif, undefined);
+  const result = sharedBuild;
+  const html = pageHtml(result, '/journal/mountain-weekend/');
+  const [tag] = imgTags(html);
+  assert.equal(attribute(tag, 'width'), '800');
+  assert.equal(attribute(tag, 'height'), '1200');
+  const src = attribute(tag, 'src') ?? '';
+  const metadata = await sharp(join(result.outDir, ...src.split('/').filter(Boolean))).metadata();
+  assert.deepEqual([metadata.width, metadata.height], [800, 1200], 'the file has the size the attributes say');
+  assert.equal(metadata.exif, undefined);
 
-    const entry = result.manifest.images.find((image) => image.source.endsWith('journal/photos/ridge.jpg'));
-    assert.ok(entry);
-    assert.deepEqual([entry.width, entry.height], [800, 1200]);
-    assert.equal(entry.post, '/journal/mountain-weekend/');
-    assert.equal(entry.use, 'body');
-    for (const output of entry.outputs) {
-      const size = await sharp(join(result.outDir, ...output.file.split('/'))).metadata();
-      assert.ok(size.height > size.width, `${output.file} is upright`);
-      assert.ok(size.orientation === undefined || size.orientation === 1, `${output.file} needs no turning`);
-      // The example's tag for walking days says "keep", so the viewer JPEG has a position; variants never do.
-      assert.equal(size.exif === undefined, output.role === 'variant', `${output.file}: EXIF data only in the viewer JPEG`);
-    }
-  });
+  const entry = result.manifest.images.find((image) => image.source.endsWith('journal/photos/ridge.jpg'));
+  assert.ok(entry);
+  assert.deepEqual([entry.width, entry.height], [800, 1200]);
+  assert.equal(entry.post, '/journal/mountain-weekend/');
+  assert.equal(entry.use, 'body');
+  for (const output of entry.outputs) {
+    const size = await sharp(join(result.outDir, ...output.file.split('/'))).metadata();
+    assert.ok(size.height > size.width, `${output.file} is upright`);
+    assert.ok(size.orientation === undefined || size.orientation === 1, `${output.file} needs no turning`);
+    // The example's tag for walking days says "keep", so the viewer JPEG has a position; variants never do.
+    assert.equal(size.exif === undefined, output.role === 'variant', `${output.file}: EXIF data only in the viewer JPEG`);
+  }
 });
 
-test('a page serves figures with srcset; images after the first are lazy, every img has a size, captions are figcaptions', async () => {
-  await withExampleCopy(async (root) => {
-    const result = await build(root);
-    const html = pageHtml(result, '/journal/first-dovetail/');
-    // The marking gauge, the poster of the video and the joint, in this order.
-    const tags = imgTags(html);
-    assert.equal(tags.length, 3);
-    assert.equal(attribute(tags[0], 'loading'), null, 'the first image is loaded at once');
-    for (const tag of tags.slice(1)) {
-      assert.equal(attribute(tag, 'loading'), 'lazy');
-      assert.equal(attribute(tag, 'decoding'), 'async');
-    }
-    assert.match(html, /<figure><a href="[^"]*\/marking-gauge-full\.jpg" class="viewer-link" data-viewer="0"><picture><source type="image\/webp" srcset="[^"]*\/marking-gauge-480\.webp 480w, [^"]*\/marking-gauge-800\.webp 800w, [^"]*\/marking-gauge-1200\.webp 1200w"/);
-    assert.match(html, /<picture><source [^>]*sizes="\(min-width: 44rem\) 41rem, calc\(100vw - 2rem\)"/);
-    assert.match(html, /<figcaption>The sixth attempt, unglued, on the bench\.<\/figcaption>/);
-    // The video figure has a caption of its own; among the images, only the one with a title has one.
-    const imagesOnly = html.replace(/<figure class="video"[\s\S]*?<\/figure>/g, '');
-    assert.equal(imagesOnly.match(/<figcaption>/g)?.length, 1, 'only the image with a title has a caption');
-    assert.ok(!html.includes('title="The sixth attempt'), 'the caption is not repeated as a tooltip');
+test('a page serves figures with srcset; images after the first are lazy, every img has a size, captions are figcaptions', () => {
+  const result = sharedBuild;
+  const html = pageHtml(result, '/journal/first-dovetail/');
+  // The marking gauge, the poster of the video and the joint, in this order.
+  const tags = imgTags(html);
+  assert.equal(tags.length, 3);
+  assert.equal(attribute(tags[0], 'loading'), null, 'the first image is loaded at once');
+  for (const tag of tags.slice(1)) {
+    assert.equal(attribute(tag, 'loading'), 'lazy');
+    assert.equal(attribute(tag, 'decoding'), 'async');
+  }
+  assert.match(html, /<figure><a href="[^"]*\/marking-gauge-full\.jpg" class="viewer-link" data-viewer="0"><picture><source type="image\/webp" srcset="[^"]*\/marking-gauge-480\.webp 480w, [^"]*\/marking-gauge-800\.webp 800w, [^"]*\/marking-gauge-1200\.webp 1200w"/);
+  assert.match(html, /<picture><source [^>]*sizes="\(min-width: 44rem\) 41rem, calc\(100vw - 2rem\)"/);
+  assert.match(html, /<figcaption>The sixth attempt, unglued, on the bench\.<\/figcaption>/);
+  // The video figure has a caption of its own; among the images, only the one with a title has one.
+  const imagesOnly = html.replace(/<figure class="video"[\s\S]*?<\/figure>/g, '');
+  assert.equal(imagesOnly.match(/<figcaption>/g)?.length, 1, 'only the image with a title has a caption');
+  assert.ok(!html.includes('title="The sixth attempt'), 'the caption is not repeated as a tooltip');
 
-    // Every img of every page has a size; all but the first of the page are lazy.
-    for (const entry of result.manifest.pages) {
-      const found = imgTags(readFileSync(join(result.outDir, ...entry.file.split('/')), 'utf8'));
-      for (const [index, tag] of found.entries()) {
-        assert.ok(attribute(tag, 'width') && attribute(tag, 'height'), `${entry.file}: ${tag} has no size`);
-        if (index > 0) assert.equal(attribute(tag, 'loading'), 'lazy', `${entry.file}: ${tag}`);
-      }
+  // Every img of every page has a size; all but the first of the page are lazy.
+  for (const entry of result.manifest.pages) {
+    const found = imgTags(readFileSync(join(result.outDir, ...entry.file.split('/')), 'utf8'));
+    for (const [index, tag] of found.entries()) {
+      assert.ok(attribute(tag, 'width') && attribute(tag, 'height'), `${entry.file}: ${tag} has no size`);
+      if (index > 0) assert.equal(attribute(tag, 'loading'), 'lazy', `${entry.file}: ${tag}`);
     }
+  }
 
-    // The files the srcset names exist, and the check for links in the output would find them.
-    for (const url of html.match(/\/img\/[0-9a-f]{16}\/[a-z0-9-]+\.(?:webp|jpg)/g) ?? []) {
-      assert.ok(existsSync(join(result.outDir, ...url.split('/').filter(Boolean))), url);
-    }
-  });
+  // The files the srcset names exist, and the check for links in the output would find them.
+  for (const url of html.match(/\/img\/[0-9a-f]{16}\/[a-z0-9-]+\.(?:webp|jpg)/g) ?? []) {
+    assert.ok(existsSync(join(result.outDir, ...url.split('/').filter(Boolean))), url);
+  }
 });
 
-test('the manifest records every image with its original, its page and its outputs', async () => {
-  await withExampleCopy(async (root) => {
-    const result = await build(root);
-    assert.deepEqual(
-      result.manifest.images.map((image) => [image.source, image.post, image.use]),
-      [
-        ['content/journal/first-dovetail/dovetail-joint.jpg', '/journal/first-dovetail/', 'body'],
-        ['content/journal/first-dovetail/dry-fit.jpg', '/journal/first-dovetail/', 'body'],
-        ['content/journal/first-dovetail/marking-gauge.jpg', '/journal/first-dovetail/', 'body'],
-        ['content/journal/photos/ridge.jpg', '/journal/mountain-weekend/', 'body'],
-        ['content/journal/first-dovetail/dovetail-joint.jpg', '/journal/photo-notes/', 'body'],
-        ['content/journal/first-dovetail/marking-gauge.jpg', '/journal/photo-notes/', 'body'],
-        ['content/journal/photos/ridge.jpg', '/journal/photo-notes/', 'body'],
-        ['content/journal/photos/ridge.jpg', '/journal/ridge-walk/', 'body'],
-        ['content/projects/kerfcalc/card.jpg', '/made/kerfcalc/', 'card'],
-        ['sample-tool/docs/board.png', '/made/kerfcalc/docs/getting-started/', 'body'],
-        ['content/projects/tenon-tumble/card.jpg', '/made/tenon-tumble/', 'card'],
-        ['content/projects/tenon-tumble/press-kit/logo.png', '/made/tenon-tumble/', 'press-kit'],
-        ['content/projects/tenon-tumble/press-kit/on-the-bench.jpg', '/made/tenon-tumble/', 'press-kit'],
-        ['content/projects/tenon-tumble/screenshot-1.jpg', '/made/tenon-tumble/', 'body'],
-        ['content/projects/tenon-tumble/screenshot-1.jpg', '/made/tenon-tumble/', 'press-kit'],
-        ['content/projects/tenon-tumble/screenshot-2.jpg', '/made/tenon-tumble/', 'body'],
-        ['content/projects/tenon-tumble/screenshot-2.jpg', '/made/tenon-tumble/', 'press-kit'],
-      ],
-    );
-    const [joint] = result.manifest.images;
-    assert.equal(joint.sha256.length, 64);
-    assert.deepEqual([joint.width, joint.height], [1200, 800]);
-    assert.deepEqual(
-      joint.outputs.map((output) => [output.role, output.type, output.width]),
-      [
-        ['variant', 'image/webp', 480],
-        ['variant', 'image/webp', 800],
-        ['variant', 'image/webp', 1200],
-        ['viewer', 'image/jpeg', 1200],
-      ],
-    );
-    for (const output of joint.outputs) assert.equal(output.url, `/${output.file}`);
-  });
+test('the manifest records every image with its original, its page and its outputs', () => {
+  const result = sharedBuild;
+  assert.deepEqual(
+    result.manifest.images.map((image) => [image.source, image.post, image.use]),
+    [
+      ['content/journal/first-dovetail/dovetail-joint.jpg', '/journal/first-dovetail/', 'body'],
+      ['content/journal/first-dovetail/dry-fit.jpg', '/journal/first-dovetail/', 'body'],
+      ['content/journal/first-dovetail/marking-gauge.jpg', '/journal/first-dovetail/', 'body'],
+      ['content/journal/photos/ridge.jpg', '/journal/mountain-weekend/', 'body'],
+      ['content/journal/first-dovetail/dovetail-joint.jpg', '/journal/photo-notes/', 'body'],
+      ['content/journal/first-dovetail/marking-gauge.jpg', '/journal/photo-notes/', 'body'],
+      ['content/journal/photos/ridge.jpg', '/journal/photo-notes/', 'body'],
+      ['content/journal/photos/ridge.jpg', '/journal/ridge-walk/', 'body'],
+      ['content/projects/kerfcalc/card.jpg', '/made/kerfcalc/', 'card'],
+      ['sample-tool/docs/board.png', '/made/kerfcalc/docs/getting-started/', 'body'],
+      ['content/projects/tenon-tumble/card.jpg', '/made/tenon-tumble/', 'card'],
+      ['content/projects/tenon-tumble/press-kit/logo.png', '/made/tenon-tumble/', 'press-kit'],
+      ['content/projects/tenon-tumble/press-kit/on-the-bench.jpg', '/made/tenon-tumble/', 'press-kit'],
+      ['content/projects/tenon-tumble/screenshot-1.jpg', '/made/tenon-tumble/', 'body'],
+      ['content/projects/tenon-tumble/screenshot-1.jpg', '/made/tenon-tumble/', 'press-kit'],
+      ['content/projects/tenon-tumble/screenshot-2.jpg', '/made/tenon-tumble/', 'body'],
+      ['content/projects/tenon-tumble/screenshot-2.jpg', '/made/tenon-tumble/', 'press-kit'],
+    ],
+  );
+  const [joint] = result.manifest.images;
+  assert.equal(joint.sha256.length, 64);
+  assert.deepEqual([joint.width, joint.height], [1200, 800]);
+  assert.deepEqual(
+    joint.outputs.map((output) => [output.role, output.type, output.width]),
+    [
+      ['variant', 'image/webp', 480],
+      ['variant', 'image/webp', 800],
+      ['variant', 'image/webp', 1200],
+      ['viewer', 'image/jpeg', 1200],
+    ],
+  );
+  for (const output of joint.outputs) assert.equal(output.url, `/${output.file}`);
 });
 
 test('a second build reuses the cached images', async () => {
@@ -787,22 +804,20 @@ test('the home page text can have pictures too', async () => {
   );
 });
 
-test('feeds carry the 1200 pixel variant as a plain image with absolute links', async () => {
-  await withExampleCopy(async (root) => {
-    const result = await build(root);
-    const feed = readFileSync(join(result.outDir, 'journal', 'feed.xml'), 'utf8');
-    assert.match(
-      feed,
-      /&lt;img src="https:\/\/tove-marlowe\.example\/img\/[0-9a-f]{16}\/dovetail-joint-1200\.webp" alt="[^"]*" width="1200" height="800"&gt;/,
-    );
-    assert.match(feed, /ridge-800\.webp" alt="[^"]*" width="800" height="1200"/, 'the upright photo keeps its true size');
-    assert.ok(!feed.includes('&lt;picture'), 'feeds have no picture element');
-    // The preview of a video keeps its srcset in feeds (the video markup is fixed by its own contract);
-    // pictures of the text have none.
-    const withoutVideos = feed.replace(/&lt;figure class="video"[\s\S]*?&lt;\/figure&gt;/g, '');
-    assert.notEqual(withoutVideos, feed, 'the feed has the example video');
-    assert.ok(!withoutVideos.includes('srcset'));
-  });
+test('feeds carry the 1200 pixel variant as a plain image with absolute links', () => {
+  const result = sharedBuild;
+  const feed = readFileSync(join(result.outDir, 'journal', 'feed.xml'), 'utf8');
+  assert.match(
+    feed,
+    /&lt;img src="https:\/\/tove-marlowe\.example\/img\/[0-9a-f]{16}\/dovetail-joint-1200\.webp" alt="[^"]*" width="1200" height="800"&gt;/,
+  );
+  assert.match(feed, /ridge-800\.webp" alt="[^"]*" width="800" height="1200"/, 'the upright photo keeps its true size');
+  assert.ok(!feed.includes('&lt;picture'), 'feeds have no picture element');
+  // The preview of a video keeps its srcset in feeds (the video markup is fixed by its own contract);
+  // pictures of the text have none.
+  const withoutVideos = feed.replace(/&lt;figure class="video"[\s\S]*?&lt;\/figure&gt;/g, '');
+  assert.notEqual(withoutVideos, feed, 'the feed has the example video');
+  assert.ok(!withoutVideos.includes('srcset'));
 });
 
 /**

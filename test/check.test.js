@@ -21,9 +21,11 @@ const NOW = new Date('2026-06-01T12:00:00Z');
 
 const POST = 'journal/first-dovetail/index.html';
 
-/** The example build, made once; every test works on a copy. */
+/** The directory of the shared example build. */
 let pristine = '';
 
+// The tests that only read the output use this build. Do not write into it.
+// A test that changes the output works on a copy (`withBuild`).
 before(async () => {
   pristine = mkdtempSync(join(tmpdir(), 'coffer-check-base-'));
   await buildSites(loadConfig({ configPath: exampleConfig }), { out: pristine, now: NOW });
@@ -80,19 +82,15 @@ async function runCheck(args, services) {
 }
 
 test('coffer check passes on the example build', async () => {
-  await withBuild(() => {}, async (out) => {
-    const result = await runCheck(['--out', out]);
-    assert.equal(result.err, '');
-    assert.equal(result.code, 0);
-    assert.match(result.out, /^workshop: \d+ page\(s\), 12 feed\(s\), 22 image\(s\) checked, no failures$/m);
-  });
+  const result = await runCheck(['--out', pristine]);
+  assert.equal(result.err, '');
+  assert.equal(result.code, 0);
+  assert.match(result.out, /^workshop: \d+ page\(s\), 12 feed\(s\), 22 image\(s\) checked, no failures$/m);
 });
 
 test('the executable exits 0 on the example build and non-zero on a broken one', async () => {
-  await withBuild(() => {}, async (out) => {
-    const ok = spawnSync(process.execPath, [bin, 'check', '--config', exampleConfig, '--out', out], { encoding: 'utf8' });
-    assert.equal(ok.status, 0, ok.stderr);
-  });
+  const ok = spawnSync(process.execPath, [bin, 'check', '--config', exampleConfig, '--out', pristine], { encoding: 'utf8' });
+  assert.equal(ok.status, 0, ok.stderr);
   await withBuild((site) => rewrite(site, POST, (html) => html.replace('</body>', '<a href="/nowhere/">x</a></body>')), async (out) => {
     const bad = spawnSync(process.execPath, [bin, 'check', '--config', exampleConfig, '--out', out], { encoding: 'utf8' });
     assert.equal(bad.status, 1);
@@ -174,16 +172,14 @@ test('Pages URL semantics: no trailing slash, index.html and _redirects rules al
   );
 });
 
-test('absolute links to the site itself are resolved in the output, other hosts are left alone', async () => {
-  await withBuild(() => {}, async (out) => {
-    const resolver = createOutputResolver(join(out, 'workshop'));
-    const context = { baseUrl: 'https://tove-marlowe.example', pageUrl: '/journal/', resolver };
-    assert.equal(checkLinkTarget('https://tove-marlowe.example/journal/first-dovetail/', context), null);
-    assert.match(checkLinkTarget('https://tove-marlowe.example/journal/missing/', context) ?? '', /^broken link/);
-    assert.equal(checkLinkTarget('https://other.example/journal/missing/', context), null);
-    assert.equal(checkLinkTarget('//other.example/x', context), null);
-    assert.equal(checkLinkTarget('first-dovetail/', context), null);
-  });
+test('absolute links to the site itself are resolved in the output, other hosts are left alone', () => {
+  const resolver = createOutputResolver(join(pristine, 'workshop'));
+  const context = { baseUrl: 'https://tove-marlowe.example', pageUrl: '/journal/', resolver };
+  assert.equal(checkLinkTarget('https://tove-marlowe.example/journal/first-dovetail/', context), null);
+  assert.match(checkLinkTarget('https://tove-marlowe.example/journal/missing/', context) ?? '', /^broken link/);
+  assert.equal(checkLinkTarget('https://other.example/journal/missing/', context), null);
+  assert.equal(checkLinkTarget('//other.example/x', context), null);
+  assert.equal(checkLinkTarget('first-dovetail/', context), null);
 });
 
 test('a page without og:image fails the check and names the file', async () => {
@@ -272,15 +268,10 @@ test('an invalid feed fails the check and names the feed file', async () => {
 const ICON_URL = /<icon>([^<]*)<\/icon>/;
 
 test('a feed icon that points to a PNG of the output passes the check', async () => {
-  await withBuild(
-    () => {},
-    async (out) => {
-      const feed = readFileSync(join(out, 'workshop', 'journal', 'feed.xml'), 'utf8');
-      assert.match(feed, ICON_URL, 'the example feed has an <icon>');
-      const result = await checkOutput(loadConfig({ configPath: exampleConfig }), { out });
-      assert.deepEqual(result.failures, []);
-    },
-  );
+  const feed = readFileSync(join(pristine, 'workshop', 'journal', 'feed.xml'), 'utf8');
+  assert.match(feed, ICON_URL, 'the example feed has an <icon>');
+  const result = await checkOutput(loadConfig({ configPath: exampleConfig }), { out: pristine });
+  assert.deepEqual(result.failures, []);
 });
 
 test('a relative feed icon fails the check and names the feed file', async () => {
@@ -462,56 +453,48 @@ test('parseW3cResponse reads validity, errors and warnings', () => {
 });
 
 test('--w3c posts every feed as rawdata with output=soap12, one request per second', async () => {
-  await withBuild(() => {}, async (out) => {
-    const { fn, calls } = fakeFetch(() => new Response(SOAP(true)));
-    /** @type {number[]} */
-    const pauses = [];
-    const result = await runCheck(['--out', out, '--w3c'], {
-      w3c: { fetch: fn, sleep: async (ms) => void pauses.push(ms) },
-    });
-    assert.equal(result.code, 0, result.err);
-    assert.equal(calls.length, 12);
-    assert.equal(pauses.length, 11);
-    assert.ok(pauses.every((ms) => ms === W3C_REQUEST_INTERVAL_MS && ms === 1000));
-    for (const call of calls) {
-      assert.equal(call.url, 'https://validator.w3.org/feed/check.cgi');
-      assert.equal(call.method, 'POST');
-      assert.equal(call.body.get('output'), 'soap12');
-      assert.match(call.body.get('rawdata') ?? '', /^<\?xml[\s\S]*<feed xmlns="http:\/\/www\.w3\.org\/2005\/Atom"/);
-    }
+  const { fn, calls } = fakeFetch(() => new Response(SOAP(true)));
+  /** @type {number[]} */
+  const pauses = [];
+  const result = await runCheck(['--out', pristine, '--w3c'], {
+    w3c: { fetch: fn, sleep: async (ms) => void pauses.push(ms) },
   });
+  assert.equal(result.code, 0, result.err);
+  assert.equal(calls.length, 12);
+  assert.equal(pauses.length, 11);
+  assert.ok(pauses.every((ms) => ms === W3C_REQUEST_INTERVAL_MS && ms === 1000));
+  for (const call of calls) {
+    assert.equal(call.url, 'https://validator.w3.org/feed/check.cgi');
+    assert.equal(call.method, 'POST');
+    assert.equal(call.body.get('output'), 'soap12');
+    assert.match(call.body.get('rawdata') ?? '', /^<\?xml[\s\S]*<feed xmlns="http:\/\/www\.w3\.org\/2005\/Atom"/);
+  }
 });
 
 test('--w3c fails when the validator finds an error, naming the feed file', async () => {
-  await withBuild(() => {}, async (out) => {
-    const { fn } = fakeFetch((_body, index) =>
-      new Response(index === 1 ? SOAP(false, SOAP_ERROR('Duplicate entry id')) : SOAP(true)),
-    );
-    const result = await runCheck(['--out', out, '--w3c'], { w3c: { fetch: fn, sleep: async () => {} } });
-    assert.equal(result.code, 1);
-    assert.match(result.err, /workshop\/journal\/[^\n]*feed\.xml: W3C validator: line 3: Duplicate entry id/);
-    assert.match(result.err, /coffer check: 1 failure\(s\)/);
-  });
+  const { fn } = fakeFetch((_body, index) =>
+    new Response(index === 1 ? SOAP(false, SOAP_ERROR('Duplicate entry id')) : SOAP(true)),
+  );
+  const result = await runCheck(['--out', pristine, '--w3c'], { w3c: { fetch: fn, sleep: async () => {} } });
+  assert.equal(result.code, 1);
+  assert.match(result.err, /workshop\/journal\/[^\n]*feed\.xml: W3C validator: line 3: Duplicate entry id/);
+  assert.match(result.err, /coffer check: 1 failure\(s\)/);
 });
 
 test('--w3c only warns when the service cannot be reached', async () => {
-  await withBuild(() => {}, async (out) => {
-    const offline = fakeFetch(() => {
-      throw new TypeError('fetch failed', { cause: new Error('getaddrinfo ENOTFOUND validator.w3.org') });
-    });
-    const result = await runCheck(['--out', out, '--w3c'], { w3c: { fetch: offline.fn, sleep: async () => {} } });
+  const offline = fakeFetch(() => {
+    throw new TypeError('fetch failed', { cause: new Error('getaddrinfo ENOTFOUND validator.w3.org') });
+  });
+  const unreached = await runCheck(['--out', pristine, '--w3c'], { w3c: { fetch: offline.fn, sleep: async () => {} } });
+  assert.equal(unreached.code, 0, unreached.err);
+  assert.equal(offline.calls.length, 1, 'stops after the first failed request');
+  assert.match(unreached.err, /^warning: .*workshop\/.*feed\.xml: the W3C feed validator could not be reached \(fetch failed: getaddrinfo ENOTFOUND/m);
+  for (const reply of [() => new Response('busy', { status: 503 }), () => new Response('<html>maintenance</html>')]) {
+    const { fn } = fakeFetch(reply);
+    const result = await runCheck(['--out', pristine, '--w3c'], { w3c: { fetch: fn, sleep: async () => {} } });
     assert.equal(result.code, 0, result.err);
-    assert.equal(offline.calls.length, 1, 'stops after the first failed request');
-    assert.match(result.err, /^warning: .*workshop\/.*feed\.xml: the W3C feed validator could not be reached \(fetch failed: getaddrinfo ENOTFOUND/m);
-  });
-  await withBuild(() => {}, async (out) => {
-    for (const reply of [() => new Response('busy', { status: 503 }), () => new Response('<html>maintenance</html>')]) {
-      const { fn } = fakeFetch(reply);
-      const result = await runCheck(['--out', out, '--w3c'], { w3c: { fetch: fn, sleep: async () => {} } });
-      assert.equal(result.code, 0, result.err);
-      assert.match(result.err, /could not be reached/);
-    }
-  });
+    assert.match(result.err, /could not be reached/);
+  }
 });
 
 test('local failures still fail --w3c when the service is offline', async () => {
