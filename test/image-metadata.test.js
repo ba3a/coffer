@@ -22,6 +22,7 @@ import {
   sameCamera,
 } from '../src/images/metadata.js';
 import { PHOTO_CAMERA, PHOTO_POSITION, TINY_PNG, geotaggedPhoto } from './helpers/images.js';
+import { writeOnePostSite } from './helpers/one-post-site.js';
 
 const exampleDir = fileURLToPath(new URL('../example/', import.meta.url));
 const exampleConfig = join(exampleDir, 'coffer.yaml');
@@ -543,19 +544,33 @@ test('an images entry that no image of the post uses is a warning', async () => 
   });
 });
 
+/**
+ * Like {@link withExampleCopy}, but with a site of one post, which builds much faster.
+ *
+ * @param {(root: string) => Promise<void>} body
+ */
+async function withOnePostSite(body) {
+  await inTemp(async (root) => {
+    await writeOnePostSite(root);
+    await body(root);
+  });
+}
+
 test('a value the policy does not accept fails the build with the file and the key', async () => {
-  await withExampleCopy(async (root) => {
+  await withOnePostSite(async (root) => {
     rewrite(root, 'content/journal/mountain-weekend.md', (text) => text.replace('summary:', 'location: precise\nsummary:'));
     const errors = await buildErrors(root);
     assert.deepEqual(errors, ['content/journal/mountain-weekend.md: location: must be one of: strip, coarse, keep']);
   });
-  await withExampleCopy(async (root) => {
+  await withOnePostSite(async (root) => {
     rewrite(root, 'content/journal/tags.yaml', (text) => text.replace('location: keep', 'location: everywhere'));
+    // A second post with the tag shows that the error is reported once per blog, not once per post.
+    addFiles(root, { 'content/journal/second-walk.md': '---\ntitle: A second walk\ndate: 2025-02-21\ntags: [trips/mountains]\n---\n\nAbout.\n' });
     const errors = await buildErrors(root);
     assert.equal(errors.length, 1);
     assert.match(errors[0] ?? '', /^content\/journal\/tags\.yaml: trips\/mountains\.location: must be one of: strip, coarse, keep$/);
   });
-  await withExampleCopy(async (root) => {
+  await withOnePostSite(async (root) => {
     rewrite(root, 'content/journal/mountain-weekend.md', (text) => text.replace('summary:', 'images:\n  ridge.jpg: { camera: coarse }\nsummary:'));
     const errors = await buildErrors(root);
     assert.deepEqual(errors, ['content/journal/mountain-weekend.md: images.ridge.jpg.camera: must be one of: strip, keep']);

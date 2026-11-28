@@ -13,6 +13,7 @@ import { pagePreviewProblems, readPageHead } from '../src/check/output-meta.js';
 import { W3C_REQUEST_INTERVAL_MS, parseW3cResponse, validateFeedsOnline } from '../src/check/w3c.js';
 import { run } from '../src/cli.js';
 import { loadConfig } from '../src/config.js';
+import { writeOnePostSite } from './helpers/one-post-site.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const exampleConfig = join(root, 'example', 'coffer.yaml');
@@ -36,16 +37,17 @@ after(() => {
 });
 
 /**
- * Copies the example build, lets `edit` change the copy's site directory, and
- * passes the output root to `body`.
+ * Copies a build (by default the example build), lets `edit` change the copy's
+ * site directory, and passes the output root to `body`.
  *
  * @param {(site: string) => void} edit
  * @param {(out: string) => Promise<void>} body
+ * @param {string} [source] The output root to copy.
  */
-async function withBuild(edit, body) {
+async function withBuild(edit, body, source = pristine) {
   const out = mkdtempSync(join(tmpdir(), 'coffer-check-'));
   try {
-    cpSync(pristine, out, { recursive: true });
+    cpSync(source, out, { recursive: true });
     edit(join(out, 'workshop'));
     await body(out);
   } finally {
@@ -201,26 +203,36 @@ test('every required preview tag is checked, an empty value counts as missing', 
     ['og:title', /<meta property="og:title"[^>]*>/, 'missing og:title'],
     ['twitter:card', /<meta name="twitter:card"[^>]*>/, 'missing twitter:card'],
   ]);
-  for (const [name, pattern, message] of cases) {
+  const dir = mkdtempSync(join(tmpdir(), 'coffer-check-site-'));
+  try {
+    const configPath = await writeOnePostSite(dir);
+    const built = join(dir, 'dist');
+    await buildSites(loadConfig({ configPath }), { out: built, now: NOW });
+    for (const [name, pattern, message] of cases) {
+      await withBuild(
+        (site) => rewrite(site, 'journal/index.html', (html) => html.replace(pattern, name === 'title' ? '<title></title>' : '')),
+        async (out) => {
+          const result = await checkOutput(loadConfig({ configPath }), { out });
+          assert.deepEqual(
+            result.failures.map((failure) => `${failure.file}: ${failure.message}`),
+            [`journal/index.html: ${message}`],
+            name,
+          );
+        },
+        built,
+      );
+    }
     await withBuild(
-      (site) => rewrite(site, 'journal/index.html', (html) => html.replace(pattern, name === 'title' ? '<title></title>' : '')),
+      (site) => rewrite(site, 'journal/index.html', (html) => html.replace(/(<meta property="og:image" content=")[^"]*"/, '$1"')),
       async (out) => {
-        const result = await checkOutput(loadConfig({ configPath: exampleConfig }), { out });
-        assert.deepEqual(
-          result.failures.map((failure) => `${failure.file}: ${failure.message}`),
-          [`journal/index.html: ${message}`],
-          name,
-        );
+        const result = await checkOutput(loadConfig({ configPath }), { out });
+        assert.deepEqual(result.failures.map((failure) => failure.message), ['missing og:image']);
       },
+      built,
     );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
-  await withBuild(
-    (site) => rewrite(site, 'journal/index.html', (html) => html.replace(/(<meta property="og:image" content=")[^"]*"/, '$1"')),
-    async (out) => {
-      const result = await checkOutput(loadConfig({ configPath: exampleConfig }), { out });
-      assert.deepEqual(result.failures.map((failure) => failure.message), ['missing og:image']);
-    },
-  );
 });
 
 test('a canonical link that is not the page address fails, an og:image that is not served fails', async () => {
