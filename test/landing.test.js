@@ -16,6 +16,7 @@ const KNOWN_MARKERS = [
   'timeline',
   'spec-example',
   'features',
+  'under-the-hood',
   'compare',
   'dogfood',
   'quick-start',

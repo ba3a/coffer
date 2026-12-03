@@ -1,9 +1,8 @@
 ---
 layout:
-  hero: terminal
+  hero: markdown
   visual:
     hero: pre
-    problem: pre
     timeline: ul
     spec-example: pre
     quick-start: pre
@@ -11,9 +10,8 @@ layout:
   when: span class="lp-when"
   brand: 0
   strings:
-    terminal_title: "coffer — example site"
-    hero_terminal: A terminal session that builds and checks the example site of coffer.
-    problem_terminal: A shell script of the tools a photo journal usually needs besides its site generator.
+    terminal_title: "a post, as you type it"
+    hero_terminal: A short post in coffer, with a title, a date, two sentences and a photo.
     dogfood_terminal: The build-info.json that ba3a.dev serves, with the commit of every repository its documentation came from.
 accent:
   light:
@@ -30,95 +28,117 @@ accent:
 
 <div class="section-marker" id="hero"></div>
 
-###### For people who make things
+###### For people who write and take photos
 
-# Write the post. Drop in the photos. Push.
+# Write the story. Add the photos. Publish.
 
-coffer turns a folder of Markdown and photos into plain files that any static host can serve. No server, no database, no JavaScript needed to read a page. It is what builds this site.
+Your own website from texts and photos. coffer resizes the pictures and removes their location and camera details unless you say otherwise.
 
-[Get it on GitHub →](https://github.com/ba3a/coffer) [Try the example](#quick-start)
+[See how it works](#how-it-works) [Technical details ↓](#under-the-hood)
 
-- In development, already running ba3a.dev
-- Plain files for any static host
-- Windows · Linux
-- Apache-2.0 licensed
+- Needs a one-time technical setup
+- No tracking unless you switch it on
+- Free and open source
+- Early days: one author, version 0.3.2
 
-```console
-$ npx coffer build --config example/coffer.yaml
-workshop: 6 post(s), 27 page(s) -> …/dist/workshop
-Posts publishing exact locations (2)
-  content/journal/mountain-weekend.md: 1 image(s)
-  content/journal/ridge-walk/index.md: 1 image(s), 1 track(s)
+```markdown
+---
+title: A day in the valley
+date: 2025-07-12
+---
 
-$ npx coffer check --config example/coffer.yaml
-workshop: 29 page(s), 12 feed(s), 22 image(s) checked, no failures
+We left at six.
+The ridge was clear by nine.
+
+![The ridge at nine](ridge.jpg)
 ```
 
 <div class="section-marker" id="problem"></div>
 
 ###### The problem
 
-## A photo journal grows a build script
+## Publishing photos is more work than writing
 
-A static generator renders your pages. Everything around them, you glue on yourself: stripping GPS, resizing photos, keeping originals out of git, finding broken links, adding search, uploading.
+Shrink every picture. Remove the location that shows where you live. Keep the full-size files somewhere safe. Check that no link is broken. Add a search box. Upload it all.
 
-Each line works until the day it doesn't. A photo gets skipped, a link rots, a quota runs out. You find out from a reader.
-
-```bash
-# strip the GPS data from the published copies
-exiftool -all= -r public/img
-# resize the photos
-magick mogrify -resize 1600x -path public/img photos/*.jpg
-# keep the originals out of git
-git lfs track "*.jpg"
-# build, then look for broken links
-ssg build && linkchecker public/
-# add search
-pagefind --site public
-# publish
-rsync -av public/ host:/var/www/
-```
+Miss one step, and a reader finds it before you do. coffer does these steps the same way every time.
 
 <div class="section-marker" id="audience"></div>
 
 ###### Who it's for
 
-## Built for people who make things and write about them
+## For people with something to show
 
-- **🔨 Makers with a journal.** Woodworking, hiking, any craft with a lot of photos and a few maps. [my.ba3a.dev](https://my.ba3a.dev) is one, written in Russian.
-- **🎮 Indie developers.** A devlog whose posts are branded by project, a page for each project, and press kits for games.
-- **🧰 Tool authors.** Your docs stay in your repository. The site pulls them at build time and renders them in your theme.
-- **🔒 Privacy-minded photographers.** Location and camera data are stripped unless you say otherwise, and every build lists the posts that publish an exact position.
+- **🥾 Hikers and travellers.** Stories with many photos, and maps of where you walked.
+- **🔨 Makers with a journal.** Woodworking or any other craft, one post per project. [my.ba3a.dev](https://my.ba3a.dev) is a journal of this kind, written in Russian.
+- **📷 Careful photographers.** You choose what each photo tells about where you were and which camera you used.
+- **💻 Developers.** A devlog, a page for each project, press kits for games and documentation pulled from your repositories.
 
-**Not for you** if you want a hosted CMS, thousands of ready-made themes or a large community. coffer is a one-person project at version 0.3.2.
+**Not for you** if you want to sign up and start in a browser, pick from thousands of designs or ask a large community for help.
+
+![A home page and a post of the made-up example site: a woodworker's introduction with two project cards, and a story about a walk with a photo.](../docs/screenshot.png)
 
 <div class="section-marker" id="how-it-works"></div>
 
 ###### How it works
 
-## Mistakes fail the build. They never reach a reader.
+## One setup. Then write, look and publish.
 
-You describe your sites in one `coffer.yaml`. Each step ends at a gate, and a gate that fails exits with a code your CI understands.
+After the one-time setup, you start the editor on your computer with one command and work in your browser.
 
-| Step | What happens | Gate |
-|------|--------------|------|
-| **01 · build** | Markdown, photos and the theme become plain files: HTML, resized WebP images, Atom feeds, a sitemap and a search index. | Exits 0 only when every link, image and project reference resolves. A bad value is reported with `file:line:column`. |
-| **02 · check** | `coffer check` reads the finished output the way a visitor or a crawler would. | Exits 0 only when links, anchors, preview metadata, feeds and the sitemap are right, and every image matches its location policy. |
-| **03 · refresh** | A scheduled job runs `coffer rebuild-needed` and asks the live site what it was built from. | Deploys only when the answer is `yes`: a post is due, or a documentation repository has a new commit. |
+| Step | What happens | Safety net |
+|------|--------------|------------|
+| **01 · write** | Type your story and drop in photos. The real page appears beside your text. | Your work is saved as you type. |
+| **02 · look** | Check the page, with its photos and map, before anyone else sees it. | A draft does not appear on your site until you publish it. |
+| **03 · publish** | Press Publish. coffer sends the post off, and your setup puts it online. | A broken link or a missing picture stops it, and you see where the problem is. |
 
-The build records what it wrote in a manifest, so the checks read facts instead of guessing from files.
+![The post editor showing the example site: the text of a post on the left and the finished page on the right.](editor.png)
+
+The editor uses Markdown: plain text with a few marks, such as `**bold**`. It is not a word processor. It does not add videos, and it does not rename or delete posts. It is new: it is not in release 0.3.2 yet and arrives with the next one.
+
+<div class="section-marker" id="features"></div>
+
+###### What you get
+
+## The chores are done for you
+
+- **📍 Private by default.** Where a photo was taken is hidden unless you choose to blur it to about a kilometre or show it. Choose for the whole site, a topic, a post or one photo.
+- **🖼️ Photos sized for the web.** Add the full-size file. Visitors get smaller copies, and your original is never published.
+- **🗺️ Maps of your walks.** Add the track from your phone or watch as a GPX file, and the post gets a map. A track shows the exact route, so add only what you want to share.
+- **🎬 Videos that wait for a click.** Link a YouTube or Vimeo video, among others. By default their player loads only when a reader clicks.
+- **🔎 Search and subscriptions.** Readers can search your posts, or follow new ones in a feed reader.
+- **🏷️ Topics and series.** Sort posts by topic and subtopic. Link the parts of a long story in order.
+- **🕒 Write now, publish later.** Give a post a future date, and it waits for that day.
+- **✒️ Tidy typography.** Straight quotes and double hyphens become proper quotes and dashes on the page.
+
+<div class="section-marker" id="under-the-hood"></div>
+
+###### Technical details
+
+## Under the hood
+
+coffer is a static site engine. It turns a folder of Markdown and photos into plain files that any static host can serve: no server, no database, no JavaScript needed to read a page. The rest of this page is for the person who sets it up.
+
+- **Mistakes fail the build.** `coffer build` exits 0 only when every link, image and project reference resolves. A bad value is reported with `file:line:column`.
+- **The output is checked.** `coffer check` reads the finished files. It verifies links, anchors, preview metadata, feeds, the sitemap and the location policy of every image.
+- **Location and camera policy.** `location` is `strip`, `coarse` or `keep`, and `camera` is `strip` or `keep`. Both default to `strip`. When tags disagree, the strictest wins.
+- **Originals out of git.** A lock file goes into git, the content into an S3-compatible store such as Cloudflare R2, and git hooks keep them in step.
+- **Project documentation.** Guides pulled from the project's own repository, plus a reference generated from its source.
+- **Blogs and feeds.** A tag tree with a page for every subtree, series, full-post index pages if you want them, and Atom feeds per blog, tag, series and project.
+- **Videos.** YouTube, Vimeo, PeerTube, Rutube, VK Video or a file beside the post, with chapters and links to a time.
+- **Typography by language.** Rules for English, Russian, German, French and Armenian (experimental), applied at build time. The Markdown stays as typed.
 
 <div class="section-marker" id="timeline"></div>
 
 ###### Publishing
 
-## A push is the whole publishing step
+## After setup, a push publishes
 
-You write. Git hooks and CI do the rest. This is the pipeline behind ba3a.dev.
+This is the pipeline behind ba3a.dev. coffer ships the commands and the git hooks. The CI workflow and the hosting are yours to set up.
 
-- **Write** · *you* · A Markdown post and its photos in one folder. `coffer dev` shows it with live reload, drafts included. `coffer dev --edit` adds a browser editor with a Publish button.
+- **Write** · *you* · A Markdown post and its photos in one folder. `coffer dev` shows it with live reload, drafts included. `coffer dev --edit` adds the browser editor.
 - **Commit** · *you* · The pre-commit hook records the originals in `media.lock.json`: a path, a SHA-256 and a size per file. The photos stay out of git.
-- **Push** · *you* · The pre-push hook uploads the originals the store lacks to a private bucket, and stops the push if that fails.
+- **Push** · *you* · The pre-push hook uploads the originals the store lacks to a private bucket, and stops the push if that fails. The editor's Publish button commits and pushes for you.
 - **Build** · CI pulls the originals, runs `coffer build`, then `coffer check --w3c`.
 - **Deploy** · The folder goes to Cloudflare Pages, and a smoke test checks the live site.
 - **Refresh** · Every 15 minutes a job runs `coffer rebuild-needed`. It rebuilds when a scheduled post is due or a documentation repository has moved.
@@ -148,27 +168,6 @@ We left at six. The ridge was clear by nine.
 
 ![The ridge at nine](ridge.jpg)
 ```
-
-<div class="section-marker" id="features"></div>
-
-###### What's in it
-
-## Everything a journal needs, in the engine
-
-- **🏷️ Tags and series.** Tags form a tree with a page for every subtree. A series gets "part n of m" and links to the previous and next part.
-- **🖼️ Images at build time.** Resized WebP variants and a full-size JPEG for the viewer, in carousels if you like. The originals are never published.
-- **🎬 Videos.** From YouTube, Vimeo, PeerTube, Rutube, VK Video or a file beside the post, with chapters and links to a time. The preview is fetched at build time, and by default the host's player loads only when a reader clicks.
-- **📍 Location policy.** `strip`, `coarse` or `keep`, set for a site, a tag, a post or an image. When tags disagree, the strictest wins.
-- **🗺️ Maps and GPX tracks.** Tracks and photo positions drawn on a map, with no API key. Visitors without JavaScript get a drawing of the route.
-- **📦 Originals out of git.** A lock file in git, the content in an S3-compatible store such as Cloudflare R2, and hooks that keep them in step.
-- **📚 Project documentation.** Guides pulled from the project's own repository, plus a reference generated from its source.
-- **🔎 Search and feeds.** Search is built at build time and runs in the visitor's browser. Atom feeds exist per blog, tag, series and project.
-- **📰 Full-post index pages.** A blog can show whole posts on its index, tag pages and series pages, split into pages of a size you choose. Search still finds one hit per post.
-- **✒️ Typography by language.** Curly quotes, dashes, ellipses and non-breaking spaces follow the rules of the text's language (English, Russian, German, French and Armenian, which is experimental), and a post can set its own `lang`. The Markdown stays plain, and one setting turns it off.
-- **📝 Post editor.** `coffer dev --edit` serves a Markdown editor with a live preview, image drop and one-button publish. It runs on your machine and is never part of a build.
-- **🕒 Scheduled posts.** A post dated next Tuesday appears on Tuesday, without a rebuild every hour.
-
-![The post editor of coffer dev --edit showing the example site: the Markdown source on the left and the built page on the right.](editor.png)
 
 <div class="section-marker" id="compare"></div>
 
@@ -207,30 +206,43 @@ ba3a.dev and my.ba3a.dev are two sites from one repository, built with coffer an
 - **15 min** · between checks for a due post or a new commit in a documentation repository
 - **0** · servers or databases behind the live site
 
-The `build-info.json` this site serves, as it was on 7 November 2026. Every build writes one, and `coffer rebuild-needed` compares it with the live repositories.
+The `build-info.json` this site serves, as it was on 2 December 2026. Every build writes one, and `coffer rebuild-needed` compares it with the live repositories.
 
 ```json
 {
-  "builtAt": "2026-11-07T22:00:36.207Z",
-  "engineVersion": "0.1.0",
+  "builtAt": "2026-12-02T17:51:20.669Z",
+  "engineVersion": "0.3.2",
   "sources": {
     "coffer": {
       "url": "https://github.com/ba3a/coffer.git",
       "ref": "main",
-      "sha": "b0d5d2f6799fc61398975cf095cf79bed0bbbf5c"
+      "sha": "ccb4be11acd1c89e637a30f32c7127c884c1e581",
+      "landing": {
+        "file": "site/landing.md",
+        "sha": "ccb4be11acd1c89e637a30f32c7127c884c1e581"
+      }
     },
     "roto": {
       "url": "https://github.com/ba3a/roto.git",
       "ref": "main",
-      "sha": "abb95488fa66cd579be03dc9a1feea80d85438fd"
+      "sha": "e36feb6b32307b187a461bc03b69a004fb78ac92",
+      "landing": {
+        "file": "site/landing.md",
+        "sha": "e36feb6b32307b187a461bc03b69a004fb78ac92"
+      }
     },
     "specloop": {
       "url": "https://github.com/ba3a/specloop.git",
       "ref": "main",
-      "sha": "87a729ca6236344a1e33c80896af333b58cadc30"
+      "sha": "457abd02ba52071fbea87211ed39d56e42a94b5a",
+      "landing": {
+        "file": "site/landing.md",
+        "sha": "457abd02ba52071fbea87211ed39d56e42a94b5a"
+      }
     }
   },
-  "nextScheduledAt": null
+  "nextScheduledAt": null,
+  "typographyRulesVersion": 1
 }
 ```
 
@@ -261,8 +273,19 @@ npx coffer dev --config example/coffer.yaml
 npx coffer dev --edit --config example/coffer.yaml
 # workshop editor: http://localhost:4000/__coffer/edit/?token=...
 
-# in your own project
+# in your own project (0.3.2 does not have the editor yet)
 npm install git+https://github.com/ba3a/coffer.git#v0.3.2
+```
+
+```console
+$ npx coffer build --config example/coffer.yaml
+workshop: 6 post(s), 27 page(s) -> …/dist/workshop
+Posts publishing exact locations (2)
+  content/journal/mountain-weekend.md: 1 image(s)
+  content/journal/ridge-walk/index.md: 1 image(s), 1 track(s)
+
+$ npx coffer check --config example/coffer.yaml
+workshop: 29 page(s), 12 feed(s), 22 image(s) checked, no failures
 ```
 
 <div class="section-marker" id="faq"></div>
@@ -270,6 +293,14 @@ npm install git+https://github.com/ba3a/coffer.git#v0.3.2
 ###### FAQ
 
 ## Questions people ask
+
+### Do I need to know how to code?
+
+Not to write. To set up the site, the publishing and the hosting, you need someone who is comfortable with a terminal and git. After that, you start the editor with one command and write in your browser.
+
+### Can I write from my phone?
+
+Yes, while your computer runs the editor and both are on the same network. Start it with `--host 0.0.0.0` and open the link it prints, using the address of your computer.
 
 ### Does it need a server or JavaScript?
 
@@ -301,9 +332,9 @@ It is developed and tested on Windows and Linux, and needs Node.js 24 or newer. 
 
 <div class="section-marker" id="final-cta"></div>
 
-## Publishing is a push
+## One setup. Then just write.
 
-Write the post. Run one command. Push.
+Write the story. Add the photos. Publish.
 
 [★ Star coffer on GitHub](https://github.com/ba3a/coffer) [Read the docs](../docs/README.md)
 

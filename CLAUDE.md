@@ -14,7 +14,10 @@ fast, so keep it true.
 - Every command, number and output sample on the page must match the code. Re-run a sample
   when you touch it.
 - Keep the section markers (`<div class="section-marker" id="name"></div>`) and their names
-  (hero, problem, audience, how-it-works, timeline, spec-example, features, compare, dogfood,
-  quick-start, faq, final-cta). The theme lays the sections out; do not add layout markup.
+  (hero, problem, audience, how-it-works, features, under-the-hood, timeline, spec-example,
+  compare, dogfood, quick-start, faq, final-cta). The theme lays the sections out; do not add
+  layout markup.
+- The page has two halves. Above `under-the-hood`, write for people who do not program: no
+  jargon. Technical detail goes below it.
 - Links and images must resolve: a broken one fails the ba3a.dev build.
 - Leave `site/brand/` and `site/card.png` alone unless asked.
