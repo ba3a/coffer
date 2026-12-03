@@ -39,7 +39,7 @@ Your own website from texts and photos. coffer resizes the pictures and removes 
 - Needs a one-time technical setup
 - No tracking unless you switch it on
 - Free and open source
-- Early days: one author, version 0.3.2
+- Early days: one author, version 0.4.0
 
 ```markdown
 ---
@@ -94,7 +94,7 @@ After the one-time setup, you start the editor on your computer with one command
 
 ![The post editor showing the example site: the text of a post on the left and the finished page on the right.](editor.png)
 
-The editor uses Markdown: plain text with a few marks, such as `**bold**`. It is not a word processor. It does not add videos, and it does not rename or delete posts. It is new: it is not in release 0.3.2 yet and arrives with the next one.
+The editor uses Markdown: plain text with a few marks, such as `**bold**`. It is not a word processor. It does not add videos, and it does not rename or delete posts.
 
 <div class="section-marker" id="features"></div>
 
@@ -188,7 +188,7 @@ Hugo is a fast static generator with a large ecosystem and thousands of themes. 
 
 ### What you give up
 
-- It is version 0.3.2 with one maintainer. Before 1.0 a minor version may need a change in your site, and the changelog says so.
+- It is version 0.4.0 with one maintainer. Before 1.0 a minor version may need a change in your site, and the changelog says so.
 - It needs Node.js 24 or newer.
 - There is one default theme and the one you write. There is no theme gallery.
 - It is developed and tested on Windows and Linux.
@@ -273,8 +273,8 @@ npx coffer dev --config example/coffer.yaml
 npx coffer dev --edit --config example/coffer.yaml
 # workshop editor: http://localhost:4000/__coffer/edit/?token=...
 
-# in your own project (0.3.2 does not have the editor yet)
-npm install git+https://github.com/ba3a/coffer.git#v0.3.2
+# in your own project
+npm install git+https://github.com/ba3a/coffer.git#v0.4.0
 ```
 
 ```console
@@ -324,7 +324,7 @@ Yes, at build time. `"quotes"` and `--` in the source become the marks of the po
 
 ### How stable is it?
 
-It is 0.3.2 and follows semantic versioning. Before 1.0 a minor version may need a change in your site, and the changelog lists it. Pin a tag, and upgrade when you choose.
+It is 0.4.0 and follows semantic versioning. Before 1.0 a minor version may need a change in your site, and the changelog lists it. Pin a tag, and upgrade when you choose.
 
 ### Which systems does it run on?
 
