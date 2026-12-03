@@ -1,0 +1,14 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "coffer build",
+    "check": "coffer check"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "coffer": "{{engine}}"
+  }
+}

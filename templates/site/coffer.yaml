@@ -1,0 +1,11 @@
+# The configuration of your site. Build it with `npm run build`.
+sites:
+  - id: blog
+    baseUrl: {{url}}
+    lang: {{lang}}
+    timezone: {{timezone}}
+    title: {{title}}
+    # What happens to the location and camera data of your photos on the site.
+    location: { default: strip, camera: strip }
+    blogs:
+      - { id: blog, dir: content/blog }

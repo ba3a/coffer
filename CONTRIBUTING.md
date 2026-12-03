@@ -57,7 +57,7 @@ The workflow expects `package-lock.json` to be committed in this repository, bec
 
 ## The neutrality rule
 
-The engine has no behaviour or default tied to its author's sites or projects. `test/neutrality.test.js` checks `bin/`, `src/`, `theme/` and `i18n/` for that.
+The engine has no behaviour or default tied to its author's sites or projects. `test/neutrality.test.js` checks `bin/`, `src/`, `theme/`, `i18n/` and `templates/` for that.
 
 We recommend made-up names such as `lathe`, `example.org` and `octo-org` in examples, and a reserved domain (`.example`) for addresses.
 

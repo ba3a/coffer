@@ -17,7 +17,7 @@ import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const coffer = fileURLToPath(new URL('..', import.meta.url));
-const SHIPPED_DIRS = ['bin', 'src', 'theme', 'i18n'];
+const SHIPPED_DIRS = ['bin', 'src', 'theme', 'i18n', 'templates'];
 
 /**
  * Forbidden words, matched case-insensitively. "roto" must not directly follow

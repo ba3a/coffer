@@ -1,0 +1,22 @@
+# Keep LF line endings, except in Windows command files.
+* text=auto eol=lf
+*.cmd text eol=crlf
+
+# Binary assets.
+*.jpg binary
+*.jpeg binary
+*.png binary
+*.heic binary
+*.heif binary
+*.webp binary
+*.avif binary
+*.gif binary
+*.ico binary
+*.mp4 binary
+*.webm binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.pdf binary
+*.zip binary
