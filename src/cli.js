@@ -14,6 +14,7 @@ import { SeriesError } from './content/series.js';
 import { TagsError } from './content/tags.js';
 import { FontError } from './font-metrics.js';
 import { runHooks } from './hooks.js';
+import { runInit } from './init/command.js';
 import { MarkdownError } from './markdown/render.js';
 import { runMedia } from './media/command.js';
 import { createPost, NewPostError, splitTags } from './new-post.js';
@@ -29,6 +30,12 @@ export { readVersion };
 export const USAGE = `Usage: coffer <command> [options]
 
 Commands:
+  init [dir]      Make a new site with one blog (dir defaults to the working
+                  directory; --title <text>, --url <https address>,
+                  --lang <tag>, --timezone <name>, --dry-run to check and list
+                  the files; writes nothing when a name is taken or the
+                  directory belongs to a site, see docs/init.md; exits 1 when
+                  it refuses or cannot write, 2 for a usage error)
   build           Build the sites into an output directory
                   (--config <path>, --out <dir> [default: ${DEFAULT_OUT_DIR}],
                   --drafts to include drafts and future posts, --now <date>)
@@ -92,6 +99,7 @@ Run "coffer help" to see this message again.
  * @property {import('./build-info.js').HttpOptions} [http] Replaces the limits (and `fetch`) of `rebuild-needed`.
  * @property {Record<string, string | undefined>} [env] Replaces the environment that `media` and `hooks` read store credentials from (and `hooks` runs git in).
  * @property {{ cwd?: string }} [hooks] Replaces the folder `hooks` starts from.
+ * @property {{ write?: import('./init/command.js').WriteContent }} [init] Replaces how `init` fills a file, so that a test can make it fail.
  * @property {NodeJS.ReadableStream & { isTTY?: boolean }} [stdin] Replaces the standard input that `hooks run pre-push` reads the refs of the push from.
  */
 
@@ -358,6 +366,7 @@ export function parseNewArgs(args) {
 
 /** @type {Record<string, Command>} */
 const commands = {
+  init: (args, io, services) => runInit(args, io, services),
   dev: async (args, io, services) => {
     const parsed = parseDevArgs(args);
     if ('error' in parsed) {

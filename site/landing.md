@@ -119,6 +119,7 @@ The editor uses Markdown: plain text with a few marks, such as `**bold**`. It is
 
 coffer is a static site engine. It turns a folder of Markdown and photos into plain files that any static host can serve: no server, no database, no JavaScript needed to read a page. The rest of this page is for the person who sets it up.
 
+- **A new site in one command.** In releases after 0.4.0, `coffer init` writes a site that builds at once and stays on its release until you change the pin.
 - **Mistakes fail the build.** `coffer build` exits 0 only when every link, image and project reference resolves. A bad value is reported with `file:line:column`.
 - **The output is checked.** `coffer check` reads the finished files. It verifies links, anchors, preview metadata, feeds, the sitemap and the location policy of every image.
 - **Location and camera policy.** `location` is `strip`, `coarse` or `keep`, and `camera` is `strip` or `keep`. Both default to `strip`. When tags disagree, the strictest wins.
@@ -256,7 +257,9 @@ The `build-info.json` this site serves, as it was on 2 December 2026. Every buil
 
 You need Node.js 24 or newer and git. The example is a made-up woodworker's journal, and it builds from a fresh clone with no other setup.
 
-To start your own site, copy `example/coffer.yaml` and `example/content`, then change the names and the texts. Pin a release tag, not the main branch.
+To start your own site with 0.4.0, copy `example/coffer.yaml` and `example/content`, then change the names and the texts. Pin a release tag, not the main branch.
+
+In releases after 0.4.0, one command makes your own site with one blog: `coffer init`. The new site pins the release that made it. It writes nothing if a file it needs is already there or the folder belongs to another site. Until such a release exists, the `init` commands below fail, so they are commented out. [All options](../docs/init.md)
 
 ```bash
 git clone https://github.com/ba3a/coffer.git
@@ -273,7 +276,16 @@ npx coffer dev --config example/coffer.yaml
 npx coffer dev --edit --config example/coffer.yaml
 # workshop editor: http://localhost:4000/__coffer/edit/?token=...
 
-# in your own project
+# your own site, in releases after 0.4.0; run it outside this clone
+# cd ..
+# npx --yes "git+https://github.com/ba3a/coffer.git#semver:*" init my-site
+# cd my-site
+# npm install
+# npm run build
+# npm run check
+# npx coffer dev --edit
+
+# add coffer to a project you already have
 npm install git+https://github.com/ba3a/coffer.git#v0.4.0
 ```
 

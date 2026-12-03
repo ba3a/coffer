@@ -10,6 +10,10 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 ## Unreleased
 
+### Added
+
+- `coffer init [dir]` makes a new site with one blog that builds at once and pins the release that made it. It takes `--title`, `--url`, `--lang`, `--timezone` and `--dry-run`, and writes nothing when a name is already taken, the directory belongs to a site or a path goes through a link. Documented in `docs/init.md`.
+
 ## 0.4.0 - 2026-12-03
 
 ### Added
