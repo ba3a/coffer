@@ -32,20 +32,27 @@ const BLOCK = `    deploy:
 const READY = `${SITE.replace('https://example.org', 'https://blog.example.net')}${BLOCK}`;
 
 const ADDRESS = 'https://blog.example.net';
-/** The answers of a first run in a folder with a repository and a remote. */
-const FIRST_RUN = [ADDRESS, true, 'my-blog', '', true];
+/** The answers of a first run in a folder with a repository and a remote; the last one is for the workflows. */
+const FIRST_RUN = [ADDRESS, true, 'my-blog', '', true, true];
 const CREATE = 'gh repo create --private --source . --remote origin';
+
+/** What git and gh answer for a repository with nothing to publish, on a repository whose secrets are stored. */
+const PUBLISHED = new Map([
+  ['gh secret list --json name', '[{"name":"CLOUDFLARE_API_TOKEN"},{"name":"CLOUDFLARE_ACCOUNT_ID"},{"name":"PAGES_TOKEN"}]'],
+  ['git rev-parse --verify --quiet HEAD', '0000000\n'],
+]);
 
 /**
  * Stands in for git and gh.
  *
- * @param {{ git?: boolean, gh?: boolean, signedIn?: boolean, repository?: boolean, prefix?: string, remotes?: Record<string, string> }} [state]
+ * @param {{ git?: boolean, gh?: boolean, signedIn?: boolean, branch?: string, repository?: boolean, prefix?: string, remotes?: Record<string, string> }} [state]
  */
 function fakeRunner(state = {}) {
   const world = {
     git: true,
     gh: true,
     signedIn: true,
+    branch: 'main',
     repository: true,
     prefix: '',
     remotes: /** @type {Record<string, string>} */ ({ origin: 'git@github.com:octo-org/blog.git' }),
@@ -79,6 +86,11 @@ function fakeRunner(state = {}) {
       world.remotes.origin = 'https://github.com/octo-org/blog.git';
       return answer(0, 'https://github.com/octo-org/blog\n');
     }
+    if (line === 'git symbolic-ref --short -q HEAD') return answer(0, `${world.branch}\n`);
+    if (line === `git rev-list --count refs/remotes/origin/${world.branch}..HEAD`) return answer(0, '0\n');
+    const published = PUBLISHED.get(line);
+    if (published !== undefined) return answer(0, published);
+    if (line.startsWith('git status ')) return answer(0);
     throw new Error(`unexpected command: ${line}`);
   };
   /** @returns {string[]} The commands that change something. */
@@ -94,7 +106,7 @@ function fakeRunner(state = {}) {
  */
 function script(answers) {
   const left = [...answers];
-  /** @type {{ kind: 'ask' | 'confirm', question: string, fallback?: string }[]} */
+  /** @type {{ kind: 'ask' | 'confirm' | 'secret', question: string, fallback?: string }[]} */
   const asked = [];
   const next = (/** @type {string} */ question) => {
     assert.ok(left.length > 0, `no scripted answer for: ${question}`);
@@ -110,6 +122,10 @@ function script(answers) {
       asked.push({ kind: 'confirm', question });
       return next(question) === true;
     },
+    async askSecret(question) {
+      asked.push({ kind: 'secret', question });
+      return /** @type {string | undefined} */ (next(question));
+    },
   };
   return { asked, left, prompt };
 }
@@ -119,6 +135,8 @@ async function inSite(body, config = SITE) {
   const dir = mkdtempSync(join(tmpdir(), 'coffer-setup-test-'));
   try {
     writeFileSync(join(dir, 'coffer.yaml'), config);
+    writeFileSync(join(dir, 'package.json'), '{}\n');
+    writeFileSync(join(dir, 'package-lock.json'), '{}\n');
     await body(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -131,6 +149,7 @@ const read = (dir) => readFileSync(join(dir, 'coffer.yaml'), 'utf8');
 /** @param {string} dir The content and the time of the last change of every file. */
 const snapshot = (dir) =>
   readdirSync(dir, { recursive: true, encoding: 'utf8' })
+    .filter((name) => !/^\.git(?:[\\/]|$)/.test(name) && statSync(join(dir, name)).isFile())
     .sort()
     .map((name) => [name, statSync(join(dir, name)).mtimeMs, readFileSync(join(dir, name), 'utf8')]);
 
@@ -168,7 +187,7 @@ test('setup writes the address and the block, shows each change and keeps the co
     });
     assert.match(result.out, /https:\/\/example\.org -> https:\/\/blog\.example\.net/);
     assert.match(result.out, /strategy: cloudflare-pages\n\s+project: my-blog\n/);
-    assert.deepEqual(asked.map((entry) => entry.kind), ['ask', 'confirm', 'ask', 'ask', 'confirm']);
+    assert.deepEqual(asked.map((entry) => entry.kind), ['ask', 'confirm', 'ask', 'ask', 'confirm', 'confirm']);
     assert.equal(asked[0]?.fallback, undefined, 'the placeholder is no default');
     assert.equal(asked[3]?.fallback, 'main');
     assert.deepEqual(changes(), []);
@@ -176,8 +195,8 @@ test('setup writes the address and the block, shows each change and keeps the co
 
 test('a setting that is not the default is written', () =>
   inSite(async (dir) => {
-    const { prompt } = script([ADDRESS, true, 'my-blog', 'live', true]);
-    const result = await setup(dir, { runner: fakeRunner().runner, prompt });
+    const { prompt } = script([ADDRESS, true, 'my-blog', 'live', true, true]);
+    const result = await setup(dir, { runner: fakeRunner({ branch: 'live' }).runner, prompt });
     assert.equal(result.code, 0, result.err);
     assert.match(read(dir), /project: my-blog\n {6}branch: live\n/);
   }));
@@ -185,7 +204,7 @@ test('a setting that is not the default is written', () =>
 test('an address that is already there is offered as the default', () =>
   inSite(
     async (dir) => {
-      const { prompt, asked } = script(['', 'my-blog', '', true]);
+      const { prompt, asked } = script(['', 'my-blog', '', true, true]);
       const result = await setup(dir, { runner: fakeRunner().runner, prompt });
       assert.equal(result.code, 0, result.err);
       assert.equal(asked[0]?.fallback, ADDRESS);
@@ -230,19 +249,19 @@ for (const [name, state, message] of /** @type {const} */ ([
 test('without a repository, git init and a private repository are offered', () =>
   inSite(async (dir) => {
     const world = fakeRunner({ repository: false });
-    const { prompt, asked, left } = script([...FIRST_RUN, true, true]);
+    const { prompt, asked, left } = script([ADDRESS, true, 'my-blog', '', true, true, true, true]);
     const result = await setup(dir, { runner: world.runner, prompt });
     assert.equal(result.code, 0, result.err);
     assert.deepEqual(left, []);
     assert.deepEqual(world.changes(), ['git init --initial-branch=main', CREATE]);
-    assert.match(asked.at(-1)?.question ?? '', /private/);
+    assert.match(asked.at(-2)?.question ?? '', /private/);
     assert.ok(!world.calls.some((line) => line.includes('--public')));
   }));
 
 test('without a remote only the private repository is offered', () =>
   inSite(async (dir) => {
     const world = fakeRunner({ remotes: {} });
-    const result = await setup(dir, { runner: world.runner, prompt: script([true]).prompt });
+    const result = await setup(dir, { runner: world.runner, prompt: script([true, true]).prompt });
     assert.equal(result.code, 0, result.err);
     assert.deepEqual(world.changes(), [CREATE]);
   }, READY));
@@ -295,7 +314,7 @@ test('the placeholder address and a bad address are refused and asked again', ()
     assert.equal(read(dir), SITE);
     assert.equal(left.length, 2, 'three refusals end the setup');
 
-    const second = script(['https://example.org', ADDRESS, true, 'my-blog', '', true]);
+    const second = script(['https://example.org', ADDRESS, true, 'my-blog', '', true, true]);
     const result = await setup(dir, { runner: fakeRunner().runner, prompt: second.prompt });
     assert.equal(result.code, 0, result.err);
     assert.match(result.err, /https:\/\/example\.org is a placeholder/);
@@ -304,7 +323,7 @@ test('the placeholder address and a bad address are refused and asked again', ()
 
 test('a setting that the strategy refuses is asked again', () =>
   inSite(async (dir) => {
-    const { prompt, left } = script([ADDRESS, true, '', 'My Blog', 'my-blog', '', true]);
+    const { prompt, left } = script([ADDRESS, true, '', 'My Blog', 'my-blog', '', true, true]);
     const result = await setup(dir, { runner: fakeRunner().runner, prompt });
     assert.equal(result.code, 0, result.err);
     assert.deepEqual(left, []);
@@ -322,10 +341,10 @@ test('a closed input stops the setup', () =>
 test('only a bad setting of an existing block is asked, and other keys and comments stay', () =>
   inSite(
     async (dir) => {
-      const { prompt, asked } = script(['my-blog', true]);
+      const { prompt, asked } = script(['my-blog', true, true]);
       const result = await setup(dir, { runner: fakeRunner().runner, prompt });
       assert.equal(result.code, 0, result.err);
-      assert.equal(asked.length, 2);
+      assert.equal(asked.length, 3);
       assert.match(read(dir), /project: my-blog # the name\n {6}apiTokenEnv: PAGES_TOKEN # renamed\n/);
     },
     `${SITE.replace('https://example.org', ADDRESS)}    deploy:
@@ -360,7 +379,7 @@ test('another problem of the configuration is reported before any command', () =
 test('CR LF line endings and sequences without indentation stay', () => {
   const config = 'sites:\r\n- id: blog\r\n  baseUrl: https://blog.example.net\r\n  title: Blog\r\n';
   return inSite(async (dir) => {
-    const result = await setup(dir, { runner: fakeRunner().runner, prompt: script(['', 'my-blog', '', true]).prompt });
+    const result = await setup(dir, { runner: fakeRunner().runner, prompt: script(['', 'my-blog', '', true, true]).prompt });
     assert.equal(result.code, 0, result.err);
     assert.equal(read(dir), `${config}  deploy:\r\n    strategy: cloudflare-pages\r\n    project: my-blog\r\n`);
   }, config);
@@ -374,7 +393,7 @@ for (const [name, written, more] of /** @type {const} */ ([
   test(`${name} in place of a setting is replaced`, () => {
     const config = `${SITE.replace('https://example.org', ADDRESS).replace('title: Blog', 'title: &t The Blog')}${more}${BLOCK.replace('my-blog', `${written} # the name`)}`;
     return inSite(async (dir) => {
-      const result = await setup(dir, { runner: fakeRunner().runner, prompt: script(['my-blog', true]).prompt });
+      const result = await setup(dir, { runner: fakeRunner().runner, prompt: script(['my-blog', true, true]).prompt });
       assert.equal(result.code, 0, result.err);
       assert.equal(read(dir), config.replace(`${written} # the name`, 'my-blog # the name'));
       assert.equal(loadConfig({ configPath: join(dir, 'coffer.yaml') }).sites[0]?.deploy?.project, 'my-blog');
@@ -389,7 +408,7 @@ test('an alias that gives a good setting stays when another setting is repaired'
       branch: [a]
 `;
   return inSite(async (dir) => {
-    const result = await setup(dir, { runner: fakeRunner().runner, prompt: script(['live', true]).prompt });
+    const result = await setup(dir, { runner: fakeRunner({ branch: 'live' }).runner, prompt: script(['live', true, true]).prompt });
     assert.equal(result.code, 0, result.err);
     assert.equal(read(dir), config.replace('branch: [a]', 'branch: live'));
   }, config);
@@ -403,7 +422,7 @@ for (const [name, empty, expected] of /** @type {const} */ ([
   test(`a comment ${name} stays`, () => {
     const start = SITE.replace('https://example.org', ADDRESS);
     return inSite(async (dir) => {
-      const result = await setup(dir, { runner: fakeRunner().runner, prompt: script(['', 'my-blog', '', true]).prompt });
+      const result = await setup(dir, { runner: fakeRunner().runner, prompt: script(['', 'my-blog', '', true, true]).prompt });
       assert.equal(result.code, 0, result.err);
       assert.equal(read(dir), `${start}${expected}`);
     }, `${start}${empty}`);
@@ -481,6 +500,7 @@ test('setup of the strategy runs last, with the settings, the environment and th
     assert.deepEqual(seen[0]?.settings, { strategy: 'made-up', bucket: 'pail' });
     assert.equal(seen[0]?.env, env);
     assert.equal(seen[0]?.runner, runner);
+    assert.equal(/** @type {import('../src/deploy/strategy.js').SetupContext} */ (seen[0]).dir, dir);
   }));
 
 test('a failing setup of the strategy exits 1', () =>
@@ -523,7 +543,7 @@ test('--site chooses among several sites', () => {
     assert.match(open.err, /--site.*blog, shop/);
     const unknown = await setup(dir, { runner: fakeRunner().runner, prompt: script([]).prompt }, ['--site', 'nope']);
     assert.equal(unknown.code, 2);
-    const result = await setup(dir, { runner: fakeRunner().runner, prompt: script(['', 'my-shop', '', true]).prompt }, ['--site=shop']);
+    const result = await setup(dir, { runner: fakeRunner().runner, prompt: script(['', 'my-shop', '', true, true]).prompt }, ['--site=shop']);
     assert.equal(result.code, 0, result.err);
     const sites = loadConfig({ configPath: join(dir, 'coffer.yaml') }).sites;
     assert.equal(sites[0]?.deploy, undefined);

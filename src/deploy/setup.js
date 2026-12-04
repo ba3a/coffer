@@ -1,38 +1,32 @@
 // `coffer deploy setup`: asks for what a deployment needs, writes it into
-// coffer.yaml and makes sure that the site has a repository on GitHub. It shows
-// every change and asks before it makes it.
+// coffer.yaml, makes sure that the site has a repository on GitHub, lets the
+// strategy set up its host and publishes. It shows every change and asks before
+// it makes it.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { isAlias, isCollection, isMap, isNode, isScalar, isSeq, parseDocument, stringify, visit } from 'yaml';
 
 import { ConfigError, findConfigFile, loadConfig, normalizeConfig, parseBaseUrl } from '../config.js';
 import { PLACEHOLDER_URL } from '../init/command.js';
 import { terminalPrompt } from './prompt.js';
-import { DEFAULT_BRANCH } from './workflows.js';
+import { publish } from './publish.js';
+import { commandsIn, confirmed, declined, SetupError } from './setup-shared.js';
+import { DEFAULT_BRANCH, workflowFiles, writeWorkflows } from './workflows.js';
 
 /** @typedef {import('./strategy.js').DeployStrategy} DeployStrategy */
 /** @typedef {import('./strategy.js').StrategyRegistry} StrategyRegistry */
 /** @typedef {import('./strategy.js').CommandRunner} CommandRunner */
 /** @typedef {import('./prompt.js').Prompt} Prompt */
+/** @typedef {import('./setup-shared.js').Commands} Commands */
 /** @typedef {Record<string, unknown>} Mapping */
-/** @typedef {{ configPath?: string, site?: string, strategy?: string }} SetupOptions */
+/** @typedef {{ configPath?: string, site?: string, strategy?: string, replaceSecrets?: boolean }} SetupOptions */
 
 /** How often a question is asked while its answer is refused. */
 const ATTEMPTS = 3;
 
 const GITHUB_URL_RE = /^(?:(?:https?|ssh|git):\/\/(?:[^@/]*@)?(?:ssh\.|www\.)?github\.com(?::\d+)?\/|(?:[^@/:]+@)?github\.com:)/i;
-
-/** Ends the setup; the message is for the user. */
-class SetupError extends Error {
-  /** @param {string} message @param {1 | 2} [code] */
-  constructor(message, code = 1) {
-    super(message);
-    this.code = code;
-  }
-}
-
-const declined = () => new SetupError('stopped without a yes. Nothing further was changed.');
 
 /**
  * @param {string[]} args Arguments after `deploy setup`.
@@ -41,10 +35,14 @@ const declined = () => new SetupError('stopped without a yes. Nothing further wa
 export function parseSetupArgs(args) {
   /** @type {SetupOptions} */
   const options = {};
-  /** @type {Record<string, keyof SetupOptions>} */
+  /** @type {Record<string, 'configPath' | 'site' | 'strategy'>} */
   const valued = { '--config': 'configPath', '--site': 'site', '--strategy': 'strategy' };
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
+    if (arg === '--replace-secrets') {
+      options.replaceSecrets = true;
+      continue;
+    }
     const [flag, inline] = arg.startsWith('--') && arg.includes('=')
       ? [arg.slice(0, arg.indexOf('=')), arg.slice(arg.indexOf('=') + 1)]
       : [arg, undefined];
@@ -193,14 +191,6 @@ function replaceValue({ document, source }, map, key, value) {
 }
 
 /**
- * @param {Prompt} prompt
- * @param {string} question
- */
-async function confirmed(prompt, question) {
-  if (!(await prompt.confirm(question))) throw declined();
-}
-
-/**
  * Asks until the answer is accepted.
  *
  * @template T
@@ -335,29 +325,6 @@ async function setBlock(target, strategy, prompt, io) {
   return values;
 }
 
-/**
- * @param {CommandRunner} runner
- * @param {string} dir
- */
-function commandsIn(runner, dir) {
-  /** @param {string} command @param {string[]} args */
-  const call = (command, args) =>
-    // The messages of git are read, so they must not be translated.
-    runner(command, args, { cwd: dir, capture: true, env: { GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' } });
-  /** @param {string} command @param {string[]} args @param {import('../run-command.js').RunResult} result */
-  const failure = (command, args, result) =>
-    new SetupError(`${command} ${args.join(' ')} failed:\n${(result.error ?? `${result.stdout}${result.stderr}`).trimEnd()}`);
-  /** @param {string} command @param {string[]} args */
-  const must = async (command, args) => {
-    const result = await call(command, args);
-    if (result.code !== 0) throw failure(command, args, result);
-    return result.stdout;
-  };
-  return { call, failure, must };
-}
-
-/** @typedef {ReturnType<typeof commandsIn>} Commands */
-
 /** @param {Commands} commands */
 async function checkTools({ call }) {
   const git = await call('git', ['--version']);
@@ -375,13 +342,14 @@ async function checkTools({ call }) {
 
 /**
  * @param {Commands} commands
- * @returns {Promise<{ exists: boolean, remote: boolean }>} Whether the folder has a repository and a GitHub remote.
+ * @returns {Promise<{ exists: boolean, remote: string | undefined }>} Whether the
+ *   folder has a repository, and the name of its GitHub remote.
  */
 async function inspectRepository({ call, failure, must }) {
   const args = ['rev-parse', '--show-prefix'];
   const found = await call('git', args);
   if (found.code !== 0) {
-    if (found.stderr.includes('not a git repository')) return { exists: false, remote: false };
+    if (found.stderr.includes('not a git repository')) return { exists: false, remote: undefined };
     throw failure('git', args, found);
   }
   if (found.stdout.trim() !== '') {
@@ -391,19 +359,22 @@ async function inspectRepository({ call, failure, must }) {
     .split('\n')
     .map((line) => line.trim().split(/\s+/))
     .filter(([name]) => name !== '');
-  if (remotes.some(([, url]) => GITHUB_URL_RE.test(url ?? ''))) return { exists: true, remote: true };
+  const github = remotes.filter(([, url]) => GITHUB_URL_RE.test(url ?? '')).map(([name]) => name);
+  const remote = github.includes('origin') ? 'origin' : github[0];
+  if (remote !== undefined) return { exists: true, remote };
   if (remotes.some(([name]) => name === 'origin')) {
     throw new SetupError('the remote "origin" is not on GitHub. Rename it (git remote rename origin <name>) and run the setup again.');
   }
-  return { exists: true, remote: false };
+  return { exists: true, remote: undefined };
 }
 
 /**
  * @param {Commands} commands
- * @param {{ exists: boolean, remote: boolean }} repository
+ * @param {{ exists: boolean, remote: string | undefined }} repository
  * @param {string} branch
  * @param {Prompt} prompt
  * @param {import('../cli.js').Io} io
+ * @returns {Promise<string>} The name of the GitHub remote.
  */
 async function makeRepository({ must }, repository, branch, prompt, io) {
   if (!repository.exists) {
@@ -418,6 +389,29 @@ async function makeRepository({ must }, repository, branch, prompt, io) {
     await confirmed(prompt, 'Create a private repository on GitHub, named after this folder?');
     io.out(await must('gh', args));
   }
+  return repository.remote ?? 'origin';
+}
+
+/**
+ * Writes the workflows of every site with a deploy block, after a yes.
+ *
+ * @param {string} dir
+ * @param {import('../config.js').SiteConfig[]} sites
+ * @param {StrategyRegistry} registry
+ * @param {Prompt} prompt
+ * @param {import('../cli.js').Io} io
+ */
+async function setWorkflows(dir, sites, registry, prompt, io) {
+  const files = workflowFiles(sites, registry);
+  const planned = writeWorkflows(dir, files, { dryRun: true });
+  for (const { path, status, reason } of planned) {
+    if (status === 'kept') io.err(`warning: ${path} stays as it is: ${reason}.\n`);
+  }
+  const changes = planned.filter(({ status }) => status === 'created' || status === 'updated');
+  if (changes.length === 0) return;
+  io.out(changes.map(({ path, status }) => `Change: ${status === 'created' ? 'write' : 'update'} ${path}\n`).join(''));
+  await confirmed(prompt, 'Write the workflows?');
+  writeWorkflows(dir, files);
 }
 
 /**
@@ -428,10 +422,12 @@ async function makeRepository({ must }, repository, branch, prompt, io) {
  * @param {CommandRunner} outside.runner
  * @param {Record<string, string | undefined>} outside.env
  * @param {Prompt} [outside.prompt] Without one, the terminal is asked.
+ * @param {(milliseconds: number) => Promise<unknown>} [outside.wait] Pauses while GitHub starts a run.
+ * @param {(site: import('../config.js').SiteConfig) => Promise<number>} outside.verify The check of `coffer deploy verify`.
  * @param {NodeJS.ReadableStream & { isTTY?: boolean }} [outside.stdin]
  * @returns {Promise<number>} 0 on success, 1 on a failure or without a yes, 2 for a usage error.
  */
-export async function runSetup(args, io, { registry, runner, env, prompt, stdin = process.stdin }) {
+export async function runSetup(args, io, { registry, runner, env, prompt, wait = sleep, verify, stdin = process.stdin }) {
   const parsed = parseSetupArgs(args);
   if ('error' in parsed) {
     io.err(`coffer: ${parsed.error}\n`);
@@ -454,20 +450,43 @@ export async function runSetup(args, io, { registry, runner, env, prompt, stdin 
     const strategy = registry[name];
 
     // What cannot work is found before the first question.
-    const commands = commandsIn(runner, dirname(target.file));
+    const dir = dirname(target.file);
+    const commands = commandsIn(runner, dir);
     await checkTools(commands);
     const repository = await inspectRepository(commands);
 
     await setAddress(target, asking, io);
     const values = await setBlock(target, strategy, asking, io);
     const branch = typeof values.branch === 'string' ? values.branch : DEFAULT_BRANCH;
-    await makeRepository(commands, repository, branch, asking, io);
+    const remote = await makeRepository(commands, repository, branch, asking, io);
 
     const config = loadConfig({ configPath: target.file, registry });
-    const settings = /** @type {import('./strategy.js').DeployConfig} */ (config.sites[target.index].deploy);
-    await strategy.setup?.({ settings, env, runner });
-    io.out(`${target.site.id}: the deployment setup is done.\n`);
-    return 0;
+    const site = config.sites[target.index];
+    const settings = /** @type {import('./strategy.js').DeployConfig} */ (site.deploy);
+    await strategy.setup?.({
+      settings,
+      env,
+      runner,
+      dir,
+      io,
+      prompt: asking,
+      replaceSecrets: parsed.replaceSecrets ?? false,
+      writeWorkflows: () => setWorkflows(dir, config.sites, registry, asking, io),
+    });
+    const code = await publish({
+      commands,
+      dir,
+      configFile: target.file,
+      site: site.id,
+      remote,
+      branch,
+      prompt: asking,
+      io,
+      wait,
+      verify: () => verify(site),
+    });
+    if (code === 0) io.out(`${site.id}: the deployment setup is done.\n`);
+    return code;
   } catch (error) {
     if (error instanceof ConfigError) {
       io.err(`${error.errors.join('\n')}\n`);

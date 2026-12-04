@@ -1,5 +1,6 @@
 // Deployment to Cloudflare Pages. Every default of this strategy lives here.
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
@@ -23,6 +24,13 @@ const DEFAULTS = Object.freeze({
   apiTokenEnv: WRANGLER_ENV.apiToken,
   accountIdEnv: WRANGLER_ENV.accountId,
 });
+
+const TOKEN_HELP =
+  'In the Cloudflare dashboard, open "My Profile", then "API Tokens", and create a custom token with the permission "Account, Cloudflare Pages, Edit" and no other permission.';
+const ACCOUNT_HELP = 'Copy the Account ID from the "Workers & Pages" page of the Cloudflare dashboard.';
+
+/** How often a credential is asked for while the answer cannot be one. */
+const ATTEMPTS = 3;
 
 const HEADERS_FILE = '_headers';
 const CACHE_PATH = `/${BUILD_INFO_FILE_NAME}`;
@@ -109,12 +117,12 @@ function requirements(settings = {}) {
     {
       kind: 'env',
       name: String(apiTokenEnv),
-      help: 'In the Cloudflare dashboard, open "My Profile", then "API Tokens", and create a custom token with the permission "Account, Cloudflare Pages, Edit" and no other permission. Put the token in this variable.',
+      help: `${TOKEN_HELP} Put the token in this variable.`,
     },
     {
       kind: 'env',
       name: String(accountIdEnv),
-      help: 'Copy the Account ID from the "Workers & Pages" page of the Cloudflare dashboard. Put it in this variable.',
+      help: `${ACCOUNT_HELP} Put it in this variable.`,
     },
   ];
 }
@@ -145,27 +153,182 @@ async function prepare(siteDir) {
   await writeFile(file, `${before}${CACHE_RULE}`);
 }
 
+/**
+ * @param {string[]} secrets Read when a text is cleaned, so they may be added later.
+ * @returns {(text: string) => string} Replaces every secret in a text with `***`.
+ */
+function redactor(secrets) {
+  return (text) => secrets.reduce((safe, secret) => (secret === '' ? safe : safe.replaceAll(secret, '***')), text);
+}
+
+/** @param {import('../run-command.js').RunResult} result @returns {string} What a command printed. */
+const outputOf = (result) => stripVTControlCharacters(`${result.stdout}\n${result.stderr}`).trim();
+
+/**
+ * @param {string} name What failed.
+ * @param {import('../run-command.js').RunResult} result
+ */
+const failureOf = (name, result) =>
+  `${name} failed${result.error ? `: ${result.error}` : ''}\n${outputOf(result)}`.trimEnd();
+
+/** @param {string[]} args Arguments of wrangler. @returns {string[]} Arguments of npx. */
+const wranglerArgs = (args) => ['--yes', `wrangler@${WRANGLER_VERSION}`, ...args];
+
+/**
+ * @param {string} token
+ * @param {string} accountId
+ */
+const wranglerEnv = (token, accountId) => ({ [WRANGLER_ENV.apiToken]: token, [WRANGLER_ENV.accountId]: accountId });
+
+/**
+ * @param {import('./strategy.js').SetupContext} context
+ * @returns {Promise<Set<string>>} The names of the secrets of the repository, in capitals.
+ */
+async function storedSecrets({ runner, dir }) {
+  const result = await runner('gh', ['secret', 'list', '--json', 'name'], { cwd: dir, capture: true });
+  if (result.code !== 0) throw new Error(failureOf('gh secret list', result));
+  const list = /** @type {{ name: string }[]} */ (JSON.parse(result.stdout));
+  return new Set(list.map(({ name }) => name.toUpperCase()));
+}
+
+/**
+ * @param {import('./strategy.js').SetupContext} context
+ * @param {string} question
+ * @returns {Promise<string>}
+ */
+async function askCredential({ prompt, io }, question) {
+  for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
+    const answer = await prompt.askSecret(question);
+    if (answer === undefined) break;
+    const value = answer.trim();
+    if (value !== '' && !/\s/.test(value)) return value;
+    // The answer is not repeated: it may hold most of a credential.
+    io.err('A value without spaces is needed.\n');
+  }
+  throw new Error('no usable value was given. Nothing further was changed.');
+}
+
+/**
+ * Makes the Pages project unless the account has it.
+ *
+ * @param {import('./strategy.js').SetupContext} context
+ * @param {Record<string, string>} credentials The environment of wrangler.
+ */
+async function ensureProject({ settings, runner, prompt, io }, credentials) {
+  const { project, branch } = /** @type {Record<string, string>} */ (settings);
+  // In an empty folder, so that wrangler neither reads nor leaves anything in the site.
+  const work = await mkdtemp(join(tmpdir(), 'coffer-pages-'));
+  try {
+    /** @param {string[]} args */
+    const wrangler = async (args) => {
+      const result = await runner('npx', wranglerArgs(args), { cwd: work, capture: true, env: credentials });
+      if (result.code !== 0) throw new Error(failureOf('wrangler', result));
+      return result;
+    };
+    const listed = await wrangler(['pages', 'project', 'list', '--json']);
+    // Notices may stand around the list.
+    const json = /^\[(?:\]|\r?\n[\s\S]*?^\])/m.exec(stripVTControlCharacters(listed.stdout))?.[0];
+    if (json === undefined) throw new Error(`wrangler gave no list of projects\n${outputOf(listed)}`.trimEnd());
+    const projects = /** @type {Record<string, unknown>[]} */ (JSON.parse(json));
+    if (projects.some((entry) => entry['Project Name'] === project)) return;
+
+    io.out(`Change at Cloudflare: make the Pages project "${project}" with the production branch "${branch}".\n`);
+    const create = ['pages', 'project', 'create', project, '--production-branch', branch];
+    if (!(await prompt.confirm('Make the project?'))) {
+      throw new Error(`stopped without a yes. Nothing further was changed. To make the project yourself: npx wrangler@${WRANGLER_VERSION} ${create.join(' ')}`);
+    }
+    // Without --force, wrangler may make a Worker instead of a Pages project.
+    await wrangler([...create, '--force']);
+    io.out(`Made the Pages project "${project}".\n`);
+  } finally {
+    await rm(work, { recursive: true, force: true, maxRetries: 3 }).catch(() => {
+      io.err(`warning: cannot remove the temporary folder ${work}\n`);
+    });
+  }
+}
+
+/**
+ * Makes the Pages project, stores the credentials as secrets of the repository
+ * and writes the workflows. A credential goes only into the environment of
+ * wrangler and into the standard input of gh.
+ *
+ * @param {import('./strategy.js').SetupContext} context
+ * @param {string[]} secrets Collects the credentials, to keep them out of messages.
+ */
+async function setUp(context, secrets) {
+  const { settings, env, runner, dir, io, prompt, replaceSecrets } = context;
+  const { apiTokenEnv, accountIdEnv } = /** @type {Record<string, string>} */ (settings);
+  const credentials = [
+    { name: apiTokenEnv, label: 'Cloudflare API token', help: TOKEN_HELP },
+    { name: accountIdEnv, label: 'Cloudflare account ID', help: ACCOUNT_HELP },
+  ];
+  const stored = await storedSecrets(context);
+  const names = credentials.map(({ name }) => name).filter((name) => replaceSecrets || !stored.has(name.toUpperCase()));
+
+  if (names.length === 0 && credentials.some(({ name }) => !env[name])) {
+    // The secrets are stored only after the project exists, so nothing needs to be asked.
+    io.out(
+      `The secrets ${apiTokenEnv} and ${accountIdEnv} are stored on GitHub. The Pages project is not checked: set both environment variables to check it, or use --replace-secrets to give new values.\n`,
+    );
+  } else {
+    /** @type {Map<string, string>} */
+    const values = new Map();
+    for (const { name, label, help } of credentials) {
+      let value = env[name] ?? '';
+      if (value === '') {
+        io.out(`${help}\n`);
+        value = await askCredential(context, `${label} (the input is hidden; or stop and set ${name})`);
+      } else {
+        io.out(`Using the ${label} from the variable ${name}.\n`);
+      }
+      secrets.push(value);
+      values.set(name, value);
+    }
+    await ensureProject(context, wranglerEnv(values.get(apiTokenEnv) ?? '', values.get(accountIdEnv) ?? ''));
+    if (names.length > 0) {
+      io.out(`Change at GitHub: store these secrets of the repository: ${names.join(', ')}\n`);
+      if (!(await prompt.confirm('Store the secrets?'))) {
+        throw new Error(`stopped without a yes. Nothing further was changed. To store them yourself: ${names.map((name) => `gh secret set ${name}`).join(' and ')}`);
+      }
+      for (const name of names) {
+        const result = await runner('gh', ['secret', 'set', name], { cwd: dir, capture: true, input: values.get(name) });
+        if (result.code !== 0) throw new Error(failureOf(`gh secret set ${name}`, result));
+        io.out(`Stored the secret ${name}.\n`);
+      }
+    }
+  }
+  await context.writeWorkflows();
+}
+
+/** @type {NonNullable<DeployStrategy['setup']>} */
+async function setup(context) {
+  /** @type {string[]} */
+  const secrets = [];
+  try {
+    await setUp(context, secrets);
+  } catch (error) {
+    // A command or the system may repeat a credential in its message.
+    throw new Error(redactor(secrets)(error instanceof Error ? error.message : String(error)));
+  }
+}
+
 /** @type {DeployStrategy['deploy']} */
 async function deploy(siteDir, { settings, env, runner }) {
   const { project, branch, apiTokenEnv, accountIdEnv } = /** @type {Record<string, string>} */ (settings);
   const token = env[apiTokenEnv] ?? '';
   const accountId = env[accountIdEnv] ?? '';
   // wrangler may repeat a credential, for example the account ID in an address of its API.
-  const redact = (/** @type {string} */ text) =>
-    [token, accountId].reduce((safe, secret) => (secret === '' ? safe : safe.replaceAll(secret, '***')), text);
+  const redact = redactor([token, accountId]);
 
-  const args = ['--yes', `wrangler@${WRANGLER_VERSION}`, 'pages', 'deploy', basename(siteDir)];
+  const args = wranglerArgs(['pages', 'deploy', basename(siteDir)]);
   // From the parent folder, so that wrangler leaves nothing in the uploaded one.
   const result = await runner('npx', [...args, '--project-name', project, '--branch', branch], {
     cwd: dirname(siteDir),
     capture: true,
-    env: { [WRANGLER_ENV.apiToken]: token, [WRANGLER_ENV.accountId]: accountId },
+    env: wranglerEnv(token, accountId),
   });
-  const output = stripVTControlCharacters(`${result.stdout}\n${result.stderr}`).trim();
-  if (result.code !== 0) {
-    throw new Error(redact(`wrangler failed${result.error ? `: ${result.error}` : ''}\n${output}`.trimEnd()));
-  }
-  const address = /Take a peek over at\s+(https:\/\/[a-z0-9.-]+\.pages\.dev)/i.exec(output)?.[1];
+  if (result.code !== 0) throw new Error(redact(failureOf('wrangler', result)));
+  const address = /Take a peek over at\s+(https:\/\/[a-z0-9.-]+\.pages\.dev)/i.exec(outputOf(result))?.[1];
   return address ?? `https://${project}.pages.dev`;
 }
 
@@ -188,6 +351,7 @@ export const cloudflarePages = Object.freeze({
   settings: SETTINGS,
   validate,
   requirements,
+  setup,
   prepare,
   deploy,
   workflow,

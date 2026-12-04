@@ -38,9 +38,8 @@
  */
 
 /**
- * @typedef {import('../run-command.js').RunOptions & { input?: string }} CommandOptions
- *   `input` is written to the standard input of the child: the way to hand over
- *   a secret without an argument or a file.
+ * @typedef {import('../run-command.js').RunOptions} CommandOptions
+ *   `input` is the way to hand over a secret without an argument or a file.
  */
 
 /** @typedef {(command: string, args: string[], options: CommandOptions) => Promise<import('../run-command.js').RunResult>} CommandRunner */
@@ -53,6 +52,22 @@
  * @property {DeployConfig} settings The `deploy` block of the site.
  * @property {Record<string, string | undefined>} env The environment that credentials are read from.
  * @property {CommandRunner} runner Runs external commands.
+ */
+
+/**
+ * What the setup of a strategy works with, once coffer.yaml and the GitHub
+ * repository are ready. The strategy shows each change and makes it only after a yes.
+ *
+ * @typedef {DeployContext & {
+ *   dir: string,
+ *   io: import('../cli.js').Io,
+ *   prompt: import('./prompt.js').Prompt,
+ *   replaceSecrets: boolean,
+ *   writeWorkflows: () => Promise<void>,
+ * }} SetupContext
+ *   `dir` is the folder of the site. `replaceSecrets` asks for new values of
+ *   secrets that are stored. `writeWorkflows` writes the CI workflows of the
+ *   sites, after a yes.
  */
 
 /**
@@ -71,7 +86,7 @@
  * @property {SettingQuestion[]} settings What `coffer deploy setup` asks for, in order.
  * @property {(settings: Record<string, unknown>) => SettingsResult} validate Checks the block without its `strategy` key.
  * @property {(settings?: Record<string, unknown>) => Requirement[]} requirements Without settings, the defaults apply.
- * @property {(context: DeployContext) => Promise<void>} [setup] Creates the target and what it needs. Safe to run again.
+ * @property {(context: SetupContext) => Promise<void>} [setup] Creates the target, stores the CI secrets and writes the workflows. Safe to run again; throws an Error with a message, free of secrets, when it cannot or gets no yes.
  * @property {(siteDir: string) => Promise<void>} prepare Changes a copy of the built site for the host. Runs no command.
  * @property {(siteDir: string, context: DeployContext) => Promise<string>} deploy Uploads and returns the address; throws an Error with a message, free of secrets, when it cannot.
  * @property {(context: WorkflowContext) => Record<string, unknown>[]} [workflow] The CI steps that are specific to the host. They follow the build.

@@ -12,8 +12,8 @@ export const REFRESH_CRON = '17 * * * *';
 export const DEFAULT_BRANCH = 'main';
 
 const FOLDER = '.github/workflows';
-const DEPLOY_PATH = `${FOLDER}/deploy.yml`;
-const REFRESH_PATH = `${FOLDER}/refresh.yml`;
+export const DEPLOY_PATH = `${FOLDER}/deploy.yml`;
+export const REFRESH_PATH = `${FOLDER}/refresh.yml`;
 
 const MARKER_RE = /^# Written by coffer, which updates this file only while it is unchanged\. sha256:([0-9a-f]{64})$/;
 
@@ -149,9 +149,10 @@ const statOf = (path) => lstatSync(path, { throwIfNoEntry: false });
 /**
  * @param {string} root
  * @param {WorkflowFile} file
+ * @param {boolean} dryRun
  * @returns {WriteResult}
  */
-function writeWorkflow(root, { path, content }) {
+function writeWorkflow(root, { path, content }, dryRun) {
   const kept = (/** @type {string} */ reason) => ({ path, status: /** @type {const} */ ('kept'), reason });
   const segments = path.split('/');
   const target = join(root, ...segments);
@@ -164,6 +165,7 @@ function writeWorkflow(root, { path, content }) {
 
   const present = statOf(target);
   if (!present) {
+    if (dryRun) return { path, status: 'created' };
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, content, { flag: 'wx' });
     return { path, status: 'created' };
@@ -175,6 +177,7 @@ function writeWorkflow(root, { path, content }) {
   const marker = MARKER_RE.exec(text.slice(0, end));
   if (!marker || marker[1] !== hashOf(text.slice(end + 1))) return kept('it was changed or not written by coffer');
   if (text === content) return { path, status: 'unchanged' };
+  if (dryRun) return { path, status: 'updated' };
   // Replaced in one step, so that a failure leaves the old file whole.
   const temporary = `${target}.${process.pid}.tmp`;
   try {
@@ -191,9 +194,10 @@ function writeWorkflow(root, { path, content }) {
  *
  * @param {string} dir The folder of the site, which is the root of its repository.
  * @param {WorkflowFile[]} files
+ * @param {{ dryRun?: boolean }} [options] `dryRun` says what would happen and writes nothing.
  * @returns {WriteResult[]} One per file, in the same order.
  */
-export function writeWorkflows(dir, files) {
+export function writeWorkflows(dir, files, { dryRun = false } = {}) {
   const root = resolve(dir);
-  return files.map((file) => writeWorkflow(root, file));
+  return files.map((file) => writeWorkflow(root, file, dryRun));
 }

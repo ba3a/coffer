@@ -80,13 +80,15 @@ Commands:
                   exits 1 on a failure, without a deploy block or with the
                   placeholder address https://example.org, 2 for a usage error)
   deploy setup    Ask for the address and the deploy block of a site, write
-                  them into coffer.yaml, and check git, gh and the GitHub
-                  remote; offers git init and a private repository
-                  (--site <id> [needed when there are several sites and not
-                  exactly one has a deploy block], --strategy <name>,
-                  --config <path>; shows each change and asks first; needs a
-                  terminal; exits 1 on a failure or without a yes, 2 for a
-                  usage error, see docs/deploy.md)
+                  them into coffer.yaml, check git, gh and the GitHub remote
+                  (offers git init and a private repository), set up the host,
+                  its secrets and the workflows, commit, push, wait for the
+                  first run and verify it (--site <id> [needed when there are
+                  several sites and not exactly one has a deploy block],
+                  --strategy <name>, --replace-secrets, --config <path>; shows
+                  each change and asks first; needs a terminal; exits 1 on a
+                  failure or without a yes, 2 for a usage error, see
+                  docs/deploy.md)
   docs fetch      Fetch the documentation sources of the tool projects
                   (git repositories into the cache, folders in place) and
                   print the commit of each; exits 1 if any cannot be fetched
@@ -134,7 +136,7 @@ Run "coffer help" to see this message again.
  * @property {{ cwd?: string }} [hooks] Replaces the folder `hooks` starts from.
  * @property {{ write?: import('./init/command.js').WriteContent }} [init] Replaces how `init` fills a file, so that a test can make it fail.
  * @property {{ cwd?: string, run?: import('./run-command.js').Runner, nodeVersion?: string }} [write] Replaces the folder, the child processes and the Node.js version of `write`.
- * @property {{ registry?: import('./deploy/strategy.js').StrategyRegistry, runner?: import('./deploy/strategy.js').CommandRunner, env?: Record<string, string | undefined>, prompt?: import('./deploy/prompt.js').Prompt }} [deploy] Replaces the strategies, the external commands, the environment and the questions of `deploy`.
+ * @property {{ registry?: import('./deploy/strategy.js').StrategyRegistry, runner?: import('./deploy/strategy.js').CommandRunner, env?: Record<string, string | undefined>, prompt?: import('./deploy/prompt.js').Prompt, wait?: (milliseconds: number) => Promise<unknown> }} [deploy] Replaces the strategies, the external commands, the environment, the questions and the pauses of `deploy`.
  * @property {NodeJS.ReadableStream & { isTTY?: boolean }} [stdin] Replaces the standard input that `hooks run pre-push` reads the refs of the push from, and that `deploy setup` asks on.
  */
 

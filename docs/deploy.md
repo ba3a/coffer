@@ -1,6 +1,6 @@
 # Deployment
 
-Deployment is optional. A site says how it is deployed in the `deploy` block of its [configuration](configuration.md). Without the block, nothing deploys and nothing else changes. [`coffer deploy setup`](#coffer-deploy-setup) writes it for you. With it, [`coffer deploy`](#coffer-deploy) uploads a finished build, and [`coffer deploy verify`](#coffer-deploy-verify) checks the deployed site.
+Deployment is optional. A site says how it is deployed in the `deploy` block of its [configuration](configuration.md). Without the block, nothing deploys and nothing else changes. [`coffer deploy setup`](#coffer-deploy-setup) writes it for you and sets up the deployment. With it, [`coffer deploy`](#coffer-deploy) uploads a finished build, and [`coffer deploy verify`](#coffer-deploy-verify) checks the deployed site.
 
 ```yaml
 deploy:
@@ -15,15 +15,16 @@ A bad block is a configuration error. Every problem is listed with its key path,
 ## `coffer deploy setup`
 
 ```
-coffer deploy setup [--site <id>] [--strategy <name>] [--config <path>]
+coffer deploy setup [--site <id>] [--strategy <name>] [--replace-secrets] [--config <path>]
 ```
 
-The command asks for what a deployment needs, writes it into [`coffer.yaml`](configuration.md) and makes sure that the site has a repository on GitHub. It shows each change and makes it only after you answer `y` or `yes`. It needs a terminal, [git](https://git-scm.com) and the [GitHub CLI](https://cli.github.com) `gh`, signed in with `gh auth login`.
+The command asks for what a deployment needs, writes it into [`coffer.yaml`](configuration.md), makes sure that the site has a repository on GitHub, sets up the host and the [workflows](#github-workflows), pushes the site and checks the first deployment. It shows each change and makes it only after you answer `y` or `yes`. Only `npm install` for a missing lock file runs without a question. It needs a terminal, [git](https://git-scm.com) and the [GitHub CLI](https://cli.github.com) `gh`, signed in with `gh auth login`.
 
 | Option              | Meaning |
 | ------------------- | ------- |
 | `--site <id>`       | The site to set up. It may be left out when there is one site, or exactly one with a `deploy` block. |
 | `--strategy <name>` | The strategy. Without it, that of the block, else `cloudflare-pages`. |
+| `--replace-secrets` | Ask for new values of the secrets that are already stored on GitHub, or take them from the environment. |
 | `--config <path>`   | The [configuration](configuration.md). Without it coffer looks for `coffer.yaml` in the working directory and its parents. |
 
 The command does these steps:
@@ -33,6 +34,15 @@ The command does these steps:
 3. It asks for the settings of the strategy. For Cloudflare Pages these are the project and the branch. It writes the `deploy` block, without the values that are defaults. Comments and other keys of the file stay.
 4. Without a repository, it offers `git init`, with the branch of the block as the first branch.
 5. Without a GitHub remote, it offers `gh repo create --private --source . --remote origin`. The repository is named after the folder. coffer never makes a public one.
+6. The strategy sets up the host and stores its secrets on GitHub. See [Cloudflare Pages](#setup).
+7. It writes the [workflows](#github-workflows).
+8. It runs `npm install` if there is no `package-lock.json`.
+9. It lists what it will commit, then commits and pushes the branch of the block. The repository must be on that branch.
+10. It waits for the run of `deploy.yml` with `gh run watch`, then runs the check of [`coffer deploy verify`](#coffer-deploy-verify). `gh run watch` does not work when `gh` is signed in with a fine-grained token.
+
+The first commit of a repository holds every file that `.gitignore` allows. Read the list before you answer: a file with a secret must not be in it. Later, the commit holds only changes of `coffer.yaml`, `package.json`, `package-lock.json`, `.nvmrc`, `.gitignore`, `.gitattributes`, the two workflows and the scripts `write` and `bootstrap-deploy`. If other changes are staged, the command stops. `write.sh` and `bootstrap-deploy.sh` are committed as executable.
+
+If you do not answer yes to the commit or the push, the files stay and the command prints the commands to do it yourself.
 
 A change writes the whole of `coffer.yaml` again. The indentation width, the place of list items, the padding inside brackets and the line endings follow the file. The layout of other lines can still change; their values do not:
 
@@ -41,16 +51,14 @@ A change writes the whole of `coffer.yaml` again. The indentation width, the pla
 - Spaces before a comment or a value become one space, and several blank lines become one.
 - A folded (`>`) text, a string over several lines and a bracketed list over several lines are joined into longer lines.
 
-It commits and pushes nothing.
-
 When you do not answer yes, the command stops and changes nothing further. Changes that you confirmed before stay. While an answer is refused, the question is asked again, three times in total.
 
-You can run it again. It does not ask for what is already set: with a `deploy` block, an address that is not the placeholder and valid settings, it only repairs what is missing, such as the remote. To change a value, edit `coffer.yaml`. With `--strategy` and another strategy than that of the block, it asks for the new settings and replaces the block.
+You can run it again. It does not ask for what is already set: with a `deploy` block, an address that is not the placeholder and valid settings, it only repairs what is missing, such as the remote, a secret, a workflow or a push. When nothing is missing, it changes nothing. It waits for a run only after a push; to deploy again without a change, run `gh workflow run deploy.yml`. To change a value, edit `coffer.yaml`. With `--strategy` and another strategy than that of the block, it asks for the new settings and replaces the block.
 
 | Exit code | Meaning |
 | --------- | ------- |
-| 0         | The setup is done. |
-| 1         | There is no terminal, git or `gh` is not ready, the configuration or the repository cannot be used, you did not answer yes, or a command failed. |
+| 0         | The setup is done. After a push, the run succeeded and the site passed the check. |
+| 1         | There is no terminal, git or `gh` is not ready, the configuration or the repository cannot be used, you did not answer yes, a command failed, the deployment run failed or did not appear, or the site did not pass the check. |
 | 2         | A usage error: an unknown option, site or strategy, a missing value, or no `--site` when it is needed. |
 
 ## `coffer deploy`
@@ -126,7 +134,7 @@ The command sends no request for a site without a `deploy` block, or with the ad
 
 ## GitHub workflows
 
-coffer can generate two workflows for the sites that have a `deploy` block. No command writes them yet.
+[`coffer deploy setup`](#coffer-deploy-setup) writes two workflows for the sites that have a `deploy` block.
 
 They expect a repository on GitHub with the site at its root: `coffer.yaml`, a `package.json` with a `build` script, a committed `package-lock.json` and `.nvmrc`, as [`coffer init`](init.md) and [`coffer write`](init.md#the-launchers) leave them. One pair serves all sites, so their blocks must name the same `branch`. A strategy without that setting uses `main`.
 
@@ -189,7 +197,20 @@ The copy of the build changes in two ways:
 
 coffer then runs `npx --yes wrangler@4.171.0 pages deploy` with the project and the branch. [wrangler](https://developers.cloudflare.com/workers/wrangler/) is the tool of Cloudflare; `npx` downloads this release when it is missing. wrangler gets the token and the account ID as `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in its environment, whatever the names of your variables are. They are never arguments, and coffer replaces them with `***` in the output of a failed upload.
 
-The Pages project must exist. Make it once in the "Workers & Pages" page of the Cloudflare dashboard. The address that the command prints is the one wrangler reports, or `https://<project>.pages.dev`.
+The Pages project must exist; [`coffer deploy setup`](#setup) makes it. The address that the command prints is the one wrangler reports, or `https://<project>.pages.dev`.
+
+### Setup
+
+[`coffer deploy setup`](#coffer-deploy-setup) does this for Cloudflare Pages:
+
+1. It reads the names of the repository secrets with `gh secret list`.
+2. It takes the API token and the account ID from the variables of `apiTokenEnv` and `accountIdEnv`. For a variable that is not set, it says how to get the value and asks for it. What you type is not shown. You make the token yourself.
+3. If the account has no Pages project of that name, it makes one with `wrangler pages project create`, with `branch` as the production branch.
+4. It stores each missing secret with `gh secret set <NAME>`. A secret has the name of its variable.
+
+The token and the account ID go only to wrangler, in its environment, and to `gh secret set`, through its standard input. coffer writes them to no file and passes them in no argument. In messages it prints `***` for them.
+
+A stored secret stays; `--replace-secrets` replaces both. When both secrets are stored and a variable is not set, the command asks for nothing and does not check the project. To make a deleted project again, set both variables and run the setup.
 
 ### What you need
 

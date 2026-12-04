@@ -118,8 +118,11 @@ async function runVerify(site, io, http) {
  * @returns {Promise<number>} 0 on success, 1 on a failure, 2 for a usage error.
  */
 export async function runDeploy(args, io, services = {}) {
-  const { registry = STRATEGIES, runner = defaultRunner, env = process.env, prompt } = services.deploy ?? {};
-  if (args[0] === 'setup') return runSetup(args.slice(1), io, { registry, runner, env, prompt, stdin: services.stdin });
+  const { registry = STRATEGIES, runner = defaultRunner, env = process.env, prompt, wait } = services.deploy ?? {};
+  if (args[0] === 'setup') {
+    const verify = (/** @type {SiteConfig} */ site) => runVerify(site, io, services.http);
+    return runSetup(args.slice(1), io, { registry, runner, env, prompt, wait, verify, stdin: services.stdin });
+  }
   const verify = args[0] === 'verify';
   const command = verify ? 'coffer deploy verify' : 'coffer deploy';
   const parsed = parseDeployArgs(verify ? args.slice(1) : args, verify);

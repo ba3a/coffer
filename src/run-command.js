@@ -14,6 +14,7 @@ import { findExecutable } from './docs/sources.js';
  * @property {string} cwd
  * @property {boolean} [capture] Collects the output; otherwise the child uses the terminal of coffer.
  * @property {Record<string, string>} [env] Added to the environment of the process.
+ * @property {string} [input] Written to the standard input of the child, which is then closed.
  */
 
 /**
@@ -53,7 +54,7 @@ export function resolveProgram(program, args, system = {}) {
 }
 
 /** @type {Runner} */
-export function runCommand(program, args, { cwd, capture = false, env }) {
+export function runCommand(program, args, { cwd, capture = false, env, input }) {
   return new Promise((resolve) => {
     let stdout = '';
     let stderr = '';
@@ -67,7 +68,11 @@ export function runCommand(program, args, { cwd, capture = false, env }) {
       child = spawn(found.command, found.args, {
         cwd,
         env: { ...process.env, ...env },
-        stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit',
+        stdio: [
+          input !== undefined ? 'pipe' : capture ? 'ignore' : 'inherit',
+          capture ? 'pipe' : 'inherit',
+          capture ? 'pipe' : 'inherit',
+        ],
       });
     } catch (error) {
       failed(error);
@@ -84,6 +89,8 @@ export function runCommand(program, args, { cwd, capture = false, env }) {
       process.off('SIGINT', wait);
       process.off('SIGTERM', forward);
     };
+    // A child that ends without reading says why with its exit code.
+    child.stdin?.on('error', () => {}).end(input);
     child.stdout?.setEncoding('utf8').on('data', (chunk) => (stdout += chunk));
     child.stderr?.setEncoding('utf8').on('data', (chunk) => (stderr += chunk));
     child.on('error', (error) => {
