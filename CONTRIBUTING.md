@@ -43,6 +43,23 @@ The test suite takes several minutes, because it builds sites and processes imag
 
 `.github/workflows/ci.yml` runs `npm ci` and `npm test` on Linux and on Windows for every push and pull request, with the Node.js version named in `.nvmrc`. Both systems must be green before a change is merged.
 
+A separate `installer` job tests on both systems that a new site installs and works. `npm test` does not run it, because it needs the network. It runs `npm ci` and then:
+
+```
+node test/installer/run.js pack
+```
+
+The tag of an unreleased version does not exist, so the mode `pack` tests the code of the checkout. In a temporary directory, the script:
+
+1. Packs the checkout with `npm pack`.
+2. Runs `coffer init` from the package into an empty directory.
+3. Checks that the new `package.json` pins the version of the checkout, then points the dependency at the package file.
+4. Runs `npm install`, `npm run build` and `npm run check`.
+5. Records the site in a new git repository, without `package-lock.json`. Runs `write.cmd` or `write.sh` with `--check-only`. The launcher must commit the lock file in one revision and leave a clean working tree.
+6. Runs `init` again. It must exit 1 and change nothing.
+
+It exits 1 at the first failure. You can run it on your computer; it needs git and the network.
+
 The workflow expects `package-lock.json` to be committed in this repository, because `npm ci` and the dependency cache of the workflow read it. When you change a dependency in `package.json`, run `npm install` and commit the updated lock file with it.
 
 ## Style

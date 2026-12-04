@@ -1,4 +1,5 @@
-# Continuous integration: runs the whole test suite on Linux and on Windows.
+# Continuous integration: runs the whole test suite and the installer test on
+# Linux and on Windows.
 #
 # The workflow assumes that this directory is the root of its own repository.
 # It needs a committed package-lock.json next to package.json: `npm ci` and the
@@ -9,6 +10,9 @@
 #
 # `npm test` runs the unit tests, which include building the example site and
 # checking its output with `coffer check`, and then the type check.
+#
+# The `installer` job needs the network. It installs a new site from a package
+# of the checkout with test/installer/run.js, which `npm test` does not run.
 name: CI
 
 on:
@@ -48,3 +52,27 @@ jobs:
 
       - name: Test
         run: npm test
+
+  installer:
+    name: installer (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install a new site from a package of this checkout
+        run: node test/installer/run.js pack
