@@ -58,12 +58,12 @@ The file only helps if a scheduled job sees the version that is deployed now. A 
 ## `coffer rebuild-needed`
 
 ```
-coffer rebuild-needed --url https://example.org/build-info.json [--config <path>] [--site <id>] [--json]
+coffer rebuild-needed [--url <address>] [--config <path>] [--site <id>] [--json]
 ```
 
 | Option            | Meaning                                                                                                                                                                  |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--url <address>` | The address of the deployed `build-info.json`. Required. Only `http://` and `https://` addresses are fetched, and an address with a user name or password is refused.       |
+| `--url <address>` | The address of the deployed `build-info.json`. Without it, `build-info.json` below the `baseUrl` of the site. Needed while `baseUrl` is the placeholder `https://example.org` that [`coffer init`](init.md) writes without `--url`. Only `http://` and `https://` addresses are fetched, and an address with a user name or password is refused. |
 | `--config <path>` | The [configuration](configuration.md); the sources to compare are read from the projects it names. Without it coffer looks for `coffer.yaml` in the working directory and its parents. |
 | `--site <id>`     | The site the deployed file belongs to. Needed when the configuration has more than one site; with one site it may be left out.                                          |
 | `--json`          | Print the answer as JSON.                                                                                                                                                |
@@ -126,14 +126,14 @@ With `--json` the output is one object:
 | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 0    | The command gave an answer, `yes` or `no`. The exit code does not say which: read the output (the first line, or `needed` in the JSON).                                                                      |
 | 1    | The command could not give an answer: the configuration or a `project.yaml` is invalid, or a configured source could not be asked for its commit (the repository is unreachable, the branch or tag does not exist, git is missing, or git timed out). The message names the project and the repository. |
-| 2    | A usage error: an unknown or missing option, an address that cannot be used (not `http`/`https`, or with credentials), an unknown site, or no `--site` when the configuration has several.                 |
+| 2    | A usage error: an unknown option or a missing value, an address that cannot be used (not `http`/`https`, or with credentials), no `--url` while `baseUrl` is the placeholder, an unknown site, or no `--site` when the configuration has several. |
 
 A source that cannot be asked is deliberately not a `yes`: the build would fail on it too, so a scheduled job would only start a build that fails, over and over. The job should fail visibly instead, and the live site stays as it is. When the deployed file cannot be used the command does not ask the repositories at all, because the answer is `yes` whatever they say.
 
 ### In a scheduled job
 
 ```sh
-needed=$(npx coffer rebuild-needed --url https://example.org/build-info.json --json | node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(0, "utf8")).needed))')
+needed=$(npx coffer rebuild-needed --json | node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(0, "utf8")).needed))')
 if [ "$needed" = "true" ]; then
   # build and deploy
 fi

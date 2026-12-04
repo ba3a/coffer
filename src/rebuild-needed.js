@@ -1,6 +1,7 @@
-import { checkBuildInfoUrl, compareBuildInfo, fetchBuildInfo } from './build-info.js';
+import { BUILD_INFO_FILE_NAME, checkBuildInfoUrl, compareBuildInfo, fetchBuildInfo } from './build-info.js';
 import { loadProjects } from './content/projects.js';
 import { displayAddress, readRemoteCommits, redactUrl } from './docs/sources.js';
+import { PLACEHOLDER_URL } from './init/command.js';
 
 /**
  * `coffer rebuild-needed`: decides whether the deployed site is out of date.
@@ -39,7 +40,7 @@ export class RebuildUsageError extends Error {
 /**
  * @typedef {object} RebuildOptions
  * @property {import('./config.js').CofferConfig} config
- * @property {string} url Address of the deployed `build-info.json`.
+ * @property {string} [url] Address of the deployed `build-info.json` (default: that file below the `baseUrl` of the site).
  * @property {string} [site] Id of the site; may be left out when the configuration has one site.
  * @property {Date} [now] The moment to judge scheduled posts against (default the clock).
  * @property {import('./build-info.js').HttpOptions} [http] How the deployed file is fetched (limits; tests).
@@ -62,6 +63,18 @@ function pickSite(config, id) {
     throw new RebuildUsageError(`the configuration has ${config.sites.length} sites; choose one with --site <id> (known: ${known})`);
   }
   return config.sites[0];
+}
+
+/**
+ * @param {import('./config.js').SiteConfig} site
+ * @returns {string} The address of the `build-info.json` that the site serves.
+ * @throws {RebuildUsageError} When the site still has the placeholder address.
+ */
+function deployedAddress(site) {
+  if (site.baseUrl === PLACEHOLDER_URL) {
+    throw new RebuildUsageError(`site "${site.id}" has the placeholder address ${PLACEHOLDER_URL}; set its baseUrl to the address of the deployed site, or pass --url`);
+  }
+  return `${site.baseUrl}/${BUILD_INFO_FILE_NAME}`;
 }
 
 /**
@@ -101,7 +114,7 @@ function configuredSources(site) {
  */
 export async function rebuildNeeded({ config, url, site: siteId, now = new Date(), http, git }) {
   const site = pickSite(config, siteId);
-  const address = checkBuildInfoUrl(url);
+  const address = checkBuildInfoUrl(url ?? deployedAddress(site));
   if ('problem' in address) throw new RebuildUsageError(`--url ${address.problem}`);
   const shownUrl = redactUrl(address.url.href);
   /** @param {import('./build-info.js').Reason[]} reasons */

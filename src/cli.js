@@ -95,7 +95,9 @@ Commands:
                   and check for a scheduled post that is due; prints yes or
                   no and the reasons, and exits 0 either way (1 when a
                   source cannot be asked, 2 for a usage error)
-                  (--url <build-info.json address>, --config <path>,
+                  (--url <build-info.json address> [default: build-info.json
+                  below the baseUrl of the site; needed while that is the
+                  placeholder https://example.org], --config <path>,
                   --site <id> [needed when there are several sites], --json)
   config          Check coffer.yaml and list the configured sites
                   (--config <path> selects another file)
@@ -249,7 +251,7 @@ export function parseDocsFetchArgs(args) {
  * Reads the options of `coffer rebuild-needed`.
  *
  * @param {string[]} args
- * @returns {{ url: string, configPath?: string, site?: string, json: boolean } | { error: string }}
+ * @returns {{ url?: string, configPath?: string, site?: string, json: boolean } | { error: string }}
  */
 export function parseRebuildNeededArgs(args) {
   /** @type {{ url?: string, configPath?: string, site?: string, json: boolean }} */
@@ -272,8 +274,7 @@ export function parseRebuildNeededArgs(args) {
     if (inline === undefined) i += 1;
     options[valued[flag]] = value;
   }
-  if (options.url === undefined) return { error: '--url is required: the address of the deployed build-info.json' };
-  return { ...options, url: options.url };
+  return options;
 }
 
 /**

@@ -20,6 +20,10 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 - `coffer write` starts writing in a site folder: it runs `npm install` when needed, builds, checks and commits a new or changed `package-lock.json`, then opens the editor. `--check-only` stops before the editor. It never pushes. Documented in `docs/init.md`.
 - `coffer dev --edit --open` opens the editor link of the first site in the default browser once the servers start. If the browser cannot be opened, a warning is printed and the preview keeps running. Documented in `docs/editor.md`.
 
+### Changed
+
+- `--url` of `coffer rebuild-needed` is optional. Without it the command fetches `build-info.json` below the `baseUrl` of the site, so a scheduled job needs no address. It exits 2 without a request while `baseUrl` is the placeholder `https://example.org`. Documented in `docs/scheduling.md`.
+
 ## 0.4.0 - 2026-12-03
 
 ### Added

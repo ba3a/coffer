@@ -567,7 +567,8 @@ test('coffer rebuild-needed parses its options', () => {
     configPath: 'c.yaml',
     site: 'main',
   });
-  assert.deepEqual(parseRebuildNeededArgs([]), { error: '--url is required: the address of the deployed build-info.json' });
+  assert.deepEqual(parseRebuildNeededArgs([]), { json: false });
+  assert.deepEqual(parseRebuildNeededArgs(['--site', 'main']), { json: false, site: 'main' });
   assert.deepEqual(parseRebuildNeededArgs(['--url']), { error: '--url needs a value' });
   assert.deepEqual(parseRebuildNeededArgs(['--force']), { error: 'unexpected argument "--force"' });
   assert.deepEqual(parseRebuildNeededArgs(['https://user:SECRETPW@example.org/x']), { error: 'unexpected argument "https://example.org/x"' });
@@ -587,7 +588,6 @@ test('coffer rebuild-needed refuses addresses and options it cannot use with exi
       assert.ok(!result.err.includes('SECRETPW'));
       assert.equal(result.out, '');
     }
-    assert.equal((await runCli(['rebuild-needed', '--config', config])).code, 2);
     assert.equal((await runCli(['rebuild-needed', '--bogus'])).code, 2);
     const unknown = await runCli(['rebuild-needed', '--config', config, '--url', 'http://127.0.0.1:1/x', '--site', 'nope']);
     assert.equal(unknown.code, 2);
@@ -775,11 +775,70 @@ test('with several sites coffer rebuild-needed needs --site and compares only th
   });
 });
 
+/**
+ * A `fetch` that notes each address and answers with a build-info file that is up to date.
+ *
+ * @param {string[]} asked
+ * @returns {import('../src/build-info.js').HttpOptions}
+ */
+function recordingHttp(asked) {
+  return {
+    fetch: async (input) => {
+      asked.push(String(input));
+      return new Response(deployed({}), { headers: { 'content-type': 'application/json' } });
+    },
+  };
+}
+
+test('without --url coffer rebuild-needed fetches build-info.json of the chosen site, and --url overrides it', async () => {
+  const files = siteFiles(null);
+  files['coffer.yaml'] =
+    SITE_CONFIG +
+    ['  - id: second', '    baseUrl: https://second.example/notes/', '    lang: en', '    title: Second', '    description: Another site.', '    contentDir: content2', ''].join('\n');
+  files['content2/home.md'] = '---\ntitle: Second\n---\n\nAbout.\n';
+  await inSite(files, async (dir) => {
+    /** @type {string[]} */
+    const asked = [];
+    const ask = (/** @type {string[]} */ extra) => runCli(['rebuild-needed', '--config', join(dir, 'coffer.yaml'), '--json', ...extra], { http: recordingHttp(asked) });
+    for (const [extra, address] of /** @type {[string[], string][]} */ ([
+      [['--site', 'demo'], 'https://demo.example/build-info.json'],
+      [['--site', 'second'], 'https://second.example/notes/build-info.json'],
+      [['--site', 'second', '--url', 'https://other.example/b.json'], 'https://other.example/b.json'],
+    ])) {
+      asked.length = 0;
+      const result = await ask(extra);
+      assert.equal(result.code, 0, result.err);
+      assert.equal(JSON.parse(result.out).url, address);
+      assert.equal(asked.length, 1);
+      assert.ok(String(asked[0]).startsWith(address), asked[0]);
+    }
+  });
+});
+
+test('without --url coffer rebuild-needed refuses the placeholder address with exit code 2 and makes no request', async () => {
+  const files = siteFiles(null);
+  files['coffer.yaml'] = SITE_CONFIG.replace('https://demo.example', 'https://example.org/');
+  await inSite(files, async (dir) => {
+    const config = join(dir, 'coffer.yaml');
+    /** @type {string[]} */
+    const asked = [];
+    const refused = await runCli(['rebuild-needed', '--config', config], { http: recordingHttp(asked) });
+    assert.equal(refused.code, 2);
+    assert.equal(refused.out, '');
+    assert.equal(refused.err, 'coffer: site "demo" has the placeholder address https://example.org; set its baseUrl to the address of the deployed site, or pass --url\n');
+    assert.deepEqual(asked, []);
+    // An address given with --url is used, whatever the baseUrl says.
+    const given = await runCli(['rebuild-needed', '--config', config, '--url', 'https://demo.example/build-info.json'], { http: recordingHttp(asked) });
+    assert.deepEqual([given.code, given.out], [0, 'no\n']);
+    assert.equal(asked.length, 1);
+  });
+});
+
 test('the engine can be run as a program: rebuild-needed with a usage error exits 2', () => {
   const bin = fileURLToPath(new URL('../bin/coffer.js', import.meta.url));
-  const result = spawnSync(process.execPath, [bin, 'rebuild-needed'], { encoding: 'utf8' });
+  const result = spawnSync(process.execPath, [bin, 'rebuild-needed', '--url'], { encoding: 'utf8' });
   assert.equal(result.status, 2);
-  assert.match(result.stderr, /--url is required/);
+  assert.match(result.stderr, /--url needs a value/);
 });
 
 // --- The landing file ---------------------------------------------------------------------------
