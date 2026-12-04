@@ -47,6 +47,14 @@
  */
 
 /**
+ * What the CI steps of a site are made from.
+ *
+ * @typedef {object} WorkflowContext
+ * @property {string} site Id of the site.
+ * @property {DeployConfig} settings The `deploy` block of the site.
+ */
+
+/**
  * One way to deploy a site.
  *
  * @typedef {object} DeployStrategy
@@ -56,7 +64,7 @@
  * @property {(context: DeployContext) => Promise<void>} [setup] Creates the target and what it needs. Safe to run again.
  * @property {(siteDir: string) => Promise<void>} prepare Changes a copy of the built site for the host. Runs no command.
  * @property {(siteDir: string, context: DeployContext) => Promise<string>} deploy Uploads and returns the address; throws an Error with a message, free of secrets, when it cannot.
- * @property {(context: DeployContext) => Record<string, unknown>[]} [workflow] The CI steps that are specific to the host.
+ * @property {(context: WorkflowContext) => Record<string, unknown>[]} [workflow] The CI steps that are specific to the host. They follow the build.
  */
 
 /**

@@ -83,6 +83,40 @@ The command sends no request for a site without a `deploy` block, or with the ad
 | 1         | The site does not pass, there is no `deploy` block, the address is the placeholder or the configuration is invalid. |
 | 2         | A usage error: an unknown option, a missing value, an unknown site, or no `--site` when several sites have a block. |
 
+## GitHub workflows
+
+coffer can generate two workflows for the sites that have a `deploy` block. No command writes them yet.
+
+They expect a repository on GitHub with the site at its root: `coffer.yaml`, a `package.json` with a `build` script, a committed `package-lock.json` and `.nvmrc`, as [`coffer init`](init.md) and [`coffer write`](init.md#the-launchers) leave them. One pair serves all sites, so their blocks must name the same `branch`. A strategy without that setting uses `main`.
+
+### `.github/workflows/deploy.yml`
+
+It runs on a push to the branch, by hand and from `refresh.yml`. It checks out the newest revision of the branch, runs `npm ci` and `npm run build`, then the steps of the strategy for each site. `npm ci` installs the release that the site pins. Only one deployment runs at a time; a new run does not cancel it.
+
+For Cloudflare Pages, the step of a site runs `npx --no-install coffer deploy --site <id>`. It takes the token and the account ID from the repository secrets that have the names of `apiTokenEnv` and `accountIdEnv`.
+
+### `.github/workflows/refresh.yml`
+
+It runs every hour and by hand. Its `check` job gets no secrets. It runs `npm ci` and [`npx --no-install coffer rebuild-needed --site <id>`](scheduling.md#coffer-rebuild-needed) for each site. It calls `deploy.yml`, with the secrets, only when the first output line of a site is exactly `yes`. If a command fails, the job fails and nothing is deployed.
+
+The workflows pass only the variables of the `deploy` block. They do not fetch originals that are kept [outside git](media.md).
+
+### Your changes
+
+The first line of each file holds a hash of the rest. coffer updates a file only while the hash matches; line endings do not count. A file that you changed, or wrote yourself, stays as it is, and coffer reports it.
+
+### Limits of GitHub Actions
+
+These are the limits of GitHub on 4 December 2026. Check the [billing page](https://docs.github.com/en/billing/concepts/product-billing/github-actions) for the current ones.
+
+- In a public repository, the standard runners are free.
+- A private repository uses the monthly allowance of its owner. It is an amount of money: 12 USD on GitHub Free, 18 USD on GitHub Pro and Team. One minute on the standard Linux runner costs 0.006 USD, so 12 USD buys 2000 minutes.
+- GitHub rounds the time of each job up to a whole minute. The hourly check therefore uses at least 744 minutes (about 4.46 USD) in a month of 31 days, and twice that if it takes more than a minute. Deployments add to it.
+- When the allowance is used up, GitHub blocks further runs of an account without a payment method. With a payment method, it bills them, up to the budgets that you set.
+- To use less, change the schedule in `refresh.yml`. A changed file is yours: coffer no longer updates it. To stop the schedule, disable the workflow in the "Actions" tab. Do not delete the file, because coffer writes a missing file again.
+
+GitHub [runs schedules](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) only on the default branch, and it can delay or drop a run when its load is high. In a public repository, it disables a schedule after 60 days without repository activity. Enable the workflow again in the "Actions" tab.
+
 ## Cloudflare Pages
 
 ```yaml

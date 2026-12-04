@@ -163,5 +163,18 @@ async function deploy(siteDir, { settings, env, runner }) {
   return address ?? `https://${project}.pages.dev`;
 }
 
+/** @type {NonNullable<DeployStrategy['workflow']>} */
+function workflow({ site, settings }) {
+  const names = requirements(settings).filter((need) => need.kind === 'env').map((need) => need.name);
+  return [
+    {
+      name: `Deploy ${site}`,
+      run: `npx --no-install coffer deploy --site ${site}`,
+      // Each secret of the repository has the name of its variable.
+      env: Object.fromEntries(names.map((name) => [name, `\${{ secrets.${name} }}`])),
+    },
+  ];
+}
+
 /** @type {DeployStrategy} */
-export const cloudflarePages = Object.freeze({ name: 'cloudflare-pages', validate, requirements, prepare, deploy });
+export const cloudflarePages = Object.freeze({ name: 'cloudflare-pages', validate, requirements, prepare, deploy, workflow });
