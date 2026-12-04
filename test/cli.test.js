@@ -50,7 +50,7 @@ test('help prints usage and exits 0', async () => {
 
 test('help mentions the --edit flag of dev', async () => {
   const result = await runInProcess(['help']);
-  assert.match(result.out, /dev[\s\S]*--edit/);
+  assert.match(result.out, /dev[\s\S]*--edit[\s\S]*--open/);
 });
 
 test('an unknown command exits 1 with usage on stderr', async () => {

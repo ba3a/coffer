@@ -46,7 +46,9 @@ Commands:
                   included, each site on its own port, built into .cache/dev
                   (--config <path>, --port <number> for the first site
                   [default: ${DEFAULT_DEV_PORT}], --host <address>,
-                  --edit to serve the post editor, see docs/editor.md)
+                  --edit to serve the post editor, see docs/editor.md,
+                  --open with --edit to open the editor of the first site
+                  in the browser)
   new <blog> "Title"
                   Create {blogDir}/{slug}/index.md as a draft, with the front
                   matter filled in and a slug made from the title
@@ -94,7 +96,7 @@ Run "coffer help" to see this message again.
  * @typedef {object} Services
  * @property {import('./check/w3c.js').W3cOptions} [w3c] Replaces the network and the clock of `check --w3c`.
  * @property {Partial<Pick<import('./docs/sources.js').FetchOptions, 'exec' | 'timeoutMs' | 'env'>>} [docs] Replaces git, the time limit and the environment of `docs fetch`.
- * @property {{ signal?: AbortSignal, out?: string, watch?: boolean }} [dev] Lets a test stop `dev` (the signal), keep its build elsewhere (`out`) or not watch.
+ * @property {{ signal?: AbortSignal, out?: string, watch?: boolean, openUrl?: import('./open-url.js').Opener }} [dev] Lets a test stop `dev` (the signal), keep its build elsewhere (`out`), not watch or replace what `--open` opens the browser with.
  * @property {Date} [now] Replaces the clock of `new` and `rebuild-needed`.
  * @property {import('./build-info.js').HttpOptions} [http] Replaces the limits (and `fetch`) of `rebuild-needed`.
  * @property {Record<string, string | undefined>} [env] Replaces the environment that `media` and `hooks` read store credentials from (and `hooks` runs git in).
@@ -292,15 +294,19 @@ export function parseServeArgs(args) {
  * Reads the options of `coffer dev`.
  *
  * @param {string[]} args
- * @returns {{ configPath?: string, port: number, host?: string, edit?: boolean } | { error: string }}
+ * @returns {{ configPath?: string, port: number, host?: string, edit?: boolean, open?: boolean } | { error: string }}
  */
 export function parseDevArgs(args) {
-  /** @type {{ configPath?: string, port: number, host?: string, edit?: boolean }} */
+  /** @type {{ configPath?: string, port: number, host?: string, edit?: boolean, open?: boolean }} */
   const options = { port: DEFAULT_DEV_PORT };
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     if (arg === '--edit') {
       options.edit = true;
+      continue;
+    }
+    if (arg === '--open') {
+      options.open = true;
       continue;
     }
     const [flag, inline] = arg.startsWith('--') && arg.includes('=')
@@ -323,6 +329,7 @@ export function parseDevArgs(args) {
       options.port = Number(value);
     }
   }
+  if (options.open && !options.edit) return { error: '--open works only with --edit' };
   return options;
 }
 
@@ -381,6 +388,8 @@ const commands = {
         port: parsed.port,
         host: parsed.host,
         edit: parsed.edit,
+        open: parsed.open,
+        openUrl: services.dev?.openUrl,
         out: services.dev?.out,
         watch: services.dev?.watch,
         io,

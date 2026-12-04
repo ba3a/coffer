@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { run } from '../src/cli.js';
-import { describeBuildError, EVENTS_PATH, injectReloadScript, overlayPage, startDev } from '../src/dev.js';
+import { describeBuildError, EVENTS_PATH, injectReloadScript, localUrl, overlayPage, startDev } from '../src/dev.js';
 import { startServer } from '../src/serve.js';
 
 const NOW = new Date('2026-06-01T12:00:00Z');
@@ -410,6 +410,87 @@ test('coffer dev rejects bad options and a missing configuration', async () => {
   stderr.length = 0;
   assert.equal(await run(['dev', '--config', join(dir, 'missing.yaml')], io), 1);
   assert.match(stderr.join(''), /missing\.yaml: file not found/);
+});
+
+test('coffer dev --edit --open opens the editor link of the first site once', async () => {
+  /** @type {string[]} */
+  const opened = [];
+  const controller = new AbortController();
+  const io = { out: (/** @type {string} */ text) => stdout.push(text), err: (/** @type {string} */ text) => stderr.push(text) };
+  const finished = run(['dev', '--open', '--edit', '--config', join(dir, 'coffer.yaml'), '--port', '0'], io, {
+    dev: { signal: controller.signal, out: join(dir, 'preview'), watch: false, openUrl: (url) => { opened.push(url); } },
+  });
+  const until = Date.now() + 60000;
+  while (!stdout.join('').includes('Press Ctrl+C')) {
+    assert.ok(Date.now() < until, `no start in time: ${stdout.join('')}${stderr.join('')}`);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  controller.abort();
+  assert.equal(await finished, 0);
+  const link = /^pro editor: (\S+\?token=[\w-]{43})$/m.exec(stdout.join(''))?.[1];
+  assert.ok(link, stdout.join(''));
+  assert.deepEqual(opened, [link]);
+});
+
+test('without --open nothing is opened, and a rebuild does not open again', async () => {
+  /** @type {string[]} */
+  const opened = [];
+  const openUrl = (/** @type {string} */ url) => { opened.push(url); };
+  await start({ edit: true, watch: false, openUrl });
+  assert.equal(opened.length, 0);
+  await dev?.close();
+  const running = await start({ edit: true, open: true, watch: false, openUrl });
+  await running.rebuild();
+  assert.equal(opened.length, 1);
+});
+
+test('with a wildcard --host the opener gets a loopback address, once', async () => {
+  /** @type {string[]} */
+  const opened = [];
+  const running = await start({ edit: true, open: true, host: '0.0.0.0', watch: false, openUrl: (url) => { opened.push(url); } });
+  const token = /^pro editor: \S+\?token=([\w-]{43})$/m.exec(stdout.join(''))?.[1];
+  assert.ok(token, stdout.join(''));
+  const link = `http://127.0.0.1:${running.sites[0].port}/__coffer/edit/?token=${token}`;
+  assert.deepEqual(opened, [link]);
+  assert.ok((await fetch(link, { redirect: 'manual' })).status < 400);
+});
+
+test('the address for the browser of this computer is one that it can reach', () => {
+  assert.equal(localUrl(undefined, 4000), 'http://localhost:4000');
+  assert.equal(localUrl('0.0.0.0', 4000), 'http://127.0.0.1:4000');
+  assert.equal(localUrl('::', 4000), 'http://localhost:4000');
+  assert.equal(localUrl('[::]', 4000), 'http://localhost:4000');
+  assert.equal(localUrl('::1', 4000), 'http://[::1]:4000');
+  assert.equal(localUrl('192.168.1.5', 4000), 'http://192.168.1.5:4000');
+});
+
+test('a failing opener leaves the preview running and prints a warning', async () => {
+  const openers = [
+    () => { throw new Error('no browser here'); },
+    () => Promise.reject(new Error('no browser here')),
+  ];
+  for (const openUrl of openers) {
+    stderr.length = 0;
+    const running = await start({ edit: true, open: true, watch: false, openUrl });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.match(stderr.join(''), /^warning: cannot open the browser: no browser here/m);
+    assert.equal(running.phase(), 'ready');
+    assert.equal((await get(running.sites[0], '/devlog/live/')).status, 200);
+    await running.close();
+    dev = undefined;
+  }
+});
+
+test('coffer dev refuses --open without --edit', async () => {
+  /** @type {string[]} */
+  const opened = [];
+  const io = { out: (/** @type {string} */ text) => stdout.push(text), err: (/** @type {string} */ text) => stderr.push(text) };
+  const code = await run(['dev', '--open', '--config', join(dir, 'coffer.yaml'), '--port', '0'], io, {
+    dev: { openUrl: (url) => { opened.push(url); } },
+  });
+  assert.equal(code, 1);
+  assert.match(stderr.join(''), /--open works only with --edit/);
+  assert.deepEqual(opened, []);
 });
 
 test('the helpers escape errors and describe them', () => {

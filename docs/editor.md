@@ -7,7 +7,7 @@ The editor is part of [`coffer dev`](authoring.md#the-live-preview-coffer-dev). 
 ## Starting it
 
 ```
-coffer dev --edit [--config <path>] [--port <number>] [--host <address>]
+coffer dev --edit [--open] [--config <path>] [--port <number>] [--host <address>]
 ```
 
 Without `--edit` nothing changes. With it, the terminal prints one more line for each site:
@@ -17,7 +17,9 @@ workshop: http://localhost:4000/ (drafts and scheduled posts included)
 workshop editor: http://localhost:4000/__coffer/edit/?token=...
 ```
 
-Open the editor link. The token in it is new on every run. The browser keeps it in a cookie, and the address bar shows the link without it. Every editor page answers 403 without the cookie.
+Open the editor link, or add `--open` to the command: coffer then opens the editor link of the first site in your default browser when the servers start. `--open` works only with `--edit`. With `--host 0.0.0.0` or `--host ::`, the browser gets an address of this computer instead. If the browser cannot be opened, coffer prints a warning and keeps running.
+
+The token in the link is new on every run. The browser keeps it in a cookie, and the address bar shows the link without it. Every editor page answers 403 without the cookie.
 
 To use the editor from a phone or a tablet, for example to drop photos straight from it, start `coffer dev` with `--host 0.0.0.0` and open the link with the address of your computer. The terminal then prints `The editor accepts changes from any device on this network that has the link.` Share the link only with devices you trust.
 

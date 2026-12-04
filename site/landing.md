@@ -276,6 +276,9 @@ npx coffer dev --config example/coffer.yaml
 npx coffer dev --edit --config example/coffer.yaml
 # workshop editor: http://localhost:4000/__coffer/edit/?token=...
 
+# the same, and open that link in your browser
+npx coffer dev --edit --open --config example/coffer.yaml
+
 # your own site, in releases after 0.4.0; run it outside this clone
 # cd ..
 # npx --yes "git+https://github.com/ba3a/coffer.git#semver:*" init my-site
