@@ -24,6 +24,7 @@ import { ReportError, formatExactLocations } from './report.js';
 import { SearchError } from './search.js';
 import { DEFAULT_PORT, startServer } from './serve.js';
 import { readVersion } from './version.js';
+import { runWrite } from './write/command.js';
 
 export { readVersion };
 
@@ -36,6 +37,11 @@ Commands:
                   the files; writes nothing when a name is taken or the
                   directory belongs to a site, see docs/init.md; exits 1 when
                   it refuses or cannot write, 2 for a usage error)
+  write           Start writing in a site folder: run npm install if it is
+                  needed, build and check after a change of package-lock.json,
+                  commit that file, then run dev --edit --open (--check-only
+                  stops before dev; never pushes; exits 1 on a failure, 2 for
+                  a usage error, see docs/init.md)
   build           Build the sites into an output directory
                   (--config <path>, --out <dir> [default: ${DEFAULT_OUT_DIR}],
                   --drafts to include drafts and future posts, --now <date>)
@@ -102,6 +108,7 @@ Run "coffer help" to see this message again.
  * @property {Record<string, string | undefined>} [env] Replaces the environment that `media` and `hooks` read store credentials from (and `hooks` runs git in).
  * @property {{ cwd?: string }} [hooks] Replaces the folder `hooks` starts from.
  * @property {{ write?: import('./init/command.js').WriteContent }} [init] Replaces how `init` fills a file, so that a test can make it fail.
+ * @property {{ cwd?: string, run?: import('./run-command.js').Runner, nodeVersion?: string }} [write] Replaces the folder, the child processes and the Node.js version of `write`.
  * @property {NodeJS.ReadableStream & { isTTY?: boolean }} [stdin] Replaces the standard input that `hooks run pre-push` reads the refs of the push from.
  */
 
@@ -374,6 +381,7 @@ export function parseNewArgs(args) {
 /** @type {Record<string, Command>} */
 const commands = {
   init: (args, io, services) => runInit(args, io, services),
+  write: (args, io, services) => runWrite(args, io, services),
   dev: async (args, io, services) => {
     const parsed = parseDevArgs(args);
     if ('error' in parsed) {

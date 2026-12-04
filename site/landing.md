@@ -287,6 +287,8 @@ npx coffer dev --edit --open --config example/coffer.yaml
 # npm run build
 # npm run check
 # npx coffer dev --edit
+# or, after npm install: install what changed, then open the editor
+# npx coffer write
 
 # add coffer to a project you already have
 npm install git+https://github.com/ba3a/coffer.git#v0.4.0

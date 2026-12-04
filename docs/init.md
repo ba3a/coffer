@@ -75,6 +75,24 @@ npx coffer dev --edit
 
 See [The editor](editor.md). The Publish button needs a git repository with a remote.
 
+## `coffer write`
+
+```
+coffer write [--check-only]
+```
+
+Run it in the folder of a site, the one with `coffer.yaml`. In a new site, type `npx coffer write` after the first `npm install`. It does these steps:
+
+1. It checks the Node.js version and that git runs, and says what is missing.
+2. It runs `npm install` if `node_modules` is missing or does not match `package-lock.json` or the pin.
+3. If `package-lock.json` is new or differs from the last commit, it runs `build` and `check`. In a folder without a git repository, it runs them if this run installed.
+4. If both pass, it commits `package-lock.json` with the message `chore: Update the coffer lock file`. If the pin in `package.json` changed, that file is in the same commit. Other changes stay out, staged or not. Your git hooks run as for any commit.
+5. It runs `coffer dev --edit --open`. With `--check-only`, it stops before this step.
+
+It never pushes. The next Publish of the [editor](editor.md) pushes the commit. In a folder without a git repository, it commits nothing.
+
+It exits 1 when something is missing or `npm install`, `build`, `check` or git fails. After a failed `build` or `check`, nothing is committed. It exits 2 for an unknown argument. Otherwise it exits with the code of `dev`, or 0 with `--check-only`.
+
 ## The pin and how to update it
 
 `package.json` depends on one release:
