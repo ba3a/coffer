@@ -116,7 +116,9 @@ test('init into a missing directory writes the site, which builds and checks', a
     assert.equal(result.code, 0, result.err);
     assert.equal(result.err, '');
     assert.deepEqual(filesOf(dir), TARGETS);
-    for (const path of TARGETS) assert.ok(!readFileSync(join(dir, path), 'utf8').includes('\r'), `${path} has CR`);
+    for (const path of TARGETS.filter((target) => !target.endsWith('.cmd'))) {
+      assert.ok(!readFileSync(join(dir, path), 'utf8').includes('\r'), `${path} has CR`);
+    }
 
     const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
     assert.equal(manifest.dependencies.coffer, `git+https://github.com/ba3a/coffer.git#v${readVersion()}`);
@@ -127,7 +129,7 @@ test('init into a missing directory writes the site, which builds and checks', a
     assert.equal(site.lang, 'en');
     assert.equal(site.timezone, 'UTC');
 
-    const steps = ['cd ', 'npm install', 'npm run build', 'npm run check', 'npx coffer dev --edit'];
+    const steps = ['cd ', process.platform === 'win32' ? '.\\write.cmd' : 'sh write.sh'];
     const positions = steps.map((step) => result.out.indexOf(step));
     assert.ok(positions.every((position) => position >= 0), result.out);
     assert.deepEqual([...positions].sort((a, b) => a - b), positions);

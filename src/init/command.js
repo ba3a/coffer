@@ -148,10 +148,12 @@ export function writeSite(dir, files, write = writeFileSync) {
  * @returns {string} The commands that follow `init`.
  */
 function nextSteps(dir) {
-  const steps = ['npm install', 'npm run build', 'npm run check', 'npx coffer dev --edit'];
+  // `.\write.cmd` runs in the Command Prompt and in PowerShell; `sh` needs no executable bit.
+  const steps = [process.platform === 'win32' ? '.\\write.cmd' : 'sh write.sh'];
   // A backslash is quoted too: a POSIX shell on Windows removes an unquoted one.
   if (resolve(dir) !== process.cwd()) steps.unshift(/^[\w./:~-]+$/.test(dir) ? `cd ${dir}` : `cd "${dir}"`);
-  return `Next steps:\n${steps.map((step) => `  ${step}\n`).join('')}`;
+  const list = steps.map((step) => `  ${step}\n`).join('');
+  return `Next steps:\n${list}The launcher installs coffer when it is missing and opens the editor.\n`;
 }
 
 /** @param {unknown} error */

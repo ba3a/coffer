@@ -42,7 +42,11 @@ content/blog/start-here/index.md
 content/blog/tags.yaml
 content/home.md
 package.json
+write.cmd
+write.sh
 ```
+
+`write.cmd` and `write.sh` are the [launchers](#the-launchers). `write.cmd` has CR LF line endings; all other text files have LF. `init` makes `write.sh` executable, except on Windows, which has no executable bit. `sh write.sh` always works. To store the bit in git from Windows, run `git update-index --add --chmod=+x write.sh`.
 
 The configuration removes the [location and camera data](location-policy.md) of every photo. It has no deployment, analytics or media settings.
 
@@ -63,17 +67,34 @@ If a write fails, `init` removes only the files and directories that this run ma
 
 ## Next steps
 
-`init` prints them:
+`init` prints them. On Windows:
 
 ```
 cd my-site
-npm install
-npm run build
-npm run check
-npx coffer dev --edit
+.\write.cmd
 ```
 
-See [The editor](editor.md). The Publish button needs a git repository with a remote.
+On other systems:
+
+```
+cd my-site
+sh write.sh
+```
+
+To do the same by hand, run `npm install`, `npm run build`, `npm run check` and `npx coffer dev --edit`. See [The editor](editor.md). The Publish button needs a git repository with a remote.
+
+## The launchers
+
+A writer starts the editor with `write.cmd` (double-click it on Windows) or `sh write.sh`. Each script does only this:
+
+1. It changes to its own folder.
+2. It checks that `node` and `git` are on the `PATH`, and says what is missing and where to get it.
+3. It runs `npm install` if `node_modules/coffer` is missing.
+4. It runs [`coffer write`](#coffer-write) with its own arguments, and exits with its exit code.
+
+For example, `sh write.sh --check-only` stops before the editor. When `write.cmd` is started without arguments and fails, it waits for a key, so that the message stays on the screen. With arguments, it never waits.
+
+A site holds copies of the scripts, and a new release of coffer does not change them. Therefore the logic is in `coffer write`.
 
 ## `coffer write`
 
@@ -81,7 +102,7 @@ See [The editor](editor.md). The Publish button needs a git repository with a re
 coffer write [--check-only]
 ```
 
-Run it in the folder of a site, the one with `coffer.yaml`. In a new site, type `npx coffer write` after the first `npm install`. It does these steps:
+Run it in the folder of a site, the one with `coffer.yaml`. The launchers run it for you; after `npm install`, `npx coffer write` does the same. It does these steps:
 
 1. It checks the Node.js version and that git runs, and says what is missing.
 2. It runs `npm install` if `node_modules` is missing or does not match `package-lock.json` or the pin.

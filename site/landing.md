@@ -84,7 +84,7 @@ Miss one step, and a reader finds it before you do. coffer does these steps the 
 
 ## One setup. Then write, look and publish.
 
-After the one-time setup, you start the editor on your computer with one command and work in your browser.
+After the one-time setup, you start the editor on your computer with one command and work in your browser. In releases after 0.4.0, a new site includes a file that does this: on Windows, you double-click it.
 
 | Step | What happens | Safety net |
 |------|--------------|------------|
@@ -120,6 +120,7 @@ The editor uses Markdown: plain text with a few marks, such as `**bold**`. It is
 coffer is a static site engine. It turns a folder of Markdown and photos into plain files that any static host can serve: no server, no database, no JavaScript needed to read a page. The rest of this page is for the person who sets it up.
 
 - **A new site in one command.** In releases after 0.4.0, `coffer init` writes a site that builds at once and stays on its release until you change the pin.
+- **Writer launchers.** A new site has `write.cmd` and `write.sh`. They check for Node.js and git, run `npm install` if coffer is not installed, and run `coffer write`. It installs what changed, builds, checks and commits a new lock file, then opens the editor.
 - **Mistakes fail the build.** `coffer build` exits 0 only when every link, image and project reference resolves. A bad value is reported with `file:line:column`.
 - **The output is checked.** `coffer check` reads the finished files. It verifies links, anchors, preview metadata, feeds, the sitemap and the location policy of every image.
 - **Location and camera policy.** `location` is `strip`, `coarse` or `keep`, and `camera` is `strip` or `keep`. Both default to `strip`. When tags disagree, the strictest wins.
@@ -283,12 +284,12 @@ npx coffer dev --edit --open --config example/coffer.yaml
 # cd ..
 # npx --yes "git+https://github.com/ba3a/coffer.git#semver:*" init my-site
 # cd my-site
+# sh write.sh        # on Windows: double-click write.cmd
+# the launcher installs coffer and opens the editor; or step by step:
 # npm install
 # npm run build
 # npm run check
 # npx coffer dev --edit
-# or, after npm install: install what changed, then open the editor
-# npx coffer write
 
 # add coffer to a project you already have
 npm install git+https://github.com/ba3a/coffer.git#v0.4.0
@@ -313,7 +314,7 @@ workshop: 29 page(s), 12 feed(s), 22 image(s) checked, no failures
 
 ### Do I need to know how to code?
 
-Not to write. To set up the site, the publishing and the hosting, you need someone who is comfortable with a terminal and git. After that, you start the editor with one command and write in your browser.
+Not to write. To set up the site, the publishing and the hosting, you need someone who is comfortable with a terminal and git. After that, you start the editor with one command and write in your browser. In releases after 0.4.0, a new site has `write.cmd` and `write.sh` for this.
 
 ### Can I write from my phone?
 

@@ -28,6 +28,8 @@ const TARGETS = [
   'content/blog/tags.yaml',
   'content/home.md',
   'package.json',
+  'write.cmd',
+  'write.sh',
 ];
 
 /**
