@@ -277,7 +277,6 @@ function putBlock(target, block) {
  * @param {DeployStrategy} strategy
  * @param {Prompt} prompt
  * @param {import('../cli.js').Io} io
- * @returns {Promise<Mapping>} The settings of the block.
  */
 async function setBlock(target, strategy, prompt, io) {
   const { label, index, site, block } = target;
@@ -293,7 +292,7 @@ async function setBlock(target, strategy, prompt, io) {
     );
   }
   const pending = own ? asked.filter((setting) => found.some((problem) => problem.key === setting.key)) : asked;
-  if (own && written !== undefined && pending.length === 0) return previous;
+  if (own && written !== undefined && pending.length === 0) return;
 
   /** @type {Mapping} */
   const values = own ? { ...previous } : {};
@@ -322,7 +321,6 @@ async function setBlock(target, strategy, prompt, io) {
   await confirmed(prompt, 'Make this change?');
   putBlock(target, next);
   save(target);
-  return values;
 }
 
 /** @param {Commands} commands */
@@ -456,13 +454,14 @@ export async function runSetup(args, io, { registry, runner, env, prompt, wait =
     const repository = await inspectRepository(commands);
 
     await setAddress(target, asking, io);
-    const values = await setBlock(target, strategy, asking, io);
-    const branch = typeof values.branch === 'string' ? values.branch : DEFAULT_BRANCH;
-    const remote = await makeRepository(commands, repository, branch, asking, io);
+    await setBlock(target, strategy, asking, io);
 
+    // Loaded, the block holds the defaults of its strategy, the branch included.
     const config = loadConfig({ configPath: target.file, registry });
     const site = config.sites[target.index];
     const settings = /** @type {import('./strategy.js').DeployConfig} */ (site.deploy);
+    const branch = typeof settings.branch === 'string' ? settings.branch : DEFAULT_BRANCH;
+    const remote = await makeRepository(commands, repository, branch, asking, io);
     await strategy.setup?.({
       settings,
       env,
