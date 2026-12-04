@@ -7,7 +7,10 @@ import { CONFIG_FILE_NAME, ConfigError, normalizeConfig } from '../config.js';
 import { findRefusals } from './safety.js';
 import { renderTemplate } from './template.js';
 
-const DEFAULT_VALUES = { title: 'My blog', url: 'https://example.org', lang: 'en', timezone: 'UTC' };
+/** The `baseUrl` of a site made without `--url`. Nothing is deployed there. */
+export const PLACEHOLDER_URL = 'https://example.org';
+
+const DEFAULT_VALUES = { title: 'My blog', url: PLACEHOLDER_URL, lang: 'en', timezone: 'UTC' };
 
 /** @type {Record<string, keyof typeof DEFAULT_VALUES>} */
 const VALUED = { '--title': 'title', '--url': 'url', '--lang': 'lang', '--timezone': 'timezone' };

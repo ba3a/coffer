@@ -1,6 +1,6 @@
 # Deployment
 
-Deployment is optional. A site says how it is deployed in the `deploy` block of its [configuration](configuration.md). Without the block, nothing deploys and nothing else changes. With it, [`coffer deploy`](#coffer-deploy) uploads a finished build.
+Deployment is optional. A site says how it is deployed in the `deploy` block of its [configuration](configuration.md). Without the block, nothing deploys and nothing else changes. With it, [`coffer deploy`](#coffer-deploy) uploads a finished build, and [`coffer deploy verify`](#coffer-deploy-verify) checks the deployed site.
 
 ```yaml
 deploy:
@@ -44,6 +44,43 @@ The command does these steps:
 | --------- | ------- |
 | 0         | The site is deployed, or the dry run passed. |
 | 1         | Nothing is deployed because there is no `deploy` block, the configuration is invalid, the check failed or a variable is missing; or the upload failed. |
+| 2         | A usage error: an unknown option, a missing value, an unknown site, or no `--site` when several sites have a block. |
+
+## `coffer deploy verify`
+
+```
+coffer deploy verify [--site <id>] [--config <path>]
+```
+
+The command asks the deployed site whether it answers. It works the same with every strategy, needs no build and no credentials, and runs no external command.
+
+```console
+$ npx coffer deploy verify
+builtAt: 2026-12-04T09:30:00.000Z
+engineVersion: 0.4.0
+blog: https://blog.example.net passed the verification.
+```
+
+| Option            | Meaning |
+| ----------------- | ------- |
+| `--site <id>`     | The site to verify. It may be left out when exactly one site has a `deploy` block. |
+| `--config <path>` | The [configuration](configuration.md). Without it coffer looks for `coffer.yaml` in the working directory and its parents. |
+
+It fetches two addresses below the [`baseUrl`](configuration.md) of the site. The site passes when both are good:
+
+- The home page, `{baseUrl}/`, answers 200.
+- `{baseUrl}/build-info.json` answers 200 and has the [shape of a build-info file](scheduling.md#build-infojson). The command prints its `builtAt` and `engineVersion`.
+
+Both requests have the limits of [`coffer rebuild-needed`](scheduling.md#coffer-rebuild-needed): 15 seconds, at most 3 redirects, never from `https` to `http`, and at most 256 KiB of `build-info.json`.
+
+A `build-info.json` that is not served with [`Cache-Control: no-cache`](scheduling.md#caching) gives a warning. The site still passes.
+
+The command sends no request for a site without a `deploy` block, or with the address `https://example.org` that [`coffer init`](init.md) writes without `--url`.
+
+| Exit code | Meaning |
+| --------- | ------- |
+| 0         | The deployed site passes. |
+| 1         | The site does not pass, there is no `deploy` block, the address is the placeholder or the configuration is invalid. |
 | 2         | A usage error: an unknown option, a missing value, an unknown site, or no `--site` when several sites have a block. |
 
 ## Cloudflare Pages

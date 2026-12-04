@@ -1,4 +1,5 @@
 // `coffer deploy`: checks a finished build and hands a copy of it to the strategy of the site.
+// `coffer deploy verify` then asks the deployed site whether it answers.
 import { readdirSync } from 'node:fs';
 import { cp, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -7,8 +8,10 @@ import { join, relative, resolve, sep } from 'node:path';
 import { DEFAULT_OUT_DIR } from '../build.js';
 import { checkOutput } from '../check/index.js';
 import { ConfigError, loadConfig } from '../config.js';
+import { PLACEHOLDER_URL } from '../init/command.js';
 import { runCommand } from '../run-command.js';
 import { STRATEGIES } from './registry.js';
+import { verifyDeployment } from './verify.js';
 
 /** @typedef {import('../config.js').SiteConfig} SiteConfig */
 /** @typedef {import('./strategy.js').DeployConfig} DeployConfig */
@@ -18,19 +21,20 @@ const defaultRunner = (command, args, options) =>
   runCommand(/** @type {import('../run-command.js').Program} */ (command), args, options);
 
 /**
- * Reads the options of `coffer deploy`.
+ * Reads the options of `coffer deploy` and `coffer deploy verify`.
  *
  * @param {string[]} args
+ * @param {boolean} [verify] Whether they follow `verify`, which takes no `--out` or `--dry-run`.
  * @returns {{ configPath?: string, out?: string, site?: string, dryRun: boolean } | { error: string }}
  */
-export function parseDeployArgs(args) {
+export function parseDeployArgs(args, verify = false) {
   /** @type {{ configPath?: string, out?: string, site?: string, dryRun: boolean }} */
   const options = { dryRun: false };
   /** @type {Record<string, 'configPath' | 'out' | 'site'>} */
-  const valued = { '--config': 'configPath', '--out': 'out', '--site': 'site' };
+  const valued = { '--config': 'configPath', '--site': 'site', ...(verify ? {} : { '--out': 'out' }) };
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
-    if (arg === '--dry-run') {
+    if (arg === '--dry-run' && !verify) {
       options.dryRun = true;
       continue;
     }
@@ -52,9 +56,10 @@ export function parseDeployArgs(args) {
 /**
  * @param {SiteConfig[]} sites
  * @param {string | undefined} id The value of `--site`.
+ * @param {string} outcome What does not happen to a site without a block.
  * @returns {{ site: SiteConfig, deploy: DeployConfig } | { error: string, code: 1 | 2 }}
  */
-function chooseSite(sites, id) {
+function chooseSite(sites, id, outcome) {
   const names = (/** @type {SiteConfig[]} */ list) => list.map((site) => site.id).join(', ');
   const deployable = sites.filter((site) => site.deploy);
   let site;
@@ -68,7 +73,7 @@ function chooseSite(sites, id) {
   }
   if (!site?.deploy) {
     const which = site ? `site "${site.id}" has no deploy block` : 'no site has a deploy block';
-    return { error: `${which}, so nothing is deployed (see docs/deploy.md)`, code: 1 };
+    return { error: `${which}, so ${outcome} (see docs/deploy.md)`, code: 1 };
   }
   return { site, deploy: site.deploy };
 }
@@ -82,13 +87,38 @@ function listFiles(dir) {
 }
 
 /**
+ * @param {SiteConfig} site
+ * @param {import('../cli.js').Io} io
+ * @param {import('../build-info.js').HttpOptions} [http]
+ * @returns {Promise<number>} 0 when the deployed site passes, 1 when it does not.
+ */
+async function runVerify(site, io, http) {
+  if (site.baseUrl === PLACEHOLDER_URL) {
+    io.err(`coffer deploy verify: site "${site.id}" has the placeholder address ${PLACEHOLDER_URL}; set its baseUrl to the address of the deployed site.\n`);
+    return 1;
+  }
+  const { failures, warnings, build } = await verifyDeployment(site.baseUrl, http);
+  for (const warning of warnings) io.err(`warning: ${warning}\n`);
+  for (const failure of failures) io.err(`${failure}\n`);
+  if (build) io.out(`builtAt: ${build.builtAt}\nengineVersion: ${build.engineVersion}\n`);
+  if (failures.length > 0) {
+    io.err(`${site.id}: ${site.baseUrl} failed the verification.\n`);
+    return 1;
+  }
+  io.out(`${site.id}: ${site.baseUrl} passed the verification.\n`);
+  return 0;
+}
+
+/**
  * @param {string[]} args Arguments after `deploy`.
  * @param {import('../cli.js').Io} io
  * @param {import('../cli.js').Services} [services]
  * @returns {Promise<number>} 0 on success, 1 on a failure, 2 for a usage error.
  */
 export async function runDeploy(args, io, services = {}) {
-  const parsed = parseDeployArgs(args);
+  const verify = args[0] === 'verify';
+  const command = verify ? 'coffer deploy verify' : 'coffer deploy';
+  const parsed = parseDeployArgs(verify ? args.slice(1) : args, verify);
   if ('error' in parsed) {
     io.err(`coffer: ${parsed.error}\n`);
     return 2;
@@ -104,12 +134,13 @@ export async function runDeploy(args, io, services = {}) {
     io.err(`${error.errors.join('\n')}\n`);
     return 1;
   }
-  const chosen = chooseSite(config.sites, parsed.site);
+  const chosen = chooseSite(config.sites, parsed.site, verify ? 'there is nothing to verify' : 'nothing is deployed');
   if ('error' in chosen) {
-    io.err(`coffer deploy: ${chosen.error}\n`);
+    io.err(`${command}: ${chosen.error}\n`);
     return chosen.code;
   }
   const { site, deploy: settings } = chosen;
+  if (verify) return runVerify(site, io, services.http);
   // The configuration is only valid with a strategy of this registry.
   const strategy = /** @type {import('./strategy.js').DeployStrategy} */ (registry[settings.strategy]);
 

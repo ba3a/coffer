@@ -283,35 +283,40 @@ async function readBounded(response, maxBytes) {
   return body;
 }
 
+/** @typedef {{ ok: false, reason: string }} Unavailable */
+
+/** @param {string} text @returns {Unavailable} */
+const unavailable = (text) => ({ ok: false, reason: redactUrl(text) });
+
 /**
- * Fetches the deployed `build-info.json`. Only http and https addresses are
- * fetched, at most {@link MAX_REDIRECTS} redirects are followed (each to an
- * http or https address without credentials, and never from https down to
- * http), the body is bounded in size and the whole exchange in time. Any
- * answer that is not a usable file is a reason, never an exception.
+ * Requests an address and hands a 200 answer to `read`. Only http and https
+ * addresses are fetched, at most {@link MAX_REDIRECTS} redirects are followed
+ * (each to an http or https address without credentials, and never from https
+ * down to http) and the whole exchange, `read` included, is bounded in time.
+ * Any other answer is a reason, never an exception.
  *
+ * @template T
  * @param {string} address
- * @param {HttpOptions} [options]
- * @returns {Promise<{ ok: true, info: ReadBuildInfo } | { ok: false, reason: string }>}
+ * @param {string} accept The `Accept` header.
+ * @param {HttpOptions} options
+ * @param {(response: Response) => Promise<T>} read
+ * @returns {Promise<T | Unavailable>}
  */
-export async function fetchBuildInfo(address, options = {}) {
+async function request(address, accept, options, read) {
   const fetchImpl = options.fetch ?? fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
-  const maxBytes = options.maxBytes ?? MAX_BUILD_INFO_BYTES;
   const maxRedirects = options.maxRedirects ?? MAX_REDIRECTS;
   const checked = checkBuildInfoUrl(address);
   if ('problem' in checked) return { ok: false, reason: `the address ${checked.problem}` };
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-  /** @param {string} text */
-  const unavailable = (text) => ({ ok: /** @type {const} */ (false), reason: redactUrl(text) });
   try {
     let url = checked.url;
     for (let redirects = 0; ; redirects += 1) {
       const response = await fetchImpl(url, {
         redirect: 'manual',
         signal: controller.signal,
-        headers: { accept: 'application/json', 'cache-control': 'no-cache', 'user-agent': 'coffer' },
+        headers: { accept, 'cache-control': 'no-cache', 'user-agent': 'coffer' },
       });
       if (response.status >= 300 && response.status < 400 && response.headers.has('location')) {
         await response.body?.cancel().catch(() => {});
@@ -333,29 +338,59 @@ export async function fetchBuildInfo(address, options = {}) {
         await response.body?.cancel().catch(() => {});
         return unavailable(`the server answered ${response.status}`);
       }
-      const declared = Number(response.headers.get('content-length'));
-      if (Number.isFinite(declared) && declared > maxBytes) {
-        await response.body?.cancel().catch(() => {});
-        return unavailable(`the file is larger than ${maxBytes} bytes`);
-      }
-      const bytes = await readBounded(response, maxBytes);
-      if (bytes === null) return unavailable(`the file is larger than ${maxBytes} bytes`);
-      let parsed;
-      try {
-        const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/^﻿/, '');
-        parsed = JSON.parse(text);
-      } catch {
-        return unavailable('the file is not valid JSON');
-      }
-      const result = checkBuildInfo(parsed);
-      if ('problem' in result) return unavailable(`the file is not a build-info file: ${result.problem}`);
-      return { ok: true, info: result.value };
+      return await read(response);
     }
   } catch (error) {
     return unavailable(describeFetchError(error, timeoutMs));
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * Asks whether a page answers 200, under the rules of {@link request}. The body is not read.
+ *
+ * @param {string} address
+ * @param {HttpOptions} [options]
+ * @returns {Promise<{ ok: true } | Unavailable>}
+ */
+export function fetchPage(address, options = {}) {
+  return request(address, 'text/html', options, async (response) => {
+    await response.body?.cancel().catch(() => {});
+    return { ok: /** @type {const} */ (true) };
+  });
+}
+
+/**
+ * Fetches the deployed `build-info.json` under the rules of {@link request},
+ * with a body that is bounded in size. Any answer that is not a usable file is
+ * a reason, never an exception.
+ *
+ * @param {string} address
+ * @param {HttpOptions} [options]
+ * @returns {Promise<{ ok: true, info: ReadBuildInfo, cacheControl: string | null } | Unavailable>}
+ */
+export function fetchBuildInfo(address, options = {}) {
+  const maxBytes = options.maxBytes ?? MAX_BUILD_INFO_BYTES;
+  return request(address, 'application/json', options, async (response) => {
+    const declared = Number(response.headers.get('content-length'));
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      await response.body?.cancel().catch(() => {});
+      return unavailable(`the file is larger than ${maxBytes} bytes`);
+    }
+    const bytes = await readBounded(response, maxBytes);
+    if (bytes === null) return unavailable(`the file is larger than ${maxBytes} bytes`);
+    let parsed;
+    try {
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/^﻿/, '');
+      parsed = JSON.parse(text);
+    } catch {
+      return unavailable('the file is not valid JSON');
+    }
+    const result = checkBuildInfo(parsed);
+    if ('problem' in result) return unavailable(`the file is not a build-info file: ${result.problem}`);
+    return { ok: /** @type {const} */ (true), info: result.value, cacheControl: response.headers.get('cache-control') };
+  });
 }
 
 // ---------------------------------------------------------------------------

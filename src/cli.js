@@ -72,6 +72,13 @@ Commands:
                   uploads nothing if the check fails; exits 1 on a failure or
                   without a deploy block, 2 for a usage error, see
                   docs/deploy.md)
+  deploy verify   Ask the deployed site whether its home page and
+                  build-info.json answer, and print when and with which
+                  version it was built (--site <id> [needed when several sites
+                  have a deploy block], --config <path>; warns when
+                  build-info.json is not served with Cache-Control no-cache;
+                  exits 1 on a failure, without a deploy block or with the
+                  placeholder address https://example.org, 2 for a usage error)
   docs fetch      Fetch the documentation sources of the tool projects
                   (git repositories into the cache, folders in place) and
                   print the commit of each; exits 1 if any cannot be fetched
@@ -112,7 +119,7 @@ Run "coffer help" to see this message again.
  * @property {Partial<Pick<import('./docs/sources.js').FetchOptions, 'exec' | 'timeoutMs' | 'env'>>} [docs] Replaces git, the time limit and the environment of `docs fetch`.
  * @property {{ signal?: AbortSignal, out?: string, watch?: boolean, openUrl?: import('./open-url.js').Opener }} [dev] Lets a test stop `dev` (the signal), keep its build elsewhere (`out`), not watch or replace what `--open` opens the browser with.
  * @property {Date} [now] Replaces the clock of `new` and `rebuild-needed`.
- * @property {import('./build-info.js').HttpOptions} [http] Replaces the limits (and `fetch`) of `rebuild-needed`.
+ * @property {import('./build-info.js').HttpOptions} [http] Replaces the limits (and `fetch`) of `rebuild-needed` and `deploy verify`.
  * @property {Record<string, string | undefined>} [env] Replaces the environment that `media` and `hooks` read store credentials from (and `hooks` runs git in).
  * @property {{ cwd?: string }} [hooks] Replaces the folder `hooks` starts from.
  * @property {{ write?: import('./init/command.js').WriteContent }} [init] Replaces how `init` fills a file, so that a test can make it fail.
