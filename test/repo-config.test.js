@@ -4,9 +4,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parse } from 'yaml';
+
+import { INSTALL_COMMAND } from './installer/run.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+/** @param {string} path */
+const read = (path) => readFileSync(join(root, ...path.split('/')), 'utf8').replace(/\r\n/g, '\n');
+const pkg = JSON.parse(read('package.json'));
 
 test('.nvmrc names a Node.js version the package supports', () => {
   const nvmrc = readFileSync(join(root, '.nvmrc'), 'utf8');
@@ -21,4 +26,36 @@ test('nunjucks takes the chokidar the package depends on', () => {
   // package depends on chokidar 5.
   assert.ok(pkg.dependencies.chokidar);
   assert.equal(pkg.overrides.nunjucks.chokidar, '$chokidar');
+});
+
+test('the release tag job runs the installer command of docs/init.md', () => {
+  const documented = read('docs/init.md')
+    .split('\n')
+    .filter((line) => line.startsWith('npx --yes '));
+  assert.deepEqual(documented, [INSTALL_COMMAND]);
+});
+
+test('ci.yml tests the documented installer only on v* tags, on both systems', () => {
+  const workflow = parse(read('.github/workflows/ci.yml'));
+  assert.equal(workflow.on.push, null, 'a push of a tag starts the workflow');
+  const job = workflow.jobs['installer-tag'];
+  assert.equal(job.if, "startsWith(github.ref, 'refs/tags/v')");
+  assert.equal(job['runs-on'], '${{ matrix.os }}');
+  assert.deepEqual(job.strategy.matrix.os, ['ubuntu-latest', 'windows-latest']);
+  /** @type {{ uses?: string, run?: string, with?: Record<string, string> }[]} */
+  const steps = job.steps;
+  const node = steps.find((step) => step.uses?.startsWith('actions/setup-node@'));
+  assert.equal(node?.with?.['node-version-file'], '.nvmrc');
+  assert.equal(node?.with?.cache, undefined, 'a user has no npm cache from an earlier run');
+  assert.deepEqual(
+    steps.flatMap((step) => step.run ?? []),
+    ['npm ci', 'node test/installer/run.js tag'],
+  );
+});
+
+test('CONTRIBUTING.md says what to do when the release tag job fails', () => {
+  const versions = /\n## Versions\n([\s\S]*?)\n## /.exec(read('CONTRIBUTING.md'))?.[1] ?? '';
+  assert.match(versions, /`installer-tag`/);
+  assert.match(versions, /release is broken/);
+  assert.match(versions, /new patch release/);
 });

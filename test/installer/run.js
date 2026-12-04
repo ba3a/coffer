@@ -1,8 +1,10 @@
-// The installer test of CI: makes a site from a package of this checkout,
-// installs it and runs its launcher. It needs the network, so its name keeps it
-// out of `npm test`.
+// The installer test of CI. It needs the network, so its name keeps it out of
+// `npm test`.
 //
-//   node test/installer/run.js pack
+//   node test/installer/run.js pack   makes a site from a package of this
+//                                     checkout, installs it and runs its launcher
+//   node test/installer/run.js tag    makes a site with the documented command and
+//                                     expects the tag in GITHUB_REF_NAME
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -16,14 +18,19 @@ import { runCommand } from '../../src/run-command.js';
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const LOCK_FILE = 'package-lock.json';
 const SUBJECT = 'chore: Update the coffer lock file';
-const USAGE = 'Usage: node test/installer/run.js pack\n';
+const USAGE = 'Usage: node test/installer/run.js pack|tag\n';
+const SITE = 'my-site';
+/** The installer command of docs/init.md, as a user types it. */
+export const INSTALL_COMMAND = `npx --yes "git+https://github.com/ba3a/coffer.git#semver:*" init ${SITE}`;
 
 /** @typedef {import('../../src/run-command.js').RunOptions} RunOptions */
 /** @typedef {import('../../src/run-command.js').RunResult} RunResult */
 /**
- * `launcher` is write.cmd or write.sh of the folder in `cwd`.
+ * `launcher` is write.cmd or write.sh of the folder in `cwd`. `shell` runs its
+ * one argument as a command line of the shell of the system.
  *
- * @typedef {(program: import('../../src/run-command.js').Program | 'launcher', args: string[], options: RunOptions) => Promise<RunResult>} InstallerRunner
+ * @typedef {import('../../src/run-command.js').Program | 'launcher' | 'shell'} InstallerProgram
+ * @typedef {(program: InstallerProgram, args: string[], options: RunOptions) => Promise<RunResult>} InstallerRunner
  */
 
 /**
@@ -38,11 +45,18 @@ export function launcherCommand(args, platform = process.platform, env = process
 }
 
 /** @type {InstallerRunner} */
-function runProgram(program, args, options) {
-  if (program !== 'launcher') return runCommand(program, args, options);
-  const launcher = launcherCommand(args);
+export function runProgram(program, args, options) {
+  if (program !== 'launcher' && program !== 'shell') return runCommand(program, args, options);
+  /** @type {import('node:child_process').SpawnOptions} */
+  const settings = { cwd: options.cwd, env: { ...process.env, ...options.env }, stdio: ['ignore', 'inherit', 'inherit'] };
   return new Promise((done) => {
-    const child = spawn(launcher.command, launcher.args, { cwd: options.cwd, stdio: ['ignore', 'inherit', 'inherit'] });
+    let child;
+    // npx is npx.cmd on Windows, which only a shell can run.
+    if (program === 'shell') child = spawn(args[0], { ...settings, shell: true });
+    else {
+      const launcher = launcherCommand(args);
+      child = spawn(launcher.command, launcher.args, settings);
+    }
     child.on('error', (error) => done({ code: -1, stdout: '', stderr: '', error: error.message }));
     child.on('close', (code) => done({ code: code ?? 1, stdout: '', stderr: '' }));
   });
@@ -69,6 +83,64 @@ function snapshot(dir) {
 }
 
 /**
+ * @param {import('../../src/cli.js').Io} io
+ * @param {InstallerRunner} run
+ * @param {string} site The default working directory.
+ */
+function mustRun(io, run, site) {
+  /**
+   * @param {InstallerProgram} program
+   * @param {string[]} args
+   * @param {{ cwd?: string, capture?: boolean }} [options]
+   * @returns {Promise<string>} The captured output.
+   * @throws {Error} When the program does not exit 0.
+   */
+  return async (program, args, { cwd = site, capture = false } = {}) => {
+    const line = (program === 'shell' ? args : [program, ...args]).join(' ');
+    if (!capture) io.out(`> ${line}\n`);
+    const result = await run(program, args, { cwd, capture });
+    assert.equal(result.code, 0, `${line} failed with exit code ${result.code}\n${result.error ?? result.stderr}`);
+    return result.stdout;
+  };
+}
+
+/** @returns {{ version: string, repository: { url: string } }} The manifest of the checkout. */
+const checkoutManifest = () => JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+
+/** @param {string} site @returns {any} The manifest of the new site. */
+const siteManifest = (site) => JSON.parse(readFileSync(join(site, 'package.json'), 'utf8'));
+
+/** @param {ReturnType<typeof mustRun>} must */
+async function installBuildCheck(must) {
+  await must('npm', ['install']);
+  await must('npm', ['run', 'build']);
+  await must('npm', ['run', 'check']);
+}
+
+/**
+ * The test of a release: the documented command, as a user runs it.
+ *
+ * @param {string} temp An empty directory to run the command in.
+ * @param {string} tag The pushed tag, which the new site must pin.
+ * @param {import('../../src/cli.js').Io} io
+ * @param {InstallerRunner} run
+ * @throws {Error} At the first step or assertion that fails.
+ */
+async function testRelease(temp, tag, io, run) {
+  const site = join(temp, SITE);
+  const must = mustRun(io, run, site);
+
+  io.out('1. Run the documented command in an empty directory.\n');
+  await must('shell', [INSTALL_COMMAND], { cwd: temp });
+
+  io.out(`2. Check that the new site pins ${tag}.\n`);
+  assert.equal(siteManifest(site).dependencies.coffer, `${checkoutManifest().repository.url}#${tag}`, 'the pin of the new site');
+
+  io.out('3. Install, build and check.\n');
+  await installBuildCheck(must);
+}
+
+/**
  * The test of the code of the checkout, for a version that has no tag yet.
  *
  * @param {string} temp An empty directory for the package and the site.
@@ -81,20 +153,7 @@ async function testPackage(temp, io, run) {
   const site = join(temp, 'site');
   mkdirSync(packDir);
   mkdirSync(site);
-
-  /**
-   * @param {import('../../src/run-command.js').Program | 'launcher'} program
-   * @param {string[]} args
-   * @param {{ cwd?: string, capture?: boolean }} [options]
-   * @returns {Promise<string>} The captured output.
-   */
-  const must = async (program, args, { cwd = site, capture = false } = {}) => {
-    const line = [program, ...args].join(' ');
-    if (!capture) io.out(`> ${line}\n`);
-    const result = await run(program, args, { cwd, capture });
-    assert.equal(result.code, 0, `${line} failed with exit code ${result.code}\n${result.error ?? result.stderr}`);
-    return result.stdout;
-  };
+  const must = mustRun(io, run, site);
   /** @param {string[]} args */
   const git = async (...args) => (await must('git', args, { capture: true })).trim();
 
@@ -109,17 +168,14 @@ async function testPackage(temp, io, run) {
   await must('npm', init);
 
   io.out('3. Check the pin, then depend on the package file.\n');
-  const { version, repository } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-  const manifestPath = join(site, 'package.json');
-  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  const { version, repository } = checkoutManifest();
+  const manifest = siteManifest(site);
   assert.equal(manifest.dependencies.coffer, `${repository.url}#v${version}`, 'the pin of the new site');
   manifest.dependencies.coffer = `file:${relative(site, tarball).split(sep).join('/')}`;
-  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  writeFileSync(join(site, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 
   io.out('4. Install, build and check.\n');
-  await must('npm', ['install']);
-  await must('npm', ['run', 'build']);
-  await must('npm', ['run', 'check']);
+  await installBuildCheck(must);
 
   io.out('5. Run the launcher up to the editor.\n');
   await git('init', '--quiet');
@@ -154,17 +210,25 @@ async function testPackage(temp, io, run) {
  * @param {string[]} args
  * @param {import('../../src/cli.js').Io} io
  * @param {InstallerRunner} [run] Replaced in tests.
+ * @param {Record<string, string | undefined>} [env] Replaced in tests.
  * @returns {Promise<number>} 0 on success, 1 on a failure, 2 for a usage error.
  */
-export async function main(args, io, run = runProgram) {
-  if (args.length !== 1 || args[0] !== 'pack') {
+export async function main(args, io, run = runProgram, env = process.env) {
+  const [mode] = args;
+  if (args.length !== 1 || (mode !== 'pack' && mode !== 'tag')) {
     io.err(USAGE);
+    return 2;
+  }
+  const tag = env.GITHUB_REF_NAME ?? '';
+  if (mode === 'tag' && !tag.startsWith('v')) {
+    io.err(`The mode tag needs the pushed v* tag in GITHUB_REF_NAME.\n${USAGE}`);
     return 2;
   }
   // The real path: Windows may give a short name for the temporary directory.
   const temp = realpathSync.native(mkdtempSync(join(tmpdir(), 'coffer-installer-')));
   try {
-    await testPackage(temp, io, run);
+    if (mode === 'tag') await testRelease(temp, tag, io, run);
+    else await testPackage(temp, io, run);
     io.out('The installer test passed.\n');
     return 0;
   } catch (error) {

@@ -3,15 +3,16 @@
 // git and `coffer init` are the real ones.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, matchesGlob, resolve } from 'node:path';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join, matchesGlob, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 
 import { run } from '../src/cli.js';
 import { runCommand } from '../src/run-command.js';
 import { readVersion } from '../src/version.js';
-import { launcherCommand, main } from './installer/run.js';
+import { INSTALL_COMMAND, launcherCommand, main, runProgram } from './installer/run.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 /** @param {string} path */
@@ -203,10 +204,96 @@ for (const [name, faults, message] of FAILURES) {
 }
 
 test('the script exits 2 for a missing or unknown mode', async () => {
-  for (const args of [[], ['other'], ['pack', 'more']]) {
+  for (const args of [[], ['other'], ['pack', 'more'], ['tag', 'more']]) {
     let err = '';
     const code = await main(args, { out: () => {}, err: (text) => void (err += text) }, async () => assert.fail('ran'));
     assert.equal(code, 2);
     assert.match(err, /Usage/);
   }
+});
+
+/**
+ * Runs the tag mode with a stand-in for the documented command and for npm.
+ *
+ * @param {{ tag?: string, fail?: string }} [options] `fail` is the call that exits 1.
+ */
+async function runTag({ tag = `v${readVersion()}`, fail } = {}) {
+  /** @type {string[]} */
+  const calls = [];
+  const seen = { temp: '', before: /** @type {string[]} */ ([]), npm: /** @type {string[]} */ ([]) };
+  const ok = { code: 0, stdout: '', stderr: '' };
+
+  /** @type {import('./installer/run.js').InstallerRunner} */
+  const runner = async (program, args, { cwd }) => {
+    const call = [program, ...args].join(' ');
+    calls.push(call);
+    if (program === 'shell') {
+      seen.temp = cwd;
+      seen.before = readdirSync(cwd);
+    } else seen.npm.push(cwd);
+    if (fail && call.startsWith(fail)) return { code: 1, stdout: '', stderr: 'failed\n' };
+    if (program !== 'shell') return ok;
+    const code = await run(['init', join(cwd, 'my-site')], { out: () => {}, err: () => {} });
+    return { code, stdout: '', stderr: '' };
+  };
+
+  let err = '';
+  const io = { out: () => {}, err: (/** @type {string} */ text) => void (err += text) };
+  const code = await main(['tag'], io, runner, { GITHUB_REF_NAME: tag });
+  return { code, err, calls, seen };
+}
+
+test('the tag mode runs the documented command in an empty directory, then installs, builds and checks', async () => {
+  const { code, err, calls, seen } = await runTag();
+  assert.equal(code, 0, err);
+  assert.deepEqual(calls, [`shell ${INSTALL_COMMAND}`, 'npm install', 'npm run build', 'npm run check']);
+  assert.deepEqual(seen.before, []);
+  assert.deepEqual(seen.npm, Array(3).fill(join(seen.temp, 'my-site')));
+  assert.ok(!existsSync(seen.temp), 'the temporary directory is removed');
+});
+
+/** @type {[string, { tag?: string, fail?: string }, RegExp][]} */
+const TAG_FAILURES = [
+  ['the new site does not pin the pushed tag', { tag: 'v999.0.0' }, /pin/],
+  ['the pushed tag only starts like the pin', { tag: `v${readVersion()}-rc.1` }, /pin/],
+  ['the documented command fails', { fail: 'shell' }, /npx/],
+  ['npm install fails', { fail: 'npm install' }, /npm install/],
+  ['the build fails', { fail: 'npm run build' }, /npm run build/],
+  ['the check fails', { fail: 'npm run check' }, /npm run check/],
+];
+
+for (const [name, options, message] of TAG_FAILURES) {
+  test(`the tag mode exits 1 when ${name}`, async () => {
+    const { code, err, seen } = await runTag(options);
+    assert.equal(code, 1, err);
+    assert.match(err, message);
+    assert.ok(!existsSync(seen.temp), 'the temporary directory is removed');
+  });
+}
+
+test('the tag mode exits 2 without a pushed v* tag', async () => {
+  for (const env of [{}, { GITHUB_REF_NAME: 'main' }]) {
+    let err = '';
+    const io = { out: () => {}, err: (/** @type {string} */ text) => void (err += text) };
+    assert.equal(await main(['tag'], io, async () => assert.fail('ran'), env), 2);
+    assert.match(err, /GITHUB_REF_NAME/);
+  }
+});
+
+test('the shell of the system gives npx the arguments of the documented command', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'coffer-npx-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  // A stand-in for npx that records its arguments.
+  writeFileSync(join(dir, 'record.cjs'), "require('node:fs').writeFileSync('args.json', JSON.stringify(process.argv.slice(2)));\n");
+  writeFileSync(join(dir, 'npx'), `#!/bin/sh\nexec "${process.execPath}" "${join(dir, 'record.cjs')}" "$@"\n`);
+  chmodSync(join(dir, 'npx'), 0o755);
+  writeFileSync(join(dir, 'npx.cmd'), `@"${process.execPath}" "%~dp0record.cjs" %*\r\n`);
+  const result = await runProgram('shell', [INSTALL_COMMAND], { cwd: dir, env: { PATH: `${dir}${delimiter}${process.env.PATH}` } });
+  assert.equal(result.code, 0, result.error);
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'args.json'), 'utf8')), [
+    '--yes',
+    'git+https://github.com/ba3a/coffer.git#semver:*',
+    'init',
+    'my-site',
+  ]);
 });

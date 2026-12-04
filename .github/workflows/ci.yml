@@ -13,6 +13,8 @@
 #
 # The `installer` job needs the network. It installs a new site from a package
 # of the checkout with test/installer/run.js, which `npm test` does not run.
+# The `installer-tag` job runs only for a v* tag: the same script installs a new
+# site with the installer command that docs/init.md gives to users.
 name: CI
 
 on:
@@ -76,3 +78,28 @@ jobs:
 
       - name: Install a new site from a package of this checkout
         run: node test/installer/run.js pack
+
+  installer-tag:
+    name: installer of the release (${{ matrix.os }})
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      # No npm cache: a user installs without one.
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install a new site with the documented command
+        run: node test/installer/run.js tag
