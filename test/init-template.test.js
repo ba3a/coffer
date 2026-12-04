@@ -13,6 +13,18 @@ import { loadConfig } from '../src/config.js';
 import { TEMPLATE_DIR, TemplateError, listTemplateFiles, renderTemplate } from '../src/init/template.js';
 import { readVersion } from '../src/version.js';
 
+/** The manual posts of the new site, newest first, with words that each one must cover. */
+const POSTS = [
+  { slug: 'start-here', title: 'Start here', covers: ['write.cmd', 'sh write.sh', 'editor', 'Publish', 'bootstrap-deploy', 'In a git repository, when `package-lock.json`', '`package.json` too'] },
+  { slug: 'write-a-post', title: 'Write a post', covers: ['title:', 'date:', 'tags:', 'draft: true', 'Scheduled', 'New post'] },
+  { slug: 'add-photos', title: 'Add photos', covers: ['Drop', '+ Add images', 'Insert', ':::carousel', 'Alt text', 'Decorative'] },
+  {
+    slug: 'what-your-photos-reveal',
+    title: 'What your photos reveal',
+    covers: ['strip', 'coarse', 'keep', 'camera', 'git', 'Drafts', 'repository', 'optional', 'media:', 'coffer media push', 'A video that a post shows from its folder', '`tracks` list'],
+  },
+];
+
 const root = fileURLToPath(new URL('..', import.meta.url));
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const NOW = new Date('2026-12-03T12:00:00Z');
@@ -26,8 +38,11 @@ const TARGETS = [
   'bootstrap-deploy.cmd',
   'bootstrap-deploy.sh',
   'coffer.yaml',
+  'content/blog/add-photos/index.md',
   'content/blog/start-here/index.md',
   'content/blog/tags.yaml',
+  'content/blog/what-your-photos-reveal/index.md',
+  'content/blog/write-a-post/index.md',
   'content/home.md',
   'package.json',
   'write.cmd',
@@ -76,18 +91,70 @@ test('the template lists its files under their target names', () => {
   assert.equal(stored['.gitattributes'], '_gitattributes');
 });
 
-test('a rendered site builds and passes the check', async () => {
+/**
+ * Builds and checks a rendered site; it must have no failure and no warning.
+ *
+ * @param {string} dir
+ */
+async function buildAndCheck(dir) {
+  const config = loadConfig({ configPath: join(dir, 'coffer.yaml') });
+  const out = join(dir, 'dist');
+  const [site] = await buildSites(config, { out, now: NOW });
+  assert.deepEqual(site.warnings, []);
+  const checked = await checkOutput(config, { out });
+  assert.deepEqual(checked.failures, []);
+  assert.deepEqual(checked.warnings, []);
+  return site;
+}
+
+test('a rendered site builds and passes the check without a warning', async () => {
   await inTempDir(async (dir) => {
     writeFiles(dir, renderTemplate(VALUES));
-    const config = loadConfig({ configPath: join(dir, 'coffer.yaml') });
-    const out = join(dir, 'dist');
-    const [site] = await buildSites(config, { out, now: NOW });
-    assert.deepEqual(site.warnings, []);
-    assert.equal(site.manifest.posts.length, 1);
-    const checked = await checkOutput(config, { out });
-    assert.deepEqual(checked.failures, []);
+    const site = await buildAndCheck(dir);
+    assert.equal(site.manifest.posts.length, POSTS.length);
   });
 });
+
+test('the manual posts cover their topics, newest first', () => {
+  const dates = POSTS.map(({ slug, title, covers }) => {
+    const text = rendered(`content/blog/${slug}/index.md`);
+    const [, head, ...rest] = text.split('---\n');
+    const front = parse(head);
+    const body = rest.join('---\n');
+    assert.equal(front.title, title);
+    assert.ok(front.summary, `${slug} has no summary`);
+    assert.notEqual(front.draft, true);
+    assert.ok(new Date(front.date) < NOW, `${slug} is not published`);
+    for (const words of covers) assert.ok(body.includes(words), `${slug} does not mention ${words}`);
+    return String(front.date);
+  });
+  assert.deepEqual([...dates].sort().reverse(), dates);
+  assert.equal(new Set(dates).size, dates.length);
+});
+
+test('a scheduled post is published without its draft mark', () => {
+  const scheduled = rendered('content/blog/write-a-post/index.md').split('## Scheduled posts')[1];
+  assert.ok(scheduled.includes('**Remove draft and publish**'));
+});
+
+test('no page of the new site links to a post', () => {
+  for (const file of renderTemplate(VALUES).filter((entry) => entry.path.endsWith('.md'))) {
+    // Code samples are not links.
+    const text = String(file.content).replace(/^```[\s\S]*?^```/gm, '').replace(/`[^`\n]*`/g, '');
+    assert.doesNotMatch(text, /\]\(|\]\[|^\[[^\]]+\]:|<a\s/m, `${file.path} has a link`);
+  }
+});
+
+for (const { slug } of POSTS) {
+  test(`the site still builds after the post ${slug} is deleted`, async () => {
+    await inTempDir(async (dir) => {
+      writeFiles(dir, renderTemplate(VALUES));
+      rmSync(join(dir, 'content', 'blog', slug), { recursive: true });
+      const site = await buildAndCheck(dir);
+      assert.equal(site.manifest.posts.length, POSTS.length - 1);
+    });
+  });
+}
 
 test('the rendered package.json pins the release of this engine', () => {
   const site = JSON.parse(rendered('package.json'));

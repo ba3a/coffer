@@ -2,3 +2,9 @@
 guide:
   name: Guide
   description: How to use this site.
+guide/writing:
+  name: Writing
+  description: The editor and your posts.
+guide/photos:
+  name: Photos
+  description: Pictures and what they reveal.

@@ -1,0 +1,60 @@
+---
+title: Add photos
+date: 2026-01-05
+tags: [guide/photos]
+summary: Drop photos on the editor, insert them and describe them.
+---
+
+## Drop
+
+Open a post in the editor. Under the text is the deck, which shows the images in the folder of the post. To add photos:
+
+- Drop the files on the editor.
+- Paste an image.
+- Press **+ Add images**.
+
+The editor takes JPEG, PNG, WebP and HEIC files of up to 100 MB each. It saves them in the folder of the post under safe names: `IMG 4021.HEIC` becomes `img-4021.heic`. It does not overwrite a file. It does not add videos.
+
+## Insert
+
+Click an image in the deck, then press **Insert**. To select several images, hold Ctrl (Cmd on a Mac) or Shift while you click. On a touch screen, tap each one.
+
+For each image, the editor asks for:
+
+- **Alt text**, which is required unless you tick **Decorative**.
+- **Caption**, which is optional.
+- **File name**. A new name renames the file. If the file still has a name from a camera, press Tab after the alt text to get a name made from it.
+
+One image becomes this line in your text:
+
+```
+![A walnut box with an open lid.](walnut-box.jpg "The first coat of oil.")
+```
+
+The words in square brackets are the alt text. The words in quotes are the caption.
+
+## Carousel
+
+A carousel shows images one at a time in the width of the text. When you insert several images, choose **Carousel** or **Separate images**. A carousel can have a name, and you can change the order of its images before you insert them. In your text, it looks like this:
+
+```
+:::carousel[The box, step by step]
+![Four walnut boards on a bench.](boards.jpg)
+
+![The glued box in two clamps.](clamps.jpg "Left overnight.")
+:::
+```
+
+A carousel holds only images.
+
+## Alt text
+
+Alt text is for a person who cannot see the picture. Say what the picture shows, in a short sentence. A screen reader reads it aloud.
+
+An image that is only decoration can have empty alt text. The build still lists it as a warning, and so does Publish.
+
+## The cover and other actions
+
+Each image in the deck has a menu. **Set as cover** makes the image the cover of the post, which link previews use. **Delete** removes the file. The editor refuses to delete an image that the post uses.
+
+You do not need to resize your photos. The build makes smaller copies for the web and does not publish the original file.
