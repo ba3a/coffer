@@ -1,5 +1,6 @@
 // `coffer deploy`: checks a finished build and hands a copy of it to the strategy of the site.
 // `coffer deploy verify` then asks the deployed site whether it answers.
+// `coffer deploy setup` is in setup.js.
 import { readdirSync } from 'node:fs';
 import { cp, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -11,6 +12,7 @@ import { ConfigError, loadConfig } from '../config.js';
 import { PLACEHOLDER_URL } from '../init/command.js';
 import { runCommand } from '../run-command.js';
 import { STRATEGIES } from './registry.js';
+import { runSetup } from './setup.js';
 import { verifyDeployment } from './verify.js';
 
 /** @typedef {import('../config.js').SiteConfig} SiteConfig */
@@ -116,6 +118,8 @@ async function runVerify(site, io, http) {
  * @returns {Promise<number>} 0 on success, 1 on a failure, 2 for a usage error.
  */
 export async function runDeploy(args, io, services = {}) {
+  const { registry = STRATEGIES, runner = defaultRunner, env = process.env, prompt } = services.deploy ?? {};
+  if (args[0] === 'setup') return runSetup(args.slice(1), io, { registry, runner, env, prompt, stdin: services.stdin });
   const verify = args[0] === 'verify';
   const command = verify ? 'coffer deploy verify' : 'coffer deploy';
   const parsed = parseDeployArgs(verify ? args.slice(1) : args, verify);
@@ -123,7 +127,6 @@ export async function runDeploy(args, io, services = {}) {
     io.err(`coffer: ${parsed.error}\n`);
     return 2;
   }
-  const { registry = STRATEGIES, runner = defaultRunner, env = process.env } = services.deploy ?? {};
 
   /** @type {import('../config.js').CofferConfig} */
   let config;

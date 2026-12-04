@@ -28,6 +28,12 @@ const HEADERS_FILE = '_headers';
 const CACHE_PATH = `/${BUILD_INFO_FILE_NAME}`;
 const CACHE_RULE = `${CACHE_PATH}\n  Cache-Control: no-cache\n`;
 
+/** @type {DeployStrategy['settings']} */
+const SETTINGS = [
+  { key: 'project', question: 'Name of the Cloudflare Pages project' },
+  { key: 'branch', question: 'Git branch that is deployed', default: DEFAULTS.branch },
+];
+
 /** A project name is also a label of the `pages.dev` address. */
 const PROJECT_RE = /^[a-z0-9](?:[a-z0-9-]{0,56}[a-z0-9])?$/;
 
@@ -177,4 +183,12 @@ function workflow({ site, settings }) {
 }
 
 /** @type {DeployStrategy} */
-export const cloudflarePages = Object.freeze({ name: 'cloudflare-pages', validate, requirements, prepare, deploy, workflow });
+export const cloudflarePages = Object.freeze({
+  name: 'cloudflare-pages',
+  settings: SETTINGS,
+  validate,
+  requirements,
+  prepare,
+  deploy,
+  workflow,
+});

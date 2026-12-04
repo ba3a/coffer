@@ -9,7 +9,7 @@ import { stringify } from 'yaml';
 export const REFRESH_CRON = '17 * * * *';
 
 /** The branch of a strategy that has no `branch` setting. */
-const DEFAULT_BRANCH = 'main';
+export const DEFAULT_BRANCH = 'main';
 
 const FOLDER = '.github/workflows';
 const DEPLOY_PATH = `${FOLDER}/deploy.yml`;

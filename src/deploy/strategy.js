@@ -20,6 +20,15 @@
  */
 
 /**
+ * A setting that `coffer deploy setup` asks for.
+ *
+ * @typedef {object} SettingQuestion
+ * @property {string} key Key below `deploy`.
+ * @property {string} question What to ask, without punctuation at the end.
+ * @property {string} [default] What `validate` applies without the key.
+ */
+
+/**
  * A tool or an environment variable that a strategy needs.
  *
  * @typedef {object} Requirement
@@ -59,6 +68,7 @@
  *
  * @typedef {object} DeployStrategy
  * @property {string} name The value of `deploy.strategy`.
+ * @property {SettingQuestion[]} settings What `coffer deploy setup` asks for, in order.
  * @property {(settings: Record<string, unknown>) => SettingsResult} validate Checks the block without its `strategy` key.
  * @property {(settings?: Record<string, unknown>) => Requirement[]} requirements Without settings, the defaults apply.
  * @property {(context: DeployContext) => Promise<void>} [setup] Creates the target and what it needs. Safe to run again.

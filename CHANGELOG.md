@@ -12,6 +12,7 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 ### Added
 
+- `coffer deploy setup` asks for the address and the `deploy` block of a site, writes them into `coffer.yaml` and keeps its comments, checks git, `gh` and the GitHub remote, and offers `git init` and a private repository. It shows each change and asks first. It takes `--site`, `--strategy` and `--config`. Documented in `docs/deploy.md`.
 - A site can have a `deploy` block that names a deployment strategy and its settings. The first strategy is `cloudflare-pages`, with `project`, `branch`, `apiTokenEnv` and `accountIdEnv`. Credentials written in the block are refused. Documented in `docs/deploy.md`.
 - `coffer deploy` checks a finished build and uploads it as the `deploy` block says. It takes `--site`, `--out`, `--config` and `--dry-run`, uploads nothing if the check fails, and leaves the build unchanged. For Cloudflare Pages it leaves out the build manifest, serves `build-info.json` with `Cache-Control: no-cache` through `_headers`, and runs a pinned `wrangler` through `npx`. Documented in `docs/deploy.md`.
 - `coffer deploy verify` checks that the home page and `build-info.json` of a deployed site answer, prints when and with which version it was built, and warns when `build-info.json` is not served with `Cache-Control: no-cache`. It takes `--site` and `--config`. Documented in `docs/deploy.md`.

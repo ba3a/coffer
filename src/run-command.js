@@ -1,4 +1,4 @@
-// Runs node, npm, npx and git as child processes, without a shell.
+// Runs node, npm, npx, git and gh as child processes, without a shell.
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -6,7 +6,7 @@ import { basename, dirname, join } from 'node:path';
 import { findExecutable } from './docs/sources.js';
 
 /**
- * @typedef {'node' | 'npm' | 'npx' | 'git'} Program
+ * @typedef {'node' | 'npm' | 'npx' | 'git' | 'gh'} Program
  */
 
 /**

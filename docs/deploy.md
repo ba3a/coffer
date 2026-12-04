@@ -1,6 +1,6 @@
 # Deployment
 
-Deployment is optional. A site says how it is deployed in the `deploy` block of its [configuration](configuration.md). Without the block, nothing deploys and nothing else changes. With it, [`coffer deploy`](#coffer-deploy) uploads a finished build, and [`coffer deploy verify`](#coffer-deploy-verify) checks the deployed site.
+Deployment is optional. A site says how it is deployed in the `deploy` block of its [configuration](configuration.md). Without the block, nothing deploys and nothing else changes. [`coffer deploy setup`](#coffer-deploy-setup) writes it for you. With it, [`coffer deploy`](#coffer-deploy) uploads a finished build, and [`coffer deploy verify`](#coffer-deploy-verify) checks the deployed site.
 
 ```yaml
 deploy:
@@ -11,6 +11,47 @@ deploy:
 `strategy` is required. It names the way the site is deployed, and it decides which other keys the block can have. `cloudflare-pages` is the only strategy.
 
 A bad block is a configuration error. Every problem is listed with its key path, such as `sites[0].deploy.project`.
+
+## `coffer deploy setup`
+
+```
+coffer deploy setup [--site <id>] [--strategy <name>] [--config <path>]
+```
+
+The command asks for what a deployment needs, writes it into [`coffer.yaml`](configuration.md) and makes sure that the site has a repository on GitHub. It shows each change and makes it only after you answer `y` or `yes`. It needs a terminal, [git](https://git-scm.com) and the [GitHub CLI](https://cli.github.com) `gh`, signed in with `gh auth login`.
+
+| Option              | Meaning |
+| ------------------- | ------- |
+| `--site <id>`       | The site to set up. It may be left out when there is one site, or exactly one with a `deploy` block. |
+| `--strategy <name>` | The strategy. Without it, that of the block, else `cloudflare-pages`. |
+| `--config <path>`   | The [configuration](configuration.md). Without it coffer looks for `coffer.yaml` in the working directory and its parents. |
+
+The command does these steps:
+
+1. It checks that git runs and that `gh auth status` succeeds. A repository, if there is one, must have the site at its root. A remote named `origin` must be on GitHub, unless another remote is.
+2. It asks for the address of the site, which becomes `baseUrl`. The current address is the default. `https://example.org` is refused.
+3. It asks for the settings of the strategy. For Cloudflare Pages these are the project and the branch. It writes the `deploy` block, without the values that are defaults. Comments and other keys of the file stay.
+4. Without a repository, it offers `git init`, with the branch of the block as the first branch.
+5. Without a GitHub remote, it offers `gh repo create --private --source . --remote origin`. The repository is named after the folder. coffer never makes a public one.
+
+A change writes the whole of `coffer.yaml` again. The indentation width, the place of list items, the padding inside brackets and the line endings follow the file. The layout of other lines can still change; their values do not:
+
+- Each indentation gets the same width, and `{ }` and `[ ]` get the same padding.
+- A list stays in the column of its key only when the indentation width is two spaces.
+- Spaces before a comment or a value become one space, and several blank lines become one.
+- A folded (`>`) text, a string over several lines and a bracketed list over several lines are joined into longer lines.
+
+It commits and pushes nothing.
+
+When you do not answer yes, the command stops and changes nothing further. Changes that you confirmed before stay. While an answer is refused, the question is asked again, three times in total.
+
+You can run it again. It does not ask for what is already set: with a `deploy` block, an address that is not the placeholder and valid settings, it only repairs what is missing, such as the remote. To change a value, edit `coffer.yaml`. With `--strategy` and another strategy than that of the block, it asks for the new settings and replaces the block.
+
+| Exit code | Meaning |
+| --------- | ------- |
+| 0         | The setup is done. |
+| 1         | There is no terminal, git or `gh` is not ready, the configuration or the repository cannot be used, you did not answer yes, or a command failed. |
+| 2         | A usage error: an unknown option, site or strategy, a missing value, or no `--site` when it is needed. |
 
 ## `coffer deploy`
 

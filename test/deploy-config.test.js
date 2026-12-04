@@ -42,6 +42,7 @@ function problemsOf(deploy, registry) {
 /** A strategy that only exists in this test. */
 const made = /** @type {DeployStrategy} */ ({
   name: 'made-up',
+  settings: [],
   validate: (settings) =>
     typeof settings.bucket === 'string'
       ? { problems: [], value: { bucket: settings.bucket, folder: 'site' } }

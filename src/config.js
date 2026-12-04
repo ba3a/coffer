@@ -508,7 +508,7 @@ function readList(mapping, key, path, problems) {
  * @param {string} value
  * @returns {{ url: string } | { error: string }}
  */
-function parseBaseUrl(value) {
+export function parseBaseUrl(value) {
   let parsed;
   try {
     parsed = new URL(value);
