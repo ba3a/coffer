@@ -18,6 +18,8 @@ A bad block is a configuration error. Every problem is listed with its key path,
 coffer deploy setup [--site <id>] [--strategy <name>] [--replace-secrets] [--config <path>]
 ```
 
+In a site made by [`coffer init`](init.md), start it with `bootstrap-deploy.cmd` (double-click it on Windows) or `sh bootstrap-deploy.sh`. The [scripts](init.md#the-deployment-scripts) install coffer when it is missing and pass their arguments on. In another folder, run `npx coffer deploy setup`.
+
 The command asks for what a deployment needs, writes it into [`coffer.yaml`](configuration.md), makes sure that the site has a repository on GitHub, sets up the host and the [workflows](#github-workflows), pushes the site and checks the first deployment. It shows each change and makes it only after you answer `y` or `yes`. Only `npm install` for a missing lock file runs without a question. It needs a terminal, [git](https://git-scm.com) and the [GitHub CLI](https://cli.github.com) `gh`, signed in with `gh auth login`.
 
 | Option              | Meaning |
@@ -40,7 +42,7 @@ The command does these steps:
 9. It lists what it will commit, then commits and pushes the branch of the block. The repository must be on that branch.
 10. It waits for the run of `deploy.yml` with `gh run watch`, then runs the check of [`coffer deploy verify`](#coffer-deploy-verify). `gh run watch` does not work when `gh` is signed in with a fine-grained token.
 
-The first commit of a repository holds every file that `.gitignore` allows. Read the list before you answer: a file with a secret must not be in it. Later, the commit holds only changes of `coffer.yaml`, `package.json`, `package-lock.json`, `.nvmrc`, `.gitignore`, `.gitattributes`, the two workflows and the scripts `write` and `bootstrap-deploy`. If other changes are staged, the command stops. `write.sh` and `bootstrap-deploy.sh` are committed as executable.
+The first commit of a repository holds every file that `.gitignore` allows. Read the list before you answer: a file with a secret must not be in it. Later, the commit holds only changes of `coffer.yaml`, `package.json`, `package-lock.json`, `.nvmrc`, `.gitignore`, `.gitattributes`, the two workflows and the scripts `write.cmd`, `write.sh`, `bootstrap-deploy.cmd` and `bootstrap-deploy.sh`. If other changes are staged, the command stops. `write.sh` and `bootstrap-deploy.sh` are committed as executable.
 
 If you do not answer yes to the commit or the push, the files stay and the command prints the commands to do it yourself.
 

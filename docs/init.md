@@ -37,6 +37,8 @@ An option also accepts the form `--title=<text>`. Write a value that starts with
 .gitattributes
 .gitignore
 .nvmrc
+bootstrap-deploy.cmd
+bootstrap-deploy.sh
 coffer.yaml
 content/blog/start-here/index.md
 content/blog/tags.yaml
@@ -46,9 +48,9 @@ write.cmd
 write.sh
 ```
 
-`write.cmd` and `write.sh` are the [launchers](#the-launchers). `write.cmd` has CR LF line endings; all other text files have LF. `init` makes `write.sh` executable, except on Windows, which has no executable bit. `sh write.sh` always works. To store the bit in git from Windows, run `git update-index --add --chmod=+x write.sh`.
+`write.cmd` and `write.sh` are the [launchers](#the-launchers). `bootstrap-deploy.cmd` and `bootstrap-deploy.sh` are the [deployment scripts](#the-deployment-scripts). The `.cmd` files have CR LF line endings; all other text files have LF. `init` makes the `.sh` files executable, except on Windows, which has no executable bit. `sh write.sh` always works. To store the bit in git from Windows, run `git update-index --add --chmod=+x write.sh bootstrap-deploy.sh`. [`coffer deploy setup`](deploy.md#coffer-deploy-setup) also does this when it commits.
 
-The configuration removes the [location and camera data](location-policy.md) of every photo. It has no deployment, analytics or media settings.
+The configuration removes the [location and camera data](location-policy.md) of every photo. It has no deployment, analytics or media settings, and the site has no CI workflow. [Deployment](deploy.md) is optional.
 
 ## When it refuses
 
@@ -95,6 +97,12 @@ A writer starts the editor with `write.cmd` (double-click it on Windows) or `sh 
 For example, `sh write.sh --check-only` stops before the editor. When `write.cmd` is started without arguments and fails, it waits for a key, so that the message stays on the screen. With arguments, it never waits.
 
 A site holds copies of the scripts, and a new release of coffer does not change them. Therefore the logic is in `coffer write`.
+
+## The deployment scripts
+
+To put the site online, start `bootstrap-deploy.cmd` (double-click it on Windows) or `sh bootstrap-deploy.sh`. This is optional. Each script does the first three steps of a [launcher](#the-launchers), then runs [`coffer deploy setup`](deploy.md#coffer-deploy-setup) with its own arguments, and exits with its exit code. `setup` asks questions, so run the script in a terminal.
+
+When `bootstrap-deploy.cmd` is started without arguments, it always waits for a key before it closes, so that the messages stay on the screen. With arguments, it never waits.
 
 ## `coffer write`
 

@@ -134,6 +134,10 @@ test('init into a missing directory writes the site, which builds and checks', a
     assert.ok(positions.every((position) => position >= 0), result.out);
     assert.deepEqual([...positions].sort((a, b) => a - b), positions);
 
+    // Deployment is optional: `coffer deploy setup` adds the block and the workflows.
+    assert.equal(site.deploy, undefined);
+    assert.ok(!existsSync(join(dir, '.github')));
+
     await assertBuildsAndChecks(dir);
   });
 });

@@ -23,6 +23,8 @@ const TARGETS = [
   '.gitattributes',
   '.gitignore',
   '.nvmrc',
+  'bootstrap-deploy.cmd',
+  'bootstrap-deploy.sh',
   'coffer.yaml',
   'content/blog/start-here/index.md',
   'content/blog/tags.yaml',

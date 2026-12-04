@@ -1,4 +1,5 @@
-// The writer's launchers of a new site: write.cmd and write.sh, run against a stub engine and a stub npm.
+// The scripts of a new site: the writer's launchers write.* and the deployment
+// scripts bootstrap-deploy.*, run against a stub engine and a stub npm.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -19,17 +20,22 @@ const wrapped = windows && sh ? join(dirname(sh), '..', 'usr', 'bin', 'sh.exe') 
 const bareSh = wrapped && existsSync(wrapped) ? wrapped : sh;
 const system32 = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32');
 
-/** @typedef {'write.cmd' | 'write.sh'} Launcher */
+/** @typedef {'write.cmd' | 'write.sh' | 'bootstrap-deploy.cmd' | 'bootstrap-deploy.sh'} Launcher */
 
-/** @type {{ name: Launcher, skip: string | false }[]} */
+const noCmd = windows ? false : 'needs Windows';
+const noSh = sh ? false : 'needs sh';
+
+/** @type {{ name: Launcher, command: string[], skip: string | false }[]} */
 const LAUNCHERS = [
-  { name: 'write.cmd', skip: windows ? false : 'needs Windows' },
-  { name: 'write.sh', skip: sh ? false : 'needs sh' },
+  { name: 'write.cmd', command: ['write'], skip: noCmd },
+  { name: 'write.sh', command: ['write'], skip: noSh },
+  { name: 'bootstrap-deploy.cmd', command: ['deploy', 'setup'], skip: noCmd },
+  { name: 'bootstrap-deploy.sh', command: ['deploy', 'setup'], skip: noSh },
 ];
 
 /** The stub engine records how it was called and exits with the code in STUB_EXIT. */
-const STUB_ENGINE = `import { writeFileSync } from 'node:fs';
-writeFileSync('called.json', JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd() }));
+const STUB_ENGINE = `import { appendFileSync } from 'node:fs';
+appendFileSync('calls.log', JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd() }) + '\\n');
 process.exit(Number(process.env.STUB_EXIT ?? 0));
 `;
 
@@ -93,18 +99,22 @@ const ownPath = process.env.PATH ?? process.env.Path ?? '';
  * @param {string} site
  * @param {string[]} args Without double quotes.
  * @param {Record<string, string | undefined>} [env]
- * @param {string | null} [shell] The sh that runs write.sh.
+ * @param {string | null} [shell] The sh that runs a .sh script.
  */
 function launch(name, site, args, env = process.env, shell = sh) {
   const options = { cwd: dirname(site), env, input: '', encoding: /** @type {const} */ ('utf8'), timeout: 60_000 };
   const script = join(site, name);
-  if (name === 'write.sh') return spawnSync(/** @type {string} */ (shell), [script.replaceAll('\\', '/'), ...args], options);
+  if (name.endsWith('.sh')) return spawnSync(/** @type {string} */ (shell), [script.replaceAll('\\', '/'), ...args], options);
   const line = [script, ...args].map((part) => `"${part}"`).join(' ');
   return spawnSync(cmd, ['/d', '/s', '/c', `"${line}"`], { ...options, windowsVerbatimArguments: true });
 }
 
-/** @param {string} site */
-const called = (site) => JSON.parse(readFileSync(join(site, 'called.json'), 'utf8'));
+/** @param {string} site @returns {{ args: string[], cwd: string }[]} The runs of the stub engine, in order. */
+const calls = (site) =>
+  readFileSync(join(site, 'calls.log'), 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
 
 /** @param {string} temp @returns {string} A folder with a stub npm, to put first on the PATH. */
 function stubNpm(temp) {
@@ -116,32 +126,39 @@ function stubNpm(temp) {
   return bin;
 }
 
-test('init writes the launchers with the line endings of their system', async () => {
+test('init writes the scripts with the line endings and mode of their system', async () => {
   await inNewSite((site) => {
-    const batch = readFileSync(join(site, 'write.cmd'), 'utf8');
-    assert.ok(batch.includes('\r\n'));
-    assert.doesNotMatch(batch.replaceAll('\r\n', ''), /[\r\n]/);
-    const shell = readFileSync(join(site, 'write.sh'), 'utf8');
-    assert.ok(shell.startsWith('#!/bin/sh\n'));
-    assert.ok(!shell.includes('\r'));
-    if (!windows) assert.equal(statSync(join(site, 'write.sh')).mode & 0o777, 0o755);
+    for (const { name } of LAUNCHERS) {
+      const text = readFileSync(join(site, name), 'utf8');
+      if (name.endsWith('.cmd')) {
+        assert.ok(text.includes('\r\n'), name);
+        assert.doesNotMatch(text.replaceAll('\r\n', ''), /[\r\n]/, name);
+      } else {
+        assert.ok(text.startsWith('#!/bin/sh\n'), name);
+        assert.ok(!text.includes('\r'), name);
+        if (!windows) assert.equal(statSync(join(site, name)).mode & 0o777, 0o755, name);
+      }
+    }
   });
 });
 
-test('the launchers hold no build, check or git write logic', () => {
-  for (const { name } of LAUNCHERS) {
+test('the scripts hold no build, check, git write or deployment logic', () => {
+  for (const { name, command } of LAUNCHERS) {
     const code = readFileSync(join(root, 'templates', 'site', name), 'utf8')
       .split(/\r?\n/)
       .filter((line) => !/^\s*(#|rem\b|echo\b)/i.test(line))
       .join('\n');
-    assert.doesNotMatch(code.replaceAll('/dev/null', ''), /\b(build|check|dev|commit|push|add|init|stash|reset|pull)\b/i, name);
+    const rest = code.replaceAll('/dev/null', '').replace(`coffer.js ${command.join(' ')}`, 'coffer.js');
+    assert.doesNotMatch(rest, /\b(build|check|dev|deploy|setup|commit|push|add|init|stash|reset|pull)\b/i, name);
+    // Project, branch, tool version and variable names belong to the engine.
+    assert.doesNotMatch(code, /\b(main|master|gh|wrangler|cloudflare\w*|project|branch)\b|\d+\.\d+/i, name);
     assert.deepEqual(code.match(/\bnpm [a-z]+/g), ['npm install'], name);
-    assert.deepEqual(code.match(/coffer\.js [a-z-]+/g), ['coffer.js write'], name);
+    assert.deepEqual(code.match(/coffer\.js( [a-z-]+)+/g), [`coffer.js ${command.join(' ')}`], name);
   }
 });
 
-for (const { name, skip } of LAUNCHERS) {
-  test(`${name} passes the arguments and the exit code of coffer write on`, { skip }, async () => {
+for (const { name, command, skip } of LAUNCHERS) {
+  test(`${name} runs only coffer ${command.join(' ')}, with its arguments and exit code`, { skip }, async () => {
     await inNewSite((site, temp) => {
       putEngine(site, 'node_modules/coffer');
       const bin = stubNpm(temp);
@@ -151,10 +168,11 @@ for (const { name, skip } of LAUNCHERS) {
         [['--check-only', 'two words'], 7],
         [[], 0],
       ])) {
+        rmSync(join(site, 'calls.log'), { force: true });
         const result = launch(name, site, args, environment(path, { STUB_EXIT: String(exit) }));
         assert.equal(result.status, exit, `${result.stdout}${result.stderr}`);
-        assert.deepEqual(called(site).args, ['write', ...args]);
-        assert.equal(realpathSync.native(called(site).cwd), site);
+        assert.deepEqual(calls(site).map((call) => call.args), [[...command, ...args]]);
+        assert.equal(realpathSync.native(calls(site)[0].cwd), site);
       }
       assert.ok(!existsSync(join(site, 'npm.log')), 'npm must not run when coffer is installed');
     });
@@ -167,7 +185,7 @@ for (const { name, skip } of LAUNCHERS) {
       const result = launch(name, site, ['--check-only'], environment(path, { STUB_EXIT: '5' }));
       assert.equal(result.status, 5, `${result.stdout}${result.stderr}`);
       assert.equal(readFileSync(join(site, 'npm.log'), 'utf8'), 'install\n');
-      assert.deepEqual(called(site).args, ['write', '--check-only']);
+      assert.deepEqual(calls(site).map((call) => call.args), [[...command, '--check-only']]);
     });
   });
 
@@ -177,7 +195,7 @@ for (const { name, skip } of LAUNCHERS) {
       const path = `${stubNpm(temp)}${delimiter}${ownPath}`;
       const result = launch(name, site, ['--check-only'], environment(path, { NPM_EXIT: '3' }));
       assert.equal(result.status, 3, `${result.stdout}${result.stderr}`);
-      assert.ok(!existsSync(join(site, 'called.json')));
+      assert.ok(!existsSync(join(site, 'calls.log')));
     });
   });
 
@@ -186,7 +204,7 @@ for (const { name, skip } of LAUNCHERS) {
       putEngine(site, 'node_modules/coffer');
       // A PATH without node and git, which still has what the script itself needs.
       let path = system32;
-      if (name === 'write.sh') {
+      if (name.endsWith('.sh')) {
         path = join(temp, 'tools');
         chmodSync(put(path, 'dirname', '#!/bin/sh\nexec /usr/bin/dirname "$@"\n'), 0o755);
       }
@@ -195,25 +213,43 @@ for (const { name, skip } of LAUNCHERS) {
       assert.equal(result.status, 1, output);
       assert.match(output, /Node\.js is missing.*https:\/\/nodejs\.org/);
       assert.match(output, /git is missing.*https:\/\/git-scm\.com/);
-      assert.ok(!existsSync(join(site, 'called.json')));
+      assert.ok(!existsSync(join(site, 'calls.log')));
     });
   });
 }
 
-test('write.cmd pauses after a failure only when started without arguments', { skip: windows ? false : 'needs Windows' }, async () => {
+/**
+ * @param {Launcher} name A .cmd script.
+ * @param {string} site
+ * @returns {(args: string[], exit: number) => boolean} Whether a run with this exit code of coffer waits for a key.
+ */
+function pauses(name, site) {
+  putEngine(site, 'node_modules/coffer');
+  // The prompt of `pause` is in the language of the system.
+  const prompt = spawnSync(cmd, ['/d', '/c', 'pause'], { input: '', encoding: 'utf8' }).stdout.trim();
+  assert.notEqual(prompt, '');
+  return (args, exit) => {
+    const result = launch(name, site, args, environment(ownPath, { STUB_EXIT: String(exit) }));
+    assert.equal(result.status, exit, `${result.stdout}${result.stderr}`);
+    return result.stdout.includes(prompt);
+  };
+}
+
+test('write.cmd pauses after a failure only when started without arguments', { skip: noCmd }, async () => {
   await inNewSite((site) => {
-    putEngine(site, 'node_modules/coffer');
-    // The prompt of `pause` is in the language of the system.
-    const prompt = spawnSync(cmd, ['/d', '/c', 'pause'], { input: '', encoding: 'utf8' }).stdout.trim();
-    assert.notEqual(prompt, '');
-    /** @param {string[]} args @param {number} exit */
-    const paused = (args, exit) => {
-      const result = launch('write.cmd', site, args, environment(ownPath, { STUB_EXIT: String(exit) }));
-      assert.equal(result.status, exit, `${result.stdout}${result.stderr}`);
-      return result.stdout.includes(prompt);
-    };
+    const paused = pauses('write.cmd', site);
     assert.equal(paused([], 4), true);
     assert.equal(paused([], 0), false);
     assert.equal(paused(['--check-only'], 4), false);
+  });
+});
+
+test('bootstrap-deploy.cmd pauses after every run without arguments', { skip: noCmd }, async () => {
+  await inNewSite((site) => {
+    const paused = pauses('bootstrap-deploy.cmd', site);
+    assert.equal(paused([], 4), true);
+    assert.equal(paused([], 0), true);
+    assert.equal(paused(['--site', 'blog'], 4), false);
+    assert.equal(paused(['--site', 'blog'], 0), false);
   });
 });
