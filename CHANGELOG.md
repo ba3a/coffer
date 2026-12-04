@@ -12,6 +12,7 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 ### Added
 
+- A site can have a `deploy` block that names a deployment strategy and its settings. The first strategy is `cloudflare-pages`, with `project`, `branch`, `apiTokenEnv` and `accountIdEnv`. Credentials written in the block are refused. No command deploys yet. Documented in `docs/deploy.md`.
 - `coffer init [dir]` makes a new site with one blog that builds at once and pins the release that made it. It takes `--title`, `--url`, `--lang`, `--timezone` and `--dry-run`, and writes nothing when a name is already taken, the directory belongs to a site or a path goes through a link. Documented in `docs/init.md`.
 - A new site has the launchers `write.cmd` and `write.sh`. They check for Node.js and git, run `npm install` when coffer is not installed yet, and run `coffer write` with their arguments. `init` now prints the launcher as the next step. Documented in `docs/init.md`.
 - `coffer write` starts writing in a site folder: it runs `npm install` when needed, builds, checks and commits a new or changed `package-lock.json`, then opens the editor. `--check-only` stops before the editor. It never pushes. Documented in `docs/init.md`.

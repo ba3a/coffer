@@ -119,7 +119,7 @@ export function defaultInclude(contentRels) {
  * @param {string} name
  * @returns {boolean}
  */
-function looksLikeVariableName(name) {
+export function looksLikeVariableName(name) {
   return /^[A-Z_][A-Z0-9_]{0,63}$/.test(name) && !/^(AKIA|ASIA)[A-Z0-9]{12,}$/.test(name) && !/^[A-F0-9]{24,}$/.test(name);
 }
 

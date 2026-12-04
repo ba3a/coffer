@@ -46,4 +46,5 @@ coffer is a static site engine for people who make things and write about them. 
 - [SEO and link previews](seo.md): metadata, Open Graph and Twitter tags, the sitemap and `robots.txt`.
 - [Search](full-text-search.md): full-text search for every blog.
 - [Analytics](analytics.md): the optional cookieless analytics snippet.
+- [Deployment](deploy.md): the optional `deploy` block of a site and the settings of Cloudflare Pages.
 - [Scheduled rebuilds](scheduling.md): `build-info.json` and `coffer rebuild-needed`.

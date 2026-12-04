@@ -83,6 +83,7 @@ Unknown keys are errors everywhere in the file, so a misspelled key never passes
 | `video`          | no       | see below    | How videos load, whether their previews are fetched, and which addresses are videos (see [Videos](videos.md)).                                                |
 | `analytics`      | no       | none         | An optional analytics snippet, a third-party script in production builds only (see [Analytics](analytics.md)). |
 | `projects`       | no       | none         | Where the site's projects live. Without it the site has no projects.                                                                                         |
+| `deploy`         | no       | none         | How the site is deployed (see [`deploy`](#deploy) below). Without it nothing deploys.                                                                       |
 
 ## `author` and `feeds`
 
@@ -269,6 +270,20 @@ analytics: { provider: cloudflare, token: "0123456789abcdef0123456789abcdef" }
 
 A setting that does not fit its provider (no token for `cloudflare`, no `html` for `custom`, a `token` or `html` for another provider, an unknown provider) is a configuration error. See [Analytics](analytics.md).
 
+## `deploy`
+
+```yaml
+deploy:
+  strategy: cloudflare-pages
+  project: my-blog
+```
+
+| Key        | Required | Description |
+| ---------- | -------- | ----------- |
+| `strategy` | yes      | The deployment strategy. `cloudflare-pages` is the only one. |
+
+The other keys are the settings of the strategy; see [Deployment](deploy.md). Secrets are never written in the block.
+
 ## `projects`
 
 | Key           | Required | Default | Description                                                                     |
@@ -335,4 +350,4 @@ try {
 }
 ```
 
-The shape of the result is documented with JSDoc typedefs in `src/config.js`: `CofferConfig`, `SiteConfig`, `BlogConfig`, `LinkConfig`, `UrlsConfig`, `LocationConfig`, `ProjectsConfig` and `SiteVideoConfig` (with `VideoRule`).
+The shape of the result is documented with JSDoc typedefs in `src/config.js`: `CofferConfig`, `SiteConfig`, `BlogConfig`, `LinkConfig`, `UrlsConfig`, `LocationConfig`, `ProjectsConfig` and `SiteVideoConfig` (with `VideoRule`). `DeployConfig` is in `src/deploy/strategy.js`.

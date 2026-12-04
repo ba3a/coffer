@@ -10,6 +10,7 @@ import {
   DEFAULT_WEBP_QUALITY,
   DEFAULT_WIDTHS as DEFAULT_IMAGE_WIDTHS,
 } from './images/defaults.js';
+import { STRATEGIES } from './deploy/registry.js';
 import { DEFAULT_ELEVATION_THRESHOLD_METERS, DEFAULT_TOLERANCE_METERS } from './geo/gpx.js';
 import { CAMERA_POLICIES, LOCATION_POLICIES } from './images/policy.js';
 import { normalizeMediaConfig } from './media/config.js';
@@ -168,6 +169,7 @@ export const CONFIG_FILE_NAME = 'coffer.yaml';
  * @property {import('./typography/settings.js').TypographyInput} typography The `typography` settings of the site as written; empty when the site has none.
  * @property {import('./typography/settings.js').TypographySettings} resolvedTypography The settings of the site with the defaults applied.
  * @property {SiteVideoConfig} video How the videos of the site load and which addresses are recognised as videos.
+ * @property {import('./deploy/strategy.js').DeployConfig} [deploy] How the site is deployed; absent without a `deploy` block.
  */
 
 /** @typedef {import('./video/rules.js').SiteVideoConfig} SiteVideoConfig */
@@ -269,6 +271,7 @@ const SITE_KEYS = [
   'projects',
   'video',
   'typography',
+  'deploy',
 ];
 /** The values of `analytics.provider`. */
 export const ANALYTICS_PROVIDERS = Object.freeze(['none', 'cloudflare', 'custom']);
@@ -1294,13 +1297,41 @@ function compiles(pattern, flags) {
 }
 
 /**
+ * Reads the `deploy` block of a site. Its strategy checks the other keys.
+ *
+ * @param {Record<string, unknown> | undefined} raw
+ * @param {string} path
+ * @param {import('./deploy/strategy.js').StrategyRegistry} registry
+ * @param {Problems} problems
+ * @returns {import('./deploy/strategy.js').DeployConfig | undefined} Undefined without a block or after reporting a problem.
+ */
+function normalizeDeploy(raw, path, registry, problems) {
+  if (raw === undefined) return undefined;
+  const { strategy: name, ...settings } = raw;
+  const known = Object.keys(registry).join(', ');
+  if (name === undefined || name === null) {
+    problems.add(`${path}.strategy`, `is required (known strategies: ${known})`);
+    return undefined;
+  }
+  const strategy = typeof name === 'string' && Object.hasOwn(registry, name) ? registry[name] : undefined;
+  if (strategy === undefined) {
+    problems.add(`${path}.strategy`, `must be one of: ${known}`);
+    return undefined;
+  }
+  const checked = strategy.validate(settings);
+  for (const problem of checked.problems) problems.add(`${path}.${problem.key}`, problem.message);
+  return checked.problems.length > 0 ? undefined : { ...checked.value, strategy: strategy.name };
+}
+
+/**
  * @param {unknown} raw
  * @param {number} index
  * @param {string} baseDir
+ * @param {import('./deploy/strategy.js').StrategyRegistry} registry
  * @param {Problems} problems
  * @returns {SiteConfig | undefined}
  */
-function normalizeSite(raw, index, baseDir, problems) {
+function normalizeSite(raw, index, baseDir, registry, problems) {
   const path = `sites[${index}]`;
   if (!isMapping(raw)) {
     problems.add(path, 'must be a mapping');
@@ -1426,6 +1457,7 @@ function normalizeSite(raw, index, baseDir, problems) {
   );
 
   const video = normalizeVideo(readMapping(raw, 'video', path, problems), `${path}.video`, problems);
+  const deploy = normalizeDeploy(readMapping(raw, 'deploy', path, problems), `${path}.deploy`, registry, problems);
 
   /** @type {ProjectsConfig | null} */
   let projects = null;
@@ -1520,6 +1552,7 @@ function normalizeSite(raw, index, baseDir, problems) {
     video,
     typography,
     resolvedTypography: resolveTypography(siteLevel),
+    ...(deploy === undefined ? {} : { deploy }),
   };
 }
 
@@ -1527,9 +1560,11 @@ function normalizeSite(raw, index, baseDir, problems) {
  * Validates a parsed configuration and applies defaults.
  *
  * @param {unknown} raw The parsed YAML document.
- * @param {{ file: string, label?: string }} source `file` is the absolute path
- *   of the configuration file; relative paths inside it resolve against its
- *   directory. `label` is how the file is named in messages (default: base name).
+ * @param {{ file: string, label?: string, registry?: import('./deploy/strategy.js').StrategyRegistry }} source
+ *   `file` is the absolute path of the configuration file; relative paths inside
+ *   it resolve against its directory. `label` is how the file is named in
+ *   messages (default: base name). `registry` holds the deployment strategies
+ *   (default: those of the engine).
  * @returns {CofferConfig}
  * @throws {ConfigError} When any rule is violated; all problems are reported at once.
  */
@@ -1556,7 +1591,7 @@ export function normalizeConfig(raw, source) {
       /** @type {Map<string, number>} */
       const seen = new Map();
       list.forEach((entry, index) => {
-        const site = normalizeSite(entry, index, dir, problems);
+        const site = normalizeSite(entry, index, dir, source.registry ?? STRATEGIES, problems);
         const id = isMapping(entry) ? entry.id : undefined;
         if (typeof id === 'string' && id.trim() !== '') {
           const key = id.trim();
@@ -1615,8 +1650,9 @@ export function findConfigFile(options = {}) {
 /**
  * Finds, parses and validates the configuration.
  *
- * @param {{ cwd?: string, configPath?: string }} [options] `configPath` is the
- *   `--config` value, resolved against `cwd` (default: the working directory).
+ * @param {{ cwd?: string, configPath?: string, registry?: import('./deploy/strategy.js').StrategyRegistry }} [options]
+ *   `configPath` is the `--config` value, resolved against `cwd` (default: the
+ *   working directory). `registry` is as for {@link normalizeConfig}.
  * @returns {CofferConfig}
  * @throws {ConfigError} When the file is missing, is not valid YAML or breaks a rule.
  */
@@ -1642,5 +1678,5 @@ export function loadConfig(options = {}) {
       }),
     );
   }
-  return normalizeConfig(document.toJS(), { file, label });
+  return normalizeConfig(document.toJS(), { file, label, registry: options.registry });
 }
