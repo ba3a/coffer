@@ -47,6 +47,8 @@ const made = /** @type {DeployStrategy} */ ({
       ? { problems: [], value: { bucket: settings.bucket, folder: 'site' } }
       : { problems: [{ key: 'bucket', message: 'is required' }], value: {} },
   requirements: () => [],
+  prepare: async () => {},
+  deploy: async () => 'https://made-up.example.net',
 });
 
 test('a site without a deploy block has no deploy property', () => {

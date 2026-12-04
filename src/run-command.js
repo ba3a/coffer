@@ -1,4 +1,4 @@
-// Runs node, npm and git as child processes, without a shell.
+// Runs node, npm, npx and git as child processes, without a shell.
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -6,7 +6,7 @@ import { basename, dirname, join } from 'node:path';
 import { findExecutable } from './docs/sources.js';
 
 /**
- * @typedef {'node' | 'npm' | 'git'} Program
+ * @typedef {'node' | 'npm' | 'npx' | 'git'} Program
  */
 
 /**
@@ -36,12 +36,14 @@ import { findExecutable } from './docs/sources.js';
 export function resolveProgram(program, args, system = {}) {
   const { platform = process.platform, execPath = process.execPath, env = process.env } = system;
   if (program === 'node') return { command: execPath, args };
-  // npm.cmd cannot be spawned without a shell.
-  if (program === 'npm' && platform === 'win32') {
+  // npm.cmd and npx.cmd cannot be spawned without a shell.
+  if ((program === 'npm' || program === 'npx') && platform === 'win32') {
+    const file = `${program}-cli.js`;
     const own = env.npm_execpath;
-    const beside = join(dirname(execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
-    const script = [own && basename(own) === 'npm-cli.js' ? own : undefined, beside].find((path) => path && existsSync(path));
-    if (!script) throw new Error(`npm was not found: there is no ${beside}`);
+    const beside = join(dirname(execPath), 'node_modules', 'npm', 'bin', file);
+    const mine = own && basename(own) === 'npm-cli.js' ? join(dirname(own), file) : undefined;
+    const script = [mine, beside].find((path) => path && existsSync(path));
+    if (!script) throw new Error(`${program} was not found: there is no ${beside}`);
     return { command: execPath, args: [script, ...args] };
   }
   // By its absolute path: Windows would otherwise look in the working directory first.

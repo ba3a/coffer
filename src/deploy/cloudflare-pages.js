@@ -1,16 +1,32 @@
 // Deployment to Cloudflare Pages. Every default of this strategy lives here.
+import { readFile, rm, writeFile } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
+
+import { BUILD_INFO_FILE_NAME } from '../build-info.js';
 import { looksLikeVariableName } from '../media/config.js';
+import { DEPLOY_EXCLUDES } from '../output-files.js';
 
 /** @typedef {import('./strategy.js').DeployStrategy} DeployStrategy */
 /** @typedef {import('./strategy.js').SettingProblem} SettingProblem */
 
 const KEYS = ['project', 'branch', 'apiTokenEnv', 'accountIdEnv'];
 
+/** The release of wrangler, the tool of Cloudflare, that uploads a site. */
+export const WRANGLER_VERSION = '4.171.0';
+
+/** The variables that wrangler itself reads the credentials from. */
+const WRANGLER_ENV = Object.freeze({ apiToken: 'CLOUDFLARE_API_TOKEN', accountId: 'CLOUDFLARE_ACCOUNT_ID' });
+
 const DEFAULTS = Object.freeze({
   branch: 'main',
-  apiTokenEnv: 'CLOUDFLARE_API_TOKEN',
-  accountIdEnv: 'CLOUDFLARE_ACCOUNT_ID',
+  apiTokenEnv: WRANGLER_ENV.apiToken,
+  accountIdEnv: WRANGLER_ENV.accountId,
 });
+
+const HEADERS_FILE = '_headers';
+const CACHE_PATH = `/${BUILD_INFO_FILE_NAME}`;
+const CACHE_RULE = `${CACHE_PATH}\n  Cache-Control: no-cache\n`;
 
 /** A project name is also a label of the `pages.dev` address. */
 const PROJECT_RE = /^[a-z0-9](?:[a-z0-9-]{0,56}[a-z0-9])?$/;
@@ -97,5 +113,55 @@ function requirements(settings = {}) {
   ];
 }
 
+/**
+ * @param {string} headers The text of a `_headers` file.
+ * @returns {boolean} Whether a rule for `build-info.json` already says `no-cache`.
+ */
+function hasCacheRule(headers) {
+  let inRule = false;
+  for (const line of headers.split(/\r?\n/)) {
+    if (/^\S/.test(line)) inRule = line.trim() === CACHE_PATH;
+    else if (inRule && /^\s+cache-control\s*:.*\bno-cache\b/i.test(line)) return true;
+  }
+  return false;
+}
+
+/** @type {DeployStrategy['prepare']} */
+async function prepare(siteDir) {
+  for (const name of DEPLOY_EXCLUDES) await rm(join(siteDir, name), { force: true });
+  const file = join(siteDir, HEADERS_FILE);
+  const present = await readFile(file, 'utf8').catch((error) => {
+    if (error.code === 'ENOENT') return '';
+    throw error;
+  });
+  if (hasCacheRule(present)) return;
+  const before = present === '' ? '' : `${present.replace(/(?:\r?\n)+$/, '')}\n\n`;
+  await writeFile(file, `${before}${CACHE_RULE}`);
+}
+
+/** @type {DeployStrategy['deploy']} */
+async function deploy(siteDir, { settings, env, runner }) {
+  const { project, branch, apiTokenEnv, accountIdEnv } = /** @type {Record<string, string>} */ (settings);
+  const token = env[apiTokenEnv] ?? '';
+  const accountId = env[accountIdEnv] ?? '';
+  // wrangler may repeat a credential, for example the account ID in an address of its API.
+  const redact = (/** @type {string} */ text) =>
+    [token, accountId].reduce((safe, secret) => (secret === '' ? safe : safe.replaceAll(secret, '***')), text);
+
+  const args = ['--yes', `wrangler@${WRANGLER_VERSION}`, 'pages', 'deploy', basename(siteDir)];
+  // From the parent folder, so that wrangler leaves nothing in the uploaded one.
+  const result = await runner('npx', [...args, '--project-name', project, '--branch', branch], {
+    cwd: dirname(siteDir),
+    capture: true,
+    env: { [WRANGLER_ENV.apiToken]: token, [WRANGLER_ENV.accountId]: accountId },
+  });
+  const output = stripVTControlCharacters(`${result.stdout}\n${result.stderr}`).trim();
+  if (result.code !== 0) {
+    throw new Error(redact(`wrangler failed${result.error ? `: ${result.error}` : ''}\n${output}`.trimEnd()));
+  }
+  const address = /Take a peek over at\s+(https:\/\/[a-z0-9.-]+\.pages\.dev)/i.exec(output)?.[1];
+  return address ?? `https://${project}.pages.dev`;
+}
+
 /** @type {DeployStrategy} */
-export const cloudflarePages = Object.freeze({ name: 'cloudflare-pages', validate, requirements });
+export const cloudflarePages = Object.freeze({ name: 'cloudflare-pages', validate, requirements, prepare, deploy });

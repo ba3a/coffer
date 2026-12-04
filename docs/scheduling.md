@@ -49,7 +49,7 @@ The file only helps if a scheduled job sees the version that is deployed now. A 
   Cache-Control: no-cache
 ```
 
-coffer does not write a `_headers` file itself; it belongs to the deployment configuration of the site. `coffer rebuild-needed` asks for a fresh copy (`Cache-Control: no-cache` in the request), which well-behaved caches respect.
+`coffer build` does not write a `_headers` file. [`coffer deploy`](deploy.md#what-is-uploaded) to Cloudflare Pages adds this rule to the copy that it uploads. If you deploy in another way, add the rule yourself. `coffer rebuild-needed` asks for a fresh copy (`Cache-Control: no-cache` in the request), which well-behaved caches respect.
 
 ### What else it is not
 

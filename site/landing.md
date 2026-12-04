@@ -121,6 +121,7 @@ coffer is a static site engine. It turns a folder of Markdown and photos into pl
 
 - **A new site in one command.** In releases after 0.4.0, `coffer init` writes a site that builds at once and stays on its release until you change the pin.
 - **Writer launchers.** A new site has `write.cmd` and `write.sh`. They check for Node.js and git, run `npm install` if coffer is not installed, and run `coffer write`. It installs what changed, builds, checks and commits a new lock file, then opens the editor.
+- **Deploy command.** In releases after 0.4.0, `coffer deploy` checks a finished build and uploads it to Cloudflare Pages, as the `deploy` block of the site says. `--dry-run` lists the files without an upload.
 - **Mistakes fail the build.** `coffer build` exits 0 only when every link, image and project reference resolves. A bad value is reported with `file:line:column`.
 - **The output is checked.** `coffer check` reads the finished files. It verifies links, anchors, preview metadata, feeds, the sitemap and the location policy of every image.
 - **Location and camera policy.** `location` is `strip`, `coarse` or `keep`, and `camera` is `strip` or `keep`. Both default to `strip`. When tags disagree, the strictest wins.
@@ -136,7 +137,7 @@ coffer is a static site engine. It turns a folder of Markdown and photos into pl
 
 ## After setup, a push publishes
 
-This is the pipeline behind ba3a.dev. coffer ships the commands and the git hooks. The CI workflow and the hosting are yours to set up.
+This is the pipeline behind ba3a.dev. coffer ships the commands and the git hooks. The CI workflow and the hosting are yours to set up. In releases after 0.4.0, `coffer deploy` can do the upload step.
 
 - **Write** · *you* · A Markdown post and its photos in one folder. `coffer dev` shows it with live reload, drafts included. `coffer dev --edit` adds the browser editor.
 - **Commit** · *you* · The pre-commit hook records the originals in `media.lock.json`: a path, a SHA-256 and a size per file. The photos stay out of git.
@@ -326,7 +327,7 @@ No server and no database. The output is plain files, and reading a page needs n
 
 ### Where can I host it?
 
-Anywhere that serves a folder of files. `coffer serve` answers the way Cloudflare Pages does, and the build writes a `_redirects` file for hosts that read one. ba3a.dev runs on Cloudflare Pages.
+Anywhere that serves a folder of files. `coffer serve` answers the way Cloudflare Pages does, and the build writes a `_redirects` file for hosts that read one. ba3a.dev runs on Cloudflare Pages. In releases after 0.4.0, `coffer deploy` uploads a checked build there.
 
 ### Do my photos end up in git?
 

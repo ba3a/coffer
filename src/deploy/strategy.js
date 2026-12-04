@@ -54,8 +54,8 @@
  * @property {(settings: Record<string, unknown>) => SettingsResult} validate Checks the block without its `strategy` key.
  * @property {(settings?: Record<string, unknown>) => Requirement[]} requirements Without settings, the defaults apply.
  * @property {(context: DeployContext) => Promise<void>} [setup] Creates the target and what it needs. Safe to run again.
- * @property {(siteDir: string) => Promise<void>} [prepare] Changes a copy of the built site for the host.
- * @property {(siteDir: string, context: DeployContext) => Promise<string>} [deploy] Uploads and returns the address.
+ * @property {(siteDir: string) => Promise<void>} prepare Changes a copy of the built site for the host. Runs no command.
+ * @property {(siteDir: string, context: DeployContext) => Promise<string>} deploy Uploads and returns the address; throws an Error with a message, free of secrets, when it cannot.
  * @property {(context: DeployContext) => Record<string, unknown>[]} [workflow] The CI steps that are specific to the host.
  */
 

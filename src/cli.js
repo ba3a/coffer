@@ -5,6 +5,7 @@ import { BuildError, buildSites, DEFAULT_OUT_DIR, DOCS_REPOS_CACHE_DIR } from '.
 import { CardError } from './cards.js';
 import { checkOutput } from './check/index.js';
 import { ConfigError, loadConfig } from './config.js';
+import { runDeploy } from './deploy/command.js';
 import { DEFAULT_DEV_PORT, startDev } from './dev.js';
 import { HomeError } from './content/home.js';
 import { PostError } from './content/posts.js';
@@ -64,6 +65,13 @@ Commands:
                   feeds and the sitemap; exits 1 on any failure
                   (--config <path>, --out <dir> [default: ${DEFAULT_OUT_DIR}],
                   --w3c to also validate feeds at validator.w3.org)
+  deploy          Check a finished build and upload it as the deploy block of
+                  the site says (--site <id> [needed when several sites have
+                  a block], --out <dir> [default: ${DEFAULT_OUT_DIR}], --config <path>,
+                  --dry-run to check and list the files without an upload;
+                  uploads nothing if the check fails; exits 1 on a failure or
+                  without a deploy block, 2 for a usage error, see
+                  docs/deploy.md)
   docs fetch      Fetch the documentation sources of the tool projects
                   (git repositories into the cache, folders in place) and
                   print the commit of each; exits 1 if any cannot be fetched
@@ -109,6 +117,7 @@ Run "coffer help" to see this message again.
  * @property {{ cwd?: string }} [hooks] Replaces the folder `hooks` starts from.
  * @property {{ write?: import('./init/command.js').WriteContent }} [init] Replaces how `init` fills a file, so that a test can make it fail.
  * @property {{ cwd?: string, run?: import('./run-command.js').Runner, nodeVersion?: string }} [write] Replaces the folder, the child processes and the Node.js version of `write`.
+ * @property {{ registry?: import('./deploy/strategy.js').StrategyRegistry, runner?: import('./deploy/strategy.js').CommandRunner, env?: Record<string, string | undefined> }} [deploy] Replaces the strategies, the external commands and the environment of `deploy`.
  * @property {NodeJS.ReadableStream & { isTTY?: boolean }} [stdin] Replaces the standard input that `hooks run pre-push` reads the refs of the push from.
  */
 
@@ -382,6 +391,7 @@ export function parseNewArgs(args) {
 const commands = {
   init: (args, io, services) => runInit(args, io, services),
   write: (args, io, services) => runWrite(args, io, services),
+  deploy: (args, io, services) => runDeploy(args, io, services),
   dev: async (args, io, services) => {
     const parsed = parseDevArgs(args);
     if ('error' in parsed) {

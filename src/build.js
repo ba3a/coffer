@@ -62,6 +62,7 @@ import { IMAGES_CACHE_DIR, ImageError, createImagePipeline, imageFileUrl, pickVa
 import { PolicyError, createPolicyResolver, findImageOverride } from './images/policy.js';
 import { inspectSvg } from './images/svg.js';
 import { buildMeta } from './meta.js';
+import { DEPLOY_EXCLUDES, MANIFEST_FILE_NAME } from './output-files.js';
 import { VIDEO_PLACEHOLDER_ATTRIBUTE } from './markdown/directives/video.js';
 import { MarkdownError, renderMarkdown } from './markdown/render.js';
 import { resolveTypography } from './typography/settings.js';
@@ -97,14 +98,7 @@ export const DOCS_REFERENCE_CACHE_DIR = 'reference';
 /** Output root used when none is given. */
 export const DEFAULT_OUT_DIR = 'dist';
 
-/**
- * Name of the build manifest, written to the root of every site's output. It
- * is for checks, not for visitors: deployments must leave it out.
- */
-export const MANIFEST_FILE_NAME = '.coffer-manifest.json';
-
-/** File names that must not be deployed. */
-export const DEPLOY_EXCLUDES = Object.freeze([MANIFEST_FILE_NAME]);
+export { DEPLOY_EXCLUDES, MANIFEST_FILE_NAME };
 
 /** Version of the manifest format. */
 export const MANIFEST_VERSION = 1;
