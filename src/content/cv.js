@@ -3,9 +3,9 @@ import { isAbsolute, join, relative, resolve } from 'node:path';
 
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
-import { parseDocument } from 'yaml';
 
 import { isValidLinkUrl } from '../config.js';
+import { parseAuthorYaml } from './author-yaml.js';
 
 /** Name of the CV file, inside a site's content directory. */
 export const CV_FILE_NAME = 'cv.yaml';
@@ -236,7 +236,7 @@ export function parseCvSource(file, source, contentDir) {
   const fail = (/** @type {string} */ path, /** @type {string} */ message) => {
     errors.push(`${file}: ${path === '' ? '' : `${path}: `}${message}`);
   };
-  const document = parseDocument(source);
+  const document = parseAuthorYaml(source);
   if (document.errors.length > 0) throw new CvError(document.errors.map((error) => `${file}: ${error.message}`));
   const data = /** @type {any} */ (check(document.toJS() ?? {}, SCHEMA, '', fail));
 

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { LineCounter, parseDocument } from 'yaml';
+import { LineCounter } from 'yaml';
 
 import {
   DEFAULT_CAROUSEL_SIZES,
@@ -18,6 +18,7 @@ import { DEFAULT_ATTRIBUTION, DEFAULT_MAX_ZOOM, DEFAULT_TILE_URL, isTileUrl } fr
 import { readTypographyInput, resolveTypography } from './typography/settings.js';
 import { PROVIDER_NAMES } from './video/rules.js';
 import { patternGroupNames, templateProblem } from './video/urls.js';
+import { parseAuthorYaml } from './content/author-yaml.js';
 
 /**
  * The file name coffer looks for when no `--config` path is given.
@@ -1666,7 +1667,7 @@ export function loadConfig(options = {}) {
     options.configPath !== undefined ? options.configPath : shown || file;
 
   const lineCounter = new LineCounter();
-  const document = parseDocument(readFileSync(file, 'utf8'), {
+  const document = parseAuthorYaml(readFileSync(file, 'utf8'), {
     lineCounter,
     prettyErrors: false,
     uniqueKeys: true,

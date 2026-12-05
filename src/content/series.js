@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { parseDocument } from 'yaml';
+import { parseAuthorYaml } from './author-yaml.js';
 
 /** Name of the optional file in a blog's directory that describes its series. */
 export const SERIES_FILE_NAME = 'series.yaml';
@@ -192,7 +192,7 @@ export function parseSeriesMeta(file, text) {
   /** @type {Map<string, SeriesMeta>} */
   const meta = new Map();
 
-  const document = parseDocument(text, { uniqueKeys: true });
+  const document = parseAuthorYaml(text, { uniqueKeys: true });
   if (document.errors.length > 0) {
     for (const error of document.errors) {
       const line = error.linePos?.[0]?.line;

@@ -1,8 +1,8 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { parseDocument } from 'yaml';
 
 import { normalizeTag } from './posts.js';
+import { parseAuthorYaml } from './author-yaml.js';
 
 /** Name of the optional file in a blog's directory that describes its tags. */
 export const TAGS_FILE_NAME = 'tags.yaml';
@@ -168,7 +168,7 @@ export function parseTagMeta(file, text) {
   /** @type {Map<string, TagMeta>} */
   const meta = new Map();
 
-  const document = parseDocument(text, { uniqueKeys: true });
+  const document = parseAuthorYaml(text, { uniqueKeys: true });
   if (document.errors.length > 0) {
     for (const error of document.errors) {
       const line = error.linePos?.[0]?.line;

@@ -1,9 +1,10 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { LineCounter, parseDocument } from 'yaml';
+import { LineCounter } from 'yaml';
 
 import { normalizeImageKey } from '../images/policy.js';
 import { canonicalTag, readTypographyInput } from '../typography/settings.js';
+import { parseAuthorYaml } from './author-yaml.js';
 
 /**
  * A blog post as read from disk.
@@ -241,7 +242,7 @@ export function readFrontMatter(file, text, errors) {
   }
 
   const lineCounter = new LineCounter();
-  const document = parseDocument(parts.yaml, { lineCounter, uniqueKeys: true });
+  const document = parseAuthorYaml(parts.yaml, { lineCounter, uniqueKeys: true });
   if (document.errors.length > 0) {
     for (const error of document.errors) {
       const line = error.linePos?.[0]?.line;

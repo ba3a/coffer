@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, isAbsolute, join, relative, resolve } from 'node:path';
-import { LineCounter, parseDocument } from 'yaml';
+import { LineCounter } from 'yaml';
 
 import { IMAGE_EXTENSIONS } from '../images/defaults.js';
 import { cleanRelativePath } from '../docs/sources.js';
@@ -13,6 +13,7 @@ import {
   readKindFields,
 } from './project-kinds.js';
 import { normalizeTag, PROJECT_SLUG_RE } from './posts.js';
+import { parseAuthorYaml } from './author-yaml.js';
 
 /** Name of the file in a project's folder that declares the project. */
 export const PROJECT_FILE_NAME = 'project.yaml';
@@ -182,7 +183,7 @@ export function parseProjectSource({ slug, dir, file, text }, errors) {
   };
 
   const lines = new LineCounter();
-  const document = parseDocument(text, { lineCounter: lines, uniqueKeys: true });
+  const document = parseAuthorYaml(text, { lineCounter: lines, uniqueKeys: true });
   if (document.errors.length > 0) {
     for (const error of document.errors) {
       const line = error.linePos?.[0]?.line;

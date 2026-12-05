@@ -10,6 +10,10 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 ## Unreleased
 
+### Fixed
+
+- An unquoted text with unbalanced parentheses in a `[...]` or `{...}` YAML collection now fails the build. YAML splits such a collection at a comma inside the parentheses, so one CV keyword became several broken ones in the `Person` data. This applies to `coffer.yaml`, `cv.yaml`, post front matter, project, series and tag files. Put the whole text in quotes.
+
 ## 0.5.0 - 2026-12-05
 
 ### Added

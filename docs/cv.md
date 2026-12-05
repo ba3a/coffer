@@ -49,6 +49,7 @@ skills:
 | `meta` | `version`, `lastModified`, `canonical`. About the file; not published. |
 
 - Entries are shown in the order of the file.
+- In a `[...]` list, quote a text that has a comma: `keywords: ["Joints (tenon, mitre)"]`. YAML splits it otherwise, and a split inside parentheses fails the build.
 - A date is `YYYY`, `YYYY-MM` or `YYYY-MM-DD`; the page shows the month and the year. An entry with a start and no end is still running. A running `work` entry is the `worksFor` of the `Person`.
 - `summary`, `description` and `highlights` are Markdown: paragraphs, bulleted lists, bold, italics, code and links. Anything else fails the build, because the DOCX file could not show it. A link can name a section of the page: `#experience`, `#projects`, `#education`, `#skills`, `#languages` or `#certificates`.
 - A `location.region` that names the country is not followed by the country again.
