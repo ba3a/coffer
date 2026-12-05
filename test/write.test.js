@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, win32 } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { run, USAGE } from '../src/cli.js';
@@ -396,7 +396,7 @@ test('on Windows npm runs through node and npm-cli.js', () =>
       args: [other, 'install'],
     });
     // Another package manager is not npm.
-    const pnpm = win32.join(dir, 'pnpm.cjs');
+    const pnpm = join(dir, 'elsewhere', 'pnpm.cjs');
     assert.deepEqual(resolveProgram('npm', [], { ...where, env: { npm_execpath: pnpm } }).args, [beside]);
     assert.deepEqual(resolveProgram('node', ['x.js'], { ...where, env: {} }), { command: execPath, args: ['x.js'] });
   }));

@@ -2,7 +2,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve, win32 } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { buildSites, DEPLOY_EXCLUDES, MANIFEST_FILE_NAME } from '../src/build.js';
@@ -339,7 +339,7 @@ test('npx runs through node on Windows', () => {
     assert.deepEqual(resolveProgram('npx', ['x'], { ...where, env: {} }), { command: execPath, args: [beside, 'x'] });
     put(dir, 'own/npm-cli.js', '');
     put(dir, 'own/npx-cli.js', '');
-    const env = { npm_execpath: win32.join(dir, 'own', 'npm-cli.js') };
+    const env = { npm_execpath: join(dir, 'own', 'npm-cli.js') };
     assert.deepEqual(resolveProgram('npx', [], { ...where, env }).args, [join(dir, 'own', 'npx-cli.js')]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
