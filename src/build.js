@@ -64,7 +64,7 @@ import { MAP_SCRIPTS, MAP_STYLES } from './geo/map.js';
 import { renderPostMaps, withoutMapPlaceholders } from './geo/post-maps.js';
 import { applyLinkRewrites, checkSourceLinks } from './check/source-links.js';
 import { IMAGE_EXTENSIONS } from './images/defaults.js';
-import { IMAGES_CACHE_DIR, ImageError, createImagePipeline, imageFileUrl, pickVariant } from './images/pipeline.js';
+import { DOWNLOAD_FORMATS, IMAGES_CACHE_DIR, ImageError, createImagePipeline, imageFileUrl, pickVariant } from './images/pipeline.js';
 import { PolicyError, createPolicyResolver, findImageOverride } from './images/policy.js';
 import { inspectSvg } from './images/svg.js';
 import { buildMeta } from './meta.js';
@@ -1437,7 +1437,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
    * @property {{ src: string, width: number | null, height: number | null, srcset: { url: string, width: number }[], alt: string }} thumbnail For an SVG the thumbnail is the file itself and has no `srcset`.
    * @property {string} url Address of the file to download.
    * @property {string} fileName
-   * @property {string} format `PNG`, `JPEG` or `SVG`.
+   * @property {string} format `PNG`, `JPEG`, `WebP` or `SVG`.
    * @property {number | null} width
    * @property {number | null} height
    * @property {{ value: string, unit: 'kb' | 'mb' }} size
@@ -1615,7 +1615,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
             thumbnail,
             url: address,
             fileName,
-            format: download.format === 'png' ? 'PNG' : 'JPEG',
+            format: DOWNLOAD_FORMATS[download.format].label,
             width: download.width,
             height: download.height,
             size: fileSizeOf(download.bytes),

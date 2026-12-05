@@ -4,6 +4,8 @@ import { availableParallelism } from 'node:os';
 import { basename, dirname, extname, join } from 'node:path';
 import sharp from 'sharp';
 
+import { encodeAnimatedWebp, readAnimation, readWebpInfo } from './animation.js';
+import { rewriteWebp } from './containers.js';
 import { HEIC_DECODER_VERSION, HEIC_EXTENSIONS, decodeHeic, isHeic } from './decode.js';
 import {
   DEFAULT_DOWNLOAD_JPEG_QUALITY,
@@ -18,6 +20,7 @@ import {
 import { ImageError } from './errors.js';
 import { exifFor, publishedPosition, readOriginalMetadata } from './metadata.js';
 import { CAMERA_POLICIES, LOCATION_POLICIES } from './policy.js';
+import { isWebp, webpExif } from './webp.js';
 
 export {
   DEFAULT_DOWNLOAD_JPEG_QUALITY,
@@ -53,10 +56,21 @@ const INFO_FILE_NAME = 'info.json';
 const PIPELINE_VERSION = 3;
 
 /** Like {@link PIPELINE_VERSION}, for the full-resolution downloads. */
-const DOWNLOAD_VERSION = 2;
+const DOWNLOAD_VERSION = 3;
 
 /** Name of the file, without its extension, that a download is kept under in the cache. */
 const DOWNLOAD_FILE_STEM = 'download';
+
+/**
+ * The formats a download can have, with what its file and a person call them.
+ *
+ * @type {Readonly<Record<DownloadFormat, { mime: string, extension: string, label: string }>>}
+ */
+export const DOWNLOAD_FORMATS = Object.freeze({
+  jpeg: { mime: 'image/jpeg', extension: '.jpg', label: 'JPEG' },
+  png: { mime: 'image/png', extension: '.png', label: 'PNG' },
+  webp: { mime: 'image/webp', extension: '.webp', label: 'WebP' },
+});
 
 /** The metadata policy of an image that is given none: nothing is published. */
 const STRICT_POLICY = Object.freeze({ location: 'strip', camera: 'strip' });
@@ -117,6 +131,8 @@ sharp.cache({ files: 0 });
  * @property {import('./metadata.js').CameraFields | null} camera
  */
 
+/** @typedef {'jpeg' | 'png' | 'webp'} DownloadFormat */
+
 /**
  * A full-resolution file made from an original for people to download, such
  * as a screenshot in a press kit: the picture at the pixel size of the
@@ -128,9 +144,9 @@ sharp.cache({ files: 0 });
  * @property {string} source Absolute path of the original.
  * @property {string} sha256 Hash of the original.
  * @property {string} key Hash of the original and of the options.
- * @property {'jpeg' | 'png'} format
+ * @property {DownloadFormat} format
  * @property {string} mime Media type of the file.
- * @property {string} extension File extension with the dot, lower case: `.jpg` or `.png`.
+ * @property {string} extension File extension with the dot, lower case: `.jpg`, `.png` or `.webp`.
  * @property {number} width Upright width, the same as the original's.
  * @property {number} height Upright height, the same as the original's.
  * @property {number} bytes Size of the file.
@@ -145,7 +161,7 @@ sharp.cache({ files: 0 });
  * What a folder of the cache lists about a download.
  *
  * @typedef {object} CachedDownload
- * @property {'jpeg' | 'png'} format
+ * @property {DownloadFormat} format
  * @property {number} width
  * @property {number} height
  * @property {number} bytes
@@ -226,6 +242,8 @@ export function createLimiter(limit) {
  * @property {number} height Upright height.
  * @property {string} format The format of the file as sharp names it (`heic` for a HEIC picture).
  * @property {boolean} hasAlpha Whether the file has a transparency channel.
+ * @property {boolean} animated Whether the file is an animated WebP.
+ * @property {number} orientation The Exif orientation still to be applied, 1 for none.
  */
 
 /**
@@ -245,6 +263,8 @@ async function openOriginal(source, bytes, heic) {
   let height;
   let format;
   let hasAlpha;
+  let animated = false;
+  let orientation = 1;
   if (heic) {
     /** @type {import('./decode.js').DecodedImage} */
     let decoded;
@@ -281,8 +301,37 @@ async function openOriginal(source, bytes, heic) {
     open = () => sharp(source);
     format = metadata.format;
     hasAlpha = metadata.hasAlpha === true;
+    // The container is asked, because the decoder shows the first frame only.
+    animated = isWebp(bytes) && readWebpInfo(bytes).frames > 1;
+    orientation = metadata.orientation ?? 1;
   }
-  return { open, width, height, format, hasAlpha };
+  return { open, width, height, format, hasAlpha, animated, orientation };
+}
+
+/**
+ * The download of an animated WebP: the file with its metadata replaced. Only
+ * a file that has to be turned upright is encoded again, without loss, with
+ * its stored pixel values and colour profile.
+ *
+ * @param {Buffer} bytes The content of the original.
+ * @param {OpenedOriginal} original
+ * @param {Record<string, Record<string, string>> | null} exif What the policy allows, as `exifFor` gives it.
+ * @returns {Promise<Buffer>}
+ */
+async function animatedDownload(bytes, { width, height, orientation }, exif) {
+  let upright = bytes;
+  if (orientation > 1) {
+    const model = /** @type {import('./animation.js').AnimationModel} */ (await readAnimation(bytes, { keepProfile: true }));
+    upright = await encodeAnimatedWebp(model, { lossless: true });
+  }
+  if (exif === null) return rewriteWebp(upright);
+  // sharp writes Exif data only into a picture, so it is taken from an empty one
+  // of the same size: the data states the size.
+  const carrier = await sharp({ create: { width, height, channels: 3, background: '#000000' }, limitInputPixels: false })
+    .webp({ lossless: true })
+    .withExif(exif)
+    .toBuffer();
+  return rewriteWebp(upright, webpExif(carrier));
 }
 
 /**
@@ -472,7 +521,7 @@ export function createImagePipeline(options) {
     try {
       /** @type {CachedDownload} */
       const info = JSON.parse(readFileSync(join(folder, INFO_FILE_NAME), 'utf8'));
-      const file = join(folder, `${DOWNLOAD_FILE_STEM}${info.format === 'png' ? '.png' : '.jpg'}`);
+      const file = join(folder, `${DOWNLOAD_FILE_STEM}${DOWNLOAD_FORMATS[info.format].extension}`);
       return statSync(file).size === info.bytes ? info : null;
     } catch {
       return null;
@@ -505,28 +554,39 @@ export function createImagePipeline(options) {
     const camera = policy.camera === 'keep' ? original.camera : null;
     const exif = exifFor(gps, camera);
 
-    const { open, width, height, format: sourceFormat, hasAlpha } = await openOriginal(source, bytes, heic);
-    // A PNG stays a PNG, and so does a WebP picture that has transparency;
-    // anything else becomes a JPEG, which every viewer opens.
-    const format = sourceFormat === 'png' || (sourceFormat === 'webp' && hasAlpha) ? 'png' : 'jpeg';
-    const file = `${DOWNLOAD_FILE_STEM}${format === 'png' ? '.png' : '.jpg'}`;
+    const opened = await openOriginal(source, bytes, heic);
+    const { open, width, height, format: sourceFormat, hasAlpha, animated } = opened;
+    // An animation stays what it is. A PNG stays a PNG, and so does a still WebP
+    // picture that has transparency; anything else becomes a JPEG, which every
+    // viewer opens.
+    /** @type {DownloadFormat} */
+    const format = animated ? 'webp' : sourceFormat === 'png' || (sourceFormat === 'webp' && hasAlpha) ? 'png' : 'jpeg';
+    const file = `${DOWNLOAD_FILE_STEM}${DOWNLOAD_FORMATS[format].extension}`;
 
     const work = join(cacheDir, `dl-${key}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`);
     rmSync(work, { recursive: true, force: true });
     mkdirSync(work, { recursive: true });
     try {
-      // The picture is turned upright and never resized. Sharp writes no
-      // metadata unless it is told to, so only what the policy allows is added.
-      const image = open().autoOrient();
-      if (format === 'png') {
-        image.png({ compressionLevel: 9 });
+      /** @type {{ width: number, height: number, size: number }} */
+      let info;
+      if (animated) {
+        const written = await animatedDownload(bytes, opened, exif);
+        writeFileSync(join(work, file), written);
+        info = { ...readWebpInfo(written), size: written.length };
       } else {
-        image
-          .flatten({ background: '#ffffff' })
-          .jpeg({ quality: downloadJpegQuality, mozjpeg: true, chromaSubsampling: '4:4:4' });
+        // The picture is turned upright and never resized. Sharp writes no
+        // metadata unless it is told to, so only what the policy allows is added.
+        const image = open().autoOrient();
+        if (format === 'png') {
+          image.png({ compressionLevel: 9 });
+        } else {
+          image
+            .flatten({ background: '#ffffff' })
+            .jpeg({ quality: downloadJpegQuality, mozjpeg: true, chromaSubsampling: '4:4:4' });
+        }
+        if (exif !== null) image.withExif(exif);
+        info = await image.toFile(join(work, file));
       }
-      if (exif !== null) image.withExif(exif);
-      const info = await image.toFile(join(work, file));
       if (info.width !== width || info.height !== height) {
         throw new Error(`the file is ${info.width} by ${info.height} pixels, not ${width} by ${height}`);
       }
@@ -555,21 +615,21 @@ export function createImagePipeline(options) {
    * @returns {DownloadImage}
    */
   function describeDownload(source, sha256, key, folder, info, policy, cached) {
-    const png = info.format === 'png';
+    const { mime, extension } = DOWNLOAD_FORMATS[info.format];
     return {
       source,
       sha256,
       key,
       format: info.format,
-      mime: png ? 'image/png' : 'image/jpeg',
-      extension: png ? '.png' : '.jpg',
+      mime,
+      extension,
       width: info.width,
       height: info.height,
       bytes: info.bytes,
       policy: { ...policy },
       gps: info.gps ?? null,
       camera: info.camera ?? null,
-      path: join(folder, `${DOWNLOAD_FILE_STEM}${png ? '.png' : '.jpg'}`),
+      path: join(folder, `${DOWNLOAD_FILE_STEM}${extension}`),
       cached,
     };
   }
@@ -704,9 +764,10 @@ export function createImagePipeline(options) {
      * Makes the full-resolution file of an original, for people to download
      * (the images of a press kit), or finds it in the cache. Unlike the
      * viewer JPEG it is never resized: it has the pixel size of the upright
-     * original. A PNG stays a PNG, with its transparency; a WebP picture with
-     * transparency becomes a PNG; every other original becomes a JPEG at
-     * `downloadJpegQuality`. The file carries the position and the camera
+     * original. A PNG stays a PNG, with its transparency; an animated WebP
+     * stays an animated WebP, its pictures copied unless it has to be turned
+     * upright; a still WebP picture with transparency becomes a PNG; every
+     * other original becomes a JPEG at `downloadJpegQuality`. The file carries the position and the camera
      * fields its policy allows, and no other metadata.
      *
      * @param {string} source Absolute path of a JPEG, PNG, WebP or HEIC file.

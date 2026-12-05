@@ -40,6 +40,7 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 ### Fixed
 
+- The press kit download of an animated WebP is an animated WebP with every frame, delay and the loop count. Before, it was a still PNG or JPEG, without a message. The file name now ends in `.webp`. It carries only the metadata its policy allows. Cached downloads are made again. Documented in `docs/images.md`.
 - The position and camera fields of a WebP original are read. Before, `location: keep`, `location: coarse` and `camera: keep` published nothing from it, without a message. A WebP photo with a position now publishes it as its policy says, so check the build report. Cached images and downloads are made again.
 - HEIC files without the `heic` compatible brand, or with a long list of brands, keep their position, camera fields and orientation.
 - The location panel of the editor shows the position and camera of a HEIC photo. Before, it said that the photo had none, although the build published them as the policy said.

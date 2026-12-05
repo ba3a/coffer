@@ -12,6 +12,7 @@ import {
   samePosition,
 } from '../images/metadata.js';
 import { CAMERA_POLICIES, LOCATION_POLICIES } from '../images/policy.js';
+import { DOWNLOAD_FORMATS } from '../images/pipeline.js';
 import { inspectSvg } from '../images/svg.js';
 
 /**
@@ -246,8 +247,8 @@ async function checkDownload(outDir, download, options, originals, fail) {
     fail(file, `cannot read the download: ${error instanceof Error ? error.message : String(error)}`);
     return;
   }
-  const format = download.type === 'image/png' ? 'png' : download.type === 'image/jpeg' ? 'jpeg' : null;
-  if (format === null || metadata.format !== format) {
+  const format = Object.entries(DOWNLOAD_FORMATS).find(([, known]) => known.mime === download.type)?.[0];
+  if (format === undefined || metadata.format !== format) {
     fail(file, `is ${metadata.format ?? 'not an image'}, but the manifest says ${download.type}`);
   }
   if (metadata.width !== download.width || metadata.height !== download.height) {

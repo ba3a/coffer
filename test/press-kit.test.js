@@ -10,9 +10,13 @@ import { buildSites } from '../src/build.js';
 import { checkOutput } from '../src/check/index.js';
 import { loadConfig } from '../src/config.js';
 import { parseProjectSource } from '../src/content/projects.js';
+import { orientPixels } from '../src/images/decode.js';
+import { readPublishedMetadata } from '../src/images/metadata.js';
 import { createImagePipeline } from '../src/images/pipeline.js';
 import { inspectSvg } from '../src/images/svg.js';
-import { PHOTO_POSITION, geotaggedPhoto, solidImage, TINY_PNG } from './helpers/images.js';
+import { webpChunks } from '../src/images/webp.js';
+import { PHOTO_CAMERA, PHOTO_POSITION, geotaggedPhoto, geotaggedTiff, solidImage, TINY_PNG } from './helpers/images.js';
+import { ANIMATION, animatedWebpBytes, readWebpContainer, webpWithChunks } from './helpers/media.js';
 
 const NOW = new Date('2026-06-01T12:00:00Z');
 
@@ -322,6 +326,139 @@ test('a download that is not an image is an error that says so', async () => {
     await assert.rejects(pipeline.download(join(dir, 'x.gif'), {}), /unsupported image format/);
     await assert.rejects(async () => pipeline.download(original, { location: /** @type {any} */ ('everything') }), /location must be one of/);
   });
+});
+
+/**
+ * The animation of the fixtures as a WebP that carries a position, a camera, a
+ * serial number, XMP and an unknown chunk.
+ *
+ * @param {number} [orientation] Exif orientation to store (default 1).
+ * @returns {Promise<Buffer>}
+ */
+async function geotaggedAnimation(orientation) {
+  return webpWithChunks(await animatedWebpBytes(ANIMATION), {
+    exif: await geotaggedTiff(orientation),
+    xmp: Buffer.from('<x:xmpmeta>secret place</x:xmpmeta>'),
+    unknown: Buffer.from('secret data'),
+  });
+}
+
+/** @param {Buffer} bytes */
+const framesOf = (bytes) => sharp(bytes, { animated: true }).ensureAlpha().raw().toBuffer();
+
+test('the download of an animated WebP is that animation, with only the metadata its policy allows', async () => {
+  await inTemp(async (dir) => {
+    const original = join(dir, 'loop.webp');
+    const bytes = await geotaggedAnimation();
+    writeFileSync(original, bytes);
+    const pipeline = createImagePipeline({ cacheDir: join(dir, 'cache') });
+    const coarsened = Math.round(PHOTO_POSITION.latitude * 100) / 100;
+    for (const [location, camera, latitude] of /** @type {const} */ ([
+      ['strip', 'strip', undefined],
+      ['coarse', 'strip', coarsened],
+      ['keep', 'keep', PHOTO_POSITION.latitude],
+    ])) {
+      const download = await pipeline.download(original, { location, camera });
+      assert.deepEqual([download.format, download.mime, download.extension], ['webp', 'image/webp', '.webp']);
+      assert.deepEqual([download.width, download.height], [ANIMATION.width, ANIMATION.height]);
+      const published = readFileSync(download.path);
+      assert.equal(published.length, download.bytes);
+      const container = readWebpContainer(published);
+      assert.deepEqual([container.frames, container.delays, container.plays], [ANIMATION.frames.length, ANIMATION.delays, ANIMATION.plays]);
+      assert.ok((await framesOf(published)).equals(await framesOf(bytes)));
+      assert.equal(published.includes('secret'), false);
+      assert.equal(published.includes('SN-0042'), false);
+      const found = await readPublishedMetadata(published);
+      if (latitude === undefined) {
+        assert.equal(published.includes('EXIF'), false);
+      } else {
+        assert.ok(Math.abs((found.gps?.latitude ?? 0) - latitude) < 1e-6, location);
+      }
+      assert.equal(found.camera?.make, camera === 'keep' ? PHOTO_CAMERA.make : undefined);
+      assert.equal(download.gps?.precision, { strip: undefined, coarse: 'coarse', keep: 'exact' }[location]);
+
+      const cached = await createImagePipeline({ cacheDir: join(dir, 'cache') }).download(original, { location, camera });
+      assert.deepEqual([cached.cached, cached.format, cached.path], [true, 'webp', download.path]);
+    }
+  });
+});
+
+test('a sideways animated WebP is downloaded upright, with every pixel, delay and the loop count', async () => {
+  await inTemp(async (dir) => {
+    const original = join(dir, 'sideways.webp');
+    writeFileSync(original, await geotaggedAnimation(6));
+    const pipeline = createImagePipeline({ cacheDir: join(dir, 'cache') });
+    const download = await pipeline.download(original, { location: 'keep' });
+    assert.deepEqual([download.format, download.width, download.height], ['webp', ANIMATION.height, ANIMATION.width]);
+    const published = readFileSync(download.path);
+    const container = readWebpContainer(published);
+    assert.deepEqual(
+      [container.width, container.height, container.frames, container.delays, container.plays],
+      [ANIMATION.height, ANIMATION.width, ANIMATION.frames.length, ANIMATION.delays, ANIMATION.plays],
+    );
+    assert.equal((await sharp(published).metadata()).orientation ?? 1, 1);
+    const upright = Buffer.concat(ANIMATION.frames.map((frame) => orientPixels(frame, ANIMATION.width, ANIMATION.height, 4, 6).data));
+    const actual = await framesOf(published);
+    assert.equal(actual.length, upright.length);
+    for (let at = 0; at < upright.length; at += 4) {
+      assert.equal(actual[at + 3], upright[at + 3]);
+      if (upright[at + 3] !== 0) assert.ok(actual.subarray(at, at + 3).equals(upright.subarray(at, at + 3)));
+    }
+    assert.ok((await readPublishedMetadata(published)).gps);
+  });
+});
+
+test('a sideways animated WebP with a wide-gamut profile keeps the profile and the stored pixel values', async () => {
+  await inTemp(async (dir) => {
+    const { icc } = await sharp(await solidImage(8, 8)).withIccProfile('p3').png().toBuffer().then((png) => sharp(png).metadata());
+    assert.ok(icc);
+    // Both ways of writing: the second animation is one that sharp itself writes whole.
+    const distinct = { ...ANIMATION, frames: [ANIMATION.frames[0], ANIMATION.frames[3]].map((frame) => /** @type {Buffer} */ (frame)), delays: [100, 250] };
+    for (const [name, animation] of Object.entries({ assembled: ANIMATION, distinct })) {
+      // The frames are written as they are; the profile says that their values are Display P3.
+      const original = join(dir, `${name}.webp`);
+      writeFileSync(original, webpWithChunks(await animatedWebpBytes(animation), { profile: icc, exif: await geotaggedTiff(6) }));
+      const download = await createImagePipeline({ cacheDir: join(dir, 'cache') }).download(original, {});
+      const published = readFileSync(download.path);
+      const { chunks } = webpChunks(published);
+      assert.ok(chunks.find((chunk) => chunk.type === 'ICCP')?.data.equals(icc), name);
+      assert.notEqual((chunks.find((chunk) => chunk.type === 'VP8X')?.data[0] ?? 0) & 0x20, 0, name);
+      assert.deepEqual(readWebpContainer(published).delays, animation.delays);
+      const stored = await sharp(published, { animated: true }).keepIccProfile().ensureAlpha().raw().toBuffer();
+      const upright = Buffer.concat(animation.frames.map((frame) => orientPixels(frame, animation.width, animation.height, 4, 6).data));
+      assert.equal(stored.length, upright.length);
+      for (let at = 0; at < upright.length; at += 4) {
+        assert.equal(stored[at + 3], upright[at + 3]);
+        if (upright[at + 3] !== 0) assert.deepEqual([...stored.subarray(at, at + 3)], [...upright.subarray(at, at + 3)], name);
+      }
+    }
+  });
+});
+
+test('a press kit screenshot that is an animated WebP downloads as an animated WebP, and coffer check passes', async () => {
+  const shot = await geotaggedAnimation();
+  const files = game(`${MINIMAL}pressKit:\n  screenshots: [shot.webp]\n`, { 'shot.webp': shot });
+  for (const policy of ['strip', 'coarse', 'keep']) {
+    await inSite(
+      files,
+      async (root) => {
+        await build(root);
+        const published = readFileSync(publishedPath(root, '/made/tumble/press-kit/tumble-screenshot-01.webp'));
+        const container = readWebpContainer(published);
+        assert.deepEqual([container.frames, container.delays, container.plays], [ANIMATION.frames.length, ANIMATION.delays, ANIMATION.plays]);
+        assert.match(sectionOf(pageHtml(root, '/made/tumble/')), /Download Screenshot 1 \(WebP, 24 \u00d7 16 px/);
+        const manifest = JSON.parse(readFileSync(join(root, 'out', 'demo', '.coffer-manifest.json'), 'utf8'));
+        assert.equal(manifest.projects[0].downloads[0].type, 'image/webp');
+        assert.deepEqual(await checkFailures(root), []);
+
+        // The original in place of the download.
+        writeFileSync(publishedPath(root, '/made/tumble/press-kit/tumble-screenshot-01.webp'), shot);
+        const failures = await checkFailures(root);
+        assert.ok(failures.some((failure) => /tumble-screenshot-01\.webp: carries XMP data/.test(failure)), failures.join('\n'));
+      },
+      configOf('en', `    location: { default: ${policy} }`),
+    );
+  }
 });
 
 // ---------------------------------------------------------------------------

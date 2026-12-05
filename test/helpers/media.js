@@ -366,6 +366,37 @@ export async function animatedWebpBytes({ width, height, frames, delays, plays }
 }
 
 /**
+ * A copy of a WebP file with more in its container, for tests of what a rewrite
+ * removes. The header chunk must be there already.
+ *
+ * @param {Buffer} bytes
+ * @param {object} chunks
+ * @param {Buffer} [chunks.profile] Content of an `ICCP` chunk.
+ * @param {Buffer} [chunks.exif] Content of an `EXIF` chunk.
+ * @param {Buffer} [chunks.xmp] Content of an `XMP ` chunk.
+ * @param {Buffer} [chunks.unknown] Content of a chunk of an unknown type.
+ * @param {Buffer} [chunks.inFrames] Content of an unknown chunk at the end of every frame.
+ * @returns {Buffer}
+ */
+export function webpWithChunks(bytes, { profile, exif, xmp, unknown, inFrames }) {
+  const [header, ...rest] = riffChunks(bytes.subarray(12));
+  if (header?.type !== 'VP8X') throw new Error('the file has no header chunk');
+  const flags = Buffer.from(header.data);
+  flags[0] = (flags[0] ?? 0) | (profile ? 0x20 : 0) | (exif ? 0x08 : 0) | (xmp ? 0x04 : 0);
+  /** @type {Buffer[]} */
+  const parts = [riffChunk('VP8X', flags)];
+  if (profile) parts.push(riffChunk('ICCP', profile));
+  for (const { type, data } of rest) {
+    parts.push(riffChunk(type, type === 'ANMF' && inFrames ? Buffer.concat([data, riffChunk('JUNK', inFrames)]) : data));
+  }
+  if (exif) parts.push(riffChunk('EXIF', exif));
+  if (xmp) parts.push(riffChunk('XMP ', xmp));
+  if (unknown) parts.push(riffChunk('ABCD', unknown));
+  const body = Buffer.concat([Buffer.from('WEBP'), ...parts]);
+  return Buffer.concat([Buffer.from('RIFF'), le32(body.length), body]);
+}
+
+/**
  * What a WebP file says about itself, read from the container and not through a
  * decoder, which could hide a merged frame.
  *

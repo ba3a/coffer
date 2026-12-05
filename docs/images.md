@@ -58,13 +58,16 @@ The default widths are 480, 800, 1200, 1600 and 2400 pixels and the viewer image
 
 ## Full-resolution downloads
 
-A picture that people are meant to download at its full size, such as a screenshot in the [press kit](projects.md#the-press-kit) of a game, does not use the viewer JPEG, whose size is capped. `pipeline.download(file, policy)` makes a file of the **pixel size of the upright original** instead, and `publishDownload(download, outDir, address)` copies it to an address the caller chose from checked text. The picture is turned upright, re-encoded and never reduced, so the metadata policy applies to it exactly as it does to the viewer JPEG (`strip`, `coarse` or `keep` for the position, `strip` or `keep` for the camera; nothing else is ever copied):
+A picture that people are meant to download at its full size, such as a screenshot in the [press kit](projects.md#the-press-kit) of a game, does not use the viewer JPEG, whose size is capped. `pipeline.download(file, policy)` makes a file of the **pixel size of the upright original** instead, and `publishDownload(download, outDir, address)` copies it to an address the caller chose from checked text. The picture is upright and never reduced, and the metadata policy applies to it exactly as it does to the viewer JPEG (`strip`, `coarse` or `keep` for the position, `strip` or `keep` for the camera; nothing else is ever copied):
 
 | Original                    | Download                                                              |
 | --------------------------- | --------------------------------------------------------------------- |
 | PNG                         | PNG, with its transparency                                            |
-| WebP with transparency      | PNG                                                                   |
-| JPEG, HEIC, opaque WebP     | JPEG at quality 95 (the pipeline option `downloadJpegQuality`, not a site setting; 4:4:4), on a white background where there was transparency |
+| Animated WebP               | Animated WebP with every frame, delay and the loop count (see below) |
+| Still WebP with transparency | PNG                                                                  |
+| JPEG, HEIC, opaque still WebP | JPEG at quality 95 (the pipeline option `downloadJpegQuality`, not a site setting; 4:4:4), on a white background where there was transparency |
+
+An animated WebP is not encoded again: coffer copies its frames and its colour profile, removes EXIF, XMP and unknown chunks, and adds the Exif data that the policy allows. A file with an Exif orientation other than 1 is the exception: it is encoded again, upright and without loss; its pixel values and colour profile stay as they are.
 
 Downloads are kept in the cache beside the other images (`dl-{key}/`, keyed by the hash of the original, the policy and the quality), so an unchanged file is made once.
 

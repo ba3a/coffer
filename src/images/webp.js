@@ -2,6 +2,15 @@
  * Reads the RIFF container of a WebP file.
  */
 
+/** Flags of the `VP8X` chunk. */
+export const VP8X = Object.freeze({ animation: 0x02, xmp: 0x04, exif: 0x08, alpha: 0x10, profile: 0x20 });
+
+/** Bytes of an `ANMF` chunk before the chunks of its picture. */
+export const ANMF_HEADER = 16;
+
+/** Chunks of a WebP file, or of one of its frames, that hold a picture. */
+export const PICTURE_CHUNKS = new Set(['ALPH', 'VP8 ', 'VP8L']);
+
 /** What libvips and others put in front of the TIFF header in the `EXIF` chunk, though the WebP specification does not. */
 const EXIF_PREFIX = 'Exif\0\0';
 
@@ -51,6 +60,18 @@ export function riffChunks(bytes) {
     at += 8 + size + (size % 2);
   }
   return { chunks, complete: at >= bytes.length };
+}
+
+/**
+ * @param {string} type
+ * @param {Buffer} data
+ * @returns {Buffer} A RIFF chunk, padded to an even length.
+ */
+export function riffChunk(type, data) {
+  const head = Buffer.alloc(8);
+  head.write(type, 'latin1');
+  head.writeUInt32LE(data.length, 4);
+  return Buffer.concat([head, data, Buffer.alloc(data.length % 2)]);
 }
 
 /**

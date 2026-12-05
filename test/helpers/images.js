@@ -131,7 +131,7 @@ export function geotaggedPhoto({ width = 1200, height = 800, orientation = 1, so
  * @param {number} [orientation] EXIF orientation to store (default 1).
  * @returns {Promise<Buffer>}
  */
-async function geotaggedTiff(orientation) {
+export async function geotaggedTiff(orientation) {
   const { exif } = await sharp(await geotaggedPhoto({ width: 64, height: 48, orientation })).metadata();
   if (exif === undefined) throw new Error('the photo has no Exif data');
   return exif.subarray(0, 6).toString('latin1') === 'Exif\0\0' ? exif.subarray(6) : exif;
