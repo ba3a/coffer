@@ -380,6 +380,10 @@ main > article > * {
   max-width: var(--coffer-measure);
 }
 
+/* The post layout holds the text and the table of contents side by side, so
+   neither it nor the article around it keeps the measure. Their other children
+   still do. */
+main > article.post,
 main > article > .post-layout {
   max-width: none;
 }

@@ -369,6 +369,26 @@ test('no frame element sets a width in a unit that depends on its own font size'
   );
 });
 
+test('beside the table of contents the post text keeps the full measure', () => {
+  // A cap on any box around the grid takes the contents column out of the text.
+  const post = readFileSync(join(root, 'theme', 'templates', 'post.njk'), 'utf8');
+  assert.match(post, /<article class="post"[^\n]*>[\s\S]*<div class="post-layout[ {]/);
+  for (const box of ['main > article.post', 'main > article > .post-layout']) {
+    const uncapped = allRules().some(
+      (rule) => rule.selectors.includes(box) && declarations(rule.body)['max-width'] === 'none',
+    );
+    assert.ok(uncapped, `${box} is not held to the measure`);
+  }
+
+  // The frame leaves room for the whole measure, the gap and the contents column.
+  const rem = (/** @type {string | undefined} */ value) => Number(/([\d.]+)rem/.exec(value ?? '')?.[1]);
+  const frame = declarations(allRules().find((rule) => rule.selectors.join() === FRAME.join())?.body ?? '');
+  const grid = declarations(ruleBody(bare, '.post-layout.has-toc'));
+  const spare = rem(frame['max-width']) - rem(frame['padding-left']) - rem(frame['padding-right']);
+  const beside = rem(grid['grid-template-columns']?.split(') ')[1]) + rem(grid['column-gap']);
+  assert.ok(spare >= beside, `${spare}rem beside the measure holds ${beside}rem of contents and gap`);
+});
+
 /**
  * The templates a template extends, nearest first.
  *

@@ -29,6 +29,10 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 - `--url` of `coffer rebuild-needed` is optional. Without it the command fetches `build-info.json` below the `baseUrl` of the site, so a scheduled job needs no address. It exits 2 without a request while `baseUrl` is the placeholder `https://example.org`. Documented in `docs/scheduling.md`.
 
+### Fixed
+
+- On a wide screen, the text of a post with a table of contents keeps the full line width. Before, the contents column took its room from the text, which left a column about 16rem wide.
+
 ## 0.4.0 - 2026-12-03
 
 ### Added
