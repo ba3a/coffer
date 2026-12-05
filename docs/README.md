@@ -40,6 +40,7 @@ coffer is a static site engine for people who make things and write about them. 
 
 ## Pages, themes and publishing
 
+- [The CV](cv.md): `cv.yaml`, the CV page, its DOCX and PDF files, the profile on the home page and the `Person` data.
 - [The home page, the 404 page and the footer](home.md): the content of the front page and the shared parts of every page.
 - [Themes and UI strings](themes.md): templates, overriding one block, colours, fonts, title cards and translations.
 - [URLs, redirects and hosting](urls.md): canonical addresses, redirects for old slugs and `coffer serve`.

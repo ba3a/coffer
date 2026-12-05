@@ -1,0 +1,30 @@
+{# The person of `cv.yaml`, at the top of the home page and of the CV page. #}
+<section class="profile">
+{% if cv.photo %}<div class="profile-photo">{{ cv.photo | safe }}</div>
+{% endif %}
+<div class="profile-text">
+<h1 class="profile-name">{{ cv.name }}</h1>
+{% if cv.label %}<p class="profile-label">{{ cv.label }}</p>
+{% endif %}
+{% if cv.location or cv.availability %}<p class="profile-meta">{{ cv.location }}{% if cv.location and cv.availability %} · {% endif %}{{ cv.availability }}</p>
+{% endif %}
+<ul class="profile-links">
+{% if cv.email %}<li><a href="mailto:{{ cv.email }}">{{ cv.email }}</a></li>
+{% endif %}
+{% if cv.phone %}<li>{{ cv.phone }}</li>
+{% endif %}
+{% if cv.website %}<li><a href="{{ cv.website | url }}">{{ cv.website }}</a></li>
+{% endif %}
+{% for item in cv.profiles %}<li><a href="{{ item.url | url }}" rel="me">{{ item.network }}</a></li>
+{% endfor %}
+</ul>
+{% if cv.summaryHtml %}<div class="profile-summary">{{ cv.summaryHtml | safe }}</div>
+{% endif %}
+<p class="cv-actions">
+{% if not onCvPage %}<a href="{{ cv.url | url }}">{{ 'cv.read' | t }}</a>
+{% endif %}
+{% for download in cv.downloads %}<a href="{{ download.url | url }}" download>{{ ('cv.download_' + download.format) | t }}</a>
+{% endfor %}
+</p>
+</div>
+</section>

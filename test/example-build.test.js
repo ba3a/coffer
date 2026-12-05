@@ -177,6 +177,7 @@ test('the manifest is written and lists the pages and the posts', async () => {
       [
         '/',
         '/404.html',
+        '/cv/',
         '/journal/',
         '/journal/first-dovetail/',
         '/journal/mountain-weekend/',
@@ -271,7 +272,7 @@ test('coffer build with --out, --now and --drafts builds the example from the co
       { encoding: 'utf8', cwd: tmpdir() },
     );
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /workshop: 6 post\(s\), 27 page\(s\)/);
+    assert.match(result.stdout, /workshop: 6 post\(s\), 28 page\(s\)/);
     assert.equal(existsSync(join(out, 'workshop', 'journal', 'spring-open-house')), false);
 
     const preview = spawnSync(
@@ -280,7 +281,7 @@ test('coffer build with --out, --now and --drafts builds the example from the co
       { encoding: 'utf8', cwd: tmpdir() },
     );
     assert.equal(preview.status, 0, preview.stderr);
-    assert.match(preview.stdout, /workshop: 8 post\(s\), 31 page\(s\)/);
+    assert.match(preview.stdout, /workshop: 8 post\(s\), 32 page\(s\)/);
     assert.ok(existsSync(join(out, 'workshop', 'journal', 'spring-open-house', 'index.html')));
   } finally {
     rmSync(out, { recursive: true, force: true });
@@ -312,7 +313,8 @@ test('the example script builds the example site with one command', () => {
 test('the example home shows the about text, the links and the latest posts from content and config', async () => {
   await withExample({}, (site, manifest) => {
     const html = readFileSync(join(site, 'index.html'), 'utf8');
-    assert.match(html, /<h1>Tove Marlowe<\/h1>/);
+    // The heading is the name in content/cv.yaml.
+    assert.match(html, /<h1 class="profile-name">Tove Marlowe<\/h1>/);
     // The about text is the body of content/home.md, rendered from Markdown.
     assert.match(html, /<div class="about">\s*<p>I am Tove, a woodworker/);
     // The links come from the site's `links` in coffer.yaml.

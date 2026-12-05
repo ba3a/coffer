@@ -109,6 +109,7 @@ The editor uses Markdown: plain text with a few marks, such as `**bold**`. It is
 - **🔎 Search and subscriptions.** Readers can search your posts, or follow new ones in a feed reader.
 - **🏷️ Topics and series.** Sort posts by topic and subtopic. Link the parts of a long story in order.
 - **🕒 Write now, publish later.** Give a post a future date, and it waits for that day.
+- **📄 Your CV.** In releases after 0.4.0, write it once, and get a page, a Word file, a PDF and a short profile on the front page.
 - **✒️ Tidy typography.** Straight quotes and double hyphens become proper quotes and dashes on the page.
 - **📖 A manual to start with.** In releases after 0.4.0, the first posts of a new site explain, with pictures, how to write, add photos and more. Delete them when you are done.
 
@@ -126,6 +127,7 @@ coffer is a static site engine. It turns a folder of Markdown and photos into pl
 - **Deployment setup.** In releases after 0.4.0, a new site has `bootstrap-deploy.cmd` and `bootstrap-deploy.sh`, which run `coffer deploy setup`. It needs the GitHub CLI `gh`. It asks for the address and the Cloudflare Pages settings and writes them into `coffer.yaml`. If the site is not on GitHub, it offers to make a private repository there. It makes the Pages project, stores your API token and account ID as GitHub secrets, writes the CI workflows, commits, pushes and checks the deployed site. It shows each change and asks first.
 - **Mistakes fail the build.** `coffer build` exits 0 only when every link, image and project reference resolves. A bad value is reported with `file:line:column`.
 - **The output is checked.** `coffer check` reads the finished files. It verifies links, anchors, preview metadata, feeds, the sitemap and the location policy of every image.
+- **CV from one file.** In releases after 0.4.0, `cv.yaml` (JSON Resume keys) gives `/cv/`, a DOCX file, a PDF printed by Chrome, Chromium or Edge, and schema.org `Person` data.
 - **Location and camera policy.** `location` is `strip`, `coarse` or `keep`, and `camera` is `strip` or `keep`. Both default to `strip`. When tags disagree, the strictest wins.
 - **Originals out of git.** A lock file goes into git, the content into an S3-compatible store such as Cloudflare R2, and git hooks keep them in step.
 - **Project documentation.** Guides pulled from the project's own repository, plus a reference generated from its source.

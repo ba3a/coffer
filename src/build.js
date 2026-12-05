@@ -17,6 +17,12 @@ import { fileURLToPath } from 'node:url';
 import { htmlWithBasePath, withBasePath } from './base-path.js';
 import { BUILD_INFO_FILE_NAME, createBuildInfo, renderBuildInfo } from './build-info.js';
 import { CARDS_CACHE_DIR, createCardMaker } from './cards.js';
+import { RESERVED_OUTPUT_NAMES } from './config.js';
+import { loadCv } from './content/cv.js';
+import { renderCvDocx } from './cv/docx.js';
+import { cvFileStem, formatCvDate, formatLocation, formatPeriod } from './cv/format.js';
+import { printPdf } from './cv/pdf.js';
+import { personJsonLd } from './cv/person.js';
 import { DEFAULT_LATEST_POSTS, loadHome } from './content/home.js';
 import { discoverPosts, isPublished, resolveNow } from './content/posts.js';
 import { FONT_FILE_FORMATS, getProjectKind } from './content/project-kinds.js';
@@ -150,7 +156,7 @@ export class BuildError extends Error {
  * @typedef {object} ManifestPage
  * @property {string} url Site-relative URL, ending in a slash.
  * @property {string} file Path of the HTML file, relative to the site's output directory.
- * @property {'home' | 'not-found' | 'blog-index' | 'post' | 'tag-index' | 'tag' | 'search' | 'series' | 'project-index' | 'project' | 'docs'} type
+ * @property {'home' | 'not-found' | 'blog-index' | 'post' | 'tag-index' | 'tag' | 'search' | 'series' | 'project-index' | 'project' | 'docs' | 'cv'} type
  * @property {string} title
  */
 
@@ -311,12 +317,21 @@ export class BuildError extends Error {
  * @property {ManifestFeed[]} feeds Every Atom feed, with the page it belongs to.
  * @property {string[]} sitemap Site-relative URLs listed in `sitemap.xml`, sorted.
  * @property {ManifestImage[]} images Every image used by a page, with the files made from it; sorted by page, then original.
+ * @property {ManifestCv | null} cv The CV of the site, or null.
  * @property {ManifestRootFile[]} files The files the build copies to the root of the site from the `favicon` and `appleTouchIcon` settings (`/favicon.ico`, `/apple-touch-icon.png`); empty without those settings. They are files, not pages, so they are not in `pages` or the sitemap.
  */
 
 /**
  * A file the build copies to the root of the site.
  *
+ * @typedef {object} ManifestCv
+ * @property {string} url Address of the CV page.
+ * @property {string} file Path of the page in the output.
+ * @property {string} source The `cv.yaml`, relative to the configuration file.
+ * @property {{ format: 'pdf' | 'docx', url: string, file: string }[]} downloads The files the CV can be downloaded as.
+ */
+
+/**
  * @typedef {object} ManifestRootFile
  * @property {'favicon' | 'appleTouchIcon'} setting The site setting that names it.
  * @property {string} source Value of the setting: the path of the original in the output (a theme asset), relative to the root of the site.
@@ -789,10 +804,22 @@ async function buildSite(config, site, options, outRoot, version, report) {
   });
 
   const projectsIndexUrl = site.projects ? `/${site.urls.projects}/` : null;
+  const cv = loadCv(site.contentDir);
+  const cvUrl = cv ? `/${site.urls.cv}/` : null;
+  if (cv) {
+    const first = site.urls.cv.split('/')[0];
+    const taken = RESERVED_OUTPUT_NAMES.includes(first)
+      ? 'a name the build writes itself'
+      : site.blogs.some((blog) => blog.prefix === site.urls.cv) || (site.projects && site.urls.projects === site.urls.cv)
+        ? 'the address of a blog or of the projects'
+        : null;
+    if (taken) throw new BuildError(`${posix(relative(config.dir, cv.file))}: the CV page /${site.urls.cv}/ is at ${taken}; set "urls.cv" of the site "${site.id}"`);
+  }
   const nav = [
     { key: 'nav.home', url: '/' },
     ...(projectsIndexUrl ? [{ key: 'nav.projects', url: projectsIndexUrl }] : []),
     ...site.blogs.map((blog) => ({ label: blog.title, url: blogUrl(blog) })),
+    ...(cvUrl ? [{ key: 'nav.cv', url: cvUrl }] : []),
     ...site.blogs.map((blog) => ({
       label:
         site.blogs.length > 1
@@ -3629,6 +3656,90 @@ async function buildSite(config, site, options, outRoot, version, report) {
     pages.push({ url: projectsIndexUrl, file: fileForUrl(projectsIndexUrl), type: 'project-index', title: projectsTitle });
   }
 
+  // The CV page and its downloads, from `cv.yaml`.
+  /** @type {{ view: Record<string, unknown>, jsonLd: string } | null} */
+  let profile = null;
+  /** @type {ManifestCv | null} */
+  let manifestCv = null;
+  if (cv && cvUrl) {
+    const shown = posix(relative(config.dir, cv.file));
+    const cvImages = pageImagesOf(cv.file, null, createResolver(new Map(), null));
+    pageImages.set(cv.file, cvImages);
+    const render = async (/** @type {string} */ source, /** @type {string} */ field) => {
+      const rendered = await renderMarkdown(source, { file: cv.file, images: imageOptionsFor(cv.file, cvUrl, cvImages), typography: site.resolvedTypography });
+      // A line of one text means nothing in the file, so a warning names the field.
+      for (const warning of rendered.typographyWarnings) warnings.push(`${shown}: ${field}: ${warning.message}`);
+      return onPage(rendered.html);
+    };
+    const optional = async (/** @type {string | undefined} */ source, /** @type {string} */ field) => (source ? render(source, field) : '');
+    // A highlight is one line of a list, so its paragraph is taken off.
+    const inline = async (/** @type {string} */ source, /** @type {string} */ field) => (await render(source, field)).trim().replace(/^<p>((?:(?!<\/?p>)[\s\S])*)<\/p>$/, '$1');
+    const entries = (/** @type {string} */ key, /** @type {import('./content/cv.js').CvEntry[]} */ list) =>
+      Promise.all(
+        list.map(async (entry, index) => ({
+          ...entry,
+          period: formatPeriod(entry, site.lang, t('cv.present')),
+          dateText: entry.date ? formatCvDate(entry.date, site.lang) : '',
+          rolesText: [entry.roles?.join(', '), entry.type].filter(Boolean).join(' · '),
+          summaryHtml: await optional(entry.summary, `${key}[${index}].summary`),
+          descriptionHtml: await optional(entry.description, `${key}[${index}].description`),
+          highlightsHtml: await Promise.all((entry.highlights ?? []).map((item, at) => inline(item, `${key}[${index}].highlights[${at}]`))),
+        })),
+      );
+
+    // The photo goes through the image pipeline, like a picture of a text.
+    const photo = cv.imageFile ? await render(`![${cv.basics.name.replace(/[\[\]\\]/g, '\\$&')}](<${posix(relative(dirname(cv.file), cv.imageFile))}>)`, 'basics.image') : '';
+    const photoSource = /<img\b[^>]*?\ssrc="([^"]+)"/.exec(photo)?.[1] ?? null;
+    const stem = cvFileStem(cv.basics.name);
+    const downloads = cv.downloads.map((format) => ({
+      format,
+      url: `${cvUrl}${stem}.${format}`,
+      file: `${site.urls.cv}/${stem}.${format}`,
+    }));
+    const view = {
+      url: cvUrl,
+      name: cv.basics.name,
+      label: cv.basics.label ?? '',
+      photo: photo.trim().replace(/^<p>|<\/p>$/g, ''),
+      email: cv.basics.email ?? '',
+      phone: cv.basics.phone ?? '',
+      website: cv.basics.url ?? '',
+      profiles: cv.basics.profiles ?? [],
+      location: formatLocation(cv.basics.location, site.lang),
+      availability: cv.basics.availability ?? '',
+      summaryHtml: await optional(cv.basics.summary, 'basics.summary'),
+      work: await entries('work', cv.work),
+      projects: await entries('projects', cv.projects),
+      education: await entries('education', cv.education),
+      skills: cv.skills,
+      languages: cv.languages,
+      certificates: await entries('certificates', cv.certificates),
+      downloads,
+    };
+    const jsonLd = personJsonLd(cv, {
+      baseUrl: site.baseUrl,
+      image: photoSource ? new URL(photoSource, site.baseUrl).href : null,
+    });
+    profile = { view, jsonLd };
+    const title = t('cv.title');
+    const html = templates.render('cv.njk', {
+      site,
+      nav,
+      feedLinks: feedLinksFor(null),
+      meta: metaFor({ title, description: [cv.basics.name, cv.basics.label].filter(Boolean).join(', '), url: cvUrl, image: cardFor(cv.basics.name) }),
+      cv: view,
+      jsonLd,
+      page: { title, heading: title, description: '', content: '' },
+    });
+    writeOutput(outDir, fileForUrl(cvUrl), html);
+    pages.push({ url: cvUrl, file: fileForUrl(cvUrl), type: 'cv', title });
+    if (cv.downloads.includes('docx')) {
+      const docx = await renderCvDocx(cv, { lang: site.lang, baseUrl: site.baseUrl, t });
+      writeOutput(outDir, /** @type {{ file: string }} */ (downloads.find((entry) => entry.format === 'docx')).file, docx);
+    }
+    manifestCv = { url: cvUrl, file: fileForUrl(cvUrl), source: shown, downloads };
+  }
+
   // The home page lives at "/". A blog at the site root has that address.
   const rootBlog = site.blogs.find((blog) => blog.prefix === '');
   const home = loadHome(site.contentDir);
@@ -3683,6 +3794,8 @@ async function buildSite(config, site, options, outRoot, version, report) {
       secondaryLinks: home?.secondaryLinks ?? [],
       showcase: showcaseOf(projectViews),
       projectsUrl: projectsIndexUrl,
+      cv: profile?.view ?? null,
+      jsonLd: profile?.jsonLd ?? '',
       ...pageAssetsFor(rendered),
       page: {
         title,
@@ -3726,6 +3839,10 @@ async function buildSite(config, site, options, outRoot, version, report) {
     for (const [file, entries] of byFile) {
       if (entries.length < 2) continue;
       for (const entry of entries) {
+        if (entry.type === 'cv') {
+          const others = entries.filter((other) => other !== entry).map((other) => `${other.type} ${other.url}`);
+          report.addError({ site: site.id, file: manifestCv?.source, message: `the CV page ${entry.url} is written to ${file}, which ${others.join(' and ')} also use${others.length > 1 ? '' : 's'}; set "urls.cv" or rename the other page` });
+        }
         if (entry.type !== 'project' && entry.type !== 'project-index' && entry.type !== 'docs') continue;
         const owner = preparedProjects.find((candidate) =>
           entry.type === 'docs' ? entry.url.startsWith(candidate.url) : candidate.url === entry.url,
@@ -3852,6 +3969,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
     tags: manifestTags,
     series: manifestSeries,
     projects: manifestProjects,
+    cv: manifestCv,
     redirects: redirects.map(({ from, to, status }) => ({ from, to, status })),
     feeds: manifestFeeds,
     sitemap: sitemapEntries.map((entry) => entry.url).sort(),
@@ -3859,6 +3977,18 @@ async function buildSite(config, site, options, outRoot, version, report) {
     files: manifestFiles,
   };
   writeFileSync(join(outDir, MANIFEST_FILE_NAME), `${JSON.stringify(manifest, null, 2)}\n`);
+
+  // The PDF is a print of the finished page, so it is made last.
+  const pdf = manifestCv?.downloads.find((entry) => entry.format === 'pdf');
+  if (manifestCv && pdf) {
+    await printPdf({
+      outDir,
+      baseUrl: site.baseUrl,
+      pageUrl: `${templates.basePath}${manifestCv.url}`,
+      file: join(outDir, ...pdf.file.split('/')),
+      env: options.env,
+    });
+  }
 
   /** @type {import('./report.js').ExactLocation[]} */
   const exactLocations = [...pageImages.values()]

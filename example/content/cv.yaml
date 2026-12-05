@@ -1,0 +1,38 @@
+# The CV of the site: the page /cv/, its downloads and the profile on the home page. See docs/cv.md.
+# Add "pdf" to print the page with a browser (see docs/cv.md).
+downloads: [docx]
+basics:
+  name: Tove Marlowe
+  label: Joiner and tool maker
+  email: tove@tove-marlowe.example
+  location: { city: Bremen, countryCode: DE }
+  availability: Takes on small commissions
+  summary: |
+    I make **small wooden things** and the tools that help to make them.
+  profiles:
+    - { network: GitHub, url: "https://github.example/tove-marlowe" }
+work:
+  - name: Marlowe Workshop
+    position: Joiner
+    location: Bremen
+    startDate: 2021-04
+    summary: A one-person shop for boxes and shelves.
+    highlights:
+      - Built **120 boxes** to order.
+      - Wrote [a cut-list tool](https://github.example/tove-marlowe/kerfcalc) in `JavaScript`.
+  - name: Hansa Furniture
+    position: Cabinet maker
+    startDate: 2016
+    endDate: 2021-03
+education:
+  - institution: Bremen Craft School
+    area: Joinery
+    studyType: Apprenticeship
+    startDate: 2013
+    endDate: 2016
+skills:
+  - { name: Wood, keywords: [Dovetails, Veneer, Finishing] }
+  - { name: Software, keywords: [JavaScript, Git] }
+languages:
+  - { language: German, fluency: Native }
+  - { language: English, fluency: Fluent }

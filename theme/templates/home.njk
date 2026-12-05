@@ -2,7 +2,13 @@
 
 {% block main %}
 <article class="home">
+{% block profile %}
+{% if cv %}
+{% include "partials/profile.njk" %}
+{% else %}
 <h1>{{ page.heading or page.title }}</h1>
+{% endif %}
+{% endblock %}
 {% block about %}
 {% if page.content %}<div class="about">
 {{ page.content | safe }}

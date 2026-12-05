@@ -82,6 +82,10 @@
 {% endif %}
 {% endif %}
 {% endblock %}
+{% block structured_data %}
+{% if jsonLd %}<script type="application/ld+json">{{ jsonLd | safe }}</script>
+{% endif %}
+{% endblock %}
 {% block feed_links %}
 {% for feed in feedLinks or [] %}
 <link rel="alternate" type="application/atom+xml" title="{{ feed.title }}" href="{{ feed.url | url }}">

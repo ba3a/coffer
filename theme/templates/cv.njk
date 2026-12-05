@@ -1,0 +1,67 @@
+{% extends "base.njk" %}
+
+{% block main %}
+<article class="cv">
+{% set onCvPage = true %}
+{% block profile %}
+{% include "partials/profile.njk" %}
+{% endblock %}
+{% block sections %}
+{% for section in [{ key: 'experience', list: cv.work }, { key: 'projects', list: cv.projects }, { key: 'education', list: cv.education }] %}
+{% if section.list.length %}
+<section class="cv-section cv-{{ section.key }}" id="{{ section.key }}">
+<h2>{{ ('cv.' + section.key) | t }}</h2>
+{% for entry in section.list %}
+{% set title = entry.position or entry.name or entry.institution %}
+{% set place = entry.name if entry.position else '' %}
+<div class="cv-entry">
+<h3>{% if entry.url and not place %}<a href="{{ entry.url | url }}">{{ title }}</a>{% else %}{{ title }}{% endif %}{% if place %}, {% if entry.url %}<a href="{{ entry.url | url }}">{{ place }}</a>{% else %}{{ place }}{% endif %}{% endif %}</h3>
+{% if entry.studyType or entry.area %}<p class="cv-study">{{ entry.studyType }}{% if entry.studyType and entry.area %}, {% endif %}{{ entry.area }}</p>
+{% endif %}
+{% if entry.rolesText %}<p class="cv-study">{{ entry.rolesText }}</p>
+{% endif %}
+{% if entry.period or entry.location %}<p class="cv-period">{{ entry.period }}{% if entry.period and entry.location %} · {% endif %}{{ entry.location }}</p>
+{% endif %}
+{{ entry.descriptionHtml | safe }}{{ entry.summaryHtml | safe }}
+{% if entry.highlightsHtml.length %}<ul>
+{% for item in entry.highlightsHtml %}<li>{{ item | safe }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+{% if entry.keywords.length %}<p class="cv-keywords">{{ entry.keywords | join(', ') }}</p>
+{% endif %}
+</div>
+{% endfor %}
+</section>
+{% endif %}
+{% endfor %}
+{% if cv.skills.length %}
+<section class="cv-section cv-skills" id="skills">
+<h2>{{ 'cv.skills' | t }}</h2>
+<dl>
+{% for skill in cv.skills %}<div><dt>{{ skill.name }}</dt>{% if skill.keywords %}<dd>{{ skill.keywords | join(', ') }}</dd>{% endif %}</div>
+{% endfor %}
+</dl>
+</section>
+{% endif %}
+{% if cv.languages.length %}
+<section class="cv-section cv-languages" id="languages">
+<h2>{{ 'cv.languages' | t }}</h2>
+<ul>
+{% for entry in cv.languages %}<li>{{ entry.language }}{% if entry.fluency %}: {{ entry.fluency }}{% endif %}</li>
+{% endfor %}
+</ul>
+</section>
+{% endif %}
+{% if cv.certificates.length %}
+<section class="cv-section cv-certificates" id="certificates">
+<h2>{{ 'cv.certificates' | t }}</h2>
+<ul>
+{% for entry in cv.certificates %}<li>{% if entry.url %}<a href="{{ entry.url | url }}">{{ entry.name }}</a>{% else %}{{ entry.name }}{% endif %}{% if entry.issuer %} · {{ entry.issuer }}{% endif %}{% if entry.dateText %} · {{ entry.dateText }}{% endif %}</li>
+{% endfor %}
+</ul>
+</section>
+{% endif %}
+{% endblock %}
+</article>
+{% endblock %}

@@ -3,6 +3,7 @@
 # plural categories (zero, one, two, few, many, other) to strings.
 # `{name}` is replaced by a parameter; `{count}` selects the plural form.
 nav:
+  cv: CV
   skip: Skip to content
   label: Main navigation
   home: Home
@@ -193,3 +194,15 @@ theme:
 footer:
   license: "Content: {license}"
   credit: Built with coffer
+cv:
+  title: CV
+  read: Read the CV
+  download_pdf: Download PDF
+  download_docx: Download DOCX
+  present: Present
+  experience: Experience
+  projects: Projects
+  education: Education
+  skills: Skills
+  languages: Languages
+  certificates: Certificates

@@ -71,7 +71,7 @@ test('/a/index.html redirects with 308 to /a/', async () => {
 test('the home page answers 200 at /', async () => {
   const response = await get('/');
   assert.equal(response.status, 200);
-  assert.match(await response.text(), /<h1>Tove Marlowe<\/h1>/);
+  assert.match(await response.text(), /<h1 class="profile-name">Tove Marlowe<\/h1>/);
 });
 
 test('an old slug answers 301 to the new URL, with and without the slash', async () => {

@@ -2,6 +2,7 @@
 # Значение: строка или, для слов, которые меняются вместе с числом, словарь
 # падежных форм (zero, one, two, few, many, other).
 nav:
+  cv: Резюме
   skip: Перейти к содержимому
   label: Основная навигация
   home: Главная
@@ -200,3 +201,15 @@ theme:
 footer:
   license: "Материалы: {license}"
   credit: Сделано на coffer
+cv:
+  title: Резюме
+  read: Читать резюме
+  download_pdf: Скачать PDF
+  download_docx: Скачать DOCX
+  present: настоящее время
+  experience: Опыт работы
+  projects: Проекты
+  education: Образование
+  skills: Навыки
+  languages: Языки
+  certificates: Сертификаты

@@ -165,6 +165,7 @@ test('a valid two-site configuration loads with its values', () => {
       docs: 'manual',
       tags: 'tags',
       series: 'series',
+      cv: 'cv',
     });
     assert.deepEqual(english.location, { default: 'coarse', camera: 'keep' });
     assert.deepEqual(english.projects, {
@@ -214,7 +215,7 @@ test('defaults are applied to a minimal site', () => {
     feeds: { limit: 20 },
     links: [],
     blogs: [],
-    urls: { projects: 'made', docs: 'docs', tags: 'tags', series: 'series' },
+    urls: { projects: 'made', docs: 'docs', tags: 'tags', series: 'series', cv: 'cv' },
     location: { default: 'strip', camera: 'strip' },
     images: {
       widths: [480, 800, 1200, 1600, 2400],

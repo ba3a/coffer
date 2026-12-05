@@ -375,6 +375,15 @@ export async function checkSite(outDir, siteId, options = {}) {
       fail(rootFile.file, `${rootFile.url} is not a copy of ${rootFile.source}, the file the ${rootFile.setting} setting names`);
     }
   }
+  for (const download of manifest.cv?.downloads ?? []) {
+    const path = join(outDir, ...download.file.split('/'));
+    const signature = download.format === 'pdf' ? '%PDF-' : 'PK';
+    if (!existsSync(path)) {
+      fail(download.file, `the manifest lists the CV download ${download.url}, but the file is missing`);
+    } else if (readFileSync(path).subarray(0, signature.length).toString('latin1') !== signature) {
+      fail(download.file, `the CV download ${download.url} is not a ${download.format.toUpperCase()} file`);
+    }
+  }
   for (const message of checkSitemap(outDir, manifest, resolver)) fail('sitemap.xml', message);
   for (const message of checkBuildInfoFile(outDir, manifest)) fail(BUILD_INFO_FILE_NAME, message);
 

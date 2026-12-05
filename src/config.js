@@ -65,6 +65,7 @@ export const CONFIG_FILE_NAME = 'coffer.yaml';
  * @property {string} docs Segment under a project page that holds its documentation.
  * @property {string} tags Segment under a blog that holds the tag pages.
  * @property {string} series Segment under a blog that holds the series pages.
+ * @property {string} cv Address of the CV page, on a site with a `cv.yaml`.
  */
 
 /**
@@ -210,6 +211,7 @@ export const DEFAULT_URLS = Object.freeze({
   docs: 'docs',
   tags: 'tags',
   series: 'series',
+  cv: 'cv',
 });
 
 /**
