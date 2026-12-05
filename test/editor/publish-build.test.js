@@ -29,6 +29,13 @@ const CONFIG = [
 let base;
 /** @type {string} */
 let repo;
+/** @type {string} The temporary directory of the running test. */
+let temporary;
+
+/** The variables that `tmpdir()` reads. */
+const TMP_VARIABLES = ['TMPDIR', 'TMP', 'TEMP'];
+/** @type {Record<string, string | undefined>} */
+let savedVariables;
 
 /**
  * @param {string} cwd
@@ -70,7 +77,12 @@ function check(extra = {}) {
   });
 }
 
-const buildFolders = () => readdirSync(tmpdir()).filter((name) => name.startsWith('coffer-publish-build-'));
+/** @returns {string[]} The build folders in the temporary directory of this test. */
+function buildFolders() {
+  // Other test files build for publishing at the same time: the shared directory holds their folders too.
+  assert.equal(tmpdir(), temporary, 'the test has its own temporary directory');
+  return readdirSync(temporary).filter((name) => name.startsWith('coffer-publish-build-'));
+}
 
 beforeEach(() => {
   base = mkdtempSync(join(tmpdir(), 'coffer-publish-b-'));
@@ -85,9 +97,17 @@ beforeEach(() => {
   git(repo, 'commit', '-m', 'first');
   git(repo, 'remote', 'add', 'origin', remote);
   git(repo, 'push', '-u', 'origin', 'main');
+  temporary = join(base, 'tmp');
+  mkdirSync(temporary);
+  savedVariables = Object.fromEntries(TMP_VARIABLES.map((name) => [name, process.env[name]]));
+  for (const name of TMP_VARIABLES) process.env[name] = temporary;
 });
 
 afterEach(() => {
+  for (const [name, value] of Object.entries(savedVariables)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
   rmSync(base, { recursive: true, force: true });
 });
 

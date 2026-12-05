@@ -1,0 +1,657 @@
+import { after, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import sharp from 'sharp';
+
+import { BuildError, buildSites } from '../src/build.js';
+import { loadConfig } from '../src/config.js';
+import { MarkdownError } from '../src/markdown/render.js';
+import { ReportError } from '../src/report.js';
+import { TINY_PNG } from './helpers/images.js';
+import {
+  ANIMATION,
+  animatedWebpBytes,
+  apngBytes,
+  ebmlElements,
+  gifBytes,
+  mp4Boxes,
+  mp4Bytes,
+  pngBytes,
+  pngChunks,
+  readWebpContainer,
+  webmBytes,
+} from './helpers/media.js';
+
+// The media matrix (specs/media-parity.md, section 8 item 1): every surface that
+// shows media, with every format. A cell puts one medium on one surface of a
+// made-up site, builds it and reads the output and the manifest.
+
+const BASE_URL = 'https://demo.example';
+const { width: WIDTH, height: HEIGHT } = ANIMATION;
+
+/** Everything that shows media. */
+const SURFACES = Object.freeze([
+  'post-body',
+  'post-cover',
+  'home-page',
+  'project-page',
+  'landing-file',
+  'guide',
+  'readme-section',
+  'press-kit-short',
+  'press-kit-long',
+]);
+
+/**
+ * @typedef {object} Format
+ * @property {string} extension
+ * @property {(label: string) => Buffer | Promise<Buffer>} bytes The original. `label` makes the videos of two cells differ.
+ */
+
+/** @type {Readonly<Record<string, Format>>} */
+const FORMATS = Object.freeze({
+  png: { extension: '.png', bytes: () => pngBytes(/** @type {Buffer} */ (ANIMATION.frames[0]), WIDTH, HEIGHT) },
+  gif: { extension: '.gif', bytes: () => gifBytes(ANIMATION) },
+  apng: { extension: '.png', bytes: () => apngBytes(ANIMATION) },
+  'webp-animated': { extension: '.webp', bytes: () => animatedWebpBytes(ANIMATION) },
+  mp4: { extension: '.mp4', bytes: mp4Bytes },
+  webm: { extension: '.webm', bytes: webmBytes },
+});
+
+/** What a Markdown text must do with each format. */
+const TEXT = Object.freeze({ png: 'still', gif: 'animation', apng: 'animation', 'webp-animated': 'animation', mp4: 'video', webm: 'video' });
+
+/** A post cover is not a text: a video there gives a warning and a generated card. */
+const COVER = Object.freeze({ ...TEXT, mp4: 'refused-cover', webm: 'refused-cover' });
+
+/** @type {Readonly<Record<string, Readonly<Record<string, string>>>>} */
+const EXPECTATIONS = Object.freeze({
+  'post-body': TEXT,
+  'post-cover': COVER,
+  'home-page': TEXT,
+  'project-page': TEXT,
+  'landing-file': TEXT,
+  guide: TEXT,
+  'readme-section': TEXT,
+  'press-kit-short': TEXT,
+  'press-kit-long': TEXT,
+});
+
+/**
+ * The cells that do not work yet. Each must fail: the change that makes one
+ * work removes its line.
+ */
+const PENDING = new Set([
+  'press-kit-short/png',
+  'press-kit-long/png',
+
+  'post-body/gif',
+  'post-cover/gif',
+  'home-page/gif',
+  'project-page/gif',
+  'landing-file/gif',
+  'guide/gif',
+  'readme-section/gif',
+  'press-kit-short/gif',
+  'press-kit-long/gif',
+
+  'post-body/apng',
+  'post-cover/apng',
+  'home-page/apng',
+  'project-page/apng',
+  'landing-file/apng',
+  'guide/apng',
+  'readme-section/apng',
+  'press-kit-short/apng',
+  'press-kit-long/apng',
+
+  'post-body/webp-animated',
+  'post-cover/webp-animated',
+  'home-page/webp-animated',
+  'project-page/webp-animated',
+  'landing-file/webp-animated',
+  'guide/webp-animated',
+  'readme-section/webp-animated',
+  'press-kit-short/webp-animated',
+  'press-kit-long/webp-animated',
+
+  'home-page/mp4',
+  'project-page/mp4',
+  'landing-file/mp4',
+  'guide/mp4',
+  'readme-section/mp4',
+  'press-kit-short/mp4',
+  'press-kit-long/mp4',
+
+  'home-page/webm',
+  'project-page/webm',
+  'landing-file/webm',
+  'guide/webm',
+  'readme-section/webm',
+  'press-kit-short/webm',
+  'press-kit-long/webm',
+]);
+
+/**
+ * @typedef {object} Cell
+ * @property {string} surface
+ * @property {string} format
+ */
+
+/** @param {Cell} cell */
+const idOf = ({ surface, format }) => `${surface}/${format}`;
+
+/**
+ * The pairs of surface and format that a table says nothing about.
+ *
+ * @param {readonly string[]} surfaces
+ * @param {readonly string[]} formats
+ * @param {Readonly<Record<string, Readonly<Record<string, string>>>>} table
+ * @returns {string[]}
+ */
+function missingExpectations(surfaces, formats, table) {
+  return surfaces.flatMap((surface) =>
+    formats.filter((format) => table[surface]?.[format] === undefined).map((format) => idOf({ surface, format })),
+  );
+}
+
+/** @type {Cell[]} */
+const CELLS = SURFACES.flatMap((surface) => Object.keys(FORMATS).map((format) => ({ surface, format })));
+
+// ---------------------------------------------------------------------------
+// The made-up site.
+
+/**
+ * Where the medium of a cell lies, how its text names it and where it appears.
+ *
+ * @param {Cell} cell
+ * @returns {{ name: string, alt: string, path: string, url: string, markdown: string }} `path` is the original, relative to the configuration; `url` the page.
+ */
+function placeOf({ surface, format }) {
+  const { extension } = /** @type {Format} */ (FORMATS[format]);
+  const slug = `${surface}-${format}`;
+  const name = `${slug}${extension}`;
+  const alt = `Cell ${slug}`;
+  const markdown = extension === '.mp4' || extension === '.webm' ? `::video[${alt}]{src="${name}"}` : `![${alt}](${name})`;
+  const places = /** @type {Record<string, [string, string]>} */ ({
+    'post-body': [`content/journal/${slug}`, `/journal/${slug}/`],
+    'post-cover': [`content/journal/${slug}`, `/journal/${slug}/`],
+    'home-page': ['content', '/'],
+    'project-page': ['content/projects/tumble', '/made/tumble/'],
+    'landing-file': ['tool/site', '/made/lathe/'],
+    guide: ['tool/docs', '/made/lathe/docs/start/'],
+    'readme-section': ['tool', '/made/lathe/'],
+    'press-kit-short': ['content/projects/tumble', '/made/tumble/'],
+    'press-kit-long': ['content/projects/tumble', '/made/tumble/'],
+  });
+  const place = places[surface];
+  assert.ok(place, `the made-up site has no place for the surface "${surface}"`);
+  return { name, alt, path: `${place[0]}/${name}`, url: place[1], markdown };
+}
+
+/**
+ * The files of a site that shows the media of the given cells.
+ *
+ * @param {readonly Cell[]} cells
+ * @returns {Promise<Record<string, string | Buffer>>}
+ */
+async function siteOf(cells) {
+  /** @param {string} surface */
+  const textOf = (surface) =>
+    ['Words.', ...cells.filter((cell) => cell.surface === surface).map((cell) => placeOf(cell).markdown)].join('\n\n');
+  /** @param {string} text */
+  const indented = (text) => text.replace(/^(?=.)/gm, '    ');
+
+  /** @type {Record<string, string | Buffer>} */
+  const files = {
+    'coffer.yaml': [
+      'sites:',
+      '  - id: demo',
+      `    baseUrl: ${BASE_URL}`,
+      '    typography: { enabled: false }',
+      '    lang: en',
+      '    title: Demo',
+      '    description: A demo site.',
+      '    blogs:',
+      '      - { id: journal, dir: content/journal, prefix: journal, title: Journal }',
+      '    projects: { dir: content/projects }',
+      '',
+    ].join('\n'),
+    'content/home.md': `---\ntitle: Demo\n---\n\n${textOf('home-page')}\n`,
+    'content/journal/first/index.md': '---\ntitle: First\ndate: 2026-01-10\n---\n\nText.\n',
+    'content/projects/tumble/project.yaml': [
+      'name: Tumble',
+      'pitch: Falling joints.',
+      'kind: game',
+      'status: in-development',
+      'card: card.png',
+      'pressKit:',
+      '  shortDescription: |',
+      indented(textOf('press-kit-short')),
+      '  longDescription: |',
+      indented(textOf('press-kit-long')),
+      '',
+    ].join('\n'),
+    'content/projects/tumble/index.md': `${textOf('project-page')}\n`,
+    'content/projects/tumble/card.png': TINY_PNG,
+    'content/projects/lathe/project.yaml': [
+      'name: Lathe',
+      'pitch: Turns wood.',
+      'kind: tool',
+      'status: released',
+      'card: card.png',
+      'repo: https://github.example/me/lathe',
+      'landing: { file: site/landing.md }',
+      'docs:',
+      '  source: { path: ../../../tool }',
+      '  github: me/lathe',
+      '  guides:',
+      '    - { dir: docs }',
+      '',
+    ].join('\n'),
+    'content/projects/lathe/card.png': TINY_PNG,
+    'tool/site/landing.md': `${textOf('landing-file')}\n\n::readme{section="Media"}\n`,
+    'tool/docs/start.md': `# Start\n\n${textOf('guide')}\n`,
+    'tool/README.md': `# Lathe\n\n## Media\n\n${textOf('readme-section')}\n`,
+  };
+  for (const cell of cells) {
+    const place = placeOf(cell);
+    files[place.path] = await /** @type {Format} */ (FORMATS[cell.format]).bytes(idOf(cell));
+    if (cell.surface === 'post-body' || cell.surface === 'post-cover') {
+      const cover = cell.surface === 'post-cover';
+      files[`${dirname(place.path)}/index.md`] =
+        `---\ntitle: ${place.alt}\ndate: 2026-02-10\n${cover ? `cover: ${place.name}\n` : ''}---\n\n${cover ? 'Text.' : place.markdown}\n`;
+    }
+  }
+  return files;
+}
+
+/**
+ * @typedef {object} Built
+ * @property {string} root
+ * @property {import('../src/build.js').SiteResult} result
+ */
+
+/** @returns {string} A new temporary directory, removed after the tests. */
+function temporaryDirectory() {
+  const directory = mkdtempSync(join(tmpdir(), 'coffer-matrix-'));
+  directories.push(directory);
+  return directory;
+}
+
+/** @type {string[]} */
+const directories = [];
+after(() => {
+  for (const directory of directories) rmSync(directory, { recursive: true, force: true });
+});
+
+/** The cache of all builds, which run one at a time: title cards are drawn once. @type {string | undefined} */
+let cacheDir;
+
+/**
+ * Writes and builds the site of the given cells.
+ *
+ * @param {readonly Cell[]} cells
+ * @returns {Promise<Built>}
+ */
+async function buildCells(cells) {
+  const root = temporaryDirectory();
+  for (const [name, content] of Object.entries(await siteOf(cells))) {
+    const target = join(root, ...name.split('/'));
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, content);
+  }
+  const [result] = await buildSites(loadConfig({ configPath: join(root, 'coffer.yaml') }), {
+    out: join(root, 'out'),
+    cacheDir: (cacheDir ??= temporaryDirectory()),
+    now: new Date('2026-06-01T12:00:00Z'),
+    videoFetch: { fetch: async () => assert.fail('the matrix uses no network') },
+  });
+  assert.ok(result);
+  return { root, result };
+}
+
+// ---------------------------------------------------------------------------
+// Reading the output.
+
+/**
+ * @param {Built} built
+ * @param {string} url Site-relative address of a published file.
+ * @returns {Buffer}
+ */
+function published({ result }, url) {
+  const file = join(result.outDir, ...url.split('/').filter(Boolean));
+  assert.ok(existsSync(file), `${url} is published`);
+  return readFileSync(file);
+}
+
+/**
+ * @param {Built} built
+ * @param {string} url Site-relative address of a page.
+ * @returns {string}
+ */
+function pageOf(built, url) {
+  return published(built, `${url}index.html`).toString('utf8');
+}
+
+/**
+ * @param {string} html
+ * @returns {string} The address of the page's `og:image`, without the base address of the site.
+ */
+function metaImageOf(html) {
+  const address = /<meta property="og:image" content="([^"]+)"/.exec(html)?.[1];
+  assert.ok(address !== undefined && address.startsWith(`${BASE_URL}/`), 'the page has an og:image on the site');
+  return address.slice(BASE_URL.length);
+}
+
+/**
+ * Asserts that decoded frames have the transparency of the originals and, when
+ * the output must be lossless, the same visible pixels.
+ *
+ * @param {Buffer} bytes A published image.
+ * @param {readonly Buffer[]} frames The RGBA pixels each frame must show.
+ * @param {boolean} lossless
+ */
+async function assertFrames(bytes, frames, lossless) {
+  const { data, info } = await sharp(bytes, { animated: true }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  assert.deepEqual([info.width, info.height], [WIDTH, HEIGHT * frames.length], 'size of one frame and number of decoded frames');
+  frames.forEach((expected, number) => {
+    const actual = data.subarray(number * expected.length, (number + 1) * expected.length);
+    for (let at = 0; at < expected.length; at += 4) {
+      const where = `frame ${number + 1}, pixel ${at / 4}`;
+      assert.equal(actual[at + 3], expected[at + 3], `transparency of ${where}`);
+      if (lossless && expected[at + 3] !== 0) assert.deepEqual([...actual.subarray(at, at + 3)], [...expected.subarray(at, at + 3)], `colour of ${where}`);
+    }
+  });
+}
+
+/**
+ * Asserts that a published file is the whole animation.
+ *
+ * @param {Buffer} bytes
+ */
+async function assertAnimation(bytes) {
+  assert.deepEqual(
+    readWebpContainer(bytes),
+    { width: WIDTH, height: HEIGHT, frames: ANIMATION.frames.length, delays: ANIMATION.delays, plays: ANIMATION.plays },
+    'frame size, frame count, delays and loop count',
+  );
+  await assertFrames(bytes, ANIMATION.frames, true);
+}
+
+/**
+ * Asserts that a published file is one still picture of the size of a frame
+ * that shows the first frame, as nearly as a lossy encoding does.
+ *
+ * @param {Buffer} bytes A link preview image.
+ */
+async function assertStillOfFirstFrame(bytes) {
+  const metadata = await sharp(bytes).metadata();
+  assert.ok(metadata.format === 'webp' || metadata.format === 'jpeg', `a JPEG or WebP, not ${metadata.format}`);
+  assert.deepEqual([metadata.width, metadata.height, metadata.pages ?? 1], [WIDTH, HEIGHT, 1]);
+  const { data, info } = await sharp(bytes).raw().toBuffer({ resolveWithObject: true });
+  // The middle of the lower half lies in the colour of the frame, away from edges.
+  const at = ((HEIGHT - 4) * WIDTH + WIDTH / 2) * info.channels;
+  const expected = /** @type {Buffer} */ (ANIMATION.frames[0]).subarray(((HEIGHT - 4) * WIDTH + WIDTH / 2) * 4);
+  for (const channel of [0, 1, 2]) {
+    assert.ok(Math.abs((data[at + channel] ?? 0) - (expected[channel] ?? 0)) <= 40, 'the colour of the first frame');
+  }
+}
+
+/**
+ * Checks an image cell: the manifest entry, every published file of it and the
+ * place where the page shows it.
+ *
+ * @param {Built} built
+ * @param {Cell} cell
+ * @param {boolean} animated
+ */
+async function checkImage(built, cell, animated) {
+  const { path, url, alt } = placeOf(cell);
+  const cover = cell.surface === 'post-cover';
+  const use = cover ? 'cover' : 'body';
+  const entries = built.result.manifest.images.filter((image) => image.source === path && image.post === url && image.use === use);
+  assert.equal(entries.length, 1, `the manifest lists ${path} once with the use "${use}"`);
+  const entry = /** @type {(typeof entries)[number]} */ (entries[0]);
+  assert.deepEqual([entry.width, entry.height], [WIDTH, HEIGHT], 'size of one frame in the manifest');
+
+  const roles = entry.outputs.map((output) => /** @type {string} */ (output.role));
+  assert.ok(roles.includes('variant') && roles.includes('viewer'), `variants and a viewer file, not: ${roles.join(', ')}`);
+  for (const output of entry.outputs) {
+    const role = /** @type {string} */ (output.role);
+    const bytes = published(built, output.url);
+    assert.deepEqual([output.width, output.height], [WIDTH, HEIGHT], `size of the ${role} in the manifest`);
+    const metadata = await sharp(bytes).metadata();
+    assert.deepEqual([metadata.width, metadata.pageHeight ?? metadata.height], [WIDTH, HEIGHT], `frame size of the ${role}`);
+    if (animated && (role === 'variant' || role === 'viewer')) {
+      assert.equal(output.type, 'image/webp', `type of the ${role}`);
+      if (role === 'viewer') assert.ok(output.url.endsWith('-full.webp'), output.url);
+      await assertAnimation(bytes);
+    } else if (role === 'variant') {
+      assert.equal(metadata.pages ?? 1, 1);
+      await assertFrames(bytes, ANIMATION.frames.slice(0, 1), false);
+    } else {
+      assert.ok(role === 'viewer' || role === 'still', `no expectation for an output with the role "${role}"`);
+      assert.equal(metadata.pages ?? 1, 1, `the ${role} is one frame`);
+    }
+  }
+
+  const html = pageOf(built, url);
+  if (cover) {
+    await assertStillOfFirstFrame(published(built, metaImageOf(html)));
+    return;
+  }
+  const tag = new RegExp(`<img [^>]*alt="${alt}"[^>]*>`).exec(html)?.[0];
+  assert.ok(tag, `${url} shows the picture`);
+  const src = / src="([^"]+)"/.exec(tag)?.[1];
+  assert.ok(entry.outputs.some((output) => output.role === 'variant' && output.url === src), `the page shows a variant, not ${src}`);
+  assert.match(tag, new RegExp(` width="${WIDTH}"`));
+  assert.match(tag, new RegExp(` height="${HEIGHT}"`));
+}
+
+/**
+ * Checks a video cell: the file is published unchanged in the folder of the
+ * page, and the page plays it.
+ *
+ * @param {Built} built
+ * @param {Cell} cell
+ */
+function checkVideo(built, cell) {
+  const { path, name, url } = placeOf(cell);
+  const address = `${url}${name}`;
+  assert.ok(published(built, address).equals(readFileSync(join(built.root, ...path.split('/')))), `${address} is a copy, byte for byte`);
+  assert.ok(pageOf(built, url).includes(`<source src="${address}" type="video/${cell.format}">`), `${url} plays ${address}`);
+  if (cell.surface === 'post-body') {
+    const post = built.result.manifest.posts.find((entry) => entry.url === url);
+    assert.deepEqual(post?.videos.map((video) => video.file), [address], 'the manifest lists the video of the post');
+  }
+}
+
+/**
+ * Checks a video as the cover of a post: a warning, a generated card and no
+ * published video.
+ *
+ * @param {Built} built
+ * @param {Cell} cell
+ */
+function checkRefusedCover(built, cell) {
+  const { name, url } = placeOf(cell);
+  const warning = built.result.warnings.find((message) => message.includes(`cover: "${name}"`));
+  assert.match(warning ?? '', /must be one of .*; using a generated card$/);
+  const image = metaImageOf(pageOf(built, url));
+  assert.match(image, /^\/cards\/[^/]+\.png$/);
+  published(built, image);
+  assert.deepEqual(readdirSync(join(built.result.outDir, ...url.split('/').filter(Boolean))), ['index.html']);
+}
+
+/** @type {Readonly<Record<string, (built: Built, cell: Cell) => void | Promise<void>>>} */
+const CHECKS = Object.freeze({
+  still: (built, cell) => checkImage(built, cell, false),
+  animation: (built, cell) => checkImage(built, cell, true),
+  video: checkVideo,
+  'refused-cover': checkRefusedCover,
+});
+
+/**
+ * Runs the check of a cell. A pending cell must fail, by an assertion or by a
+ * build error; any other exception is a fault of the test and is not accepted
+ * as the failure.
+ *
+ * @param {string} id
+ * @param {boolean} pending
+ * @param {() => Promise<void>} check
+ */
+async function judge(id, pending, check) {
+  if (!pending) return check();
+  try {
+    await check();
+  } catch (error) {
+    const expected = [assert.AssertionError, ReportError, BuildError, MarkdownError].some((kind) => error instanceof kind);
+    if (!expected) throw error;
+    return;
+  }
+  assert.fail(`${id} works now: remove it from PENDING`);
+}
+
+/** @type {Promise<Built> | undefined} */
+let together;
+
+/** @returns {Promise<Built>} The one build of all cells that work, made when it is first asked for. */
+function buildWorking() {
+  together ??= buildCells(CELLS.filter((cell) => !PENDING.has(idOf(cell))));
+  return together;
+}
+
+// ---------------------------------------------------------------------------
+// The tests of the matrix itself.
+
+test('every pair of surface and format has an expectation, and no row is left over', () => {
+  assert.deepEqual(missingExpectations(SURFACES, Object.keys(FORMATS), EXPECTATIONS), []);
+  assert.deepEqual(Object.keys(EXPECTATIONS).sort(), [...SURFACES].sort());
+  for (const [surface, row] of Object.entries(EXPECTATIONS)) {
+    assert.deepEqual(Object.keys(row).sort(), Object.keys(FORMATS).sort(), surface);
+    for (const [format, expectation] of Object.entries(row)) assert.ok(Object.hasOwn(CHECKS, expectation), `${surface}/${format}: ${expectation}`);
+  }
+});
+
+test('a new surface or format without an expectation is found', () => {
+  assert.deepEqual(missingExpectations(['guide', 'sidebar'], ['png'], EXPECTATIONS), ['sidebar/png']);
+  assert.deepEqual(missingExpectations(['guide'], ['png', 'avif'], EXPECTATIONS), ['guide/avif']);
+});
+
+test('every pending entry names a cell', () => {
+  const ids = new Set(CELLS.map(idOf));
+  assert.deepEqual([...PENDING].filter((id) => !ids.has(id)), []);
+});
+
+test('a pending cell must fail, and a fault of the test does not count as its failure', async () => {
+  await judge('x/y', true, async () => assert.fail('not yet'));
+  await judge('x/y', true, async () => {
+    throw new BuildError('not yet');
+  });
+  await assert.rejects(judge('x/y', true, async () => {}), /x\/y works now: remove it from PENDING/);
+  await assert.rejects(
+    judge('x/y', true, async () => {
+      throw new TypeError('a bug');
+    }),
+    TypeError,
+  );
+  await assert.rejects(judge('x/y', false, async () => assert.fail('broken')), /broken/);
+});
+
+test('the made-up site builds without any cell', async () => {
+  await buildCells([]);
+});
+
+// ---------------------------------------------------------------------------
+// The tests of the fixtures and of the check of an animation.
+
+test('the GIF fixture has every frame, delay and the loop count', async () => {
+  const bytes = gifBytes(ANIMATION);
+  const metadata = await sharp(bytes, { animated: true }).metadata();
+  assert.deepEqual(
+    [metadata.format, metadata.width, metadata.pageHeight, metadata.pages, metadata.loop],
+    ['gif', WIDTH, HEIGHT, ANIMATION.frames.length, ANIMATION.plays],
+  );
+  // The delays are read from the graphic control extensions: a decoder may lengthen the short ones.
+  const delays = [...bytes.toString('latin1').matchAll(/\x21\xf9\x04\x09([\s\S]{2})/g)].map((match) => Buffer.from(match[1] ?? '', 'latin1').readUInt16LE() * 10);
+  assert.deepEqual(delays, ANIMATION.delays);
+  await assertFrames(bytes, ANIMATION.frames, true);
+});
+
+test('the APNG fixture has a control chunk for every frame and a readable default image', async () => {
+  const bytes = apngBytes(ANIMATION);
+  const chunks = pngChunks(bytes);
+  assert.deepEqual(
+    chunks.map((chunk) => chunk.type),
+    ['IHDR', 'acTL', 'fcTL', 'IDAT', ...ANIMATION.frames.slice(1).flatMap(() => ['fcTL', 'fdAT']), 'IEND'],
+  );
+  const control = chunks.find((chunk) => chunk.type === 'acTL')?.data;
+  assert.deepEqual([control?.readUInt32BE(0), control?.readUInt32BE(4)], [ANIMATION.frames.length, ANIMATION.plays]);
+  const frames = chunks.filter((chunk) => chunk.type === 'fcTL');
+  assert.deepEqual(frames.map((chunk) => (1000 * chunk.data.readUInt16BE(20)) / chunk.data.readUInt16BE(22)), ANIMATION.delays);
+  const sequence = chunks.filter((chunk) => chunk.type === 'fcTL' || chunk.type === 'fdAT').map((chunk) => chunk.data.readUInt32BE(0));
+  assert.deepEqual(sequence, sequence.map((_, index) => index));
+  await assertFrames(bytes, ANIMATION.frames.slice(0, 1), true);
+});
+
+test('the animated WebP fixture passes the check of a published animation', async () => {
+  await assertAnimation(await animatedWebpBytes(ANIMATION));
+});
+
+test('the check of a published animation rejects a still and a re-encoding that merges frames', async () => {
+  const original = await animatedWebpBytes(ANIMATION);
+  const still = await sharp(original).webp({ lossless: true }).toBuffer();
+  await assert.rejects(assertAnimation(still), assert.AssertionError);
+  const merged = await sharp(original, { animated: true }).webp({ lossless: true }).toBuffer();
+  await assert.rejects(assertAnimation(merged), assert.AssertionError);
+});
+
+test('the MP4 fixture is a box tree whose sample offset points into the media data', () => {
+  const bytes = mp4Bytes('one');
+  const boxes = mp4Boxes(bytes);
+  assert.deepEqual(boxes.filter((entry) => !entry.path.includes('/')).map((entry) => entry.path), ['ftyp', 'moov', 'mdat']);
+  const table = 'moov/trak/mdia/minf/stbl';
+  const offset = boxes.find((entry) => entry.path === `${table}/stco`)?.data.readUInt32BE(8) ?? 0;
+  const size = boxes.find((entry) => entry.path === `${table}/stsz`)?.data.readUInt32BE(12) ?? 0;
+  const media = boxes.find((entry) => entry.path === 'mdat')?.data;
+  assert.ok(media && bytes.subarray(offset, offset + size).equals(media));
+  assert.ok(!mp4Bytes('two').equals(bytes));
+  assert.throws(() => mp4Boxes(bytes.subarray(0, bytes.length - 1)), /wrong size/);
+});
+
+test('the WebM fixture is an element tree with a header, a segment, a track and a cluster', () => {
+  const bytes = webmBytes('one');
+  const paths = ebmlElements(bytes).map((entry) => entry.path);
+  for (const path of ['1a45dfa3/4282', '18538067/1549a966/2ad7b1', '18538067/1549a966/4489', '18538067/1654ae6b/ae/86', '18538067/1f43b675/a3']) {
+    assert.ok(paths.includes(path), path);
+  }
+  assert.ok(!webmBytes('two').equals(bytes));
+  assert.throws(() => ebmlElements(bytes.subarray(0, bytes.length - 1)), /wrong size/);
+});
+
+// ---------------------------------------------------------------------------
+// The matrix.
+
+// One cell at a time: builds in one process share the search indexer, which one of them closes.
+describe('media matrix', () => {
+  test('the cells that work build together', async () => {
+    await buildWorking();
+  });
+
+  for (const cell of CELLS) {
+    const id = idOf(cell);
+    const pending = PENDING.has(id);
+    test(`${id}${pending ? ' (pending: must fail)' : ''}`, async () => {
+      const check = CHECKS[EXPECTATIONS[cell.surface]?.[cell.format] ?? ''];
+      assert.ok(check, `no expectation for ${id}`);
+      await judge(id, pending, async () => {
+        // When the common build fails, each of its cells is built alone, so that one broken cell does not hide the others.
+        const shared = pending ? null : await buildWorking().catch(() => null);
+        await check(shared ?? (await buildCells([cell])), cell);
+      });
+    });
+  }
+});
