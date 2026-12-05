@@ -12,6 +12,9 @@
  */
 import exifr from 'exifr';
 
+import { heicForExifr } from './decode.js';
+import { isWebp, webpExif } from './webp.js';
+
 /**
  * A position in degrees, north and east positive.
  *
@@ -115,15 +118,28 @@ export const COORDINATE_TOLERANCE = 1e-7;
 const COARSE_DECIMALS = 2;
 
 /**
+ * What exifr is given to read the Exif data of a file: exifr cannot open a WebP
+ * file, so it gets the Exif chunk of one, which is a TIFF file of its own.
+ *
+ * @param {Uint8Array} bytes
+ * @returns {Uint8Array | null} Null for a WebP file without Exif data.
+ */
+function exifSource(bytes) {
+  return isWebp(bytes) ? webpExif(bytes) : heicForExifr(bytes);
+}
+
+/**
  * Reads the EXIF data of a file with the options that suit both the original
  * and what was published.
  *
  * @param {Uint8Array} bytes
- * @returns {Promise<Record<string, any> | null>} The tags by name, or null when there are none or the format is not one exifr reads.
+ * @returns {Promise<Record<string, any> | null>} The tags by name, or null when there are none or they cannot be read.
  */
 async function readTags(bytes) {
   try {
-    const tags = await exifr.parse(bytes, {
+    const source = exifSource(bytes);
+    if (source === null) return null;
+    const tags = await exifr.parse(source, {
       gps: true,
       mergeOutput: true,
       translateKeys: true,
@@ -185,9 +201,9 @@ function cameraOf(tags) {
 }
 
 /**
- * Reads the position and the camera fields of an original (JPEG, HEIC or
- * another file exifr understands). A file without such data, or in a format
- * exifr cannot read, gives nulls: nothing is ever published that was not read.
+ * Reads the position and the camera fields of an original (JPEG, PNG, WebP or
+ * HEIC). A file without such data, or with data that cannot be read, gives
+ * nulls: nothing is ever published that was not read.
  *
  * @param {Uint8Array} bytes
  * @returns {Promise<OriginalMetadata>}
@@ -198,7 +214,7 @@ export async function readOriginalMetadata(bytes) {
 }
 
 /**
- * Reads back what a published JPEG says about the position and the camera.
+ * Reads back what a published file says about the position and the camera.
  *
  * @param {Uint8Array} bytes
  * @returns {Promise<PublishedMetadata>}

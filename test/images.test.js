@@ -18,9 +18,17 @@ import {
   pickVariant,
   variantWidths,
 } from '../src/images/pipeline.js';
-import { isHeic, orientPixels } from '../src/images/decode.js';
+import { decodeHeic, isHeic, orientPixels } from '../src/images/decode.js';
 import { renderMarkdown } from '../src/markdown/render.js';
-import { TINY_JPEG, TINY_PNG, noisyImage, sidewaysPhoto, solidImage } from './helpers/images.js';
+import {
+  TINY_JPEG,
+  TINY_PNG,
+  UNUSUAL_HEIC_BRANDS,
+  geotaggedHeic,
+  noisyImage,
+  sidewaysPhoto,
+  solidImage,
+} from './helpers/images.js';
 
 const exampleDir = fileURLToPath(new URL('../example/', import.meta.url));
 
@@ -835,6 +843,16 @@ const HEIC_FIXTURES = ['sideways.heic', 'exif-sideways.heic'];
  */
 function heicFixture(name) {
   return readFileSync(new URL(`./fixtures/${name}`, import.meta.url));
+}
+
+for (const [name, brands] of Object.entries(UNUSUAL_HEIC_BRANDS)) {
+  test(`a HEIC ${name} is turned by its Exif orientation`, async () => {
+    const { data, width, height, channels } = await decodeHeic(await geotaggedHeic(brands, 6));
+    assert.deepEqual([width, height], [48, 64]);
+    // The red quarter, stored at the top left, is at the top right.
+    const [red = 0, , blue = 0] = data.subarray((8 * width + 40) * channels);
+    assert.ok(red > 200 && blue < 60, `${red} ${blue}`);
+  });
 }
 
 /**

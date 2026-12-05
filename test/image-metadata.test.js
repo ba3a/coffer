@@ -11,7 +11,7 @@ import { buildSites } from '../src/build.js';
 import { checkOutput, checkSite } from '../src/check/index.js';
 import { run } from '../src/cli.js';
 import { loadConfig } from '../src/config.js';
-import { createImagePipeline } from '../src/images/pipeline.js';
+import { IMAGE_EXTENSIONS, createImagePipeline } from '../src/images/pipeline.js';
 import {
   exifFor,
   isCoarse,
@@ -21,7 +21,17 @@ import {
   roundCoordinate,
   sameCamera,
 } from '../src/images/metadata.js';
-import { PHOTO_CAMERA, PHOTO_POSITION, TINY_PNG, geotaggedPhoto } from './helpers/images.js';
+import {
+  PHOTO_CAMERA,
+  PHOTO_POSITION,
+  TINY_PNG,
+  UNUSUAL_HEIC_BRANDS,
+  geotaggedBareWebp,
+  geotaggedCopy,
+  geotaggedHeic,
+  geotaggedPhoto,
+  solidImage,
+} from './helpers/images.js';
 import { writeOnePostSite } from './helpers/one-post-site.js';
 
 const exampleDir = fileURLToPath(new URL('../example/', import.meta.url));
@@ -67,7 +77,7 @@ function addFiles(root, files) {
 /**
  * Every tag exifr can read from a file, merged, for looking at what a published
  * file really contains (independently of the code that wrote it). exifr does not
- * read WebP, which gives no tags here; use {@link hasExif} for those.
+ * read WebP, which gives no tags here; use {@link hasExif} for published WebP files.
  *
  * @param {string | Buffer} source
  * @returns {Promise<Record<string, any>>}
@@ -162,6 +172,76 @@ test('only the position and the camera fields are ever copied from an original',
   assert.ok(sameCamera(original.camera, PHOTO_CAMERA));
   assert.deepEqual(await readOriginalMetadata(TINY_PNG), { gps: null, camera: null });
   assert.deepEqual(await readOriginalMetadata(Buffer.from('not an image')), { gps: null, camera: null });
+});
+
+// ---------------------------------------------------------------------------
+// Every input format, in one shape: a format that loses metadata fails here.
+
+/** @type {{ name: string, file: string, make: () => Promise<Buffer> }[]} */
+const FORMATS = [
+  { name: 'JPEG', file: 'photo.jpg', make: () => geotaggedPhoto({ width: 64, height: 48 }) },
+  { name: 'JPEG (.jpeg)', file: 'photo.jpeg', make: () => geotaggedPhoto({ width: 64, height: 48 }) },
+  { name: 'PNG', file: 'photo.png', make: () => geotaggedCopy('png') },
+  { name: 'lossy WebP', file: 'photo.webp', make: () => geotaggedCopy('webp') },
+  { name: 'lossless WebP', file: 'photo.webp', make: () => geotaggedCopy('webp', { lossless: true }) },
+  { name: 'WebP with a bare TIFF chunk', file: 'photo.webp', make: geotaggedBareWebp },
+  { name: 'HEIC', file: 'photo.heic', make: () => geotaggedHeic() },
+  { name: 'HEIF (.heif)', file: 'photo.heif', make: () => geotaggedHeic(['mif1', 'mif1', 'heic']) },
+  ...Object.entries(UNUSUAL_HEIC_BRANDS).map(([name, brands]) => ({
+    name: `HEIC ${name}`,
+    file: 'photo.heic',
+    make: () => geotaggedHeic(brands),
+  })),
+];
+
+test('every extension the pipeline accepts has a row in the metadata test', () => {
+  const covered = new Set(FORMATS.map((format) => format.file.slice(format.file.lastIndexOf('.'))));
+  assert.deepEqual(IMAGE_EXTENSIONS.filter((extension) => !covered.has(extension)), []);
+});
+
+for (const format of FORMATS) {
+  test(`${format.name}: position and camera are read from the original and follow the policy`, async () => {
+    await inTemp(async (root) => {
+      const bytes = await format.make();
+      const original = await readOriginalMetadata(bytes);
+      assert.ok(original.gps, 'the position is read');
+      assert.ok(metres(original.gps, PHOTO_POSITION) < 0.01);
+      assert.ok(sameCamera(original.camera, PHOTO_CAMERA), JSON.stringify(original.camera));
+      const readBack = await readPublishedMetadata(bytes);
+      assert.deepEqual(readBack.gps, original.gps);
+      assert.ok(readBack.cameraTags.includes('Make') && readBack.cameraTags.includes('LensModel'));
+
+      addFiles(root, { [format.file]: bytes });
+      const source = join(root, format.file);
+      const pipeline = createImagePipeline({ cacheDir: join(root, 'cache') });
+
+      const image = await pipeline.process(source, { location: 'keep', camera: 'keep' });
+      assert.equal(image.gps?.precision, 'exact');
+      assert.ok(sameCamera(image.camera, PHOTO_CAMERA));
+      const download = await pipeline.download(source, { location: 'keep', camera: 'keep' });
+      assert.equal(download.gps?.precision, 'exact');
+      for (const path of [join(image.dir, image.viewer.file), download.path]) {
+        const found = await readPublishedMetadata(readFileSync(path));
+        assert.ok(found.gps && metres(found.gps, PHOTO_POSITION) < 0.01, path);
+        assert.ok(sameCamera(found.camera, PHOTO_CAMERA), path);
+      }
+
+      const stripped = await pipeline.process(source);
+      const bare = await pipeline.download(source);
+      assert.equal(stripped.gps, null);
+      assert.equal(bare.gps, null);
+      for (const path of [...[...stripped.variants, stripped.viewer].map((file) => join(stripped.dir, file.file)), bare.path]) {
+        assert.equal(await hasExif(path), false, path);
+        assert.deepEqual(await readPublishedMetadata(readFileSync(path)), { gps: null, camera: null, cameraTags: [] }, path);
+      }
+    });
+  });
+}
+
+test('a WebP without Exif data, or a cut-off one, gives no metadata', async () => {
+  const nothing = { gps: null, camera: null };
+  assert.deepEqual(await readOriginalMetadata(await solidImage(8, 6, 'webp')), nothing);
+  assert.deepEqual(await readOriginalMetadata((await geotaggedCopy('webp')).subarray(0, 40)), nothing);
 });
 
 // ---------------------------------------------------------------------------
@@ -574,6 +654,60 @@ test('a value the policy does not accept fails the build with the file and the k
     rewrite(root, 'content/journal/mountain-weekend.md', (text) => text.replace('summary:', 'images:\n  ridge.jpg: { camera: coarse }\nsummary:'));
     const errors = await buildErrors(root);
     assert.deepEqual(errors, ['content/journal/mountain-weekend.md: images.ridge.jpg.camera: must be one of: strip, keep']);
+  });
+});
+
+/**
+ * Makes the photo of the one-post site a WebP.
+ *
+ * @param {string} root
+ */
+async function useWebpPhoto(root) {
+  addFiles(root, { 'content/journal/photos/ridge.webp': await geotaggedCopy('webp') });
+  rewrite(root, 'content/journal/mountain-weekend.md', (text) => text.replace('ridge.jpg', 'ridge.webp'));
+}
+
+test('a geotagged WebP under keep publishes the exact position, is reported, and is checked', async () => {
+  await withOnePostSite(async (root) => {
+    await useWebpPhoto(root);
+    const result = await build(root);
+    const ridge = entryOf(result.manifest, 'ridge.webp');
+    assert.equal(ridge.gps?.precision, 'exact');
+    const published = await gpsOf(viewerPath(result.outDir, ridge));
+    assert.ok(published && metres(published, PHOTO_POSITION) < 0.01);
+    assert.deepEqual(result.exactLocations, [{ site: 'workshop', file: 'content/journal/mountain-weekend.md', images: 1 }]);
+
+    const check = () => checkOutput(loadConfig({ configPath: join(root, 'coffer.yaml') }), { out: join(root, 'dist') });
+    assert.deepEqual((await check()).failures, []);
+    // The check reads the original WebP: a build and a manifest that both lost the position fail.
+    await replaceViewer(result.outDir, result.manifest, 'ridge.webp', null);
+    ridge.gps = null;
+    ridge.camera = null;
+    writeFileSync(join(result.outDir, '.coffer-manifest.json'), JSON.stringify(result.manifest));
+    const messages = (await check()).failures.map((failure) => failure.message);
+    assert.ok(messages.some((message) => /position in the manifest is not the one the location policy "keep"/.test(message)), messages.join('\n'));
+  });
+});
+
+test('a geotagged WebP under strip publishes no position, and coffer check reads WebP metadata back', async () => {
+  await withOnePostSite(async (root) => {
+    await useWebpPhoto(root);
+    rewrite(root, 'content/journal/tags.yaml', (text) => text.replace('location: keep', 'location: strip').replace('camera: keep', 'camera: strip'));
+    const result = await build(root);
+    const ridge = entryOf(result.manifest, 'ridge.webp');
+    assert.equal(ridge.gps, null);
+    assert.deepEqual(result.exactLocations, []);
+    for (const output of ridge.outputs) {
+      const found = await readPublishedMetadata(readFileSync(join(result.outDir, ...output.file.split('/'))));
+      assert.deepEqual(found, { gps: null, camera: null, cameraTags: [] }, output.file);
+    }
+
+    const geotagged = await geotaggedCopy('webp');
+    for (const output of ridge.outputs) writeFileSync(join(result.outDir, ...output.file.split('/')), geotagged);
+    const { failures } = await checkOutput(loadConfig({ configPath: join(root, 'coffer.yaml') }), { out: join(root, 'dist') });
+    const found = failures.map((failure) => `${failure.file}: ${failure.message}`).join('\n');
+    assert.match(found, /ridge-full\.jpg: publishes a position, but the location policy "strip" allows none/);
+    assert.match(found, /ridge-64\.webp: carries EXIF data/);
   });
 });
 

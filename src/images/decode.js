@@ -96,6 +96,32 @@ function hasContainerTransform(bytes) {
 }
 
 /**
+ * A HEIC picture in the form exifr recognises. exifr reads HEIF only when
+ * `heic` is among the compatible brands and the `ftyp` box is at most 50 bytes
+ * long, which not every file {@link isHeic} accepts satisfies; its Exif data
+ * would be lost without a message. Only the brands are rewritten, in a copy,
+ * and no byte moves, because the file addresses its items by position.
+ *
+ * @param {Uint8Array} bytes
+ * @returns {Uint8Array} The bytes for exifr to read: a changed copy for a HEIC picture, else the bytes given.
+ */
+export function heicForExifr(bytes) {
+  if (!isHeic(bytes)) return bytes;
+  const size = view(bytes).getUint32(0);
+  // A box without a compatible brand has no room for one.
+  if (size < 20 || size > bytes.length) return bytes;
+  const copy = Buffer.from(bytes);
+  if (size > 50) {
+    // Cut the `ftyp` box short and fill the rest with a `free` box.
+    copy.writeUInt32BE(20, 0);
+    copy.writeUInt32BE(size - 20, 20);
+    copy.write('free', 24, 'latin1');
+  }
+  copy.write('heic', 16, 'latin1');
+  return copy;
+}
+
+/**
  * Turns RGBA or RGB pixels upright by an Exif orientation.
  *
  * @param {Buffer} data
@@ -191,7 +217,7 @@ export async function decodeHeic(bytes) {
   /** @type {number | undefined} */
   let orientation;
   try {
-    orientation = await exifr.orientation(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+    orientation = await exifr.orientation(heicForExifr(bytes));
   } catch {
     // Unreadable Exif is no reason to refuse the picture; it is shown as stored.
   }

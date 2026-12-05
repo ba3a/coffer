@@ -82,7 +82,7 @@ Before an image is processed, coffer decides its policy (see [Location and camer
 
 Only these fields are ever copied, and only as the policy says. The time the picture was taken, the altitude, serial numbers, the name of the owner, thumbnails, maker notes, XMP and IPTC data are never published. The orientation is applied to the pixels and is not written, so the file needs no turning.
 
-The position is read from the Exif of the original with [exifr](https://github.com/MikeKovarik/exifr) and written as the Exif GPS fields with sharp, so any program that reads Exif (including exifr) reads back what the policy allows. A picture that has no position, or whose format exifr cannot read a position from (a WebP or PNG original, for example), publishes none whatever the policy says. The policy is part of the cache key, so the same photo used in two posts with different policies is published twice, in two folders, and a change of policy gives the files new addresses.
+The position is read from the Exif of the original with [exifr](https://github.com/MikeKovarik/exifr) and written as the Exif GPS fields with sharp, so any program that reads Exif (including exifr) reads back what the policy allows. This works for every accepted format: JPEG, PNG, WebP (from its `EXIF` chunk) and HEIC. A picture that has no position in its Exif data publishes none whatever the policy says. The policy is part of the cache key, so the same photo used in two posts with different policies is published twice, in two folders, and a change of policy gives the files new addresses.
 
 `coffer check` reads every published image back and fails if what it finds does not match the policy recorded in the manifest, see [Checking a finished build](checks.md).
 

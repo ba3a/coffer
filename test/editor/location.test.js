@@ -10,7 +10,7 @@ import { describeLocation, setImagePolicy, withImagePolicy } from '../../src/edi
 import { versionOf } from '../../src/editor/save.js';
 import { menuItems, runMenuAction } from '../../src/editor/assets/deck.js';
 import { panelModel } from '../../src/editor/assets/location-panel.js';
-import { PHOTO_POSITION, TINY_JPEG, geotaggedPhoto } from '../helpers/images.js';
+import { PHOTO_POSITION, TINY_JPEG, geotaggedCopy, geotaggedHeic, geotaggedPhoto } from '../helpers/images.js';
 
 const CONFIG = `sites:
   - id: pro
@@ -62,6 +62,18 @@ const source = () => ({ file: index(), slug: 'live', kind: /** @type {'folder'} 
 const version = () => versionOf(readFileSync(index()));
 const describe = (/** @type {string} */ name = 'gps.jpg', /** @type {any} */ site = {}) =>
   describeLocation({ source: source(), name, site: { timezone: 'UTC', ...site }, blogDir: join(dir, 'content/devlog'), root: dir });
+
+test('the answer reads the position of a HEIC and a WebP photo, as the build does', async () => {
+  writeFileSync(join(folder(), 'gps.heic'), await geotaggedHeic());
+  writeFileSync(join(folder(), 'gps.webp'), await geotaggedCopy('webp'));
+  for (const name of ['gps.heic', 'gps.webp']) {
+    const answer = await describe(name, { location: { default: 'keep', camera: 'keep' } });
+    assert.ok(answer.position, name);
+    assert.ok(Math.abs(answer.position.latitude - PHOTO_POSITION.latitude) < 1e-4, name);
+    assert.equal(answer.published.location, 'exact', name);
+    assert.equal(answer.camera, true, name);
+  }
+});
 
 test('the answer for a photo with GPS follows the resolver at each level', async () => {
   const site = await describe();

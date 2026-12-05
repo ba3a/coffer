@@ -40,6 +40,9 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 ### Fixed
 
+- The position and camera fields of a WebP original are read. Before, `location: keep`, `location: coarse` and `camera: keep` published nothing from it, without a message. A WebP photo with a position now publishes it as its policy says, so check the build report. Cached images and downloads are made again.
+- HEIC files without the `heic` compatible brand, or with a long list of brands, keep their position, camera fields and orientation.
+- The location panel of the editor shows the position and camera of a HEIC photo. Before, it said that the photo had none, although the build published them as the policy said.
 - On a wide screen, the text of a post with a table of contents keeps the full line width. Before, the contents column took its room from the text, which left a column about 16rem wide.
 - A site whose `baseUrl` has a path works. Links in content (images, links between pages, map markers, videos, the image viewer, old-address redirects) now start with the path; before, they broke on the host. Search results no longer repeat the path. `coffer check` no longer fails the links of the theme, and now fails a link to the site's host outside the path. `coffer serve` and `coffer dev`, with the editor preview, serve the site below the path. Documented in `docs/urls.md`.
 

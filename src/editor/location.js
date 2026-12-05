@@ -4,7 +4,6 @@ import { isMap, isScalar } from 'yaml';
 
 import { PostError, parsePostSource } from '../content/posts.js';
 import { loadTagMeta } from '../content/tags.js';
-import { isHeic } from '../images/decode.js';
 import { publishedPosition, readOriginalMetadata } from '../images/metadata.js';
 import {
   CAMERA_POLICIES,
@@ -135,7 +134,7 @@ export async function describeLocation({ source, name, site = {}, blogDir, root 
   }
 
   const bytes = readFileSync(file);
-  const original = isHeic(bytes) ? { gps: null, camera: null } : await readOriginalMetadata(bytes);
+  const original = await readOriginalMetadata(bytes);
   const position = original.gps === null ? null : { latitude: original.gps.latitude, longitude: original.gps.longitude };
   const out = publishedPosition(original.gps, decided.location.value);
   return {

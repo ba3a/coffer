@@ -1,5 +1,7 @@
 /**
- * Makes the HEIC test fixtures in `test/fixtures/`. Run it only to change them:
+ * Makes the HEIC test fixtures in `test/fixtures/`, and, for tests that run
+ * without ffmpeg, variants of one of them ({@link heicWithExif}). Run it only
+ * to change the fixtures:
  *
  *     node test/helpers/make-heic-fixture.js
  *
@@ -99,20 +101,23 @@ function exifItem(orientation) {
 /**
  * Wraps one coded HEVC frame in a HEIF file.
  *
- * @param {{ hvcC: Buffer, frame: Buffer, width: number, height: number, quarterTurns: number, exifOrientation?: number }} picture
+ * @param {{ hvcC: Buffer, frame: Buffer, width: number, height: number, quarterTurns: number, exifOrientation?: number, exif?: Buffer, brands?: string[] }} picture
  *   `quarterTurns` is the `irot` angle: quarter turns anticlockwise, 0 to 3.
- *   `exifOrientation` adds an Exif item that holds that orientation.
+ *   `exifOrientation` adds an Exif item that holds that orientation; `exif` adds
+ *   an Exif item with that payload. `brands` are the major brand and then the
+ *   compatible brands.
  * @returns {Buffer}
  */
-function heif({ hvcC, frame, width, height, quarterTurns, exifOrientation }) {
-  const ftyp = box('ftyp', Buffer.from('heic'), u32(0), Buffer.from('mif1heic'));
+function heif({ hvcC, frame, width, height, quarterTurns, exifOrientation, exif: payload, brands = ['heic', 'mif1', 'heic'] }) {
+  const [major = 'heic', ...compatible] = brands;
+  const ftyp = box('ftyp', Buffer.from(major), u32(0), Buffer.from(compatible.join('')));
   const properties = [hvcC, fullBox('ispe', 0, u32(width, height))];
   const associations = [0x81, 0x02];
   if (quarterTurns > 0) {
     properties.push(box('irot', Buffer.from([quarterTurns])));
     associations.push(0x83);
   }
-  const exif = exifOrientation === undefined ? null : exifItem(exifOrientation);
+  const exif = payload ?? (exifOrientation === undefined ? null : exifItem(exifOrientation));
   const meta = (/** @type {number} */ offset) =>
     fullBox(
       'meta',
@@ -182,6 +187,28 @@ async function makeHeic(orientation) {
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
+}
+
+/**
+ * The picture of `sideways.heic` (64 by 48 as stored, not turned by the
+ * container) with an Exif item of the given content.
+ *
+ * @param {Buffer} tiff Exif data, from its TIFF header on.
+ * @param {string[]} [brands] Major brand and compatible brands.
+ * @returns {Buffer}
+ */
+export function heicWithExif(tiff, brands) {
+  const source = readFileSync(new URL('../fixtures/sideways.heic', import.meta.url));
+  return heif({
+    hvcC: findBox(source, 'hvcC'),
+    frame: findBox(source, 'mdat').subarray(8),
+    width: 64,
+    height: 48,
+    quarterTurns: 0,
+    // The item starts with the offset from there to the TIFF header.
+    exif: Buffer.concat([u32(0), tiff]),
+    brands,
+  });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

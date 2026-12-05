@@ -1,5 +1,7 @@
 import sharp from 'sharp';
 
+import { heicWithExif } from './make-heic-fixture.js';
+
 /**
  * A plain picture of the given size and format.
  *
@@ -122,3 +124,70 @@ export function geotaggedPhoto({ width = 1200, height = 800, orientation = 1, so
     })
     .toBuffer();
 }
+
+/**
+ * The Exif data of {@link geotaggedPhoto} from its TIFF header on.
+ *
+ * @param {number} [orientation] EXIF orientation to store (default 1).
+ * @returns {Promise<Buffer>}
+ */
+async function geotaggedTiff(orientation) {
+  const { exif } = await sharp(await geotaggedPhoto({ width: 64, height: 48, orientation })).metadata();
+  if (exif === undefined) throw new Error('the photo has no Exif data');
+  return exif.subarray(0, 6).toString('latin1') === 'Exif\0\0' ? exif.subarray(6) : exif;
+}
+
+/**
+ * {@link geotaggedPhoto} in another format that sharp writes, with the same Exif data.
+ *
+ * @param {'png' | 'webp'} format
+ * @param {import('sharp').WebpOptions} [options]
+ * @returns {Promise<Buffer>}
+ */
+export async function geotaggedCopy(format, options) {
+  const photo = sharp(await geotaggedPhoto({ width: 64, height: 48 })).keepExif();
+  return (format === 'png' ? photo.png() : photo.webp(options)).toBuffer();
+}
+
+/**
+ * A geotagged WebP whose `EXIF` chunk starts at the TIFF header, as the WebP
+ * specification says. libvips puts `Exif\0\0` in front of it; other writers do not.
+ *
+ * @returns {Promise<Buffer>}
+ */
+export async function geotaggedBareWebp() {
+  const webp = await geotaggedCopy('webp');
+  /** @type {Buffer[]} */
+  const chunks = [];
+  for (let at = 12; at + 8 <= webp.length; ) {
+    const type = webp.toString('latin1', at, at + 4);
+    const size = webp.readUInt32LE(at + 4);
+    let data = webp.subarray(at + 8, at + 8 + size);
+    if (type === 'EXIF') data = await geotaggedTiff();
+    const head = Buffer.from(webp.subarray(at, at + 8));
+    head.writeUInt32LE(data.length, 4);
+    chunks.push(head, data, Buffer.alloc(data.length % 2));
+    at += 8 + size + (size % 2);
+  }
+  const body = Buffer.concat([Buffer.from('WEBP'), ...chunks]);
+  const head = Buffer.from('RIFF\0\0\0\0', 'latin1');
+  head.writeUInt32LE(body.length, 4);
+  return Buffer.concat([head, body]);
+}
+
+/**
+ * A geotagged HEIC picture with the Exif data of {@link geotaggedPhoto}.
+ *
+ * @param {string[]} [brands] Major brand and compatible brands of the file.
+ * @param {number} [orientation] EXIF orientation to store (default 1).
+ * @returns {Promise<Buffer>}
+ */
+export async function geotaggedHeic(brands, orientation) {
+  return heicWithExif(await geotaggedTiff(orientation), brands);
+}
+
+/** Brands of HEIC files that exifr does not recognise as they are. */
+export const UNUSUAL_HEIC_BRANDS = Object.freeze({
+  'without the heic brand': ['heix', 'mif1', 'heix'],
+  'with a long list of brands': ['heix', 'mif1', ...Array.from({ length: 11 }, () => 'heix')],
+});

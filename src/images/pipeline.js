@@ -48,10 +48,10 @@ const INFO_FILE_NAME = 'info.json';
  * Changes whenever the processing code changes in a way that alters the
  * files, so that images cached by an older engine are not reused.
  */
-const PIPELINE_VERSION = 2;
+const PIPELINE_VERSION = 3;
 
 /** Like {@link PIPELINE_VERSION}, for the full-resolution downloads. */
-const DOWNLOAD_VERSION = 1;
+const DOWNLOAD_VERSION = 2;
 
 /** Name of the file, without its extension, that a download is kept under in the cache. */
 const DOWNLOAD_FILE_STEM = 'download';
