@@ -86,12 +86,11 @@ export class SearchError extends Error {
  * @param {object} options
  * @param {string} options.outDir Absolute path of the site's output directory.
  * @param {string} options.lang Language tag of the site.
- * @param {string} [options.basePath] Path prefix of the site on its host, such as `/docs`, without a trailing slash; the addresses in results include it.
- * @param {SearchPage[]} options.pages
+ * @param {SearchPage[]} options.pages Their addresses are site paths: Pagefind's script adds the path of the site, which it takes from the address of the bundle.
  * @returns {Promise<{ pages: number }>}
  * @throws {SearchError} When Pagefind reports an error, cannot start or stops.
  */
-export async function buildSearchIndex({ outDir, lang, basePath = '', pages }) {
+export async function buildSearchIndex({ outDir, lang, pages }) {
   try {
     const created = await pagefind.createIndex({ forceLanguage: indexLanguage(lang) });
     const index = created.index;
@@ -101,7 +100,7 @@ export async function buildSearchIndex({ outDir, lang, basePath = '', pages }) {
     let indexed = 0;
     for (const page of pages) {
       const added = await index.addHTMLFile({
-        url: `${basePath}${page.url}`,
+        url: page.url,
         content: foldHtmlText(readFileSync(join(outDir, ...page.file.split('/')), 'utf8')),
       });
       if (added.errors.length > 0) errors.push(`${page.file}: ${added.errors.join('; ')}`);

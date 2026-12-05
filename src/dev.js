@@ -2,6 +2,7 @@ import chokidar from 'chokidar';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { basePathOf } from './base-path.js';
 import { buildSites } from './build.js';
 import { loadConfig } from './config.js';
 import { createEditorHandler } from './editor/routes.js';
@@ -358,7 +359,8 @@ export async function startDev(options = {}) {
     throw error;
   }
   for (const site of sites) {
-    io.out(`${site.id}: ${site.url}/ (drafts and scheduled posts included)\n`);
+    const basePath = basePathOf(config.sites.find((entry) => entry.id === site.id)?.baseUrl);
+    io.out(`${site.id}: ${site.url}${basePath}/ (drafts and scheduled posts included)\n`);
     if (editorToken !== null) io.out(`${site.id} editor: ${editorLink(site.url, editorToken)}\n`);
   }
   if (editorToken !== null && !isLoopbackHost(options.host)) {

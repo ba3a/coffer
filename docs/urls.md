@@ -15,6 +15,18 @@ Every page has one address, and every other spelling of it redirects there. Visi
 
 The hosts below do the slash redirects by themselves when they find `a/index.html`. coffer only has to write the files.
 
+## A site below a path
+
+A `baseUrl` with a path, such as `https://example.org/sub`, makes a site that visitors reach below `/sub/`. The files of the output stay where they are: the root of `{out}/{siteId}` is what the host shows as `/sub/`.
+
+- The build puts `/sub` in front of every link that starts with `/`: the links of the theme, and the `href`, `src`, `srcset` and `poster` attributes of your content. Write links in content without it: `/journal/` becomes `/sub/journal/`.
+- Other attributes of raw HTML, such as the `action` of a form or a `url()` in a `style`, stay as written. A theme template adds the path with the [`url` filter](themes.md).
+- [`coffer check`](checks.md) fails a link to the site's own host that does not start with `/sub/`.
+- `coffer serve` and `coffer dev` read the path from the build and serve the site below it. `/` redirects to `/sub/`.
+- In `_redirects`, the old address has no path and the destination has it: `/journal/old/ /sub/journal/new/ 301`.
+
+The host needs a proxy (or a rewrite rule) that takes requests for `/sub/...`, removes `/sub` and asks the host of the files. The proxy must also put `/sub` back into the `Location` of the redirects that the host makes itself, such as the one that adds a trailing slash. Without such a proxy, use a `baseUrl` without a path. `robots.txt` must be at the root of the domain (see [SEO](seo.md)).
+
 ## Aliases: old slugs
 
 When a post is renamed, keep its old address alive by listing the old slug in `aliases` in the front matter:
@@ -59,7 +71,7 @@ An alias that equals the slug of a draft is fine, because the draft is not live;
 coffer serve [dir] [--port <number>] [--host <address>]
 ```
 
-`coffer serve` serves one site directory, that is `{out}/{siteId}` after a build, with the behaviour of Cloudflare Pages. It has no dependencies and is meant for looking at the result and for tests, not for production. Without `dir` it serves the working directory; the port defaults to 8080 and the host to `localhost`. Stop it with Ctrl+C.
+`coffer serve` serves one site directory, that is `{out}/{siteId}` after a build, with the behaviour of Cloudflare Pages, below the [path of its `baseUrl`](#a-site-below-a-path) if there is one. It has no dependencies and is meant for looking at the result and for tests, not for production. Without `dir` it serves the working directory; the port defaults to 8080 and the host to `localhost`. Stop it with Ctrl+C.
 
 | Request                                 | Answer                                                  |
 | --------------------------------------- | ------------------------------------------------------- |

@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { basePathOf, withBasePath } from '../base-path.js';
 import { contentTypeFor } from '../serve.js';
 import { listEditorPosts } from './list.js';
 import { NotFoundError, resolvePostFile } from './posts.js';
@@ -769,7 +770,7 @@ function findAsset(rest) {
 /**
  * @typedef {object} EditorOptions
  * @property {string} token The token of this run.
- * @property {(import('./list.js').ListSite & { id: string }) | (() => import('./list.js').ListSite & { id: string })} site The site this server serves; the routes only reach its blogs. A function is called on every request, so a changed configuration is seen.
+ * @property {(import('./list.js').ListSite & { id: string, baseUrl?: string }) | (() => import('./list.js').ListSite & { id: string, baseUrl?: string })} site The site this server serves; the routes only reach its blogs. A function is called on every request, so a changed configuration is seen.
  * @property {string} [root] Folder that file paths in the list are shown relative to (the folder of the configuration file).
  * @property {import('../media/config.js').MediaConfig} [media] The `media` block of the configuration, when it has one.
  * @property {() => import('../config.js').CofferConfig} [config] Gives the current configuration; Publish builds the site with it.
@@ -970,7 +971,7 @@ export function createEditorHandler(options) {
         const slug = decodeURIComponent(page[2]);
         const found = resolvePostFile({ timezone: site.timezone, blogs: site.blogs ?? [] }, blogId, slug);
         const listed = listEditorPosts(site, { root }).find((post) => post.blog === blogId && post.slug === slug);
-        const html = editorPage(blogId, found.slug, listed?.title ?? found.slug, listed?.badge ?? null, editorConfig(site), postUrl(/** @type {import('../config.js').BlogConfig} */ ({ prefix: found.blog.prefix ?? '' }), found.slug));
+        const html = editorPage(blogId, found.slug, listed?.title ?? found.slug, listed?.badge ?? null, editorConfig(site), withBasePath(postUrl(/** @type {import('../config.js').BlogConfig} */ ({ prefix: found.blog.prefix ?? '' }), found.slug), basePathOf(site.baseUrl)));
         reply(response, 200, 'text/html; charset=utf-8', method === 'HEAD' ? '' : html);
       } catch (error) {
         if (error instanceof NotFoundError) reply(response, 404, 'text/plain; charset=utf-8', 'Not Found\n');

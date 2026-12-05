@@ -14,6 +14,7 @@ import {
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { htmlWithBasePath, withBasePath } from './base-path.js';
 import { BUILD_INFO_FILE_NAME, createBuildInfo, renderBuildInfo } from './build-info.js';
 import { CARDS_CACHE_DIR, createCardMaker } from './cards.js';
 import { DEFAULT_LATEST_POSTS, loadHome } from './content/home.js';
@@ -522,15 +523,15 @@ function withoutVideoPlaceholders(html) {
  *
  * @param {string} html
  * @param {readonly ResolvedVideo[]} videos The videos of the text, by index.
- * @param {{ sizes: string, labels: import('./video/html.js').VideoLabels, feed: boolean }} options
+ * @param {{ sizes: string, labels: import('./video/html.js').VideoLabels, feed: boolean, basePath?: string }} options `basePath`: the path of the site, which the figures of a page get; a feed adds it with the rest of the address.
  * @returns {string}
  */
-function fillVideoPlaceholders(html, videos, { sizes, labels, feed }) {
+function fillVideoPlaceholders(html, videos, { sizes, labels, feed, basePath = '' }) {
   return html.replace(VIDEO_PLACEHOLDER_RE, (_whole, index, line) => {
     const resolved = videos[Number(index)];
     if (!resolved) return '';
     const sourceLine = line === undefined || feed ? {} : { sourceLine: Number(line) };
-    return renderVideoHtml({ ...resolved, sizes, labels, feed, ...sourceLine });
+    return htmlWithBasePath(renderVideoHtml({ ...resolved, sizes, labels, feed, ...sourceLine }), basePath);
   });
 }
 
@@ -862,7 +863,8 @@ async function buildSite(config, site, options, outRoot, version, report) {
     if (viewerImages.length > 0) {
       styles.push(...VIEWER_STYLES);
       scripts.push(...VIEWER_SCRIPTS);
-      viewerData = viewerJson({ labels: viewerLabels, images: viewerImages });
+      const images = viewerImages.map((image) => ({ ...image, src: withBasePath(image.src, templates.basePath) }));
+      viewerData = viewerJson({ labels: viewerLabels, images });
     }
     if (withMap) {
       styles.push(...MAP_STYLES);
@@ -1511,7 +1513,13 @@ async function buildSite(config, site, options, outRoot, version, report) {
    * @param {readonly ResolvedVideo[]} videos
    * @returns {string}
    */
-  const withVideos = (html, videos) => fillVideoPlaceholders(html, videos, { sizes: site.images.sizes, labels: videoLabels, feed: false });
+  const withVideos = (html, videos) => fillVideoPlaceholders(html, videos, { sizes: site.images.sizes, labels: videoLabels, feed: false, basePath: templates.basePath });
+  /**
+   * A rendered text as a page holds it: its links start with the path of the site. Feeds take the text without this.
+   *
+   * @param {string} html
+   */
+  const onPage = (html) => htmlWithBasePath(html, templates.basePath);
 
   /** @type {ManifestPage[]} */
   const pages = [];
@@ -2208,7 +2216,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
       });
       for (const issue of finished.issues) report.addError({ site: site.id, ...issue });
       // The section's videos are filled in here: once in the project's page, their placeholders could not be told from the page's own.
-      sections.set(directive.index, { html: withVideos(finished.html, videos), carousels: rendered.carousels, videos: rendered.videos });
+      sections.set(directive.index, { html: withVideos(onPage(finished.html), videos), carousels: rendered.carousels, videos: rendered.videos });
     }
     if (landing) {
       const finished = finishGuidePage({
@@ -2249,7 +2257,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
         title: finished.title,
         titleId: finished.titleId,
         // The description was taken from the text without the videos, so no label of a video is part of it.
-        html: withVideos(finished.html, guideVideos.get(guide) ?? []),
+        html: withVideos(onPage(finished.html), guideVideos.get(guide) ?? []),
         description: finished.description,
         rendered,
         page: guide,
@@ -2514,7 +2522,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
   for (const entry of preparedProjects) {
     entry.rendered = {
       ...entry.rendered,
-      html: withVideos(applyLinkRewrites(entry.rendered.html, linkCheck.rewrites.get(entry.source)), entry.videos),
+      html: withVideos(onPage(applyLinkRewrites(entry.rendered.html, linkCheck.rewrites.get(entry.source))), entry.videos),
     };
     if (entry.rendered.readmes.length > 0) {
       // The sections come after the link rewrites of the page: their links were resolved from the file they come from.
@@ -2527,7 +2535,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
     }
     for (const description of [entry.pressKit?.shortDescription, entry.pressKit?.longDescription]) {
       if (description) {
-        description.html = withVideos(applyLinkRewrites(description.html, linkCheck.rewrites.get(description.source)), description.videos);
+        description.html = withVideos(onPage(applyLinkRewrites(description.html, linkCheck.rewrites.get(description.source))), description.videos);
         // The descriptions are part of the project's page, which then loads the video script.
         entry.rendered = { ...entry.rendered, videos: [...entry.rendered.videos, ...description.rendered.videos] };
       }
@@ -3680,7 +3688,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
         title,
         heading: typesetTitle(title, site.resolvedTypography),
         description: site.description,
-        content: withVideos(withoutMapPlaceholders(rendered?.html ?? ''), homeVideos),
+        content: withVideos(onPage(withoutMapPlaceholders(rendered?.html ?? '')), homeVideos),
       },
     });
     writeOutput(outDir, fileForUrl('/'), homeHtml);
@@ -3750,12 +3758,12 @@ async function buildSite(config, site, options, outRoot, version, report) {
       fileForUrl(redirect.from),
       renderRedirectPage({
         lang: site.lang,
-        target: redirect.to,
+        target: withBasePath(redirect.to, templates.basePath),
         canonical: `${baseUrl}${redirect.to}`,
       }),
     );
   }
-  const redirectRules = renderRedirectsFile(redirects);
+  const redirectRules = renderRedirectsFile(redirects, templates.basePath);
   if (redirectRules !== '') writeOutput(outDir, REDIRECTS_FILE_NAME, redirectRules);
 
   // The icons for the root of the site. Anything already there (a page, a
@@ -3804,7 +3812,6 @@ async function buildSite(config, site, options, outRoot, version, report) {
   const search = await buildSearchIndex({
     outDir,
     lang: site.lang,
-    basePath: templates.basePath,
     pages: searchPages,
   });
 

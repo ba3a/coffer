@@ -23,7 +23,7 @@ import { formatRebuildAnswer, rebuildNeeded, RebuildUsageError } from './rebuild
 import { I18nError } from './render/i18n.js';
 import { ReportError, formatExactLocations } from './report.js';
 import { SearchError } from './search.js';
-import { DEFAULT_PORT, startServer } from './serve.js';
+import { DEFAULT_PORT, servedBasePath, startServer } from './serve.js';
 import { readVersion } from './version.js';
 import { runWrite } from './write/command.js';
 
@@ -518,7 +518,7 @@ const commands = {
 `);
       return 1;
     }
-    io.out(`Serving ${dir} at ${running.url}/ (Ctrl+C to stop)
+    io.out(`Serving ${dir} at ${running.url}${servedBasePath(dir)}/ (Ctrl+C to stop)
 `);
     const { server } = running;
     process.once('SIGINT', () => void running.close());

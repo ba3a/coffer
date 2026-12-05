@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 
+import { basePathOf } from '../base-path.js';
 import { DEFAULT_OUT_DIR, MANIFEST_FILE_NAME } from '../build.js';
 import { BUILD_INFO_FILE_NAME, checkBuildInfo, renderBuildInfo } from '../build-info.js';
 import { absoluteUrl } from '../feeds.js';
@@ -173,7 +174,6 @@ function checkFeedPictures(xml, context) {
   /** @type {string[]} */
   const problems = [];
   const base = new URL(context.baseUrl);
-  const prefix = base.pathname.replace(/\/+$/, '');
   for (const element of root.children) {
     if (element.local !== 'icon' && element.local !== 'logo') continue;
     const value = element.text.trim();
@@ -187,10 +187,9 @@ function checkFeedPictures(xml, context) {
       continue;
     }
     if (url.origin === base.origin) {
-      const path = prefix !== '' && (url.pathname === prefix || url.pathname.startsWith(`${prefix}/`)) ? url.pathname.slice(prefix.length) || '/' : url.pathname;
-      const found = context.resolver.resolve(path);
+      const found = context.resolver.resolve(url.pathname);
       if (found === null) {
-        problems.push(`${where} is not in the output (nothing is served at ${path})`);
+        problems.push(`${where} is not in the output (nothing is served at ${url.pathname})`);
       } else if ('file' in found && !looksLikeImage(readFileSync(found.file))) {
         problems.push(`${where} is not an image (PNG, ICO, JPEG or SVG)`);
       }
@@ -321,7 +320,7 @@ export async function checkSite(outDir, siteId, options = {}) {
   }
 
   const baseUrl = manifest.site.baseUrl;
-  const resolver = createOutputResolver(outDir);
+  const resolver = createOutputResolver(outDir, basePathOf(baseUrl));
   const checked = { pages: 0, feeds: 0, images: 0 };
 
   for (const page of manifest.pages) {

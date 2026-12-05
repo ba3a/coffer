@@ -21,9 +21,10 @@ let counter = 0;
  * makes for index files are answered from the directory.
  *
  * @param {string} siteDir Output directory of a site.
+ * @param {string} [basePath] The path of the site, below which the bundle is served.
  * @returns {Promise<{ search: (term: string, filters?: Record<string, string>) => Promise<Hit[]>, filters: () => Promise<Record<string, Record<string, number>>> }>}
  */
-export async function openSearch(siteDir) {
+export async function openSearch(siteDir, basePath = '') {
   counter += 1;
   const bundleDir = join(siteDir, 'pagefind');
   const origin = `http://pagefind-${counter}.test`;
@@ -32,7 +33,7 @@ export async function openSearch(siteDir) {
   const fileFetch = async (input, init) => {
     const text = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     if (!text.startsWith(`${origin}/`)) return realFetch(input, init);
-    const name = decodeURIComponent(new URL(text).pathname.replace(/^\/pagefind\//, ''));
+    const name = decodeURIComponent(new URL(text).pathname.slice(`${basePath}/pagefind/`.length));
     const bytes = readFileSync(join(bundleDir, ...name.split('/')));
     return new Response(bytes, {
       headers: { 'content-type': name.endsWith('.pagefind') && name.startsWith('wasm') ? 'application/wasm' : 'application/octet-stream' },
@@ -40,7 +41,7 @@ export async function openSearch(siteDir) {
   };
   globalThis.fetch = fileFetch;
   const pagefind = await import(`${pathToFileURL(join(bundleDir, 'pagefind.js')).href}?open=${counter}`);
-  await pagefind.options({ basePath: `${origin}/pagefind/` });
+  await pagefind.options({ basePath: `${origin}${basePath}/pagefind/` });
   return {
     async search(term, filters) {
       const found = await pagefind.search(term, filters ? { filters } : {});

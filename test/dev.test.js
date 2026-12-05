@@ -523,3 +523,21 @@ test('coffer dev serves /favicon.ico and /apple-touch-icon.png from the theme as
   // The other site sets neither.
   assert.equal((await get(personal, '/favicon.ico')).status, 404);
 });
+
+test('a site whose baseUrl has a path is previewed below that path, also in the editor', async () => {
+  write('coffer.yaml', CONFIG.replace('https://pro.example', 'https://pro.example/sub'));
+  const running = await start({ edit: true, watch: false });
+  const [site] = running.sites;
+  assert.ok(stdout.join('').includes(`pro: ${site.url}/sub/ (`), stdout.join(''));
+
+  const token = /^pro editor: \S+\?token=([\w-]{43})$/m.exec(stdout.join(''))?.[1];
+  const opened = await get(site, `/__coffer/edit/?token=${token}`);
+  const cookie = (opened.headers.get('set-cookie') ?? '').split(';')[0];
+  const editor = await fetch(`${site.url}/__coffer/edit/devlog/live`, { headers: { cookie } });
+  assert.equal(editor.status, 200);
+  const preview = /<iframe id="preview"[^>]* src="([^"]+)"/.exec(await editor.text())?.[1];
+  assert.equal(preview, '/sub/devlog/live/');
+  const page = await get(site, preview);
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /href="\/sub\/assets\/coffer\.css"/);
+});

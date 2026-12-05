@@ -3,6 +3,7 @@
  * photos each one shows, and writes them into the page.
  */
 
+import { htmlWithBasePath } from '../base-path.js';
 import { jsonForScript, shiftViewerIndexes } from '../viewer.js';
 import { MAP_PLACEHOLDER_ATTRIBUTE } from '../markdown/directives/map.js';
 import { SELECT_ALL, boundsOf, formatLength, markersFor, selectMapContent } from './map.js';
@@ -81,7 +82,8 @@ export function renderPostMaps({ lang, basePath, tiles, templates, rendered, tra
   /** @type {PostMap[]} */
   const maps = [];
   const feedHtml = withoutMapPlaceholders(rendered.html);
-  const bodyHtml = shiftViewerIndexes(rendered.html, viewerOffset);
+  const pageHtml = htmlWithBasePath(rendered.html, basePath);
+  const bodyHtml = shiftViewerIndexes(pageHtml, viewerOffset);
 
   /** The photos that can be markers: images the viewer opens and that publish a position. */
   const photos = rendered.viewerImages.flatMap((image, index) =>
@@ -133,7 +135,7 @@ export function renderPostMaps({ lang, basePath, tiles, templates, rendered, tra
     const [west, south, east, north] = bounds;
     const trackUrl = (/** @type {string} */ name, /** @type {string} */ extension) =>
       `${url}${encodeURIComponent(name)}.${extension}`;
-    const svg = renderStaticMap({
+    const drawing = renderStaticMap({
       tracks: chosen.tracks.map((track) => ({
         lines: track.summary.geojson.features.flatMap((feature) => feature.geometry.coordinates),
       })),
@@ -141,6 +143,8 @@ export function renderPostMaps({ lang, basePath, tiles, templates, rendered, tra
       bounds,
       label: translator.t('map.drawing'),
     });
+    // The markers of the drawing link to the photos; the template adds the path to its own links.
+    const svg = htmlWithBasePath(drawing, basePath);
     const numbers = new Intl.NumberFormat(lang, { maximumFractionDigits: 0 });
     const data = jsonForScript({
       tiles: { url: tiles.tileUrl, attribution: tiles.attribution, maxZoom: tiles.maxZoom },
@@ -197,7 +201,7 @@ export function renderPostMaps({ lang, basePath, tiles, templates, rendered, tra
     };
   };
 
-  if (!enabled) return { html: shiftViewerIndexes(feedHtml, viewerOffset), feedHtml, maps, problems, warnings };
+  if (!enabled) return { html: shiftViewerIndexes(withoutMapPlaceholders(pageHtml), viewerOffset), feedHtml, maps, problems, warnings };
 
   if (rendered.maps.length === 0) {
     const map = build({ tracks: SELECT_ALL, photos: SELECT_ALL }, null);

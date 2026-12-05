@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import nunjucks from 'nunjucks';
+import { basePathOf } from '../base-path.js';
 import { Translator, formatDate } from './i18n.js';
 
 /** Directory holding the templates of the default theme. */
@@ -74,21 +75,6 @@ export function siteUrl(value, basePath = '') {
   const last = path.slice(path.lastIndexOf('/') + 1);
   if (!path.endsWith('/') && !/\.[a-z][a-z0-9]{0,7}$/i.test(last)) path += '/';
   return `${basePath}${path}${rest}`;
-}
-
-/**
- * @param {string | undefined} baseUrl
- * @returns {string}
- */
-function basePathOf(baseUrl) {
-  if (!baseUrl) return '';
-  let pathname;
-  try {
-    pathname = new URL(baseUrl).pathname;
-  } catch {
-    pathname = baseUrl;
-  }
-  return pathname.replace(/\/+$/, '');
 }
 
 /**

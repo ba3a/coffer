@@ -7,6 +7,8 @@
  * old address for hosts that do not.
  */
 
+import { withBasePath } from './base-path.js';
+
 /** Name of the redirects file in a site's output directory. */
 export const REDIRECTS_FILE_NAME = '_redirects';
 
@@ -84,12 +86,14 @@ export function checkRedirects(redirects, liveUrls, publishedUrls = new Set()) {
  * with the trailing slash and one for the address without it.
  *
  * @param {Redirect[]} redirects
+ * @param {string} [basePath] The path of the site. A rule matches a site path, which is what the host that serves the output sees, and sends the browser to a host path.
  * @returns {string} Empty when there is nothing to redirect.
  */
-export function renderRedirectsFile(redirects) {
+export function renderRedirectsFile(redirects, basePath = '') {
   if (redirects.length === 0) return '';
   const lines = [];
-  for (const { from, to, status } of redirects) {
+  for (const { from, to: target, status } of redirects) {
+    const to = withBasePath(target, basePath);
     lines.push(`${from} ${to} ${status}`);
     lines.push(`${from.replace(/\/$/, '')} ${to} ${status}`);
   }

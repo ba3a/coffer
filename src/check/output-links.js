@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { basePathOf, stripBasePath, withBasePath } from '../base-path.js';
 import { listHtmlUrls } from '../html-urls.js';
 import { parseRedirects, resolveRequest } from '../serve.js';
 import { decodeEntities } from '../xml.js';
@@ -16,7 +17,7 @@ const ALWAYS_PRESENT = new Set(['', 'top']);
  * does would answer with, including `_redirects` rules.
  *
  * @typedef {object} OutputResolver
- * @property {(pathname: string) => { file: string } | { external: string } | null} resolve Follows redirects; null when the path leads to nothing.
+ * @property {(pathname: string) => { file: string } | { external: string } | null} resolve Follows redirects; takes a host path and returns null when it leads to nothing.
  * @property {(file: string) => Set<string>} anchors The `id` and `name` values in an HTML file.
  */
 
@@ -56,9 +57,10 @@ function collectAnchors(html) {
  * for, and what is read is remembered, so build the resolver after the build.
  *
  * @param {string} outDir Output directory of one site.
+ * @param {string} [basePath] The path of the site, below which the host serves the directory.
  * @returns {OutputResolver}
  */
-export function createOutputResolver(outDir) {
+export function createOutputResolver(outDir, basePath = '') {
   const redirectsFile = join(outDir, '_redirects');
   const rules = existsSync(redirectsFile) ? parseRedirects(readFileSync(redirectsFile, 'utf8')) : [];
   /** @type {Map<string, Set<string>>} */
@@ -68,12 +70,13 @@ export function createOutputResolver(outDir) {
   const resolve = (pathname) => {
     let current = pathname;
     for (let hop = 0; hop < MAX_HOPS; hop += 1) {
-      const answer = resolveRequest(outDir, rules, current, '');
+      const answer = resolveRequest(outDir, rules, current, '', basePath);
       if (answer.kind === 'file') return { file: answer.file };
       if (answer.kind === 'missing') {
         // Pages serves `/about` from `about.html` as well.
-        if (!current.endsWith('/')) {
-          const sibling = join(outDir, ...`${current}.html`.split('/').filter(Boolean));
+        const path = stripBasePath(current, basePath);
+        if (path !== null && !path.endsWith('/')) {
+          const sibling = join(outDir, ...`${path}.html`.split('/').filter(Boolean));
           if (isFile(sibling)) return { file: sibling };
         }
         return null;
@@ -115,15 +118,20 @@ export function createOutputResolver(outDir) {
  */
 export function checkLinkTarget(url, context) {
   const trimmed = url.trim();
+  const basePath = basePathOf(context.baseUrl);
   let base;
   let target;
   try {
     base = new URL(context.baseUrl);
-    target = new URL(trimmed, new URL(context.pageUrl, base));
+    target = new URL(trimmed, new URL(withBasePath(context.pageUrl, basePath), base));
   } catch {
     return `malformed URL "${url}"`;
   }
   if (target.origin !== base.origin) return null;
+
+  if (target.pathname !== basePath && stripBasePath(target.pathname, basePath) === null) {
+    return `broken link "${url}" (${target.pathname} is outside ${basePath}, the path of baseUrl)`;
+  }
 
   const found = context.resolver.resolve(target.pathname);
   if (found === null) return `broken link "${url}" (nothing is served at ${target.pathname})`;

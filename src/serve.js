@@ -2,6 +2,9 @@ import { createServer } from 'node:http';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, resolve, sep } from 'node:path';
 
+import { basePathOf, stripBasePath } from './base-path.js';
+import { MANIFEST_FILE_NAME } from './output-files.js';
+
 /**
  * A static file server for one site directory that behaves like Cloudflare
  * Pages, so that URLs can be checked locally the way a visitor meets them:
@@ -11,6 +14,9 @@ import { extname, join, resolve, sep } from 'node:path';
  * - the rules of `_redirects` apply, with their own status, before any file is
  *   looked up;
  * - an unknown path answers 404 with the content of `404.html`.
+ *
+ * A build whose manifest has a `baseUrl` with a path is served below that path,
+ * as the host serves it (see `base-path.js`); `/` redirects there.
  *
  * It has no dependencies and is meant for local use and tests, not production.
  */
@@ -171,16 +177,24 @@ function insideRoot(root, pathname) {
  * @param {RedirectRule[]} rules
  * @param {string} rawPath Request path as received, without the query.
  * @param {string} search The query string with its `?`, or the empty string.
+ * @param {string} [basePath] The path of the site, below which the directory is served. The sources of the rules are site paths; their destinations are host paths.
  * @returns {Resolution}
  */
-export function resolveRequest(root, rules, rawPath, search) {
-  let pathname;
+export function resolveRequest(root, rules, rawPath, search, basePath = '') {
+  let hostPath;
+  let prefix;
   try {
-    pathname = decodeURIComponent(rawPath);
+    hostPath = decodeURIComponent(rawPath);
+    prefix = decodeURIComponent(basePath);
   } catch {
     return { kind: 'missing' };
   }
-  if (!pathname.startsWith('/') || pathname.includes('\0')) return { kind: 'missing' };
+  if (!hostPath.startsWith('/') || hostPath.includes('\0')) return { kind: 'missing' };
+  if (prefix !== '' && hostPath === prefix) {
+    return { kind: 'redirect', status: NORMALISE_STATUS, location: `${basePath}/${search}` };
+  }
+  const pathname = stripBasePath(hostPath, prefix);
+  if (pathname === null) return { kind: 'missing' };
 
   const rule = matchRedirect(rules, pathname);
   if (rule) return { kind: 'redirect', status: rule.status, location: rule.location };
@@ -188,7 +202,7 @@ export function resolveRequest(root, rules, rawPath, search) {
   if (pathname.endsWith('/index.html')) {
     const base = pathname.slice(0, -'index.html'.length);
     if (isFile(join(root, ...base.split('/'), 'index.html'))) {
-      return { kind: 'redirect', status: NORMALISE_STATUS, location: `${base}${search}` };
+      return { kind: 'redirect', status: NORMALISE_STATUS, location: `${basePath}${base}${search}` };
     }
   }
 
@@ -201,7 +215,7 @@ export function resolveRequest(root, rules, rawPath, search) {
   }
   if (isFile(target)) return { kind: 'file', status: 200, file: target };
   if (isFile(join(target, 'index.html'))) {
-    return { kind: 'redirect', status: NORMALISE_STATUS, location: `${pathname}/${search}` };
+    return { kind: 'redirect', status: NORMALISE_STATUS, location: `${basePath}${pathname}/${search}` };
   }
   return { kind: 'missing' };
 }
@@ -215,6 +229,22 @@ export function resolveRequest(root, rules, rawPath, search) {
 function readRules(root) {
   const file = join(root, '_redirects');
   return existsSync(file) ? parseRedirects(readFileSync(file, 'utf8')) : [];
+}
+
+/**
+ * The path below which a site directory is served: that of the `baseUrl` in its
+ * build manifest. A directory without a manifest is served at the root.
+ *
+ * @param {string} root
+ * @returns {string}
+ */
+export function servedBasePath(root) {
+  try {
+    const manifest = JSON.parse(readFileSync(join(root, MANIFEST_FILE_NAME), 'utf8'));
+    return basePathOf(String(manifest.site.baseUrl));
+  } catch {
+    return '';
+  }
 }
 
 /**
@@ -283,7 +313,11 @@ export function startServer(options) {
         send(405, 'text/plain; charset=utf-8', 'Method Not Allowed\n', { Allow: 'GET, HEAD' });
         return;
       }
-      const resolution = resolveRequest(root, readRules(root), url.pathname, url.search);
+      const basePath = servedBasePath(root);
+      const resolution =
+        basePath !== '' && url.pathname === '/'
+          ? /** @type {Resolution} */ ({ kind: 'redirect', status: 302, location: `${basePath}/${url.search}` })
+          : resolveRequest(root, readRules(root), url.pathname, url.search, basePath);
       if (resolution.kind === 'redirect') {
         send(resolution.status, 'text/plain; charset=utf-8', `${resolution.location}\n`, {
           Location: resolution.location,
