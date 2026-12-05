@@ -5,6 +5,7 @@ coffer is a static site engine for people who make things and write about them. 
 ## Getting started
 
 - [A new site](init.md): `coffer init`, what it writes, when it refuses and how to move the site to a newer release.
+- [The starter content](starter-content.md): the posts of a new site, which are its manual and which the owner deletes.
 - [Configuration](configuration.md): `coffer.yaml`, the one file that describes your sites, with every key.
 - [Building a site](build.md): `coffer build`, the output, the build manifest and the report.
 - [Authoring](authoring.md): the live preview, `coffer dev`, and the new-post command, `coffer new`.

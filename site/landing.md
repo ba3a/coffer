@@ -262,7 +262,7 @@ You need Node.js 24 or newer and git. The example is a made-up woodworker's jour
 
 To start your own site with 0.4.0, copy `example/coffer.yaml` and `example/content`, then change the names and the texts. Pin a release tag, not the main branch.
 
-In releases after 0.4.0, one command makes your own site with one blog: `coffer init`. The new site pins the release that made it. Its first posts are a short manual that you can delete. It writes nothing if a file it needs is already there or the folder belongs to another site. Until such a release exists, the `init` commands below fail, so they are commented out. [All options](../docs/init.md)
+In releases after 0.4.0, one command makes your own site with one blog: `coffer init`. The new site pins the release that made it. Its first posts are a short manual, from writing to putting the site online and updating coffer, that you can delete. It writes nothing if a file it needs is already there or the folder belongs to another site. Until such a release exists, the `init` commands below fail, so they are commented out. [All options](../docs/init.md)
 
 ```bash
 git clone https://github.com/ba3a/coffer.git

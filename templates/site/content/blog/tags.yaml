@@ -8,3 +8,6 @@ guide/writing:
 guide/photos:
   name: Photos
   description: Pictures and what they reveal.
+guide/upkeep:
+  name: Online and upkeep
+  description: Putting the site on the web, failures and updates.

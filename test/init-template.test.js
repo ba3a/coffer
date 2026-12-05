@@ -9,8 +9,11 @@ import { parse } from 'yaml';
 
 import { buildSites } from '../src/build.js';
 import { checkOutput } from '../src/check/index.js';
+import { run } from '../src/cli.js';
 import { loadConfig } from '../src/config.js';
+import { problemsTitle } from '../src/editor/assets/problems.js';
 import { TEMPLATE_DIR, TemplateError, listTemplateFiles, renderTemplate } from '../src/init/template.js';
+import { ReportError } from '../src/report.js';
 import { readVersion } from '../src/version.js';
 
 /** The manual posts of the new site, newest first, with words that each one must cover. */
@@ -22,6 +25,21 @@ const POSTS = [
     slug: 'what-your-photos-reveal',
     title: 'What your photos reveal',
     covers: ['strip', 'coarse', 'keep', 'camera', 'git', 'Drafts', 'repository', 'optional', 'media:', 'coffer media push', 'A video that a post shows from its folder', '`tracks` list'],
+  },
+  {
+    slug: 'put-the-site-online',
+    title: 'Put the site online',
+    covers: ['bootstrap-deploy.cmd', 'sh bootstrap-deploy.sh', 'gh auth login', 'git config --global user.email', 'baseUrl', 'private', 'Account, Cloudflare Pages, Edit', 'no other permission', 'Account ID', 'Actions minutes', '60 days', '"Actions" tab'],
+  },
+  {
+    slug: 'when-something-fails',
+    title: 'When something fails',
+    covers: ['broken link', 'npm run build', 'npx coffer dev --edit --open', 'git restore package.json package-lock.json', 'gh run list --workflow deploy.yml', 'gh run list --workflow refresh.yml', '**Refresh**', 'scheduled post', 'under the preview', 'gh run view', 'gh run rerun', '--replace-secrets', 'npm ci', 'npx coffer deploy verify'],
+  },
+  {
+    slug: 'update-coffer',
+    title: 'Update coffer',
+    covers: ['package.json', '#v', 'npm install', 'node_modules/coffer/CHANGELOG.md', 'npm run build', 'npm run check', 'package-lock.json', 'write.cmd', 'bootstrap-deploy'],
   },
 ];
 
@@ -39,9 +57,12 @@ const TARGETS = [
   'bootstrap-deploy.sh',
   'coffer.yaml',
   'content/blog/add-photos/index.md',
+  'content/blog/put-the-site-online/index.md',
   'content/blog/start-here/index.md',
   'content/blog/tags.yaml',
+  'content/blog/update-coffer/index.md',
   'content/blog/what-your-photos-reveal/index.md',
+  'content/blog/when-something-fails/index.md',
   'content/blog/write-a-post/index.md',
   'content/home.md',
   'package.json',
@@ -135,6 +156,101 @@ test('the manual posts cover their topics, newest first', () => {
 test('a scheduled post is published without its draft mark', () => {
   const scheduled = rendered('content/blog/write-a-post/index.md').split('## Scheduled posts')[1];
   assert.ok(scheduled.includes('**Remove draft and publish**'));
+});
+
+test('the deployment post quotes every question of coffer deploy setup, in order', async () => {
+  await inTempDir(async (dir) => {
+    writeFiles(dir, renderTemplate(VALUES));
+    /** @type {string[]} */
+    const questions = [];
+    const yes = (/** @type {string} */ question) => {
+      questions.push(question);
+      // Everything is confirmed but the last change, which would need a real push.
+      return Promise.resolve(question !== 'Commit and push?');
+    };
+    /** @type {import('../src/deploy/prompt.js').Prompt} */
+    const prompt = {
+      ask(question, fallback) {
+        questions.push(question);
+        if (question.startsWith('Address')) return Promise.resolve('https://my-blog.pages.dev');
+        return Promise.resolve(fallback === undefined ? 'my-blog' : '');
+      },
+      confirm: yes,
+      askSecret(question) {
+        questions.push(question);
+        return Promise.resolve('made-up-value');
+      },
+    };
+    /** @type {import('../src/deploy/strategy.js').CommandRunner} */
+    const runner = async (command, args) => {
+      const line = [command, ...args].join(' ');
+      const answer = (/** @type {number} */ code, stdout = '', stderr = '') => ({ code, stdout, stderr });
+      if (line === 'git rev-parse --show-prefix') return answer(128, '', 'fatal: not a git repository\n');
+      if (line === 'git symbolic-ref --short -q HEAD') return answer(0, 'main\n');
+      if (line === 'git rev-parse --verify --quiet HEAD') return answer(1);
+      if (line === 'gh secret list --json name' || line.endsWith('pages project list --json')) return answer(0, '[]');
+      if (line.startsWith('git ls-files -z')) return answer(0, 'coffer.yaml\0');
+      if (line === 'npm install') writeFileSync(join(dir, 'package-lock.json'), '{}\n');
+      return answer(0);
+    };
+    let err = '';
+    await run(
+      ['deploy', 'setup', '--config', join(dir, 'coffer.yaml')],
+      { out: () => {}, err: (text) => void (err += text) },
+      { deploy: { env: {}, runner, prompt } },
+    );
+    assert.equal(questions.at(-1), 'Commit and push?', err);
+
+    const post = rendered('content/blog/put-the-site-online/index.md');
+    let from = 0;
+    for (const question of questions) {
+      const at = post.indexOf(question, from);
+      assert.ok(at >= 0, `the post does not quote, in order: ${question}`);
+      from = at + question.length;
+    }
+  });
+});
+
+test('the sample of a broken link is what the build prints', async () => {
+  const text = rendered('content/blog/when-something-fails/index.md');
+  const sample = /^(content\/blog\/([\w-]+)\/index\.md):(\d+):1 broken link '([^']+)'$/m.exec(text);
+  assert.ok(sample, 'the post shows no broken link');
+  const [line, , slug, row, target] = sample;
+  await inTempDir(async (dir) => {
+    writeFiles(dir, renderTemplate(VALUES));
+    const head = '---\ntitle: A box\ndate: 2026-01-10\n---\n';
+    const body = `${'\n'.repeat(Number(row) - head.split('\n').length)}[the bowl](${target})\n`;
+    writeFiles(dir, [{ path: `content/blog/${slug}/index.md`, content: head + body }]);
+    await assert.rejects(buildAndCheck(dir), (error) => {
+      assert.ok(error instanceof ReportError);
+      assert.ok(error.message.includes(line), error.message);
+      return true;
+    });
+  });
+});
+
+test('the failure post names the problems panel by its visible heading', () => {
+  const text = rendered('content/blog/when-something-fails/index.md');
+  /** @type {import('../src/editor/problems.js').Problem} */
+  const problem = { kind: 'error', message: 'broken link' };
+  for (const problems of [[problem], [problem, problem]]) {
+    assert.ok(text.includes(`**${problemsTitle(problems)}**`), problemsTitle(problems));
+  }
+  // The label of the panel is not shown on the screen.
+  assert.ok(!text.includes('Problems of this post'));
+});
+
+test('the update post shows the pin of the new site', () => {
+  const pin = JSON.parse(rendered('package.json')).dependencies.coffer;
+  assert.ok(rendered('content/blog/update-coffer/index.md').includes(`"coffer": "${pin}"`));
+});
+
+test('docs/starter-content.md names every manual post', () => {
+  const page = readFileSync(join(root, 'docs', 'starter-content.md'), 'utf8');
+  for (const { slug, title } of POSTS) {
+    assert.ok(page.includes(title), `${title} is missing`);
+    assert.ok(page.includes(slug), `${slug} is missing`);
+  }
 });
 
 test('no page of the new site links to a post', () => {
