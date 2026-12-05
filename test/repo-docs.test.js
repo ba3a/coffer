@@ -63,6 +63,52 @@ test('every relative link of README.md, CONTRIBUTING.md and docs/*.md resolves',
   assert.deepEqual(broken, []);
 });
 
+/**
+ * @param {string} markdown
+ * @returns {string[]} The lines of all fenced code blocks.
+ */
+function codeLines(markdown) {
+  return [...markdown.matchAll(/^```[^\n]*\n([\s\S]*?)^```$/gm)].flatMap((match) => match[1].split('\n'));
+}
+
+test('README.md and site/landing.md give the installer command of docs/init.md', () => {
+  const documented = codeLines(read('docs/init.md')).filter((line) => line.startsWith('npx '));
+  assert.equal(documented.length, 1, 'docs/init.md has one installer command');
+  for (const file of ['README.md', 'site/landing.md']) {
+    const given = codeLines(read(file)).filter((line) => /\bnpx\b.*\binit\b/.test(line));
+    assert.deepEqual(given, documented, file);
+  }
+});
+
+test('README.md starts a site with the installer, the launchers and the optional deployment', () => {
+  const readme = read('README.md');
+  assert.doesNotMatch(readme, /copy `example\/coffer\.yaml`/);
+  for (const name of ['write.cmd', 'write.sh', 'bootstrap-deploy.cmd', 'bootstrap-deploy.sh']) {
+    assert.ok(readme.includes(name), `README.md does not name ${name}`);
+  }
+  const requirements = /^## Requirements\n([\s\S]*?)^## /m.exec(readme)?.[1] ?? '';
+  assert.match(requirements, /\bgit\b/i);
+  assert.match(requirements, /`gh`.*deploy|deploy.*`gh`/i);
+  const links = relativeLinks(readme);
+  for (const page of ['docs/init.md', 'docs/deploy.md', 'docs/starter-content.md']) {
+    assert.ok(links.includes(page), `README.md does not link ${page}`);
+  }
+});
+
+test('README.md and site/landing.md say what to leave out of an upload by hand', () => {
+  for (const [file, notes] of [['README.md', 'docs/urls.md'], ['site/landing.md', '../docs/urls.md']]) {
+    const byHand = read(file)
+      .split(/\n{2,}/)
+      .filter((block) => /\bupload\b/i.test(block) && /\b(yourself|by hand|(an)?other host)\b/i.test(block));
+    assert.ok(byHand.length > 0, `${file} does not say how to use another host`);
+    for (const block of byHand) {
+      assert.ok(block.includes('`dist/blog`'), `${file} does not name the folder to upload: ${block}`);
+      assert.ok(block.includes('`.coffer-manifest.json`'), `${file} does not name the file to leave out: ${block}`);
+      assert.ok(block.includes(`](${notes}#hosting-notes)`), `${file} does not link the hosting notes: ${block}`);
+    }
+  }
+});
+
 test('docs/README.md links every page of docs/ and only pages that exist', () => {
   const pages = featurePages();
   const index = relativeLinks(read('docs/README.md'));

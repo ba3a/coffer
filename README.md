@@ -10,6 +10,7 @@ The screenshot shows the home page and a post of the example site that ships wit
 
 ## Features
 
+- **A new site in one command.** `coffer init` makes a site with one blog and the default theme. It builds at once, stays on its release until you change the pin, and its first posts are a manual with screenshots. `write.cmd` and `write.sh` in the new site start the editor. See [A new site](docs/init.md) and [The starter content](docs/starter-content.md).
 - **Blogs** with posts, drafts that are previewed but never published, posts dated in the future that appear when their time comes, reading time and a table of contents. See [Posts](docs/posts.md) and [Markdown](docs/markdown.md).
 - **Typography** set at build time by the language of each text: quotes, dashes, spaces, hanging punctuation and heading case, with the source left as typed. See [Typography](docs/typography.md).
 - **Tags** that form a tree, built from the tags you use, with a page for every subtree, counts and optional display names. See [Tags](docs/tags.md).
@@ -31,17 +32,44 @@ The screenshot shows the home page and a post of the example site that ships wit
 - **Mistakes fail the build**: broken links, missing images and unknown project references stop the build with a pointer to the file, and `coffer check` inspects the finished output. See [Links, images and the build report](docs/links.md) and [Checking a finished build](docs/checks.md).
 - **Editor** in the browser, started with `coffer dev --edit`: Markdown beside the real page, a deck of images to drop, insert and arrange, and a Publish button that commits and pushes. See [The editor](docs/editor.md).
 - **Authoring tools**: a live preview with drafts, a new-post command, and scheduled rebuilds. See [Authoring](docs/authoring.md) and [Scheduled rebuilds](docs/scheduling.md).
+- **Deployment** to Cloudflare Pages, optional: `coffer deploy` checks a finished build and uploads it, and `coffer deploy setup` sets up a GitHub repository and workflows that deploy on a push and look every hour for a due post. See [Deployment](docs/deploy.md).
 
 The [documentation index](docs/README.md) lists every page, including [Configuration](docs/configuration.md) and [Building a site](docs/build.md).
 
 ## Requirements
 
 - Node.js 24 or newer.
-- Git, for sites that pull documentation from repositories or keep media originals outside git.
+- Git, for the installer and the scripts of a new site, and for sites that pull documentation from repositories or keep media originals outside git.
+- Only for the optional deployment setup: the GitHub CLI `gh`, signed in, a GitHub account and a Cloudflare account.
 
 coffer is developed and tested on Windows and Linux.
 
 ## Quick start
+
+### Your own site
+
+Run:
+
+```
+npx --yes "git+https://github.com/ba3a/coffer.git#semver:*" init my-site
+```
+
+This installer takes the newest release, and the new site in `my-site` pins it. `init` is part of the releases after 0.4.0. [A new site](docs/init.md) lists its options and the files it writes.
+
+Then start writing. On Windows, double-click `write.cmd` in `my-site`. On other systems, run:
+
+```
+cd my-site
+sh write.sh
+```
+
+The launcher installs coffer when it is missing and opens the editor in your browser. To do the same by hand, run `npm install`, `npm run build`, `npm run check` and `npx coffer dev --edit` in the folder of the site.
+
+Putting the site online is optional. In the folder of the site, double-click `bootstrap-deploy.cmd` on Windows, or run `sh bootstrap-deploy.sh`. The script runs [`coffer deploy setup`](docs/deploy.md#coffer-deploy-setup): it asks questions, shows each change before it makes it, and publishes the site on Cloudflare Pages from a GitHub repository. For another host, run `npm run build` and upload the contents of the folder `dist/blog` yourself, without the file `.coffer-manifest.json`. See the [hosting notes](docs/urls.md#hosting-notes).
+
+[Configuration](docs/configuration.md) describes every key of `coffer.yaml` and [Authoring](docs/authoring.md) covers the daily work of writing.
+
+### The example site
 
 The example site is a made-up woodworker's journal. It builds from a fresh clone with no other setup.
 
@@ -65,8 +93,6 @@ npx coffer dev --config example/coffer.yaml
 ```
 
 It prints the address of each site, http://localhost:4000/ for the first one.
-
-To start your own site, copy `example/coffer.yaml` and the `example/content` folder as a starting point and change the names, addresses and texts. [Configuration](docs/configuration.md) describes every key and [Authoring](docs/authoring.md) covers the daily work of writing.
 
 Run `npx coffer help` for the list of commands.
 
