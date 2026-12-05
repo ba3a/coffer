@@ -12,6 +12,7 @@ import { checkOutput } from '../src/check/index.js';
 import { run } from '../src/cli.js';
 import { loadConfig } from '../src/config.js';
 import { problemsTitle } from '../src/editor/assets/problems.js';
+import { SHOTS } from '../scripts/screenshots.js';
 import { TEMPLATE_DIR, TemplateError, listTemplateFiles, renderTemplate } from '../src/init/template.js';
 import { ReportError } from '../src/report.js';
 import { readVersion } from '../src/version.js';
@@ -49,7 +50,11 @@ const NOW = new Date('2026-12-03T12:00:00Z');
 
 const VALUES = { title: 'My blog', url: 'https://example.org', lang: 'en', timezone: 'UTC' };
 
+/** The screenshots that scripts/screenshots.js puts into the post folders. */
+const SCREENSHOTS = SHOTS.map((shot) => `content/blog/${shot.post}/${shot.file}`);
+
 const TARGETS = [
+  ...SCREENSHOTS,
   '.gitattributes',
   '.gitignore',
   '.nvmrc',
@@ -68,7 +73,7 @@ const TARGETS = [
   'package.json',
   'write.cmd',
   'write.sh',
-];
+].sort();
 
 /**
  * @param {(dir: string) => Promise<void> | void} body
@@ -151,6 +156,34 @@ test('the manual posts cover their topics, newest first', () => {
   });
   assert.deepEqual([...dates].sort().reverse(), dates);
   assert.equal(new Set(dates).size, dates.length);
+});
+
+/** An image of the folder of the post: `![alt](file "caption")`. */
+const LOCAL_IMAGE_RE = /!\[([^\]]*)\]\(([\w-]+\.webp)(?: "[^"]*")?\)/g;
+
+/**
+ * @param {string} slug
+ * @returns {string} The text of a post without its code samples.
+ */
+const prose = (slug) =>
+  rendered(`content/blog/${slug}/index.md`)
+    .replace(/^```[\s\S]*?^```/gm, '')
+    .replace(/`[^`\n]*`/g, '');
+
+test('each post shows its screenshots, with alt text', () => {
+  for (const { slug } of POSTS) {
+    const images = [...prose(slug).matchAll(LOCAL_IMAGE_RE)];
+    const expected = SHOTS.filter((shot) => shot.post === slug).map((shot) => shot.file);
+    assert.deepEqual(images.map((image) => image[2]).sort(), expected.sort(), slug);
+    for (const [, alt, file] of images) assert.ok(alt.trim().length >= 20, `${slug}/${file} needs alt text`);
+  }
+});
+
+test('the photo post shows a carousel of its screenshots', () => {
+  const carousel = /^:::carousel\[[^\]]+\]\n([\s\S]*?)^:::$/m.exec(prose('add-photos'));
+  assert.ok(carousel, 'add-photos shows no carousel');
+  const files = [...carousel[1].matchAll(LOCAL_IMAGE_RE)].map((image) => image[2]);
+  assert.deepEqual(files, ['deck.webp', 'insert-dialog.webp', 'site-carousel.webp']);
 });
 
 test('a scheduled post is published without its draft mark', () => {
@@ -253,10 +286,17 @@ test('docs/starter-content.md names every manual post', () => {
   }
 });
 
+test('docs/init.md lists every file that init writes', () => {
+  const page = readFileSync(join(root, 'docs', 'init.md'), 'utf8').replace(/\r\n/g, '\n');
+  const list = /^## What it writes\n\n```\n([\s\S]*?)\n```$/m.exec(page);
+  assert.ok(list, 'docs/init.md has no list of files');
+  assert.deepEqual(list[1].split('\n').sort(), TARGETS);
+});
+
 test('no page of the new site links to a post', () => {
   for (const file of renderTemplate(VALUES).filter((entry) => entry.path.endsWith('.md'))) {
-    // Code samples are not links.
-    const text = String(file.content).replace(/^```[\s\S]*?^```/gm, '').replace(/`[^`\n]*`/g, '');
+    // Code samples are not links, and neither is an image of the folder of the post.
+    const text = String(file.content).replace(/^```[\s\S]*?^```/gm, '').replace(/`[^`\n]*`/g, '').replace(LOCAL_IMAGE_RE, '');
     assert.doesNotMatch(text, /\]\(|\]\[|^\[[^\]]+\]:|<a\s/m, `${file.path} has a link`);
   }
 });

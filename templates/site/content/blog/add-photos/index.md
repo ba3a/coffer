@@ -5,6 +5,16 @@ tags: [guide/photos]
 summary: Drop photos on the editor, insert them and describe them.
 ---
 
+Here are three steps: the images of a post, the questions for inserting them and the finished carousel on the site.
+
+:::carousel[From the deck to the page]
+![The text of a post in the editor, and under it the deck with three images. One has a GPS mark and two are marked as used.](deck.webp "The deck of a post.")
+
+![The insert dialog over the editor, with Carousel chosen and fields for alt text, caption and file name of the first image.](insert-dialog.webp "The questions for inserting two images.")
+
+![A finished post on the site with a carousel that shows the first of two images, with arrow buttons below.](site-carousel.webp "The carousel on the site.")
+:::
+
 ## Drop
 
 Open a post in the editor. Under the text is the deck, which shows the images in the folder of the post. To add photos:

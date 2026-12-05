@@ -116,7 +116,8 @@ test('init into a missing directory writes the site, which builds and checks', a
     assert.equal(result.code, 0, result.err);
     assert.equal(result.err, '');
     assert.deepEqual(filesOf(dir), TARGETS);
-    for (const path of TARGETS.filter((target) => !target.endsWith('.cmd'))) {
+    // The screenshots are binary; any byte can be part of them.
+    for (const path of TARGETS.filter((target) => !/\.(cmd|webp)$/.test(target))) {
       assert.ok(!readFileSync(join(dir, path), 'utf8').includes('\r'), `${path} has CR`);
     }
 

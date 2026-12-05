@@ -12,6 +12,7 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 ### Added
 
+- The posts of a new site show screenshots of the editor and the site, with alt text; **Add photos** shows three of them as a carousel.
 - The posts of a new site are its manual: the editor, writing, photos, what photos reveal, putting the site online, failures and updates. The owner deletes them when they are no longer needed. Documented in `docs/starter-content.md`.
 - `coffer deploy setup` asks for the address and the `deploy` block of a site, writes them into `coffer.yaml` and keeps its comments, checks git, `gh` and the GitHub remote, and offers `git init` and a private repository. For Cloudflare Pages it makes the project if it is missing and stores the API token and account ID as GitHub secrets, through standard input only. It writes the workflows, commits and pushes, waits for the first run and verifies the site. It shows each change and asks first, and a second run repairs only what is missing. It takes `--site`, `--strategy`, `--replace-secrets` and `--config`. Documented in `docs/deploy.md`.
 - A site can have a `deploy` block that names a deployment strategy and its settings. The first strategy is `cloudflare-pages`, with `project`, `branch`, `apiTokenEnv` and `accountIdEnv`. Credentials written in the block are refused. Documented in `docs/deploy.md`.

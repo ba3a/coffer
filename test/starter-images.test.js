@@ -92,6 +92,12 @@ async function fakePlaywright(options = {}) {
     .toBuffer();
   /** @type {string[]} */
   const gotos = [];
+  /** @type {unknown[]} */
+  const clips = [];
+  const shoot = async (/** @type {{ clip?: unknown }} */ settings) => {
+    if (settings.clip) clips.push(settings.clip);
+    return png;
+  };
   let closed = false;
   /** @type {() => any} */
   const locator = () =>
@@ -100,7 +106,7 @@ async function fakePlaywright(options = {}) {
       {
         get: (_target, key) => {
           if (key === 'then') return undefined;
-          if (key === 'screenshot') return async () => png;
+          if (key === 'screenshot') return shoot;
           if (['nth', 'first', 'locator', 'getByRole', 'getByLabel'].includes(String(key))) return locator;
           return async () => {};
         },
@@ -114,11 +120,12 @@ async function fakePlaywright(options = {}) {
     evaluate: async (/** @type {string} */ code) => (code.includes('innerText') ? (options.visible?.(gotos) ?? '') : undefined),
     locator,
     frameLocator: locator,
-    screenshot: async () => png,
+    screenshot: shoot,
   };
   const browser = { newContext: async () => ({ newPage: async () => page }), close: async () => void (closed = true) };
   return {
     gotos,
+    clips,
     closed: () => closed,
     importer: async () => ({ chromium: { launch: async () => browser } }),
   };
@@ -243,6 +250,36 @@ test('a visible token stops the run and writes nothing', async () => {
   });
 });
 
+test('the insert dialog is captured with its list scrolled back to the first image', async () => {
+  /** @type {string[]} */
+  const calls = [];
+  const rows = { scrollTop: 400 };
+  /** @type {(path: string) => any} */
+  const node = (path) =>
+    new Proxy(
+      {},
+      {
+        get: (_target, key) => {
+          if (key === 'then') return undefined;
+          if (['nth', 'first', 'locator', 'getByLabel'].includes(String(key))) return (/** @type {unknown} */ arg) => node(`${path} ${arg}`);
+          return async (/** @type {unknown} */ arg) => {
+            calls.push(`${String(key)} ${path}`);
+            // As in Playwright, a function runs with the element. A string would not be called.
+            if (key === 'evaluate' && typeof arg === 'function') arg(rows);
+          };
+        },
+      },
+    );
+  const page = { goto: async () => {}, waitForSelector: async () => {}, evaluate: async () => {}, locator: node, frameLocator: () => node('preview') };
+  const shot = SHOTS.find((entry) => entry.file === 'insert-dialog.webp');
+  assert.ok(shot);
+  await shot.open(page, 'http://localhost');
+  const lastFill = calls.findLastIndex((call) => call.startsWith('fill '));
+  const scrolled = calls.findIndex((call) => call.startsWith('evaluate dialog.insert-dialog .insert-rows'));
+  assert.ok(lastFill >= 0 && scrolled > lastFill, calls.join('\n'));
+  assert.equal(rows.scrollTop, 0);
+});
+
 test('the script is not shipped in the package and is type-checked', () => {
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
   assert.ok(!pkg.files.some((/** @type {string} */ entry) => entry.startsWith('scripts')));
@@ -256,6 +293,76 @@ test('the images under templates/ total less than 2 MB and carry no EXIF, XMP or
   const { total, tagged } = await inspectImages(templates);
   assert.ok(total < BUDGET, `${total} bytes`);
   assert.deepEqual(tagged, []);
+});
+
+/** How far the width-to-height ratios of the slides of a carousel may differ. */
+const SHAPE_TOLERANCE = 0.02;
+
+/**
+ * @param {string} dir The folder of the posts.
+ * @returns {Promise<{ carousels: number, uneven: string[] }>} The number of carousels in the posts, and those whose
+ *   slides differ in shape. A carousel is as high as its tallest slide, so the others leave blank areas.
+ */
+async function inspectCarousels(dir) {
+  let carousels = 0;
+  /** @type {string[]} */
+  const uneven = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    // A carousel in a code sample shows no pictures.
+    const text = readFileSync(join(dir, entry.name, 'index.md'), 'utf8')
+      .replace(/\r\n/g, '\n')
+      .replace(/^```[\s\S]*?^```/gm, '');
+    for (const [, body] of text.matchAll(/^:::carousel[^\n]*\n([\s\S]*?)^:::$/gm)) {
+      carousels += 1;
+      /** @type {string[]} */
+      const shapes = [];
+      /** @type {number[]} */
+      const ratios = [];
+      for (const [, file] of body.matchAll(/!\[[^\]]*\]\(([^\s)]+)/g)) {
+        const { width, height } = await sharp(readFileSync(join(dir, entry.name, file))).metadata();
+        shapes.push(`${file} ${width}x${height}`);
+        ratios.push(width / height);
+      }
+      if (Math.max(...ratios) / Math.min(...ratios) > 1 + SHAPE_TOLERANCE) uneven.push(`${entry.name}: ${shapes.join(', ')}`);
+    }
+  }
+  return { carousels, uneven };
+}
+
+test('the slides of each carousel in a starter post have one shape', async () => {
+  const { carousels, uneven } = await inspectCarousels(join(templates, 'site/content/blog'));
+  assert.ok(carousels > 0, 'no carousel found');
+  assert.deepEqual(uneven, []);
+});
+
+test('the check of carousels finds slides of different shapes and skips code samples', async () => {
+  await inTempDir(async (dir) => {
+    const picture = (/** @type {number} */ width, /** @type {number} */ height) =>
+      sharp({ create: { width, height, channels: 3, background: '#000' } }).webp().toBuffer();
+    mkdirSync(join(dir, 'post'));
+    writeFileSync(join(dir, 'post/wide.webp'), await picture(500, 400));
+    writeFileSync(join(dir, 'post/same.webp'), await picture(1000, 801));
+    writeFileSync(join(dir, 'post/tall.webp'), await picture(400, 500));
+    const carousel = (/** @type {string[]} */ ...files) => `:::carousel\n${files.map((file) => `![](${file})`).join('\n\n')}\n:::`;
+    const sample = ['```', carousel('missing.webp'), '```'].join('\n');
+    writeFileSync(join(dir, 'post/index.md'), [carousel('wide.webp', 'same.webp'), carousel('wide.webp', 'tall.webp'), sample, ''].join('\n\n'));
+    assert.deepEqual(await inspectCarousels(dir), { carousels: 2, uneven: ['post: wide.webp 500x400, tall.webp 400x500'] });
+  });
+});
+
+test('a shot with a clip captures only that region of its window', async () => {
+  await inTempDir(async (dir) => {
+    for (const shot of SHOTS) mkdirSync(join(dir, shot.post), { recursive: true });
+    const fake = await fakePlaywright();
+    assert.equal(await main([], { io: capture(), importer: fake.importer, postsDir: dir }), 0);
+    const clipped = SHOTS.filter((shot) => shot.clip);
+    assert.ok(clipped.length > 0);
+    assert.deepEqual(fake.clips, clipped.map((shot) => shot.clip));
+    for (const { file, width, height, clip } of clipped) {
+      assert.ok(clip && clip.x + clip.width <= width && clip.y + clip.height <= height, file);
+    }
+  });
 });
 
 test('the check of images finds each kind of metadata and counts the size', async () => {

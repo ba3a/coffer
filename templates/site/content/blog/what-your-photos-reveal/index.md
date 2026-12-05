@@ -47,6 +47,8 @@ images:
 
 In the editor, an image with a position has a **GPS** mark. Its menu has **Location and camera…**, which shows what will be published and lets you change it.
 
+![The Location and camera window of a photo: the position in the original, the policy in force and what the published image carries.](location-panel.webp "A photo with a made-up position, on a site that strips it.")
+
 A tag in `content/blog/tags.yaml` can set `location` and `camera` too. The most specific setting wins: first the photo, then the post, then its tags, then the site. When two tags of a post disagree, the stricter value wins.
 
 After each build, coffer lists the posts that publish exact locations. When there are none, it prints:

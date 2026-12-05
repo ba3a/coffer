@@ -4,6 +4,8 @@ The posts of a [new site](init.md) are its manual. A user reads them in the prev
 
 The owner of the site deletes them when they are no longer needed: delete their folders in `content/blog`. No post links to another, so deleting any of them breaks nothing. The tags of the manual are in `content/blog/tags.yaml`; replace them with your own.
 
+The posts show screenshots of the editor and the site. In **Add photos**, three of them form a carousel.
+
 | Post | Folder | Content |
 | --- | --- | --- |
 | Start here | `start-here` | The launchers, the editor and Publish. |
@@ -51,7 +53,7 @@ The script:
 4. Makes each picture a WebP of at most 1200 pixels in width, without metadata.
 5. Writes the pictures into the folders of their posts. If a shot fails, it writes none.
 
-Run it again after a change of the editor or the theme. To add a shot, add it to `SHOTS`.
+Run it again after a change of the editor or the theme. The pictures of one carousel need the same shape, or the carousel shows blank areas; a shot can set the size of the window and `clip` a region of it. `test/starter-images.test.js` checks the shape. To add a shot, add it to `SHOTS`, run the script, then add the picture to its post. The script builds the posts, so it stops at a post that names a missing picture.
 
 ### Cloudflare and GitHub screenshots
 

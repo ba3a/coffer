@@ -40,21 +40,30 @@ An option also accepts the form `--title=<text>`. Write a value that starts with
 bootstrap-deploy.cmd
 bootstrap-deploy.sh
 coffer.yaml
+content/blog/add-photos/deck.webp
 content/blog/add-photos/index.md
+content/blog/add-photos/insert-dialog.webp
+content/blog/add-photos/site-carousel.webp
 content/blog/put-the-site-online/index.md
+content/blog/start-here/editor-post.webp
+content/blog/start-here/editor-posts.webp
 content/blog/start-here/index.md
+content/blog/start-here/site-blog.webp
 content/blog/tags.yaml
 content/blog/update-coffer/index.md
 content/blog/what-your-photos-reveal/index.md
+content/blog/what-your-photos-reveal/location-panel.webp
 content/blog/when-something-fails/index.md
+content/blog/when-something-fails/problems.webp
 content/blog/write-a-post/index.md
+content/blog/write-a-post/new-post.webp
 content/home.md
 package.json
 write.cmd
 write.sh
 ```
 
-The posts are a short [manual](starter-content.md) of the editor, posts, photos and their metadata, deployment, failures and updates. Delete their folders when you do not need them.
+The posts are a short [manual](starter-content.md) of the editor, posts, photos and their metadata, deployment, failures and updates, with screenshots of the editor and the site. Delete their folders when you do not need them.
 
 `write.cmd` and `write.sh` are the [launchers](#the-launchers). `bootstrap-deploy.cmd` and `bootstrap-deploy.sh` are the [deployment scripts](#the-deployment-scripts). The `.cmd` files have CR LF line endings; all other text files have LF. `init` makes the `.sh` files executable, except on Windows, which has no executable bit. `sh write.sh` always works. To store the bit in git from Windows, run `git update-index --add --chmod=+x write.sh bootstrap-deploy.sh`. [`coffer deploy setup`](deploy.md#coffer-deploy-setup) also does this when it commits.
 

@@ -37,6 +37,8 @@ npm run check
 
 In the editor, a list under the preview shows the errors and warnings of the open post. Its heading is **1 problem in this post**, or names a higher number, such as **2 problems in this post**. Click an entry with a line number to go to that line. A post without problems has no list.
 
+![The preview of a post with the list 1 problem in this post below it: a warning that an image has no alt text.](problems.webp)
+
 ## A failed update
 
 `write.cmd` and `write.sh` build and check the site when `package-lock.json` is new or changed, for example after an update of coffer. If that fails, the script says `Nothing was committed.` and the editor does not open.

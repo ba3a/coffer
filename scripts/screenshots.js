@@ -35,6 +35,8 @@ const BOWL = 'a-walnut-bowl';
  * @property {'editor' | 'site'} kind
  * @property {number} width Width of the browser window.
  * @property {number} height Height of the browser window.
+ * @property {{ x: number, y: number, width: number, height: number }} [clip] The region of the window to
+ *   capture, when `open` returns the page.
  * @property {(page: any, base: string) => Promise<any>} open Brings the page to the state to capture, and
  *   returns what to capture: the page, or one element of it.
  */
@@ -65,6 +67,9 @@ async function openEditor(page, base, slug) {
   await page.frameLocator('#preview').locator('article img').first().waitFor();
   await loadImages(page);
 }
+
+// The pictures of one carousel need one shape, or the lower ones leave blank areas below them.
+// The carousel of "Add photos" is 5 to 4.
 
 /** @type {readonly Shot[]} */
 export const SHOTS = Object.freeze([
@@ -121,11 +126,13 @@ export const SHOTS = Object.freeze([
     post: 'add-photos',
     file: 'deck.webp',
     kind: 'editor',
-    width: 1000,
-    height: 800,
+    width: 1200,
+    height: 640,
+    // The text with the deck under it.
+    clip: { x: 0, y: 152, width: 590, height: 472 },
     open: async (page, base) => {
       await openEditor(page, base, BOX);
-      return page.locator('#deck');
+      return page;
     },
   },
   {
@@ -133,7 +140,7 @@ export const SHOTS = Object.freeze([
     file: 'insert-dialog.webp',
     kind: 'editor',
     width: 1000,
-    height: 900,
+    height: 800,
     open: async (page, base) => {
       await openEditor(page, base, BOX);
       await page.locator('.deck-card[data-name="boards.jpg"]').click();
@@ -143,7 +150,12 @@ export const SHOTS = Object.freeze([
       await dialog.getByLabel('Alt text').nth(0).fill('Four walnut boards on a bench.');
       await dialog.getByLabel('Alt text').nth(1).fill('The glued box in two clamps.');
       await loadImages(page);
-      return dialog;
+      // Filling the second field scrolled the list, which cut off the first picture.
+      await dialog.locator('.insert-rows').evaluate((/** @type {{ scrollTop: number }} */ list) => {
+        list.scrollTop = 0;
+      });
+      // The whole window: the dialog alone is much higher than it is wide.
+      return page;
     },
   },
   {
@@ -365,7 +377,7 @@ async function capture(browser, dir, io) {
         if (findLeaks(String(await page.evaluate(VISIBLE_TEXT)), secrets).length > 0) {
           throw new Error('the page shows a token or a local path');
         }
-        taken.push({ shot, bytes: await processImage(await target.screenshot({ animations: 'disabled' })) });
+        taken.push({ shot, bytes: await processImage(await target.screenshot({ animations: 'disabled', clip: shot.clip })) });
       } catch (error) {
         throw new Error(`${name}: ${describe(error).replaceAll(token, '<token>')}`);
       }

@@ -9,6 +9,8 @@ summary: Title, date, tags, drafts and scheduled posts.
 
 In the editor, open **New post**. Give a title. The date, tags and slug are optional. The slug is the last part of the address of the post.
 
+![The New post form, filled in with the title A shelf of ash and the tag workshop/shelves.](new-post.webp)
+
 A new post is a folder in `content/blog`, with its text in `index.md`. The name of the folder is the slug, so the address stays the same when you change the title.
 
 You can also make a post in a terminal, in the folder of your site:
