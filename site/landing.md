@@ -39,7 +39,7 @@ Your own website from texts and photos. coffer resizes the pictures and removes 
 - Needs a one-time technical setup
 - No tracking unless you switch it on
 - Free and open source
-- Early days: one author, version 0.4.0
+- Early days: one author, version 0.5.0
 
 ```markdown
 ---
@@ -84,7 +84,7 @@ Miss one step, and a reader finds it before you do. coffer does these steps the 
 
 ## One setup. Then write, look and publish.
 
-After the one-time setup, you start the editor on your computer with one command and work in your browser. In releases after 0.4.0, a new site includes a file that does this: on Windows, you double-click it. A second file sets up putting your site online with Cloudflare Pages, a hosting service. It asks you questions, and you need accounts at Cloudflare and GitHub. Putting your site online this way is optional.
+After the one-time setup, you start the editor on your computer with one command and work in your browser. Since 0.5.0, a new site includes a file that does this: on Windows, you double-click it. A second file sets up putting your site online with Cloudflare Pages, a hosting service. It asks you questions, and you need accounts at Cloudflare and GitHub. Putting your site online this way is optional.
 
 | Step | What happens | Safety net |
 |------|--------------|------------|
@@ -109,9 +109,9 @@ The editor uses Markdown: plain text with a few marks, such as `**bold**`. It is
 - **🔎 Search and subscriptions.** Readers can search your posts, or follow new ones in a feed reader.
 - **🏷️ Topics and series.** Sort posts by topic and subtopic. Link the parts of a long story in order.
 - **🕒 Write now, publish later.** Give a post a future date, and it waits for that day.
-- **📄 Your CV.** In releases after 0.4.0, write it once, and get a page, a Word file, a PDF and a short profile on the front page.
+- **📄 Your CV.** Since 0.5.0, write it once, and get a page, a Word file, a PDF and a short profile on the front page.
 - **✒️ Tidy typography.** Straight quotes and double hyphens become proper quotes and dashes on the page.
-- **📖 A manual to start with.** In releases after 0.4.0, the first posts of a new site explain, with pictures, how to write, add photos and more. Delete them when you are done.
+- **📖 A manual to start with.** Since 0.5.0, the first posts of a new site explain, with pictures, how to write, add photos and more. Delete them when you are done.
 
 <div class="section-marker" id="under-the-hood"></div>
 
@@ -121,13 +121,13 @@ The editor uses Markdown: plain text with a few marks, such as `**bold**`. It is
 
 coffer is a static site engine. It turns a folder of Markdown and photos into plain files that any static host can serve: no server, no database, no JavaScript needed to read a page. The rest of this page is for the person who sets it up.
 
-- **A new site in one command.** In releases after 0.4.0, `coffer init` writes a site that builds at once and stays on its release until you change the pin.
+- **A new site in one command.** Since 0.5.0, `coffer init` writes a site that builds at once and stays on its release until you change the pin.
 - **Writer launchers.** A new site has `write.cmd` and `write.sh`. They check for Node.js and git, run `npm install` if coffer is not installed, and run `coffer write`. It installs what changed. In a git repository, when the lock file is new or changed, it builds, checks and commits it. Then it opens the editor.
-- **Deploy command.** In releases after 0.4.0, `coffer deploy` checks a finished build and uploads it to Cloudflare Pages, as the `deploy` block of the site says. `--dry-run` lists the files without an upload. `coffer deploy verify` then checks that the deployed site answers.
-- **Deployment setup.** In releases after 0.4.0, a new site has `bootstrap-deploy.cmd` and `bootstrap-deploy.sh`, which run `coffer deploy setup`. It needs the GitHub CLI `gh`. It asks for the address and the Cloudflare Pages settings and writes them into `coffer.yaml`. If the site is not on GitHub, it offers to make a private repository there. It makes the Pages project, stores your API token and account ID as GitHub secrets, writes the CI workflows, commits, pushes and checks the deployed site. It shows each change and asks first.
+- **Deploy command.** Since 0.5.0, `coffer deploy` checks a finished build and uploads it to Cloudflare Pages, as the `deploy` block of the site says. `--dry-run` lists the files without an upload. `coffer deploy verify` then checks that the deployed site answers.
+- **Deployment setup.** Since 0.5.0, a new site has `bootstrap-deploy.cmd` and `bootstrap-deploy.sh`, which run `coffer deploy setup`. It needs the GitHub CLI `gh`. It asks for the address and the Cloudflare Pages settings and writes them into `coffer.yaml`. If the site is not on GitHub, it offers to make a private repository there. It makes the Pages project, stores your API token and account ID as GitHub secrets, writes the CI workflows, commits, pushes and checks the deployed site. It shows each change and asks first.
 - **Mistakes fail the build.** `coffer build` exits 0 only when every link, image and project reference resolves. A bad value is reported with `file:line:column`.
 - **The output is checked.** `coffer check` reads the finished files. It verifies links, anchors, preview metadata, feeds, the sitemap and the location policy of every image.
-- **CV from one file.** In releases after 0.4.0, `cv.yaml` (JSON Resume keys) gives `/cv/`, a DOCX file, a PDF printed by Chrome, Chromium or Edge, and schema.org `Person` data.
+- **CV from one file.** Since 0.5.0, `cv.yaml` (JSON Resume keys) gives `/cv/`, a DOCX file, a PDF printed by Chrome, Chromium or Edge, and schema.org `Person` data.
 - **Location and camera policy.** `location` is `strip`, `coarse` or `keep`, and `camera` is `strip` or `keep`. Both default to `strip`. When tags disagree, the strictest wins.
 - **Originals out of git.** A lock file goes into git, the content into an S3-compatible store such as Cloudflare R2, and git hooks keep them in step.
 - **Project documentation.** Guides pulled from the project's own repository, plus a reference generated from its source.
@@ -141,7 +141,7 @@ coffer is a static site engine. It turns a folder of Markdown and photos into pl
 
 ## After setup, a push publishes
 
-This is the pipeline behind ba3a.dev. coffer ships the commands and the git hooks. In releases after 0.4.0, it also ships the deployment setup for Cloudflare Pages: `bootstrap-deploy` in a new site writes the CI workflows that deploy on a push and check every hour for a due post. These workflows do not fetch originals that are kept outside git. coffer writes no workflow for another host.
+This is the pipeline behind ba3a.dev. coffer ships the commands and the git hooks. Since 0.5.0, it also ships the deployment setup for Cloudflare Pages: `bootstrap-deploy` in a new site writes the CI workflows that deploy on a push and check every hour for a due post. These workflows do not fetch originals that are kept outside git. coffer writes no workflow for another host.
 
 - **Write** · *you* · A Markdown post and its photos in one folder. `coffer dev` shows it with live reload, drafts included. `coffer dev --edit` adds the browser editor.
 - **Commit** · *you* · The pre-commit hook records the originals in `media.lock.json`: a path, a SHA-256 and a size per file. The photos stay out of git.
@@ -195,7 +195,7 @@ Hugo is a fast static generator with a large ecosystem and thousands of themes. 
 
 ### What you give up
 
-- It is version 0.4.0 with one maintainer. Before 1.0 a minor version may need a change in your site, and the changelog says so.
+- It is version 0.5.0 with one maintainer. Before 1.0 a minor version may need a change in your site, and the changelog says so.
 - It needs Node.js 24 or newer.
 - There is one default theme and the one you write. There is no theme gallery.
 - It is developed and tested on Windows and Linux.
@@ -282,7 +282,7 @@ npx coffer dev --edit --config example/coffer.yaml
 npx coffer dev --edit --open --config example/coffer.yaml
 
 # add coffer to a project you already have
-npm install git+https://github.com/ba3a/coffer.git#v0.4.0
+npm install git+https://github.com/ba3a/coffer.git#v0.5.0
 ```
 
 ```console
@@ -297,11 +297,11 @@ $ npx coffer check --config example/coffer.yaml
 workshop: 29 page(s), 12 feed(s), 22 image(s) checked, no failures
 ```
 
-To start your own site with 0.4.0, copy `example/coffer.yaml` and `example/content`, then change the names and the texts. Pin a release tag, not the main branch.
+To start your own site with 0.5.0, copy `example/coffer.yaml` and `example/content`, then change the names and the texts. Pin a release tag, not the main branch.
 
-In releases after 0.4.0, one command makes your own site with one blog: `coffer init`. The new site pins the release that made it. Its first posts are a short manual with screenshots, from writing to putting the site online and updating coffer, that you can delete. It writes nothing if a file it needs is already there or the folder belongs to another site. [All options](../docs/init.md)
+Since 0.5.0, one command makes your own site with one blog: `coffer init`. The new site pins the release that made it. Its first posts are a short manual with screenshots, from writing to putting the site online and updating coffer, that you can delete. It writes nothing if a file it needs is already there or the folder belongs to another site. [All options](../docs/init.md)
 
-The installer below takes the newest release. Run it outside the clone of coffer. Until a release after 0.4.0 exists, it fails.
+The installer below takes the newest release. Run it outside the clone of coffer.
 
 ```bash
 npx --yes "git+https://github.com/ba3a/coffer.git#semver:*" init my-site
@@ -324,7 +324,7 @@ sh write.sh        # on Windows: double-click write.cmd
 
 ### Do I need to know how to code?
 
-Not to write. To set up the site, the publishing and the hosting, you need someone who is comfortable with a terminal and git. After that, you start the editor with one command and write in your browser. In releases after 0.4.0, setup is shorter: one command makes the site, `write.cmd` or `write.sh` starts the editor, and `bootstrap-deploy` asks questions and sets up Cloudflare Pages. You still install Node.js, git and `gh`, make accounts at GitHub and Cloudflare, and create an API token.
+Not to write. To set up the site, the publishing and the hosting, you need someone who is comfortable with a terminal and git. After that, you start the editor with one command and write in your browser. Since 0.5.0, setup is shorter: one command makes the site, `write.cmd` or `write.sh` starts the editor, and `bootstrap-deploy` asks questions and sets up Cloudflare Pages. You still install Node.js, git and `gh`, make accounts at GitHub and Cloudflare, and create an API token.
 
 ### Can I write from my phone?
 
@@ -336,7 +336,7 @@ No server and no database. The output is plain files, and reading a page needs n
 
 ### Where can I host it?
 
-Anywhere that serves a folder of files. `coffer serve` answers the way Cloudflare Pages does, and the build writes a `_redirects` file for hosts that read one. ba3a.dev runs on Cloudflare Pages. In releases after 0.4.0, `coffer deploy` uploads a checked build there, and `coffer deploy setup` sets up the repository and the workflows. Deployment is optional, and Cloudflare Pages is the only host that `coffer deploy` uploads to. For another host, build the site and upload the contents of its folder in the build output yourself (`dist/blog` in a new site), without the file `.coffer-manifest.json`. See the [hosting notes](../docs/urls.md#hosting-notes).
+Anywhere that serves a folder of files. `coffer serve` answers the way Cloudflare Pages does, and the build writes a `_redirects` file for hosts that read one. ba3a.dev runs on Cloudflare Pages. Since 0.5.0, `coffer deploy` uploads a checked build there, and `coffer deploy setup` sets up the repository and the workflows. Deployment is optional, and Cloudflare Pages is the only host that `coffer deploy` uploads to. For another host, build the site and upload the contents of its folder in the build output yourself (`dist/blog` in a new site), without the file `.coffer-manifest.json`. See the [hosting notes](../docs/urls.md#hosting-notes).
 
 ### Do my photos end up in git?
 
@@ -352,7 +352,7 @@ Yes, at build time. `"quotes"` and `--` in the source become the marks of the po
 
 ### How stable is it?
 
-It is 0.4.0 and follows semantic versioning. Before 1.0 a minor version may need a change in your site, and the changelog lists it. Pin a tag, and upgrade when you choose.
+It is 0.5.0 and follows semantic versioning. Before 1.0 a minor version may need a change in your site, and the changelog lists it. Pin a tag, and upgrade when you choose.
 
 ### Which systems does it run on?
 

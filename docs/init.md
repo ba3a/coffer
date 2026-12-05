@@ -10,7 +10,7 @@ On a computer without a coffer checkout, you need Node.js 24 or newer and git. R
 npx --yes "git+https://github.com/ba3a/coffer.git#semver:*" init my-site
 ```
 
-`semver:*` selects the newest release tag. `init` is part of the releases after 0.4.0.
+`semver:*` selects the newest release tag. `init` is part of coffer since 0.5.0.
 
 ## The command
 

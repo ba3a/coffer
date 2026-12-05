@@ -10,6 +10,8 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-05
+
 ### Added
 
 - A site with a `cv.yaml` (JSON Resume keys) gets a CV page at `/cv/` (`urls.cv`), DOCX and PDF downloads, a profile on the home page and a schema.org `Person` as JSON-LD. The PDF needs a Chromium-based browser. A home page with a profile shows the person's name as its heading. Documented in `docs/cv.md`.

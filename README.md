@@ -54,7 +54,7 @@ Run:
 npx --yes "git+https://github.com/ba3a/coffer.git#semver:*" init my-site
 ```
 
-This installer takes the newest release, and the new site in `my-site` pins it. `init` is part of the releases after 0.4.0. [A new site](docs/init.md) lists its options and the files it writes.
+This installer takes the newest release, and the new site in `my-site` pins it. `init` is part of coffer since 0.5.0. [A new site](docs/init.md) lists its options and the files it writes.
 
 Then start writing. On Windows, double-click `write.cmd` in `my-site`. On other systems, run:
 
