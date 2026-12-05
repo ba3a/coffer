@@ -24,3 +24,45 @@ The posts are in `templates/site/content/blog/`, so each release ships the manua
 - Make every statement match the code. When a command, a question of [`coffer deploy setup`](deploy.md#coffer-deploy-setup) or a limit changes, change the posts with it. The Actions figures repeat the [limits](deploy.md#limits-of-github-actions).
 
 `test/init-template.test.js` checks the topics of the posts, the questions that the deployment post quotes and its sample of a broken link.
+
+## Screenshots
+
+The posts use two kinds of screenshots: the editor and the site, which a script makes, and Cloudflare and GitHub screens, which a person takes. Terminal output is not a picture; show it as text.
+
+All images below `templates/` ship in the package. Together they stay below 2 MB and carry no EXIF, XMP or IPTC data. `test/starter-images.test.js` checks both.
+
+### Editor and site screenshots
+
+`scripts/screenshots.js` is in the coffer repository, not in the package. It needs Playwright, which is not a dependency of coffer. Install it without saving it, then run the script in the checkout:
+
+```
+npm install --no-save playwright
+npx playwright install chromium
+node scripts/screenshots.js
+```
+
+Without Playwright or its browser, the script says what is missing and exits 1.
+
+The script:
+
+1. Makes a new site with `coffer init` in a temporary directory and adds made-up posts with drawn pictures.
+2. Builds the site and starts the preview with the editor on a free port.
+3. Captures each shot of its list, `SHOTS`. It stops if a page shows the editor token or a local path.
+4. Makes each picture a WebP of at most 1200 pixels in width, without metadata.
+5. Writes the pictures into the folders of their posts. If a shot fails, it writes none.
+
+Run it again after a change of the editor or the theme. To add a shot, add it to `SHOTS`.
+
+### Cloudflare and GitHub screenshots
+
+A person takes these by hand. No script makes them, and each post must read completely without them.
+
+1. Use a Cloudflare account and a GitHub account that you made only for this, never your own.
+2. Use made-up names only, for the account, the repository, the project and the site.
+3. Crop or cover the account name, the email address, the account ID, every token and the browser profile. Cover with a solid shape; a blur can be read.
+4. Remove all metadata from the image. Keep it small.
+5. Save it in the folder of its post and add it to the post with alt text.
+
+### Review
+
+A person reviews every image, from the script or taken by hand, before it is committed. Look for names, email addresses, IDs, tokens, local paths and other personal details. No test can find these in a picture.
