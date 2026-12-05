@@ -15,6 +15,7 @@ import {
   DEFAULT_WIDTHS,
   IMAGE_EXTENSIONS,
 } from './defaults.js';
+import { ImageError } from './errors.js';
 import { exifFor, publishedPosition, readOriginalMetadata } from './metadata.js';
 import { CAMERA_POLICIES, LOCATION_POLICIES } from './policy.js';
 
@@ -27,6 +28,7 @@ export {
   DEFAULT_WEBP_QUALITY,
   DEFAULT_WIDTHS,
   IMAGE_EXTENSIONS,
+  ImageError,
 };
 
 /** Image formats (as sharp names them) the pipeline accepts, whatever the file is called. */
@@ -63,17 +65,6 @@ const STRICT_POLICY = Object.freeze({ location: 'strip', camera: 'strip' });
 // few times and the originals change while a preview runs; on Windows an open
 // file can neither be replaced nor deleted.
 sharp.cache({ files: 0 });
-
-/** Raised for an image that cannot be processed. */
-export class ImageError extends Error {
-  /**
-   * @param {string} message
-   */
-  constructor(message) {
-    super(message);
-    this.name = 'ImageError';
-  }
-}
 
 /**
  * One file the pipeline produced.

@@ -21,17 +21,48 @@ export function isWebp(bytes) {
  * @returns {Buffer | null} The content of the `EXIF` chunk from its TIFF header on, or null when there is no complete chunk.
  */
 export function webpExif(bytes) {
-  const file = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const end = Math.min(file.length, 8 + file.readUInt32LE(4));
-  // Chunks follow "RIFF", the size and "WEBP"; each is padded to an even length.
-  for (let at = 12; at + 8 <= end; ) {
-    const size = file.readUInt32LE(at + 4);
-    if (at + 8 + size > end) break;
-    if (file.toString('latin1', at, at + 4) === 'EXIF') {
-      const data = file.subarray(at + 8, at + 8 + size);
-      return data.toString('latin1', 0, EXIF_PREFIX.length) === EXIF_PREFIX ? data.subarray(EXIF_PREFIX.length) : data;
-    }
+  const data = webpChunks(bytes).chunks.find((chunk) => chunk.type === 'EXIF')?.data;
+  if (!data) return null;
+  return data.toString('latin1', 0, EXIF_PREFIX.length) === EXIF_PREFIX ? data.subarray(EXIF_PREFIX.length) : data;
+}
+
+/**
+ * One chunk of a RIFF container.
+ *
+ * @typedef {object} RiffChunk
+ * @property {string} type Four characters, such as `VP8 `.
+ * @property {Buffer} data The content, without the padding.
+ */
+
+/**
+ * The chunks of a run of RIFF chunks, each padded to an even length.
+ *
+ * @param {Buffer} bytes
+ * @returns {{ chunks: RiffChunk[], complete: boolean }} The chunks up to the first that is cut off; `complete` is false when there is one.
+ */
+export function riffChunks(bytes) {
+  /** @type {RiffChunk[]} */
+  const chunks = [];
+  let at = 0;
+  while (at + 8 <= bytes.length) {
+    const size = bytes.readUInt32LE(at + 4);
+    if (at + 8 + size > bytes.length) return { chunks, complete: false };
+    chunks.push({ type: bytes.toString('latin1', at, at + 4), data: bytes.subarray(at + 8, at + 8 + size) });
     at += 8 + size + (size % 2);
   }
-  return null;
+  return { chunks, complete: at >= bytes.length };
+}
+
+/**
+ * The chunks of a WebP file.
+ *
+ * @param {Uint8Array} bytes A WebP file.
+ * @returns {{ chunks: RiffChunk[], complete: boolean }} As {@link riffChunks}; also not complete when the file is shorter than its header says.
+ */
+export function webpChunks(bytes) {
+  const file = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const stated = 8 + file.readUInt32LE(4);
+  // Chunks follow "RIFF", the size and "WEBP".
+  const { chunks, complete } = riffChunks(file.subarray(12, Math.min(file.length, stated)));
+  return { chunks, complete: complete && stated <= file.length };
 }

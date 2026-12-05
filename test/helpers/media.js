@@ -327,15 +327,28 @@ function riffChunks(bytes) {
 }
 
 /**
+ * The Exif data of a picture that only states an orientation: a TIFF header and
+ * one directory with one entry.
+ *
+ * @param {number} orientation
+ * @returns {Buffer}
+ */
+function orientationExif(orientation) {
+  return Buffer.concat([Buffer.from('II'), le16(42), le32(8), le16(1), le16(0x0112), le16(3), le32(1), le32(orientation), le32(0)]);
+}
+
+/**
  * Writes a lossless animated WebP. The container is assembled here from still
  * frames, because libwebp's own animation encoder merges identical frames and
  * lengthens very short delays.
  *
  * @param {Readonly<Animation>} animation
+ * @param {{ orientation?: number }} [options] An Exif orientation for the file to state.
  * @returns {Promise<Buffer>}
  */
-export async function animatedWebpBytes({ width, height, frames, delays, plays }) {
-  const header = Buffer.concat([Buffer.from([0x12, 0, 0, 0]), le24(width - 1), le24(height - 1)]);
+export async function animatedWebpBytes({ width, height, frames, delays, plays }, { orientation } = {}) {
+  const flags = orientation === undefined ? 0x12 : 0x1a;
+  const header = Buffer.concat([Buffer.from([flags, 0, 0, 0]), le24(width - 1), le24(height - 1)]);
   /** @type {Buffer[]} */
   const parts = [riffChunk('VP8X', header), riffChunk('ANIM', Buffer.concat([le32(0), le16(plays)]))];
   for (const [number, pixels] of frames.entries()) {
@@ -347,6 +360,7 @@ export async function animatedWebpBytes({ width, height, frames, delays, plays }
     const frame = [le24(0), le24(0), le24(width - 1), le24(height - 1), le24(/** @type {number} */ (delays[number])), Buffer.from([0x02])];
     parts.push(riffChunk('ANMF', Buffer.concat([...frame, ...image])));
   }
+  if (orientation !== undefined) parts.push(riffChunk('EXIF', orientationExif(orientation)));
   const body = Buffer.concat([Buffer.from('WEBP'), ...parts]);
   return Buffer.concat([Buffer.from('RIFF'), le32(body.length), body]);
 }
