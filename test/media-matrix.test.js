@@ -4,11 +4,13 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import sharp from 'sharp';
+import ts from 'typescript';
 
 import { BuildError, buildSites } from '../src/build.js';
 import { loadConfig } from '../src/config.js';
 import { MarkdownError } from '../src/markdown/render.js';
 import { ReportError } from '../src/report.js';
+import { SURFACES as TEXT_MEDIA_SURFACES } from '../src/text-media.js';
 import { TINY_PNG } from './helpers/images.js';
 import {
   ANIMATION,
@@ -31,18 +33,8 @@ import {
 const BASE_URL = 'https://demo.example';
 const { width: WIDTH, height: HEIGHT } = ANIMATION;
 
-/** Everything that shows media. */
-const SURFACES = Object.freeze([
-  'post-body',
-  'post-cover',
-  'home-page',
-  'project-page',
-  'landing-file',
-  'guide',
-  'readme-section',
-  'press-kit-short',
-  'press-kit-long',
-]);
+/** Everything that shows media: the list of the engine. */
+const SURFACES = Object.freeze(Object.keys(TEXT_MEDIA_SURFACES));
 
 /**
  * @typedef {object} Format
@@ -563,6 +555,108 @@ test('a pending cell must fail, and a fault of the test does not count as its fa
 
 test('the made-up site builds without any cell', async () => {
   await buildCells([]);
+});
+
+// ---------------------------------------------------------------------------
+// Completeness: the build renders texts only through the shared resolver, and
+// only for surfaces of its list.
+
+/** The functions that take a surface as their first argument. */
+const SURFACE_FUNCTIONS = Object.freeze(['mediaFor', 'renderText']);
+
+/**
+ * How a source file uses the shared resolver.
+ *
+ * @param {string} source JavaScript.
+ * @returns {{ surfaces: string[], problems: string[] }} The surface ids the file names, and what a reader of the source cannot accept.
+ */
+function surfaceUses(source) {
+  const file = ts.createSourceFile('source.js', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+  /** @type {Set<string>} */
+  const surfaces = new Set();
+  /** @type {string[]} */
+  const problems = [];
+  /** @type {Map<string, ts.Expression[]>} */
+  const constants = new Map();
+  /** @type {ts.Expression[]} */
+  const named = [];
+  /** @param {ts.Node} node */
+  const lineOf = (node) => file.getLineAndCharacterOfPosition(node.getStart()).line + 1;
+  /** @param {ts.Node} node */
+  const visit = (node) => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && ts.getCombinedNodeFlags(node) & ts.NodeFlags.Const) {
+      constants.set(node.name.text, [...(constants.get(node.name.text) ?? []), node.initializer]);
+    }
+    if (ts.isImportDeclaration(node) && /markdown\/render\.js/.test(node.moduleSpecifier.getText()) && node.importClause?.namedBindings && ts.isNamespaceImport(node.importClause.namedBindings)) {
+      problems.push(`line ${lineOf(node)}: the Markdown renderer is imported as a namespace`);
+    }
+    if (ts.isIdentifier(node) && node.text === 'renderMarkdown') problems.push(`line ${lineOf(node)}: renderMarkdown is used directly`);
+    if (ts.isIdentifier(node) && SURFACE_FUNCTIONS.includes(node.text) && !ts.isImportSpecifier(node.parent)) {
+      const target = ts.isPropertyAccessExpression(node.parent) && node.parent.name === node ? node.parent : node;
+      const call = target.parent;
+      const surface = ts.isCallExpression(call) && call.expression === target ? call.arguments[0] : undefined;
+      if (surface) named.push(surface);
+      else problems.push(`line ${lineOf(node)}: ${node.text} is used other than by calling it with a surface`);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+
+  /** @param {ts.Expression} expression @param {Set<string>} seen */
+  const read = (expression, seen) => {
+    if (ts.isStringLiteralLike(expression)) surfaces.add(expression.text);
+    else if (ts.isParenthesizedExpression(expression)) read(expression.expression, seen);
+    else if (ts.isConditionalExpression(expression)) {
+      read(expression.whenTrue, seen);
+      read(expression.whenFalse, seen);
+    } else if (ts.isIdentifier(expression) && constants.has(expression.text) && !seen.has(expression.text)) {
+      for (const initializer of constants.get(expression.text) ?? []) read(initializer, new Set([...seen, expression.text]));
+    } else problems.push(`line ${lineOf(expression)}: the surface "${expression.getText()}" cannot be read from the source`);
+  };
+  for (const expression of named) read(expression, new Set());
+  return { surfaces: [...surfaces].sort(), problems };
+}
+
+/**
+ * @param {readonly string[]} used
+ * @param {readonly string[]} listed
+ * @returns {string[]} The surfaces that are used and not listed.
+ */
+const unlisted = (used, listed) => used.filter((surface) => !listed.includes(surface));
+
+const sourceDirectory = new URL('../src/', import.meta.url);
+
+test('the build renders every text of the list through the shared resolver, and no other', () => {
+  const { surfaces, problems } = surfaceUses(readFileSync(new URL('build.js', sourceDirectory), 'utf8'));
+  assert.deepEqual(problems, []);
+  assert.deepEqual(unlisted(surfaces, SURFACES), [], 'surfaces that build.js uses and SURFACES does not list');
+  const texts = Object.entries(TEXT_MEDIA_SURFACES).flatMap(([id, surface]) => (surface.text ? [id] : []));
+  assert.deepEqual(surfaces, texts.sort());
+});
+
+test('only the shared resolver and the deck of the editor call the Markdown renderer', () => {
+  const callers = readdirSync(sourceDirectory, { recursive: true, encoding: 'utf8' })
+    .map((name) => name.replaceAll('\\', '/'))
+    .filter((name) => name.endsWith('.js') && !name.startsWith('editor/assets/') && name !== 'markdown/render.js')
+    .filter((name) => /\brenderMarkdown\(/.test(readFileSync(new URL(name, sourceDirectory), 'utf8').replace(/^\s*(?:\/\*\*|\*|\/\/).*$/gm, '')));
+  assert.deepEqual(callers.sort(), ['editor/deck.js', 'text-media.js']);
+});
+
+test('a direct render, an unlisted surface and a surface that cannot be read are found', () => {
+  assert.match(surfaceUses("import { renderMarkdown } from './markdown/render.js';").problems.join(), /renderMarkdown is used directly/);
+  assert.match(surfaceUses("import * as markdown from './markdown/render.js';").problems.join(), /namespace/);
+  const used = surfaceUses("const surface = a ? 'guide' : 'sidebar'; media.mediaFor(surface, {}); renderText('footer', text);");
+  assert.deepEqual(used.problems, []);
+  assert.deepEqual(unlisted(used.surfaces, SURFACES), ['footer', 'sidebar']);
+  assert.match(surfaceUses('const f = (id) => renderText(id, text);').problems.join(), /"id" cannot be read/);
+  assert.match(surfaceUses('const render = renderText;').problems.join(), /other than by calling it/);
+});
+
+test('every listed surface has a matrix row and a place in the made-up site', () => {
+  for (const surface of SURFACES) {
+    assert.ok(Object.hasOwn(EXPECTATIONS, surface), `the surface "${surface}" has no matrix row`);
+    assert.doesNotThrow(() => placeOf({ surface, format: 'png' }), surface);
+  }
 });
 
 // ---------------------------------------------------------------------------

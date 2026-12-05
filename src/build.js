@@ -6,12 +6,11 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
-  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { htmlWithBasePath, withBasePath } from './base-path.js';
@@ -31,7 +30,7 @@ import { projectStyle } from './content/project-style.js';
 import { loadProjects, projectUrl, showcaseOf } from './content/projects.js';
 import { readLanding } from './docs/landing.js';
 import { claimThemeAssets, publishBrandFiles, resolveRepoPicture } from './docs/repo-assets.js';
-import { finishGuidePage, githubRefOf, githubUrl, locateGuideImage, planGuides, resolveGuideLinks } from './docs/guides.js';
+import { finishGuidePage, githubRefOf, githubUrl, planGuides, resolveGuideLinks } from './docs/guides.js';
 import { fillReadmeSections, readSection } from './docs/readme.js';
 import { SymbolIndexError, indexOfHtmlReference, indexOfView } from './docs/symbols.js';
 import { ReferenceFailure, backBarHtml, generateReference, publishReferenceFolder, viewOfReference } from './docs/reference.js';
@@ -71,7 +70,7 @@ import { inspectSvg } from './images/svg.js';
 import { buildMeta } from './meta.js';
 import { DEPLOY_EXCLUDES, MANIFEST_FILE_NAME } from './output-files.js';
 import { VIDEO_PLACEHOLDER_ATTRIBUTE } from './markdown/directives/video.js';
-import { MarkdownError, renderMarkdown } from './markdown/render.js';
+import { MarkdownError } from './markdown/render.js';
 import { resolveTypography } from './typography/settings.js';
 import { typesetMeta, typesetTitle } from './typography/title.js';
 import {
@@ -90,7 +89,7 @@ import { ROBOTS_FILE_NAME, SITEMAP_FILE_NAME, renderRobots, renderSitemap } from
 import { readVersion } from './version.js';
 import { renderVideoHtml } from './video/html.js';
 import { VIDEO_CACHE_DIR, createVideoPreviews } from './video/previews.js';
-import { resolveVideoRules } from './video/rules.js';
+import { addressPath, createTextMedia, renderText } from './text-media.js';
 import { VIEWER_SCRIPTS, VIEWER_STYLES, viewerJson } from './viewer.js';
 
 /** Directory holding the static assets of the default theme. */
@@ -493,25 +492,6 @@ function fileForUrl(url) {
   return `${url.slice(1)}index.html`;
 }
 
-/**
- * The name under which a local video is published in the folder of its post:
- * the stem lower-cased, each run of characters other than a-z and 0-9 turned
- * into one "-", leading and trailing "-" removed, plus the lower-cased
- * extension. A stem with none of those characters (a name in another script)
- * becomes `video`.
- *
- * @param {string} file Path of the original.
- * @returns {string}
- */
-function localVideoName(file) {
-  const extension = extname(file);
-  const stem = basename(file, extension)
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  return `${stem === '' ? 'video' : stem}${extension.toLowerCase()}`;
-}
-
 const SOURCE_LINE_RE = / data-source-line="\d+"/g;
 
 const VIDEO_PLACEHOLDER_RE = new RegExp(`<div ${VIDEO_PLACEHOLDER_ATTRIBUTE}="(\\d+)"(?: data-source-line="(\\d+)")?></div>`, 'g');
@@ -527,11 +507,7 @@ function withoutVideoPlaceholders(html) {
   return html.replace(VIDEO_PLACEHOLDER_RE, '');
 }
 
-/**
- * A video of a text with what its figure shows besides the video itself.
- *
- * @typedef {Pick<import('./video/html.js').VideoRenderInput, 'video' | 'title' | 'titleShown' | 'preview'>} ResolvedVideo
- */
+/** @typedef {import('./text-media.js').ResolvedVideo} ResolvedVideo */
 
 /**
  * The HTML of a text with the placeholder of each video replaced by its figure.
@@ -626,7 +602,7 @@ function postView(post, url, readingMinutes, unpublished, tagLinks = [], series 
 /**
  * A post as rendered from Markdown.
  *
- * @typedef {Awaited<ReturnType<typeof renderMarkdown>>} RenderedPost
+ * @typedef {import('./markdown/render.js').RenderResult} RenderedPost
  */
 
 /**
@@ -974,18 +950,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
   /** @type {Set<string>} */
   const recordedImages = new Set();
 
-  /**
-   * What decides the metadata policy of the images of one page source: a post,
-   * or the home page. Created by `pageImagesOf`.
-   *
-   * @typedef {object} PageImages
-   * @property {string} shown Path of the source file, relative to the configuration file.
-   * @property {(reference: string) => import('./images/policy.js').ImagePolicy} policyFor The metadata policy of an image, given as the page refers to it (a Markdown address, or the cover).
-   * @property {ReadonlyMap<string, import('./images/policy.js').ImageOverride>} overrides The page's `images:` map.
-   * @property {Set<string>} used Keys of `overrides` that matched an image.
-   * @property {Set<string>} exact Originals of the page whose published file carries the exact position.
-   * @property {number} tracks Number of GPX files the page publishes; each carries the exact positions of its track.
-   */
+  /** @typedef {import('./text-media.js').PageImages} PageImages */
 
   /**
    * The stand-in for a policy that cannot be resolved because of a mistake that
@@ -1099,17 +1064,6 @@ async function buildSite(config, site, options, outRoot, version, report) {
   };
 
   /**
-   * The path in an image address, without a query or a fragment.
-   *
-   * @param {string} address
-   * @returns {string}
-   */
-  const addressPath = (address) => {
-    const cut = address.search(/[?#]/);
-    return cut < 0 ? address : address.slice(0, cut);
-  };
-
-  /**
    * Publishes a processed image and lists it in the manifest.
    *
    * @param {import('./images/pipeline.js').ProcessedImage} processed
@@ -1155,115 +1109,6 @@ async function buildSite(config, site, options, outRoot, version, report) {
   };
 
   /**
-   * The file an image address names, when it is a file inside the content
-   * directory. Remote addresses and addresses that start with "/" are not
-   * source files; a name that matches nothing is for the link check to report.
-   *
-   * @param {string} sourceFile Markdown file that holds the address.
-   * @param {string} address
-   * @returns {string | null}
-   */
-  const localImageFile = (sourceFile, address) => {
-    if (/^[a-z][a-z0-9+.-]*:/i.test(address) || address.startsWith('/')) return null;
-    const raw = addressPath(address);
-    let path = raw;
-    try {
-      path = decodeURIComponent(raw);
-    } catch {
-      // Keep the address as written.
-    }
-    if (path === '') return null;
-    const target = resolve(dirname(sourceFile), path);
-    const inside = relative(site.contentDir, target);
-    if (inside.startsWith('..') || isAbsolute(inside)) return null;
-    return existsSync(target) && statSync(target).isFile() ? target : null;
-  };
-
-  /**
-   * Processes and publishes an image of a text, the way a Markdown image is:
-   * under the page's metadata policy, listed in the manifest with the use
-   * `body`. A problem is reported with the position of the image.
-   *
-   * @param {object} image
-   * @param {string} image.file Absolute path of the original.
-   * @param {string} image.src The address as written in the text.
-   * @param {string} image.shown How findings name the text's file.
-   * @param {number} image.line
-   * @param {number} image.column
-   * @param {string} pageUrl Site-relative URL of the page the text appears on.
-   * @param {PageImages} page Decides the metadata policy of the image.
-   * @returns {Promise<import('./markdown/render.js').ResponsiveImage | null>} Null when the image cannot be made; the problem is reported.
-   */
-  const processBodyImage = async ({ file, src, shown, line, column }, pageUrl, page) => {
-    if (!IMAGE_EXTENSIONS.includes(extname(file).toLowerCase())) {
-      report.addError({
-        site: site.id,
-        file: shown,
-        line,
-        column,
-        message: `unsupported image format '${src}' (use JPEG, PNG, WebP or HEIC)`,
-      });
-      return null;
-    }
-    try {
-      const policy = page.policyFor(addressPath(src));
-      const processed = await images.process(file, { location: policy.location.value, camera: policy.camera.value });
-      const standIn = publishImage(processed, pageUrl, 'body', page, policy);
-      return {
-        src: imageFileUrl(processed, standIn),
-        width: standIn.width,
-        height: standIn.height,
-        srcset: processed.variants.map((entry) => ({ url: imageFileUrl(processed, entry), width: entry.width })),
-        viewer: {
-          src: imageFileUrl(processed, processed.viewer),
-          width: processed.viewer.width,
-          height: processed.viewer.height,
-        },
-        location: processed.gps,
-      };
-    } catch (error) {
-      if (!(error instanceof ImageError)) throw error;
-      report.addError({ site: site.id, file: shown, line, column, message: `image '${src}': ${error.message}` });
-      return null;
-    }
-  };
-
-  /**
-   * How the Markdown renderer turns the images of a text into responsive
-   * pictures. Problems are reported with the file, line and column of the image.
-   *
-   * @param {string} sourceFile Markdown file of the text.
-   * @param {string} pageUrl Site-relative URL of the page the text appears on.
-   * @param {PageImages} page Decides the metadata policy of the images.
-   * @param {{ shown: string, locate: (src: string) => { file: string } | { error: string } | null }} [own] For a text that does not live in the content directory (a guide of a project's documentation): how findings name the file, and how an image address is turned into a file. `locate` returns null for an image that is left as it is (a remote one) and `{ error }` for one that fails the build.
-   * @returns {import('./markdown/render.js').ImageOptions}
-   */
-  const imageOptionsFor = (sourceFile, pageUrl, page, own) => {
-    const shown = own ? own.shown : posix(relative(config.dir, sourceFile));
-    return {
-      sizes: site.images.sizes,
-      carouselSizes: site.images.carouselSizes,
-      resolve: async ({ src, alt, line, column }) => {
-        if (alt.trim() === '') warnings.push(`${shown}:${line}:${column}: the image "${src}" has no alt text`);
-        /** @type {string | null} */
-        let file;
-        if (own) {
-          const located = own.locate(src);
-          if (located !== null && 'error' in located) {
-            report.addError({ site: site.id, file: shown, line, column, message: located.error });
-            return null;
-          }
-          file = located === null ? null : located.file;
-        } else {
-          file = localImageFile(sourceFile, src);
-        }
-        if (file === null) return null;
-        return processBodyImage({ file, src, shown, line, column }, pageUrl, page);
-      },
-    };
-  };
-
-  /**
    * The preview image of a post: its cover, else a card with its title. A cover
    * that is a URL is used as it is; a cover that is a file beside the post is
    * resized like any other image and the 1200 pixel variant is used.
@@ -1299,51 +1144,6 @@ async function buildSite(config, site, options, outRoot, version, report) {
     return cardFor(post.title);
   };
 
-  /** The rules that recognise the remote videos of the site, in the order they are tried. */
-  const videoRules = resolveVideoRules(site.video);
-
-  /**
-   * The video option of the renders of a post. A local video is found like a
-   * Markdown image of the post and copied unchanged into the folder of the
-   * post the first time a render asks for it. Two originals that would be
-   * published under the same name fail the build.
-   *
-   * @param {Post} post
-   * @param {string} url Site-relative URL of the post.
-   * @returns {import('./markdown/directives/video.js').VideoOptions}
-   */
-  const postVideoOptions = (post, url) => {
-    /**
-     * The originals published so far, by published name: the path as found and
-     * the real path, which tells whether two addresses name the same file.
-     * @type {Map<string, { file: string, real: string }>}
-     */
-    const published = new Map();
-    return {
-      rules: videoRules,
-      load: site.video.load,
-      locateFile: (src) => {
-        const file = localImageFile(post.file, src);
-        if (file === null) return null;
-        const real = realpathSync.native(file);
-        const name = localVideoName(file);
-        const earlier = published.get(name);
-        if (earlier === undefined) {
-          published.set(name, { file, real });
-          const target = join(outDir, ...url.split('/').filter(Boolean), name);
-          mkdirSync(dirname(target), { recursive: true });
-          copyFileSync(file, target);
-        } else if (earlier.real !== real) {
-          const show = (/** @type {string} */ path) => `"${posix(relative(config.dir, path))}"`;
-          throw new BuildError(
-            `${posix(relative(config.dir, post.file))}: the local videos ${show(earlier.file)} and ${show(file)} would both be published as ${url}${name}; rename one of them`,
-          );
-        }
-        return `${url}${name}`;
-      },
-    };
-  };
-
   /**
    * The previews of the remote videos of the site: a title and a thumbnail
    * from the host, fetched once per video address and kept in the cache. The
@@ -1360,15 +1160,21 @@ async function buildSite(config, site, options, outRoot, version, report) {
       images.process(file, { location: 'strip', camera: 'strip' }, { name: `${match.provider}-preview` }),
   });
 
-  /**
-   * The video option of a text that is not a post (the home page, a project's
-   * page, a guide, a section of a README, a press kit description): the
-   * site's rules and way of loading, and no local videos, which exist only in
-   * posts.
-   *
-   * @type {import('./markdown/directives/video.js').VideoOptions}
-   */
-  const textVideoOptions = { rules: videoRules, load: site.video.load, locateFile: () => null };
+  /** The media of every text of the site: the only source of its images, posters and videos. */
+  const textMedia = createTextMedia({
+    site,
+    configDir: config.dir,
+    outDir,
+    report,
+    warnings,
+    images,
+    publishImage,
+    videoPreviews,
+    untitledVideo: videoLabels.untitled,
+    fail: (message) => {
+      throw new BuildError(message);
+    },
+  });
 
   /**
    * Adds the features the providers of a text's videos lack to the build
@@ -1425,114 +1231,6 @@ async function buildSite(config, site, options, outRoot, version, report) {
   };
 
   /**
-   * Where the poster of a video of a text lies: a file, a problem that is
-   * reported at the poster (a picture the image resolver refuses), or null
-   * when the image resolver cannot find it.
-   *
-   * @typedef {(poster: string) => { file: string } | { error: string } | null} LocatePoster
-   */
-
-  /**
-   * Finds a poster like a Markdown image of a text in the content directory.
-   *
-   * @param {string} sourceFile Markdown file of the text.
-   * @returns {LocatePoster}
-   */
-  const contentPoster = (sourceFile) => (poster) => {
-    const file = localImageFile(sourceFile, poster);
-    return file === null ? null : { file };
-  };
-
-  /**
-   * Finds a poster like an image of a guide: a file of the documentation
-   * source. One that is not there is not found; any other refusal is reported.
-   *
-   * @param {string} root The fetched documentation source.
-   * @param {string} rel Path of the text's file in it.
-   * @returns {LocatePoster}
-   */
-  const guidePoster = (root, rel) => (poster) => {
-    const located = locateGuideImage(root, rel, poster);
-    if (located !== null && 'error' in located && located.error.startsWith('missing image ')) return null;
-    return located;
-  };
-
-  /**
-   * The videos of a text with their titles and previews. A poster is made like
-   * a Markdown image of the text; one that does not exist fails the build. A
-   * remote video without a poster shows the preview of its host, fetched or
-   * from the cache; one that cannot be fetched is a warning, never an error.
-   * A fetched preview is published but is not an image of the author, so the
-   * manifest does not list it under `images`.
-   *
-   * @param {readonly import('./video/types.js').VideoDirective[]} videos
-   * @param {object} text
-   * @param {string} text.shown How findings name the text's file.
-   * @param {string} text.url Site-relative URL of the page the text appears on.
-   * @param {PageImages} text.page Decides the metadata policy of a poster.
-   * @param {LocatePoster} text.locatePoster
-   * @returns {Promise<ResolvedVideo[]>}
-   */
-  const resolveVideos = async (videos, { shown, url, page, locatePoster }) => {
-    /** @type {ResolvedVideo[]} */
-    const resolved = [];
-    for (const video of videos) {
-      const { poster, line, column } = video;
-      /** @type {ResolvedVideo['preview']} */
-      let preview = null;
-      /** @type {string | null} */
-      let hostTitle = null;
-      if (poster !== null) {
-        const located = locatePoster(poster);
-        if (located === null) throw new BuildError(`${shown}:${line}:${column}: poster "${poster}" does not exist`);
-        if ('error' in located) {
-          report.addError({ site: site.id, file: shown, line, column, message: `poster: ${located.error}` });
-        } else {
-          const image = await processBodyImage({ file: located.file, src: poster, shown, line, column }, url, page);
-          if (image !== null) preview = { src: image.src, width: image.width, height: image.height, srcset: image.srcset };
-        }
-      } else if (video.match !== null) {
-        const found = await videoPreviews.preview(video.match);
-        if (found !== undefined) {
-          hostTitle = found.title;
-          if ('image' in found) {
-            const processed = found.image;
-            images.publish(processed, outDir);
-            const standIn = pickVariant(processed.variants);
-            preview = {
-              src: imageFileUrl(processed, standIn),
-              width: standIn.width,
-              height: standIn.height,
-              srcset: processed.variants.map((entry) => ({ url: imageFileUrl(processed, entry), width: entry.width })),
-            };
-          } else {
-            warnings.push(`${shown}:${line}:${column}: video "${video.src}": preview not fetched: ${found.warning}`);
-          }
-        }
-      }
-      const title = video.title ?? hostTitle;
-      resolved.push({ video, title: title ?? videoLabels.untitled, titleShown: title !== null, preview });
-    }
-    return resolved;
-  };
-
-  /**
-   * The videos of a post with their titles and previews (see `resolveVideos`).
-   *
-   * @param {Post} post
-   * @param {string} url Site-relative URL of the post.
-   * @param {readonly import('./video/types.js').VideoDirective[]} videos
-   * @returns {Promise<ResolvedVideo[]>}
-   */
-  const resolvePostVideos = (post, url, videos) =>
-    resolveVideos(videos, {
-      shown: posix(relative(config.dir, post.file)),
-      url,
-      page: /** @type {PageImages} */ (pageImages.get(post.file)),
-      locatePoster: contentPoster(post.file),
-    });
-
-  /**
    * The HTML of a text for its page, with the placeholder of each video
    * replaced by its figure.
    *
@@ -1575,6 +1273,11 @@ async function buildSite(config, site, options, outRoot, version, report) {
    * @type {Map<Post, import('./geo/gpx.js').LoadedTrack[]>}
    */
   const postTracks = new Map();
+  /**
+   * The media of each selected post.
+   * @type {Map<Post, import('./text-media.js').TextMedia>}
+   */
+  const postMedia = new Map();
   /** @type {import('./check/source-links.js').SourcePost[]} */
   const sourcePosts = [];
   /**
@@ -1612,9 +1315,9 @@ async function buildSite(config, site, options, outRoot, version, report) {
       for (const error of errors) report.addError({ site: site.id, file: error.file, message: error.reason });
       postTracks.set(post, tracks);
       page.tracks = tracks.length;
-      const imageOptions = imageOptionsFor(post.file, postUrl(blog, post.slug), page);
-      // Both renders of a full post share it, so each local video is copied once.
-      const video = postVideoOptions(post, postUrl(blog, post.slug));
+      // Both renders of a full post share it, so each image is processed, published and reported once and each local video is copied once.
+      const media = textMedia.mediaFor('post-body', { lookup: textMedia.contentLookup(post.file), pageUrl: postUrl(blog, post.slug), page });
+      postMedia.set(post, media);
       const typography = typographyOfPost(blog, post);
       /** Reports the features the providers of the post's videos lack; once, from the page render. */
       const reportPostVideoWarnings = (/** @type {RenderedPost} */ result) => {
@@ -1623,67 +1326,11 @@ async function buildSite(config, site, options, outRoot, version, report) {
         reportTypographyWarnings(shownFile, result);
         return result;
       };
-      if ((post.index ?? blog.index.type) !== 'full') {
-        rendered.set(
-          post,
-          reportPostVideoWarnings(
-            await renderMarkdown(post.body, {
-              file: post.file,
-              startLine: post.bodyLine,
-              images: imageOptions,
-              carousel: carouselLabels,
-              video,
-              typography,
-              sourceLines,
-            }),
-          ),
-        );
-        continue;
-      }
-      // A full post is rendered twice, as a page and for list pages. The second
-      // pass takes the images from the first, so each image is processed,
-      // published and reported once.
-      /** @type {Map<string, Promise<import('./markdown/render.js').ResponsiveImage | null>>} */
-      const resolvedImages = new Map();
-      /** @param {import('./markdown/render.js').ImageRequest} request */
-      const imageKey = (request) => `${request.line}:${request.column}:${request.src}`;
-      rendered.set(
-        post,
-        reportPostVideoWarnings(
-          await renderMarkdown(post.body, {
-            file: post.file,
-            startLine: post.bodyLine,
-            images: {
-              ...imageOptions,
-              resolve: (request) => {
-                const resolving = imageOptions.resolve(request);
-                resolvedImages.set(imageKey(request), resolving);
-                return resolving;
-              },
-            },
-            carousel: carouselLabels,
-            video,
-            typography,
-            sourceLines,
-          }),
-        ),
-      );
-      listRendered.set(
-        post,
-        await renderMarkdown(post.body, {
-          file: post.file,
-          startLine: post.bodyLine,
-          images: {
-            ...imageOptions,
-            resolve: (request) => resolvedImages.get(imageKey(request)) ?? imageOptions.resolve(request),
-          },
-          carousel: carouselLabels,
-          video,
-          typography,
-          headingShift: 1,
-          idPrefix: `${post.slug}-`,
-        }),
-      );
+      const options = { file: post.file, startLine: post.bodyLine, carousel: carouselLabels, typography };
+      rendered.set(post, reportPostVideoWarnings(await renderText('post-body', post.body, media, { ...options, sourceLines })));
+      // A full post is rendered twice, as a page and for list pages.
+      if ((post.index ?? blog.index.type) !== 'full') continue;
+      listRendered.set(post, await renderText('post-body', post.body, media, { ...options, headingShift: 1, idPrefix: `${post.slug}-` }));
     }
     prepared.set(blog.id, { selected, rendered, listRendered, tagMeta });
     for (const post of found) {
@@ -1842,11 +1489,13 @@ async function buildSite(config, site, options, outRoot, version, report) {
     const describe = async (name) => {
       const description = kit[name];
       if (description === null) return null;
-      const rendered = await renderMarkdown(description.text, {
+      const surface = name === 'shortDescription' ? 'press-kit-short' : 'press-kit-long';
+      // A poster is found beside project.yaml, like a picture of the project's page.
+      const media = textMedia.mediaFor(surface, { lookup: textMedia.contentLookup(project.file), pageUrl: url, page });
+      const rendered = await renderText(surface, description.text, media, {
         file: project.file,
         startLine: description.line,
         carousel: carouselLabels,
-        video: textVideoOptions,
         typography: site.resolvedTypography,
         // The descriptions are on the project's page with its own text, so each gives its videos ids of their own.
         videoIdPrefix: name === 'shortDescription' ? 'press-kit-short-' : 'press-kit-long-',
@@ -1875,8 +1524,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
         },
         url: `${url}${PRESS_KIT_DESCRIPTION_URL}${name}/`,
         html: withoutMapPlaceholders(rendered.html),
-        // A poster is found beside project.yaml, like a picture of the project's page.
-        videos: await resolveVideos(rendered.videos, { shown, url, page, locatePoster: contentPoster(project.file) }),
+        videos: await media.resolveVideos(rendered.videos),
       };
     };
 
@@ -2133,17 +1781,13 @@ async function buildSite(config, site, options, outRoot, version, report) {
       const images = pageImagesOf(sourceFile, null, resolver);
       images.shown = guide.label;
       pageImages.set(`docs:${project.slug}:${guide.rel}`, images);
+      const media = textMedia.mediaFor('guide', { lookup: textMedia.repositoryLookup(fetched.root, guide.rel, guide.label), pageUrl: url, page: images });
       /** @type {RenderedPost} */
       let rendered;
       try {
-        rendered = await renderMarkdown(guide.text, {
+        rendered = await renderText('guide', guide.text, media, {
           file: guide.label,
-          images: imageOptionsFor(sourceFile, url, images, {
-            shown: guide.label,
-            locate: (src) => locateGuideImage(fetched.root, guide.rel, src),
-          }),
           carousel: carouselLabels,
-          video: textVideoOptions,
           typography: site.resolvedTypography,
         });
       } catch (error) {
@@ -2154,10 +1798,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
       renderedPages.set(guide, rendered);
       reportVideoWarnings(guide.label, rendered);
       reportTypographyWarnings(guide.label, rendered);
-      guideVideos.set(
-        guide,
-        await resolveVideos(rendered.videos, { shown: guide.label, url, page: images, locatePoster: guidePoster(fetched.root, guide.rel) }),
-      );
+      guideVideos.set(guide, await media.resolveVideos(rendered.videos));
     }
     // The sections of the README that the project's page shows are texts of the repository too: they are rendered like guides and their links are resolved from their own file.
     const pageFile = landing ? landing.page.label : posix(relative(config.dir, project.pageFile));
@@ -2174,24 +1815,14 @@ async function buildSite(config, site, options, outRoot, version, report) {
       const images = pageImagesOf(sourceFile, null, resolver);
       images.shown = page.label;
       pageImages.set(`docs:${project.slug}:${page.rel}:readme:${directive.index}`, images);
-      const own = imageOptionsFor(sourceFile, projectPageUrl, images, {
-        shown: page.label,
-        locate: (src) => locateGuideImage(fetched.root, page.rel, src),
-      });
+      const media = textMedia.mediaFor('readme-section', { lookup: textMedia.repositoryLookup(fetched.root, page.rel, page.label), pageUrl: projectPageUrl, page: images });
       /** @type {RenderedPost} */
       let rendered;
       try {
-        rendered = await renderMarkdown(page.text, {
+        rendered = await renderText('readme-section', page.text, media, {
           file: page.label,
           startLine: read.found.line,
-          // The pictures of the section are plain pictures: the viewer of the page lists the images of the page's own text, and the project page's first picture is not among these.
-          images: { ...own, leadingImage: true, resolve: async (request) => {
-              const image = await own.resolve(request);
-              return image === null ? null : { ...image, viewer: undefined };
-            },
-          },
           carousel: carouselLabels,
-          video: textVideoOptions,
           typography: site.resolvedTypography,
           // The section is on the project's page with its text and the other sections, so its videos get ids of their own.
           videoIdPrefix: `readme-${directive.index + 1}-`,
@@ -2204,12 +1835,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
       renderedPages.set(page, rendered);
       reportVideoWarnings(page.label, rendered);
       reportTypographyWarnings(page.label, rendered);
-      const videos = await resolveVideos(rendered.videos, {
-        shown: page.label,
-        url: projectPageUrl,
-        page: images,
-        locatePoster: guidePoster(fetched.root, page.rel),
-      });
+      const videos = await media.resolveVideos(rendered.videos);
       sectionPages.push({ directive, page, videos });
     }
     const ref = githubRefOf(fetched);
@@ -2398,28 +2024,25 @@ async function buildSite(config, site, options, outRoot, version, report) {
       const page = pageImagesOf(textFile, null, projectResolver);
       pageImages.set(project.pageFile, page);
       page.shown = pageLabel;
-      const ownImages = landingText
-        ? { shown: pageLabel, locate: (/** @type {string} */ src) => locateGuideImage(landingRoot, landingText.page.rel, src) }
-        : undefined;
-      const rendered = await renderMarkdown(landingText ? landingText.body : project.body, {
+      const surface = landingText ? 'landing-file' : 'project-page';
+      const pageMedia = textMedia.mediaFor(surface, {
+        lookup: landingText ? textMedia.repositoryLookup(landingRoot, landingText.page.rel, pageLabel) : textMedia.contentLookup(textFile),
+        pageUrl: url,
+        page,
+      });
+      const rendered = await renderText(surface, landingText ? landingText.body : project.body, pageMedia, {
         file: landingText ? pageLabel : project.pageFile,
         startLine: landingText ? landingText.bodyLine : project.bodyLine,
         // A game page starts with its logo or key art, which is the eager image; the pictures of the text then are all lazy.
-        images: { ...imageOptionsFor(textFile, url, page, ownImages), leadingImage: Boolean(project.fields.logo || project.fields.keyArt) },
+        leadingImage: Boolean(project.fields.logo || project.fields.keyArt),
         carousel: carouselLabels,
         // Only the page of a project with a docs source can show a section of its README.
         readme: docsFetched.has(project.slug),
-        video: textVideoOptions,
         typography: site.resolvedTypography,
       });
       reportVideoWarnings(pageLabel, rendered);
       reportTypographyWarnings(pageLabel, rendered);
-      const videos = await resolveVideos(rendered.videos, {
-        shown: pageLabel,
-        url,
-        page,
-        locatePoster: landingText ? guidePoster(landingRoot, landingText.page.rel) : contentPoster(textFile),
-      });
+      const videos = await pageMedia.resolveVideos(rendered.videos);
       const yamlFile = posix(relative(config.dir, project.file));
       // The brand folder of the docs source is published unchanged below /assets/{slug}/.
       if (project.brand && fetchedDocs) {
@@ -2915,7 +2538,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
         report.addError({ site: site.id, file: shownFile, line: problem.line, column: problem.column, message: problem.message });
       }
       for (const warning of mapped.warnings) warnings.push(`${shownFile}: ${warning}`);
-      const videos = await resolvePostVideos(post, url, rendered.videos);
+      const videos = await /** @type {import('./text-media.js').TextMedia} */ (postMedia.get(post)).resolveVideos(rendered.videos);
       const forLists = listRendered.get(post);
       if (forLists) {
         listBodies.set(url, {
@@ -3754,14 +3377,13 @@ async function buildSite(config, site, options, outRoot, version, report) {
     // settings apply to its images.
     const homePage = home ? pageImagesOf(home.file, null, createResolver(new Map(), null)) : null;
     if (home && homePage) pageImages.set(home.file, homePage);
+    const media = home && homePage ? textMedia.mediaFor('home-page', { lookup: textMedia.contentLookup(home.file), pageUrl: '/', page: homePage }) : null;
     const rendered =
-      home && homePage
-        ? await renderMarkdown(home.body, {
+      home && media
+        ? await renderText('home-page', home.body, media, {
             file: home.file,
             startLine: home.bodyLine,
-            images: imageOptionsFor(home.file, '/', homePage),
             carousel: carouselLabels,
-            video: textVideoOptions,
             typography: site.resolvedTypography,
           })
         : null;
@@ -3770,10 +3392,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
       reportVideoWarnings(homeShown, rendered);
       reportTypographyWarnings(homeShown, rendered);
     }
-    const homeVideos =
-      home && homePage && rendered
-        ? await resolveVideos(rendered.videos, { shown: homeShown, url: '/', page: homePage, locatePoster: contentPoster(home.file) })
-        : [];
+    const homeVideos = media && rendered ? await media.resolveVideos(rendered.videos) : [];
     // Only a post has tracks and located photos, so a map has nothing to show here.
     if (home) {
       for (const directive of rendered?.maps ?? []) {

@@ -1,0 +1,427 @@
+import { copyFileSync, existsSync, mkdirSync, realpathSync, statSync } from 'node:fs';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+
+import { locateGuideImage } from './docs/guides.js';
+import { IMAGE_EXTENSIONS } from './images/defaults.js';
+import { ImageError, imageFileUrl, pickVariant } from './images/pipeline.js';
+import { renderMarkdown } from './markdown/render.js';
+import { resolveVideoRules } from './video/rules.js';
+
+/**
+ * The media of every Markdown text: its images, posters and videos come from
+ * here. A surface may differ only in where a relative address is looked up, the
+ * page address its files are published under and the metadata policy.
+ */
+
+/**
+ * @typedef {object} TextSurface
+ * @property {true} text A Markdown text.
+ * @property {boolean} images Whether the images of the text are published.
+ * @property {boolean} localVideos Whether the local videos of the text are published.
+ * @property {boolean} viewer Whether the images of the text open in the viewer of the page.
+ * @property {boolean} followsPageImage Whether the page always shows a picture before the text, so that every image of the text is lazy.
+ */
+
+/**
+ * @param {Partial<Omit<TextSurface, 'text'>>} [differences]
+ * @returns {Readonly<TextSurface>}
+ */
+const textSurface = (differences = {}) =>
+  Object.freeze({ text: true, images: true, localVideos: false, viewer: true, followsPageImage: false, ...differences });
+
+/** A description of a press kit publishes no picture of its own. */
+const pressKitDescription = textSurface({ images: false, viewer: false });
+
+/** Everything that shows media (specs/media-parity.md, section 3). */
+export const SURFACES = Object.freeze({
+  'post-body': textSurface({ localVideos: true }),
+  /** A single file that the front matter names, not a Markdown text. */
+  'post-cover': Object.freeze({ text: /** @type {const} */ (false) }),
+  'home-page': textSurface(),
+  'project-page': textSurface(),
+  'landing-file': textSurface(),
+  guide: textSurface(),
+  // The viewer of the project's page lists the images of the page's own text, and the page's first picture is not among those of a section.
+  'readme-section': textSurface({ viewer: false, followsPageImage: true }),
+  'press-kit-short': pressKitDescription,
+  'press-kit-long': pressKitDescription,
+});
+
+/** @typedef {Exclude<keyof typeof SURFACES, 'post-cover'>} TextSurfaceId */
+
+/**
+ * What decides the metadata policy of the images of one page source, and what
+ * the build records about them.
+ *
+ * @typedef {object} PageImages
+ * @property {string} shown Path of the source file, relative to the configuration file.
+ * @property {(reference: string) => import('./images/policy.js').ImagePolicy} policyFor The metadata policy of an image, given as the page refers to it (a Markdown address, or the cover).
+ * @property {ReadonlyMap<string, import('./images/policy.js').ImageOverride>} overrides The page's `images:` map.
+ * @property {Set<string>} used Keys of `overrides` that matched an image.
+ * @property {Set<string>} exact Originals of the page whose published file carries the exact position.
+ * @property {number} tracks Number of GPX files the page publishes; each carries the exact positions of its track.
+ */
+
+/**
+ * Where the relative addresses of a text are looked up.
+ *
+ * @typedef {object} Lookup
+ * @property {string} shown How findings name the text's file.
+ * @property {(src: string) => { file: string } | { error: string } | null} locate The file an address names; `{ error }` for one that fails the build; null for an address that is left as it is or names nothing.
+ */
+
+/**
+ * A video of a text with what its figure shows besides the video itself.
+ *
+ * @typedef {Pick<import('./video/html.js').VideoRenderInput, 'video' | 'title' | 'titleShown' | 'preview'>} ResolvedVideo
+ */
+
+/**
+ * The media of one text. All renders of the text share it, so that each image is
+ * processed, published and reported once, and each local video is copied once.
+ *
+ * @typedef {object} TextMedia
+ * @property {TextSurfaceId} surface
+ * @property {import('./markdown/render.js').ImageOptions | undefined} images Undefined when the surface publishes no images.
+ * @property {import('./markdown/directives/video.js').VideoOptions} video
+ * @property {(videos: readonly import('./video/types.js').VideoDirective[]) => Promise<ResolvedVideo[]>} resolveVideos The videos of the text with their titles and previews.
+ */
+
+/**
+ * @typedef {object} TextMediaContext
+ * @property {Pick<import('./config.js').SiteConfig, 'id' | 'contentDir' | 'images' | 'video'>} site
+ * @property {string} configDir Folder of the configuration file; findings name files relative to it.
+ * @property {string} outDir
+ * @property {{ addError: (error: { site: string, file: string, line: number, column: number, message: string }) => void }} report
+ * @property {string[]} warnings
+ * @property {ReturnType<typeof import('./images/pipeline.js').createImagePipeline>} images
+ * @property {(processed: import('./images/pipeline.js').ProcessedImage, pageUrl: string, use: 'body', page: PageImages, policy: import('./images/policy.js').ImagePolicy) => import('./images/pipeline.js').ImageFile} publishImage Publishes a processed image, lists it in the manifest and returns the variant that stands in for it.
+ * @property {ReturnType<typeof import('./video/previews.js').createVideoPreviews<import('./images/pipeline.js').ProcessedImage>>} videoPreviews
+ * @property {string} untitledVideo The title of a video that has none.
+ * @property {(message: string) => never} fail Stops the build.
+ */
+
+/**
+ * The path in an image address, without a query or a fragment.
+ *
+ * @param {string} address
+ * @returns {string}
+ */
+export function addressPath(address) {
+  const cut = address.search(/[?#]/);
+  return cut < 0 ? address : address.slice(0, cut);
+}
+
+/**
+ * The name under which a local video is published in the folder of its page:
+ * the stem lower-cased, each run of characters other than a-z and 0-9 turned
+ * into one "-", leading and trailing "-" removed, plus the lower-cased
+ * extension. A stem with none of those characters (a name in another script)
+ * becomes `video`.
+ *
+ * @param {string} file Path of the original.
+ * @returns {string}
+ */
+function localVideoName(file) {
+  const extension = extname(file);
+  const stem = basename(file, extension)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return `${stem === '' ? 'video' : stem}${extension.toLowerCase()}`;
+}
+
+/**
+ * Renders a text of a surface. The build renders Markdown only through this
+ * function, with the media of `mediaFor`.
+ *
+ * @param {TextSurfaceId} surface
+ * @param {string} source Markdown text without front matter.
+ * @param {TextMedia} media The media of this text.
+ * @param {Omit<import('./markdown/render.js').RenderOptions, 'images' | 'video'> & { leadingImage?: boolean }} [options] `leadingImage`: whether this page shows a picture of its own before the text.
+ * @returns {ReturnType<typeof renderMarkdown>}
+ */
+export function renderText(surface, source, media, { leadingImage = false, ...options } = {}) {
+  if (media.surface !== surface) throw new TypeError(`the media of a "${media.surface}" cannot render a "${surface}"`);
+  const images = media.images && leadingImage ? { ...media.images, leadingImage } : media.images;
+  return renderMarkdown(source, { ...options, ...(images ? { images } : {}), video: media.video });
+}
+
+/**
+ * The resolver of the media of the texts of one site.
+ *
+ * @param {TextMediaContext} context
+ */
+export function createTextMedia({ site, configDir, outDir, report, warnings, images, publishImage, videoPreviews, untitledVideo, fail }) {
+  /** The rules that recognise the remote videos of the site, in the order they are tried. */
+  const videoRules = resolveVideoRules(site.video);
+
+  /** @param {string} path */
+  const shownPath = (path) => {
+    const shown = relative(configDir, path);
+    return sep === '/' ? shown : shown.split(sep).join('/');
+  };
+
+  /**
+   * The file an image address names, when it is a file inside the content
+   * directory. Remote addresses and addresses that start with "/" are not
+   * source files; a name that matches nothing is for the link check to report.
+   *
+   * @param {string} sourceFile Markdown file that holds the address.
+   * @param {string} address
+   * @returns {string | null}
+   */
+  const localFile = (sourceFile, address) => {
+    if (/^[a-z][a-z0-9+.-]*:/i.test(address) || address.startsWith('/')) return null;
+    const raw = addressPath(address);
+    let path = raw;
+    try {
+      path = decodeURIComponent(raw);
+    } catch {
+      // Keep the address as written.
+    }
+    if (path === '') return null;
+    const target = resolve(dirname(sourceFile), path);
+    const inside = relative(site.contentDir, target);
+    if (inside.startsWith('..') || isAbsolute(inside)) return null;
+    return existsSync(target) && statSync(target).isFile() ? target : null;
+  };
+
+  /**
+   * The lookup of a text in the content directory.
+   *
+   * @param {string} sourceFile File that holds the text.
+   * @returns {Lookup}
+   */
+  const contentLookup = (sourceFile) => ({
+    shown: shownPath(sourceFile),
+    locate: (src) => {
+      const file = localFile(sourceFile, src);
+      return file === null ? null : { file };
+    },
+  });
+
+  /**
+   * The lookup of a text of a documentation source.
+   *
+   * @param {string} root The fetched documentation source.
+   * @param {string} rel Path of the text's file in it.
+   * @param {string} shown How findings name the file.
+   * @returns {Lookup}
+   */
+  const repositoryLookup = (root, rel, shown) => ({ shown, locate: (src) => locateGuideImage(root, rel, src) });
+
+  /**
+   * Processes and publishes an image of a text, the way a Markdown image is:
+   * under the page's metadata policy, listed in the manifest with the use
+   * `body`. A problem is reported with the position of the image.
+   *
+   * @param {object} image
+   * @param {string} image.file Absolute path of the original.
+   * @param {string} image.src The address as written in the text.
+   * @param {string} image.shown How findings name the text's file.
+   * @param {number} image.line
+   * @param {number} image.column
+   * @param {string} pageUrl Site-relative URL of the page the text appears on.
+   * @param {PageImages} page Decides the metadata policy of the image.
+   * @returns {Promise<import('./markdown/render.js').ResponsiveImage | null>} Null when the image cannot be made; the problem is reported.
+   */
+  const processBodyImage = async ({ file, src, shown, line, column }, pageUrl, page) => {
+    if (!IMAGE_EXTENSIONS.includes(extname(file).toLowerCase())) {
+      report.addError({
+        site: site.id,
+        file: shown,
+        line,
+        column,
+        message: `unsupported image format '${src}' (use JPEG, PNG, WebP or HEIC)`,
+      });
+      return null;
+    }
+    try {
+      const policy = page.policyFor(addressPath(src));
+      const processed = await images.process(file, { location: policy.location.value, camera: policy.camera.value });
+      const standIn = publishImage(processed, pageUrl, 'body', page, policy);
+      return {
+        src: imageFileUrl(processed, standIn),
+        width: standIn.width,
+        height: standIn.height,
+        srcset: processed.variants.map((entry) => ({ url: imageFileUrl(processed, entry), width: entry.width })),
+        viewer: {
+          src: imageFileUrl(processed, processed.viewer),
+          width: processed.viewer.width,
+          height: processed.viewer.height,
+        },
+        location: processed.gps,
+      };
+    } catch (error) {
+      if (!(error instanceof ImageError)) throw error;
+      report.addError({ site: site.id, file: shown, line, column, message: `image '${src}': ${error.message}` });
+      return null;
+    }
+  };
+
+  /**
+   * How the Markdown renderer turns the images of a text into responsive
+   * pictures. Problems are reported with the file, line and column of the image.
+   *
+   * @param {Readonly<TextSurface>} surface
+   * @param {Lookup} lookup
+   * @param {string} pageUrl
+   * @param {PageImages} page
+   * @returns {import('./markdown/render.js').ImageOptions}
+   */
+  const imageOptions = (surface, { shown, locate }, pageUrl, page) => {
+    /** @param {import('./markdown/render.js').ImageRequest} request */
+    const make = async ({ src, alt, line, column }) => {
+      if (alt.trim() === '') warnings.push(`${shown}:${line}:${column}: the image "${src}" has no alt text`);
+      const located = locate(src);
+      if (located === null) return null;
+      if ('error' in located) {
+        report.addError({ site: site.id, file: shown, line, column, message: located.error });
+        return null;
+      }
+      const image = await processBodyImage({ file: located.file, src, shown, line, column }, pageUrl, page);
+      return image === null || surface.viewer ? image : { ...image, viewer: undefined };
+    };
+    /** The images made so far, by place and address: a later render of the text takes them from here. @type {Map<string, ReturnType<typeof make>>} */
+    const made = new Map();
+    return {
+      sizes: site.images.sizes,
+      carouselSizes: site.images.carouselSizes,
+      ...(surface.followsPageImage ? { leadingImage: true } : {}),
+      resolve: (request) => {
+        const key = `${request.line}:${request.column}:${request.src}`;
+        const image = made.get(key) ?? make(request);
+        made.set(key, image);
+        return image;
+      },
+    };
+  };
+
+  /**
+   * The video option of a text. A local video is found like a Markdown image of
+   * the text and copied unchanged into the folder of the page the first time a
+   * render asks for it. Two originals that would be published under the same
+   * name fail the build.
+   *
+   * @param {Readonly<TextSurface>} surface
+   * @param {Lookup} lookup
+   * @param {string} pageUrl
+   * @returns {import('./markdown/directives/video.js').VideoOptions}
+   */
+  const videoOptions = (surface, { shown, locate }, pageUrl) => {
+    /**
+     * The originals published so far, by published name: the path as found and
+     * the real path, which tells whether two addresses name the same file.
+     * @type {Map<string, { file: string, real: string }>}
+     */
+    const published = new Map();
+    return {
+      rules: videoRules,
+      load: site.video.load,
+      locateFile: (src) => {
+        if (!surface.localVideos) return null;
+        const located = locate(src);
+        // Only content lookups publish videos, and they refuse nothing.
+        if (located === null || 'error' in located) return null;
+        const { file } = located;
+        const real = realpathSync.native(file);
+        const name = localVideoName(file);
+        const earlier = published.get(name);
+        if (earlier === undefined) {
+          published.set(name, { file, real });
+          const target = join(outDir, ...pageUrl.split('/').filter(Boolean), name);
+          mkdirSync(dirname(target), { recursive: true });
+          copyFileSync(file, target);
+        } else if (earlier.real !== real) {
+          fail(
+            `${shown}: the local videos "${shownPath(earlier.file)}" and "${shownPath(file)}" would both be published as ${pageUrl}${name}; rename one of them`,
+          );
+        }
+        return `${pageUrl}${name}`;
+      },
+    };
+  };
+
+  /**
+   * The videos of a text with their titles and previews. A poster is looked up
+   * and made like a Markdown image of the text; one that does not exist fails
+   * the build. A remote video without a poster shows the preview of its host,
+   * fetched or from the cache; one that cannot be fetched is a warning, never
+   * an error. A fetched preview is published but is not an image of the author,
+   * so the manifest does not list it under `images`.
+   *
+   * @param {readonly import('./video/types.js').VideoDirective[]} videos
+   * @param {Lookup} lookup
+   * @param {string} pageUrl
+   * @param {PageImages} page Decides the metadata policy of a poster.
+   * @returns {Promise<ResolvedVideo[]>}
+   */
+  const resolveVideos = async (videos, { shown, locate }, pageUrl, page) => {
+    /** @type {ResolvedVideo[]} */
+    const resolved = [];
+    for (const video of videos) {
+      const { poster, line, column } = video;
+      /** @type {ResolvedVideo['preview']} */
+      let preview = null;
+      /** @type {string | null} */
+      let hostTitle = null;
+      if (poster !== null) {
+        const located = locate(poster);
+        // A poster that is not there is not found; any other refusal is reported.
+        if (located === null || ('error' in located && located.error.startsWith('missing image '))) {
+          fail(`${shown}:${line}:${column}: poster "${poster}" does not exist`);
+        } else if ('error' in located) {
+          report.addError({ site: site.id, file: shown, line, column, message: `poster: ${located.error}` });
+        } else {
+          const image = await processBodyImage({ file: located.file, src: poster, shown, line, column }, pageUrl, page);
+          if (image !== null) preview = { src: image.src, width: image.width, height: image.height, srcset: image.srcset };
+        }
+      } else if (video.match !== null) {
+        const found = await videoPreviews.preview(video.match);
+        if (found !== undefined) {
+          hostTitle = found.title;
+          if ('image' in found) {
+            const processed = found.image;
+            images.publish(processed, outDir);
+            const standIn = pickVariant(processed.variants);
+            preview = {
+              src: imageFileUrl(processed, standIn),
+              width: standIn.width,
+              height: standIn.height,
+              srcset: processed.variants.map((entry) => ({ url: imageFileUrl(processed, entry), width: entry.width })),
+            };
+          } else {
+            warnings.push(`${shown}:${line}:${column}: video "${video.src}": preview not fetched: ${found.warning}`);
+          }
+        }
+      }
+      const title = video.title ?? hostTitle;
+      resolved.push({ video, title: title ?? untitledVideo, titleShown: title !== null, preview });
+    }
+    return resolved;
+  };
+
+  /**
+   * The media of one text of a surface, from the differences a surface may have.
+   *
+   * @param {TextSurfaceId} id
+   * @param {object} differences
+   * @param {Lookup} differences.lookup Where a relative address is looked up.
+   * @param {string} differences.pageUrl Site-relative URL of the page the text appears on; its files are published under it.
+   * @param {PageImages} differences.page Decides the metadata policy.
+   * @returns {TextMedia}
+   */
+  const mediaFor = (id, { lookup, pageUrl, page }) => {
+    const surface = Object.hasOwn(SURFACES, id) ? SURFACES[id] : undefined;
+    if (!surface?.text) throw new TypeError(`"${id}" is not a Markdown text of SURFACES`);
+    return {
+      surface: id,
+      images: surface.images ? imageOptions(surface, lookup, pageUrl, page) : undefined,
+      video: videoOptions(surface, lookup, pageUrl),
+      resolveVideos: (videos) => resolveVideos(videos, lookup, pageUrl, page),
+    };
+  };
+
+  return { contentLookup, repositoryLookup, mediaFor };
+}
