@@ -12,7 +12,7 @@ Every image of a post opens in a fullscreen viewer when you click or tap it. The
 
 ## Without JavaScript
 
-Each image is wrapped in a link to its **full-size JPEG** (`/img/{key}/{name}-full.jpg`, see [Images](images.md)), so with scripts off, or before the script has loaded, a click opens the high-resolution file in the browser. An image that is already inside a link of your own keeps that link and is not part of the viewer, and so does an image that has no full-size file (an image from the site's assets or from another site).
+Each image is wrapped in a link to its **full-size JPEG** (`/img/{key}/{name}-full.jpg`, see [Images](images.md); for an animated image, the animated `{name}-full.webp`), so with scripts off, or before the script has loaded, a click opens the high-resolution file in the browser. An image that is already inside a link of your own keeps that link and is not part of the viewer, and so does an image that has no full-size file (an image from the site's assets or from another site).
 
 ```html
 <figure>

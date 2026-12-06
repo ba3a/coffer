@@ -31,5 +31,14 @@ export const DEFAULT_CAROUSEL_SIZES = DEFAULT_SIZES;
 /** Width of the variant that stands in for the picture where no `srcset` is understood: feeds, link previews, old readers. */
 export const DEFAULT_IMAGE_WIDTH = 1200;
 
+/** Most pixels (width x height x frames) an animation may have unless the site says otherwise. */
+export const DEFAULT_MAX_ANIMATION_PIXELS = 200_000_000;
+
 /** File extensions of the images the pipeline reads, lower case. */
-export const IMAGE_EXTENSIONS = Object.freeze(['.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif']);
+export const IMAGE_EXTENSIONS = Object.freeze(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif']);
+
+/** The formats of {@link IMAGE_EXTENSIONS} that sharp reads, as sharp names them. HEIC has a decoder of its own. */
+export const SHARP_IMAGE_FORMATS = Object.freeze(['jpeg', 'png', 'webp', 'gif']);
+
+/** The formats of {@link IMAGE_EXTENSIONS} as messages name them. */
+export const IMAGE_FORMAT_NAMES = 'JPEG, PNG, WebP, GIF or HEIC';

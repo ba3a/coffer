@@ -353,22 +353,27 @@ test('processed images are cached by the hash of the original and the options', 
   });
 });
 
-test('only JPEG, PNG and WebP images are accepted, and a broken file is an ImageError', async () => {
+test('only the listed formats are accepted, whatever the file is called, and a broken file is an ImageError', async () => {
   await inTemp(async (root) => {
     addFiles(root, {
       'ok.webp': await solidImage(500, 300, 'webp'),
-      'anim.gif': 'GIF89a',
+      'cut.gif': 'GIF89a',
+      'old.bmp': 'BM',
       'vector.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>',
       'broken.jpg': 'this is not a picture',
       'gif-as.jpg': await sharp({ create: { width: 4, height: 4, channels: 3, background: '#fff' } }).gif().toBuffer(),
+      'tiff-as.jpg': await sharp({ create: { width: 4, height: 4, channels: 3, background: '#fff' } }).tiff().toBuffer(),
     });
     const pipeline = createImagePipeline({ cacheDir: join(root, 'cache') });
     assert.equal((await pipeline.process(join(root, 'ok.webp'))).variants.length, 2);
+    // The content decides the format, not the name.
+    assert.equal((await pipeline.process(join(root, 'gif-as.jpg'))).variants.length, 1);
     for (const [name, message] of [
-      ['anim.gif', /unsupported image format ".gif"/],
+      ['cut.gif', /cannot read the image/],
+      ['old.bmp', /unsupported image format ".bmp" \(use JPEG, PNG, WebP, GIF or HEIC\)/],
       ['vector.svg', /unsupported image format ".svg"/],
       ['broken.jpg', /cannot read the image/],
-      ['gif-as.jpg', /unsupported image format "gif"/],
+      ['tiff-as.jpg', /unsupported image format "tiff" \(use JPEG, PNG, WebP, GIF or HEIC\)/],
       ['missing.jpg', /cannot read the image/],
     ]) {
       await assert.rejects(
@@ -377,7 +382,7 @@ test('only JPEG, PNG and WebP images are accepted, and a broken file is an Image
         String(name),
       );
     }
-    assert.deepEqual(pipeline.stats, { generated: 1, reused: 0 });
+    assert.deepEqual(pipeline.stats, { generated: 2, reused: 0 });
   });
 });
 
@@ -785,15 +790,15 @@ test('an image that cannot be used fails the build with the file, line and colum
   await withExampleCopy(
     async (root) => {
       assert.deepEqual(await buildErrors(root), [
-        "content/journal/bad/index.md:8:1 unsupported image format 'spin.gif' (use JPEG, PNG, WebP or HEIC)",
+        "content/journal/bad/index.md:8:1 unsupported image format 'spin.bmp' (use JPEG, PNG, WebP, GIF or HEIC)",
         "content/journal/bad/index.md:10:1 image 'broken.jpg': cannot read the image: Input file contains unsupported image format",
         "content/journal/bad/index.md:12:1 missing image 'nowhere.jpg'",
       ]);
     },
     {
       'content/journal/bad/index.md':
-        '---\ntitle: Bad\ndate: 2025-05-02\n---\n\nText.\n\n![gif](spin.gif)\n\n![broken](broken.jpg)\n\n![missing](nowhere.jpg)\n',
-      'content/journal/bad/spin.gif': 'GIF89a',
+        '---\ntitle: Bad\ndate: 2025-05-02\n---\n\nText.\n\n![bmp](spin.bmp)\n\n![broken](broken.jpg)\n\n![missing](nowhere.jpg)\n',
+      'content/journal/bad/spin.bmp': 'BM',
       'content/journal/bad/broken.jpg': 'not a picture',
     },
   );

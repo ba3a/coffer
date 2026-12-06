@@ -55,7 +55,7 @@ A guide can name a symbol of the project's reference instead of writing the addr
 
 ### Images
 
-A relative image is read from the repository (through the same containment as every other file), must exist, and goes through the image pipeline like a post's: responsive WebP variants, width and height, lazy loading, a warning without alt text, the site's metadata policy, the viewer, and an entry in the manifest's `images`. `http:` and `https:` images are left as they are. **SVG images are not published from a guide** (a clear error asks for a PNG, WebP or JPEG), and so are `data:` pictures and anything else that is not JPEG, PNG, WebP or HEIC. A missing image is an error located at the image. Carousels (`:::carousel`) work as in posts; `::map` is left out with a warning; any other directive is an error with its line.
+A relative image is read from the repository (through the same containment as every other file), must exist, and goes through the image pipeline like a post's: responsive WebP variants, width and height, lazy loading, a warning without alt text, the site's metadata policy, the viewer, and an entry in the manifest's `images`. `http:` and `https:` images are left as they are. **SVG images are not published from a guide** (a clear error asks for a PNG, WebP or JPEG), and so are `data:` pictures and anything else that is not JPEG, PNG, WebP, GIF or HEIC. A missing image is an error located at the image. Carousels (`:::carousel`) work as in posts; `::map` is left out with a warning; any other directive is an error with its line.
 
 ### The template
 

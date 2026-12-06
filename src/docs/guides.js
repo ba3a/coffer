@@ -675,7 +675,7 @@ export function resolveGuideLinks(pages, { root, repo, github, ref, urlOf, index
  * The address is read from the folder of the page (`/path` from the root of the
  * repository, as on GitHub); remote images (`http:`, `https:`) are left as they
  * are; other schemes (`data:`, `javascript:`) are refused. The file has to
- * exist inside the repository, as a JPEG, PNG, WebP or HEIC picture. SVG is not
+ * exist inside the repository, as a JPEG, PNG, WebP, GIF or HEIC picture. SVG is not
  * published from a guide: it can carry script and its text cannot be turned into
  * the variants the pipeline makes, so the author converts it to a raster picture.
  *

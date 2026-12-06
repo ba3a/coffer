@@ -42,7 +42,8 @@ const ANIMATION_FACTS = Object.freeze({ frames: 3, durationMs: 300, loop: 0 });
 
 /**
  * Makes every cached image look like an animation, as the pipeline will record
- * one: adds the facts and a still file to each cache folder.
+ * one: adds the facts and a still file to each cache folder. The pictures that
+ * an author gives as a poster stay stills: an animated one fails the build.
  *
  * @param {string} cacheDir The folder of the image cache.
  */
@@ -51,6 +52,7 @@ async function addStills(cacheDir) {
     const infoFile = join(cacheDir, folder, 'info.json');
     if (!existsSync(infoFile)) continue;
     const info = JSON.parse(readFileSync(infoFile, 'utf8'));
+    if (/^(?:poster|still)-\d+\.webp$/.test(info.variants[0].file)) continue;
     const file = info.variants[0].file.replace(/-\d+\.webp$/, '-still.webp');
     const written = await sharp({ create: { width: info.width, height: info.height, channels: 3, background: '#224466' } })
       .webp()
@@ -291,8 +293,11 @@ describe('a build', () => {
     }
   });
 
-  test('of animations shows the still in link previews, posters and video previews', () => {
-    for (const [place, address] of Object.entries(standIns(animations))) {
+  test('of animations shows the still in link previews and video previews', () => {
+    const { trailerPoster, authorPoster, ...places } = standIns(animations);
+    // The posters of the author are stills.
+    for (const address of [trailerPoster, authorPoster]) assert.match(address, /-(?:800|960)\.webp$/);
+    for (const [place, address] of Object.entries(places)) {
       assert.match(address, /^\/img\/.+-still\.webp$/, place);
       assert.ok(statSync(join(animations.outDir, ...address.split('/').filter(Boolean))).size > 0, place);
     }
@@ -300,11 +305,13 @@ describe('a build', () => {
     assert.match(page(animations, '/journal/clip/'), preview);
     const videos = animations.manifest.posts[0]?.videos ?? [];
     assert.equal(videos.length, 2);
-    for (const video of videos) assert.match(video.preview ?? '', /-still\.webp$/);
+    assert.deepEqual(videos.map((video) => /-still\.webp$/.test(video.preview ?? '')).sort(), [false, true]);
   });
 
   test('of animations lists the frames, the duration and the still of each image', () => {
-    for (const image of animations.manifest.images) {
+    const moving = animations.manifest.images.filter((image) => !/\/(?:poster|still)\.jpg$/.test(image.source));
+    assert.ok(moving.length > 0);
+    for (const image of moving) {
       assert.deepEqual([image.frames, image.durationMs], [3, 300]);
       const still = image.outputs.at(-1);
       assert.deepEqual([still?.role, still?.type, still?.width], ['still', 'image/webp', image.width]);

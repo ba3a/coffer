@@ -140,7 +140,8 @@ export async function readAnimation(bytes, { keepProfile = false } = {}) {
   if (count < 2) return null;
 
   const profile = keepProfile && webp ? webpChunks(file).chunks.find((chunk) => chunk.type === 'ICCP')?.data : undefined;
-  const image = sharp(file, { animated: true });
+  // The size of an animation is limited by the caller, from the container, before this.
+  const image = sharp(file, { animated: true, limitInputPixels: false });
   const { metadata, decoded } = await decoding(async () => {
     const pixels = image.clone().toColourspace('srgb').ensureAlpha().raw();
     // Without this, sharp converts the values by the profile of the file.

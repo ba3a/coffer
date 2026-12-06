@@ -7,7 +7,9 @@ import { fileURLToPath } from 'node:url';
 
 import { startDev } from '../src/dev.js';
 import { listDeck } from '../src/editor/deck.js';
+import { thumbnailOf } from '../src/editor/thumbs.js';
 import { solidImage } from './helpers/images.js';
+import { ANIMATION, gifBytes } from './helpers/media.js';
 
 const HEIC = fileURLToPath(new URL('./fixtures/sideways.heic', import.meta.url));
 
@@ -144,4 +146,13 @@ test('GET api/posts/{blog}/{slug}/images answers with the deck', async () => {
   assert.equal(deck.videos.length, 2);
   assert.equal((await fetch(`${url}/__coffer/edit/api/posts/devlog/nope/images`, { headers: { Cookie: cookie } })).status, 404);
   assert.equal((await fetch(`${url}/__coffer/edit/api/posts/devlog/deck/images`)).status, 403);
+});
+
+test('the deck lists a GIF, which the build accepts, with the size of one frame and a thumbnail', async () => {
+  writeFileSync(join(post, 'spin.gif'), gifBytes(ANIMATION));
+  writePost('', '![spin](spin.gif)' + String.fromCharCode(10));
+  const { images } = await listDeck({ source: source() });
+  const card = images.find((entry) => entry.name === 'spin.gif');
+  assert.deepEqual([card?.width, card?.height, card?.used], [ANIMATION.width, ANIMATION.height, [6]]);
+  assert.ok(await thumbnailOf({ file: join(post, 'spin.gif'), cacheDir: join(dir, '.cache') }));
 });

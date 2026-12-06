@@ -41,7 +41,7 @@ The text in square brackets is the title. It is optional and read as plain text:
 | `src` | yes | An `http://` or `https://` address of a video, or the file name of a [local video](#local-videos). |
 | `start` | no | A [timecode](#timecodes) at which the video starts. It replaces a start time in the address; `start="0"` removes one. |
 | `end` | no | A timecode at which the video stops. It replaces a stop time in the address. It must be later than the start. |
-| `poster` | no | An image beside the post, processed like a Markdown image. It replaces the preview of the host, so the build makes no request for the video. |
+| `poster` | no | A still image beside the post, processed like a Markdown image. An animated one fails the build. It replaces the preview of the host, so the build makes no request for the video. |
 | `load` | no | `click` or `iframe`: how this video loads (see [Loading](#loading-click-or-iframe)). It overrides the site's `video.load`. Not allowed on a local video. |
 | `id` | no | A name for links to times (`video="..."`) and for the HTML `id`. It starts with a lower-case letter and holds only lower-case letters, digits and `-`, and it is unique in the text. |
 
@@ -157,7 +157,7 @@ Nothing plays when a page loads.
 
 For each remote video the build decides on a preview, in this order:
 
-1. With `poster`, the poster image is processed like any image of the post and is the preview. No request is made. A poster that does not exist fails the build.
+1. With `poster`, the poster image is processed like any image of the post and is the preview. No request is made. A poster that does not exist or is animated fails the build.
 2. A preview of the video in the cache is used. No request is made.
 3. With `video.fetchPreviews: false`, or for a provider that offers no preview (VK Video, or a rule without `thumbnail` and `oembed`), the video has no preview and no title from the host.
 4. Otherwise the build fetches the preview from the host.
@@ -193,6 +193,7 @@ A video file beside the post is written with its file name, found like a Markdow
 - The file must be `.mp4` or `.webm`, in any capitalisation.
 - It is copied unchanged into the folder of the post's page. Its published name is made from the original's: the stem (the name without its extension) is lower-cased, each run of characters other than `a` to `z` and `0` to `9` becomes one `-`, leading and trailing `-` are removed, and the lower-cased extension is added. `Glue Up.MP4` becomes `glue-up.mp4`. A stem with no `a`–`z` or `0`–`9` characters, such as that of `Склейка.mp4`, gives `video.mp4`. A file used twice is copied once; two different files that would get the same name fail the build and name both.
 - The page shows it in `<video controls preload="metadata">`, with the `poster` as the picture before it plays and a download link for browsers that cannot play it. `start` and `end` become a media fragment of the address (`glue-up.mp4#t=5`).
+- The `poster` is a still picture. An animated GIF or WebP fails the build.
 - coffer does not convert videos or take pictures from them. Without a `poster`, the browser shows what it shows for the file.
 - The file is published as it is, so the [location and camera metadata policy](location-policy.md), which covers pictures, does not touch it. Remove location data from the file yourself.
 - Local videos exist only in posts. On the home page, a project page, a guide, a README section or a press kit description, a file name is an error: there, use a remote video.
@@ -292,6 +293,7 @@ content/journal/plane/index.md:12:1: "https://example.org/x" is not a video addr
 | `a seek link cannot be inside a link` | `:t` in the text of a link. |
 | `the text of a seek link cannot hold a link` | A link in the text of `:t`. |
 | `poster "{poster}" does not exist` | A `poster` that is not there. |
+| `poster "{poster}" is animated, but the poster of a video is a still picture; use a still picture` | An animated GIF or WebP as `poster`. |
 
 These are warnings; the build goes on (see [What a provider cannot do](#what-a-provider-cannot-do) and [When fetching fails](#when-fetching-fails)):
 

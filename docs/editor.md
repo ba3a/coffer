@@ -46,7 +46,7 @@ The editor saves the file 1 second after you stop typing, and when you leave the
 
 ## Images
 
-The deck under the text shows the image files in the post's folder: JPEG, PNG, WebP and HEIC. Each card shows a thumbnail and the file name. Marks show if the post uses the image, if it is the cover, and if the file holds a GPS position. Images that the post does not use yet come first.
+The deck under the text shows the image files in the post's folder: JPEG, PNG, WebP, GIF and HEIC. Each card shows a thumbnail and the file name. Marks show if the post uses the image, if it is the cover, and if the file holds a GPS position. Images that the post does not use yet come first.
 
 ### Adding images
 

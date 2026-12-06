@@ -5,17 +5,20 @@ import { basename, dirname, extname, join } from 'node:path';
 import sharp from 'sharp';
 
 import { encodeAnimatedWebp, readAnimation, readWebpInfo } from './animation.js';
-import { rewriteWebp } from './containers.js';
+import { gifBlocks, rewriteGif, rewriteWebp } from './containers.js';
 import { HEIC_DECODER_VERSION, HEIC_EXTENSIONS, decodeHeic, isHeic } from './decode.js';
 import {
   DEFAULT_DOWNLOAD_JPEG_QUALITY,
   DEFAULT_IMAGE_WIDTH,
   DEFAULT_JPEG_QUALITY,
+  DEFAULT_MAX_ANIMATION_PIXELS,
   DEFAULT_SIZES,
   DEFAULT_VIEWER_MAX_EDGE,
   DEFAULT_WEBP_QUALITY,
   DEFAULT_WIDTHS,
   IMAGE_EXTENSIONS,
+  IMAGE_FORMAT_NAMES,
+  SHARP_IMAGE_FORMATS,
 } from './defaults.js';
 import { ImageError } from './errors.js';
 import { exifFor, publishedPosition, readOriginalMetadata } from './metadata.js';
@@ -26,6 +29,7 @@ export {
   DEFAULT_DOWNLOAD_JPEG_QUALITY,
   DEFAULT_IMAGE_WIDTH,
   DEFAULT_JPEG_QUALITY,
+  DEFAULT_MAX_ANIMATION_PIXELS,
   DEFAULT_SIZES,
   DEFAULT_VIEWER_MAX_EDGE,
   DEFAULT_WEBP_QUALITY,
@@ -35,7 +39,7 @@ export {
 };
 
 /** Image formats (as sharp names them) the pipeline accepts, whatever the file is called. */
-const ACCEPTED_FORMATS = new Set(['jpeg', 'png', 'webp']);
+const ACCEPTED_FORMATS = new Set(SHARP_IMAGE_FORMATS);
 
 /** What to tell a person whose HEIC picture cannot be decoded. */
 const CONVERT_HINT = 'convert the file to JPEG or PNG (for example by exporting it from your photo app) and use that instead';
@@ -53,7 +57,7 @@ const INFO_FILE_NAME = 'info.json';
  * Changes whenever the processing code changes in a way that alters the
  * files, so that images cached by an older engine are not reused.
  */
-const PIPELINE_VERSION = 3;
+const PIPELINE_VERSION = 4;
 
 /** Like {@link PIPELINE_VERSION}, for the full-resolution downloads. */
 const DOWNLOAD_VERSION = 3;
@@ -70,6 +74,7 @@ export const DOWNLOAD_FORMATS = Object.freeze({
   jpeg: { mime: 'image/jpeg', extension: '.jpg', label: 'JPEG' },
   png: { mime: 'image/png', extension: '.png', label: 'PNG' },
   webp: { mime: 'image/webp', extension: '.webp', label: 'WebP' },
+  gif: { mime: 'image/gif', extension: '.gif', label: 'GIF' },
 });
 
 /** The metadata policy of an image that is given none: nothing is published. */
@@ -101,13 +106,13 @@ sharp.cache({ files: 0 });
  * @property {string} name Base name of the files: the name given to `process`, else made from the name of the original.
  * @property {number} width Upright width of the original.
  * @property {number} height Upright height of the original.
- * @property {ImageFile[]} variants The WebP variants, narrowest first. Never wider than the original.
+ * @property {ImageFile[]} variants The WebP variants, narrowest first. Never wider than the original. An animation has one, at its own width.
  * @property {ImageFile} viewer The full-size file for the viewer, downloads and press kits: a JPEG, or an animated WebP for an animation.
  * @property {AnimationFacts} [animation] Absent for a still image.
  * @property {ImageFile} [still] A still WebP of the first frame, `{name}-still.webp`, without metadata. Every animation has one; a still image has none.
  * @property {MetadataPolicy} policy The metadata policy the files were made under.
- * @property {import('./metadata.js').PublishedPosition | null} gps The position written into the viewer JPEG (exact, or rounded for `coarse`), or null when it carries none. No other file carries a position.
- * @property {import('./metadata.js').CameraFields | null} camera The camera fields written into the viewer JPEG, or null when it carries none.
+ * @property {import('./metadata.js').PublishedPosition | null} gps The position written into the viewer file (exact, or rounded for `coarse`), or null when it carries none. No other file carries a position.
+ * @property {import('./metadata.js').CameraFields | null} camera The camera fields written into the viewer file, or null when it carries none.
  * @property {string} dir Absolute path of the folder in the cache that holds the files.
  * @property {string} url Site-relative address of the folder the files are published in, ending in a slash.
  * @property {boolean} cached True when the files were found in the cache.
@@ -144,7 +149,7 @@ sharp.cache({ files: 0 });
  * @property {import('./metadata.js').CameraFields | null} camera
  */
 
-/** @typedef {'jpeg' | 'png' | 'webp'} DownloadFormat */
+/** @typedef {'jpeg' | 'png' | 'webp' | 'gif'} DownloadFormat */
 
 /**
  * A full-resolution file made from an original for people to download, such
@@ -159,7 +164,7 @@ sharp.cache({ files: 0 });
  * @property {string} key Hash of the original and of the options.
  * @property {DownloadFormat} format
  * @property {string} mime Media type of the file.
- * @property {string} extension File extension with the dot, lower case: `.jpg`, `.png` or `.webp`.
+ * @property {string} extension File extension with the dot, lower case: `.jpg`, `.png`, `.webp` or `.gif`.
  * @property {number} width Upright width, the same as the original's.
  * @property {number} height Upright height, the same as the original's.
  * @property {number} bytes Size of the file.
@@ -203,6 +208,7 @@ const NAME_MAX_LENGTH = 60;
  * @property {number} [webpQuality] WebP quality, 1 to 100 (default 80).
  * @property {number} [jpegQuality] JPEG quality, 1 to 100 (default 85).
  * @property {number} [downloadJpegQuality] JPEG quality of the downloads of JPEG and HEIC originals, 1 to 100 (default 95).
+ * @property {number} [maxAnimationPixels] Most pixels (width x height x frames) of an animation (default 200000000).
  * @property {number} [concurrency] Images processed at the same time (default the number of CPU cores, at most 4).
  */
 
@@ -255,7 +261,8 @@ export function createLimiter(limit) {
  * @property {number} height Upright height.
  * @property {string} format The format of the file as sharp names it (`heic` for a HEIC picture).
  * @property {boolean} hasAlpha Whether the file has a transparency channel.
- * @property {boolean} animated Whether the file is an animated WebP.
+ * @property {boolean} animated Whether the file is an animated WebP or GIF.
+ * @property {boolean} lossless Whether the pictures of an animation are stored without loss; false for a still.
  * @property {number} orientation The Exif orientation still to be applied, 1 for none.
  */
 
@@ -266,10 +273,11 @@ export function createLimiter(limit) {
  * @param {string} source
  * @param {Buffer} bytes The content of the original.
  * @param {boolean} heic Whether the original is a HEIC picture.
+ * @param {number} maxAnimationPixels Most pixels of all frames of an animation together.
  * @returns {Promise<OpenedOriginal>}
- * @throws {ImageError} When the file is not an image of an accepted format or cannot be decoded.
+ * @throws {ImageError} When the file is not an image of an accepted format, cannot be decoded or is an animation over the limit.
  */
-async function openOriginal(source, bytes, heic) {
+async function openOriginal(source, bytes, heic, maxAnimationPixels) {
   /** @type {() => import('sharp').Sharp} */
   let open;
   let width;
@@ -277,6 +285,7 @@ async function openOriginal(source, bytes, heic) {
   let format;
   let hasAlpha;
   let animated = false;
+  let lossless = false;
   let orientation = 1;
   if (heic) {
     /** @type {import('./decode.js').DecodedImage} */
@@ -304,7 +313,7 @@ async function openOriginal(source, bytes, heic) {
       throw new ImageError(`cannot read the image: ${reason}`);
     }
     if (!metadata.format || !ACCEPTED_FORMATS.has(metadata.format)) {
-      throw new ImageError(`unsupported image format "${metadata.format ?? 'unknown'}" (use JPEG, PNG, WebP or HEIC)`);
+      throw new ImageError(`unsupported image format "${metadata.format ?? 'unknown'}" (use ${IMAGE_FORMAT_NAMES})`);
     }
     if (!metadata.width || !metadata.height) throw new ImageError('the image has no size');
     // Orientations 5 to 8 turn the picture by a quarter.
@@ -315,10 +324,27 @@ async function openOriginal(source, bytes, heic) {
     format = metadata.format;
     hasAlpha = metadata.hasAlpha === true;
     // The container is asked, because the decoder shows the first frame only.
-    animated = isWebp(bytes) && readWebpInfo(bytes).frames > 1;
+    let frames = 1;
+    if (isWebp(bytes)) {
+      const container = readWebpInfo(bytes);
+      frames = container.frames;
+      lossless = frames > 1 && container.lossless;
+    } else if (format === 'gif') {
+      frames = gifBlocks(bytes).blocks.filter((block) => block.kind === 'image').length;
+      // Refuses a GIF with a block that no published file can keep.
+      rewriteGif(bytes);
+      lossless = frames > 1;
+    }
+    animated = frames > 1;
+    const pixels = width * height * frames;
+    if (animated && pixels > maxAnimationPixels) {
+      throw new ImageError(
+        `the animation has ${pixels} pixels (${width}x${height}, ${frames} frames), over the limit of ${maxAnimationPixels} (images.maxAnimationPixels)`,
+      );
+    }
     orientation = metadata.orientation ?? 1;
   }
-  return { open, width, height, format, hasAlpha, animated, orientation };
+  return { open, width, height, format, hasAlpha, animated, lossless, orientation };
 }
 
 /**
@@ -337,14 +363,65 @@ async function animatedDownload(bytes, { width, height, orientation }, exif) {
     const model = /** @type {import('./animation.js').AnimationModel} */ (await readAnimation(bytes, { keepProfile: true }));
     upright = await encodeAnimatedWebp(model, { lossless: true });
   }
-  if (exif === null) return rewriteWebp(upright);
+  return withWebpExif(upright, width, height, exif);
+}
+
+/**
+ * A copy of a WebP file with only the metadata the policy allows.
+ *
+ * @param {Buffer} bytes A WebP file with a header chunk.
+ * @param {number} width
+ * @param {number} height
+ * @param {Record<string, Record<string, string>> | null} exif What the policy allows, as `exifFor` gives it.
+ * @returns {Promise<Buffer>}
+ */
+async function withWebpExif(bytes, width, height, exif) {
+  if (exif === null) return rewriteWebp(bytes);
   // sharp writes Exif data only into a picture, so it is taken from an empty one
   // of the same size: the data states the size.
   const carrier = await sharp({ create: { width, height, channels: 3, background: '#000000' }, limitInputPixels: false })
     .webp({ lossless: true })
     .withExif(exif)
     .toBuffer();
-  return rewriteWebp(upright, webpExif(carrier));
+  return rewriteWebp(bytes, webpExif(carrier));
+}
+
+/**
+ * Makes the files of an animation: one WebP variant at its own size, which is
+ * never reduced, the viewer file (the same animation with the metadata the
+ * policy allows) and a still of the first frame without metadata.
+ *
+ * @param {Buffer} bytes The content of the original.
+ * @param {OpenedOriginal} original
+ * @param {object} options
+ * @param {string} options.name Base name of the files.
+ * @param {string} options.folder Where the files are written.
+ * @param {number} options.quality WebP quality of the files of a lossy original.
+ * @param {Record<string, Record<string, string>> | null} options.exif What the policy allows, as `exifFor` gives it.
+ * @returns {Promise<Pick<CachedInfo, 'variants' | 'viewer' | 'animation' | 'still'>>}
+ */
+async function animationFiles(bytes, { lossless }, { name, folder, quality, exif }) {
+  const model = /** @type {import('./animation.js').AnimationModel} */ (await readAnimation(bytes));
+  const { width, height, frames, delays, loop } = model;
+  const animation = await encodeAnimatedWebp(model, { lossless, quality });
+  const still = await sharp(frames[0], { raw: { width, height, channels: 4 }, limitInputPixels: false })
+    .webp(lossless ? { lossless: true } : { quality })
+    .toBuffer();
+  /**
+   * @param {string} file
+   * @param {Buffer} content
+   * @returns {ImageFile}
+   */
+  const write = (file, content) => {
+    writeFileSync(join(folder, file), content);
+    return { file, width, height, bytes: content.length };
+  };
+  return {
+    variants: [write(`${name}-${width}.webp`, animation)],
+    viewer: write(`${name}-full.webp`, await withWebpExif(animation, width, height, exif)),
+    animation: { frames: frames.length, durationMs: delays.reduce((sum, delay) => sum + delay, 0), loop },
+    still: write(`${name}-still.webp`, still),
+  };
 }
 
 /**
@@ -405,10 +482,12 @@ function publishedFiles({ variants, viewer, still }) {
 }
 
 /**
- * Creates the image pipeline of one site. For each original it makes WebP
+ * Creates the image pipeline of one site. For each still original it makes WebP
  * variants at the configured widths, which never carry metadata, and one
  * full-size JPEG for the viewer, whose position and camera fields follow the
- * metadata policy given to `process`. All are rotated upright by their EXIF
+ * metadata policy given to `process`. An animated original (GIF or WebP) gets
+ * one animated WebP variant at its own width, an animated WebP for the viewer
+ * and a still of its first frame. All are rotated upright by their EXIF
  * orientation. They are kept in a cache keyed by the hash of the original, the
  * policy and the options, so an unchanged photo is processed once. Originals
  * are never published.
@@ -428,6 +507,13 @@ export function createImagePipeline(options) {
     1,
     100,
     DEFAULT_DOWNLOAD_JPEG_QUALITY,
+  );
+  const maxAnimationPixels = integerOption(
+    options.maxAnimationPixels,
+    'maxAnimationPixels',
+    1,
+    Number.MAX_SAFE_INTEGER,
+    DEFAULT_MAX_ANIMATION_PIXELS,
   );
   const concurrency = integerOption(
     options.concurrency,
@@ -491,37 +577,18 @@ export function createImagePipeline(options) {
     const camera = policy.camera === 'keep' ? original.camera : null;
     const exif = exifFor(gps, camera);
 
-    const { open, width, height } = await openOriginal(source, bytes, heic);
+    const opened = await openOriginal(source, bytes, heic, maxAnimationPixels);
+    const { open, width, height } = opened;
 
     const work = join(cacheDir, `${key}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`);
     rmSync(work, { recursive: true, force: true });
     mkdirSync(work, { recursive: true });
     try {
-      /** @type {ImageFile[]} */
-      const variants = [];
-      for (const target of variantWidths(widths, width)) {
-        const file = `${name}-${target}.webp`;
-        const info = await open()
-          .autoOrient()
-          .resize({ width: target, withoutEnlargement: true })
-          .webp({ quality: webpQuality })
-          .toFile(join(work, file));
-        variants.push({ file, width: info.width, height: info.height, bytes: info.size });
-      }
-      const viewerFile = `${name}-full.jpg`;
-      // The variants never carry metadata. The viewer JPEG gets only the EXIF
-      // data the policy allows (sharp writes none unless it is told to), and it
-      // is upright, so it needs no orientation tag.
-      const viewerImage = open()
-        .autoOrient()
-        .flatten({ background: '#ffffff' })
-        .resize({ width: viewerMaxEdge, height: viewerMaxEdge, fit: 'inside', withoutEnlargement: true })
-        .jpeg({ quality: jpegQuality, mozjpeg: true });
-      if (exif !== null) viewerImage.withExif(exif);
-      const viewerInfo = await viewerImage.toFile(join(work, viewerFile));
-      const viewer = { file: viewerFile, width: viewerInfo.width, height: viewerInfo.height, bytes: viewerInfo.size };
+      const files = opened.animated
+        ? await animationFiles(bytes, opened, { name, folder: work, quality: webpQuality, exif })
+        : await stillFiles(opened, name, work, exif);
       /** @type {CachedInfo} */
-      const info = { width, height, variants, viewer, gps, camera };
+      const info = { width, height, ...files, gps, camera };
       writeFileSync(join(work, INFO_FILE_NAME), `${JSON.stringify(info)}\n`);
       rmSync(folder, { recursive: true, force: true });
       renameSync(work, folder);
@@ -532,6 +599,42 @@ export function createImagePipeline(options) {
       if (error instanceof ImageError) throw error;
       throw new ImageError(`cannot process the image: ${error instanceof Error ? error.message : String(error)}`);
     }
+  }
+
+  /**
+   * Makes the files of a still image: the WebP variants and the viewer JPEG.
+   *
+   * @param {OpenedOriginal} original
+   * @param {string} name Base name of the files.
+   * @param {string} folder Where the files are written.
+   * @param {Record<string, Record<string, string>> | null} exif What the policy allows, as `exifFor` gives it.
+   * @returns {Promise<Pick<CachedInfo, 'variants' | 'viewer'>>}
+   */
+  async function stillFiles({ open, width }, name, folder, exif) {
+    /** @type {ImageFile[]} */
+    const variants = [];
+    for (const target of variantWidths(widths, width)) {
+      const file = `${name}-${target}.webp`;
+      const info = await open()
+        .autoOrient()
+        .resize({ width: target, withoutEnlargement: true })
+        .webp({ quality: webpQuality })
+        .toFile(join(folder, file));
+      variants.push({ file, width: info.width, height: info.height, bytes: info.size });
+    }
+    const viewerFile = `${name}-full.jpg`;
+    // The variants never carry metadata. The viewer JPEG gets only the EXIF
+    // data the policy allows (sharp writes none unless it is told to), and it
+    // is upright, so it needs no orientation tag.
+    const viewerImage = open()
+      .autoOrient()
+      .flatten({ background: '#ffffff' })
+      .resize({ width: viewerMaxEdge, height: viewerMaxEdge, fit: 'inside', withoutEnlargement: true })
+      .jpeg({ quality: jpegQuality, mozjpeg: true });
+    if (exif !== null) viewerImage.withExif(exif);
+    const viewerInfo = await viewerImage.toFile(join(folder, viewerFile));
+    const viewer = { file: viewerFile, width: viewerInfo.width, height: viewerInfo.height, bytes: viewerInfo.size };
+    return { variants, viewer };
   }
 
   /**
@@ -566,22 +669,25 @@ export function createImagePipeline(options) {
       return describeDownload(source, sha256, key, folder, found, policy, true);
     }
 
+    const opened = await openOriginal(source, bytes, heic, maxAnimationPixels);
+    const { open, width, height, format: sourceFormat, hasAlpha, animated } = opened;
+    // An animation stays what it is. A PNG stays a PNG, a still GIF becomes one,
+    // and so does a still WebP picture that has transparency; anything else
+    // becomes a JPEG, which every viewer opens.
+    /** @type {DownloadFormat} */
+    const format = animated
+      ? sourceFormat === 'gif' ? 'gif' : 'webp'
+      : sourceFormat === 'png' || sourceFormat === 'gif' || (sourceFormat === 'webp' && hasAlpha) ? 'png' : 'jpeg';
+
     // Only what the policy lets through is ever taken from the original.
     const original =
       policy.location === 'strip' && policy.camera === 'strip'
         ? { gps: null, camera: null }
         : await readOriginalMetadata(bytes);
-    const gps = publishedPosition(original.gps, policy.location);
-    const camera = policy.camera === 'keep' ? original.camera : null;
+    // An animated GIF has no place for Exif data, so its download publishes none.
+    const gps = format === 'gif' ? null : publishedPosition(original.gps, policy.location);
+    const camera = format !== 'gif' && policy.camera === 'keep' ? original.camera : null;
     const exif = exifFor(gps, camera);
-
-    const opened = await openOriginal(source, bytes, heic);
-    const { open, width, height, format: sourceFormat, hasAlpha, animated } = opened;
-    // An animation stays what it is. A PNG stays a PNG, and so does a still WebP
-    // picture that has transparency; anything else becomes a JPEG, which every
-    // viewer opens.
-    /** @type {DownloadFormat} */
-    const format = animated ? 'webp' : sourceFormat === 'png' || (sourceFormat === 'webp' && hasAlpha) ? 'png' : 'jpeg';
     const file = `${DOWNLOAD_FILE_STEM}${DOWNLOAD_FORMATS[format].extension}`;
 
     const work = join(cacheDir, `dl-${key}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`);
@@ -591,9 +697,10 @@ export function createImagePipeline(options) {
       /** @type {{ width: number, height: number, size: number }} */
       let info;
       if (animated) {
-        const written = await animatedDownload(bytes, opened, exif);
+        const written = format === 'gif' ? rewriteGif(bytes) : await animatedDownload(bytes, opened, exif);
         writeFileSync(join(work, file), written);
-        info = { ...readWebpInfo(written), size: written.length };
+        // The copy of a GIF keeps the screen and every frame of the original.
+        info = { ...(format === 'gif' ? { width, height } : readWebpInfo(written)), size: written.length };
       } else {
         // The picture is turned upright and never resized. Sharp writes no
         // metadata unless it is told to, so only what the policy allows is added.
@@ -713,6 +820,7 @@ export function createImagePipeline(options) {
       webpQuality,
       jpegQuality,
       downloadJpegQuality,
+      maxAnimationPixels,
       concurrency,
     }),
     /** Images processed and images found in the cache since the pipeline was created. */
@@ -722,8 +830,8 @@ export function createImagePipeline(options) {
      * Processes an original, or finds its files in the cache. An original is
      * processed once per pipeline, however often it is asked for.
      *
-     * @param {string} source Absolute path of a JPEG, PNG, WebP or HEIC file.
-     * @param {Partial<MetadataPolicy>} [policy] What the viewer JPEG keeps of the original's location and camera fields (default `strip` for both).
+     * @param {string} source Absolute path of a JPEG, PNG, WebP, GIF or HEIC file.
+     * @param {Partial<MetadataPolicy>} [policy] What the viewer file keeps of the original's location and camera fields (default `strip` for both).
      * @param {ProcessOptions} [processOptions] The base name of the files (default one made from the name of the original).
      * @returns {Promise<ProcessedImage>}
      * @throws {ImageError} When the file is not an image of an accepted format or cannot be decoded.
@@ -746,7 +854,7 @@ export function createImagePipeline(options) {
       if (!pending) {
         pending = limit(async () => {
           if (!IMAGE_EXTENSIONS.includes(extname(source).toLowerCase())) {
-            throw new ImageError(`unsupported image format "${extname(source) || source}" (use JPEG, PNG, WebP or HEIC)`);
+            throw new ImageError(`unsupported image format "${extname(source) || source}" (use ${IMAGE_FORMAT_NAMES})`);
           }
           let bytes;
           try {
@@ -772,6 +880,7 @@ export function createImagePipeline(options) {
                 viewerMaxEdge,
                 webpQuality,
                 jpegQuality,
+                maxAnimationPixels,
               }),
             )
             .digest('hex')
@@ -787,13 +896,14 @@ export function createImagePipeline(options) {
      * Makes the full-resolution file of an original, for people to download
      * (the images of a press kit), or finds it in the cache. Unlike the
      * viewer JPEG it is never resized: it has the pixel size of the upright
-     * original. A PNG stays a PNG, with its transparency; an animated WebP
-     * stays an animated WebP, its pictures copied unless it has to be turned
-     * upright; a still WebP picture with transparency becomes a PNG; every
-     * other original becomes a JPEG at `downloadJpegQuality`. The file carries the position and the camera
-     * fields its policy allows, and no other metadata.
+     * original. A PNG stays a PNG, with its transparency; an animated GIF stays
+     * an animated GIF, and an animated WebP an animated WebP, their pictures
+     * copied unless a WebP has to be turned upright; a still GIF and a still
+     * WebP picture with transparency become a PNG; every other original becomes
+     * a JPEG at `downloadJpegQuality`. The file carries the position and the
+     * camera fields its policy allows, and no other metadata.
      *
-     * @param {string} source Absolute path of a JPEG, PNG, WebP or HEIC file.
+     * @param {string} source Absolute path of a JPEG, PNG, WebP, GIF or HEIC file.
      * @param {Partial<MetadataPolicy>} [policy] What the file keeps of the original's location and camera fields (default `strip` for both).
      * @returns {Promise<DownloadImage>}
      * @throws {ImageError} When the file is not an image of an accepted format or cannot be decoded.
@@ -806,7 +916,7 @@ export function createImagePipeline(options) {
       if (!pending) {
         pending = limit(async () => {
           if (!IMAGE_EXTENSIONS.includes(extname(source).toLowerCase())) {
-            throw new ImageError(`unsupported image format "${extname(source) || source}" (use JPEG, PNG, WebP or HEIC)`);
+            throw new ImageError(`unsupported image format "${extname(source) || source}" (use ${IMAGE_FORMAT_NAMES})`);
           }
           let bytes;
           try {
@@ -827,6 +937,7 @@ export function createImagePipeline(options) {
                 location: effective.location,
                 camera: effective.camera,
                 downloadJpegQuality,
+                maxAnimationPixels,
               }),
             )
             .digest('hex')

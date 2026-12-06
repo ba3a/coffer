@@ -379,9 +379,9 @@ test('a post with a cover uses the cover, not a generated card', async () => {
         `warns about the missing cover: ${result.warnings.join(' | ')}`,
       );
       assert.ok(!result.warnings.some((warning) => warning.includes('with-cover')));
-      assert.match(ogImage(result.outDir, 'journal/gif-cover/index.html'), /\/cards\/[0-9a-f]{16}\.png$/);
+      assert.match(ogImage(result.outDir, 'journal/bmp-cover/index.html'), /\/cards\/[0-9a-f]{16}\.png$/);
       assert.ok(
-        result.warnings.some((warning) => warning.includes('gif-cover.md') && warning.includes('spin.gif')),
+        result.warnings.some((warning) => warning.includes('bmp-cover.md') && warning.includes('spin.bmp')),
         `warns about the unsupported cover: ${result.warnings.join(' | ')}`,
       );
     },
@@ -390,8 +390,8 @@ test('a post with a cover uses the cover, not a generated card', async () => {
       'content/journal/with-cover/cover.png': cover,
       'content/journal/with-url.md': '---\ntitle: With url\ndate: 2025-05-03\ncover: https://images.example/cover.jpg\n---\n\nText.\n',
       'content/journal/missing-cover.md': '---\ntitle: Missing cover\ndate: 2025-05-04\ncover: nowhere.png\n---\n\nText.\n',
-      'content/journal/gif-cover.md': '---\ntitle: Gif cover\ndate: 2025-05-05\ncover: spin.gif\n---\n\nText.\n',
-      'content/journal/spin.gif': 'GIF89a',
+      'content/journal/bmp-cover.md': '---\ntitle: Bmp cover\ndate: 2025-05-05\ncover: spin.bmp\n---\n\nText.\n',
+      'content/journal/spin.bmp': 'BM',
     },
   );
 });

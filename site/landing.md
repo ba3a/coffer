@@ -104,6 +104,7 @@ The editor uses Markdown: plain text with a few marks, such as `**bold**`. It is
 
 - **📍 Private by default.** Where a photo was taken is hidden unless you choose to blur it to about a kilometre or show it. Choose for the whole site, a topic, a post or one photo.
 - **🖼️ Photos sized for the web.** Add the full-size file. Visitors get smaller copies, and your original is never published.
+- **🎞️ Moving pictures keep moving.** In releases after 0.4.0, an animated GIF or WebP picture stays animated on your site, at its full size.
 - **🗺️ Maps of your walks.** Add the track from your phone or watch as a GPX file, and the post gets a map. A track shows the exact route, so add only what you want to share.
 - **🎬 Videos that wait for a click.** Link a YouTube or Vimeo video, among others. By default their player loads only when a reader clicks.
 - **🔎 Search and subscriptions.** Readers can search your posts, or follow new ones in a feed reader.
@@ -132,6 +133,7 @@ coffer is a static site engine. It turns a folder of Markdown and photos into pl
 - **Originals out of git.** A lock file goes into git, the content into an S3-compatible store such as Cloudflare R2, and git hooks keep them in step.
 - **Project documentation.** Guides pulled from the project's own repository, plus a reference generated from its source.
 - **Blogs and feeds.** A tag tree with a page for every subtree, series, full-post index pages if you want them, and Atom feeds per blog, tag, series and project.
+- **Animations.** In releases after 0.4.0, animated GIF and WebP originals are published as animated WebP with every frame, delay and the loop count. GIF and lossless WebP stay lossless. They are never resized. `images.maxAnimationPixels` limits their size.
 - **Videos.** YouTube, Vimeo, PeerTube, Rutube, VK Video or a file beside the post, with chapters and links to a time.
 - **Typography by language.** Rules for English, Russian, German, French and Armenian (experimental), applied at build time. The Markdown stays as typed.
 

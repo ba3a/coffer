@@ -89,7 +89,7 @@ import { ROBOTS_FILE_NAME, SITEMAP_FILE_NAME, renderRobots, renderSitemap } from
 import { readVersion } from './version.js';
 import { renderVideoHtml } from './video/html.js';
 import { VIDEO_CACHE_DIR, createVideoPreviews } from './video/previews.js';
-import { addressPath, createTextMedia, renderText } from './text-media.js';
+import { ANIMATED_POSTER, addressPath, createTextMedia, renderText } from './text-media.js';
 import { VIEWER_SCRIPTS, VIEWER_STYLES, viewerJson } from './viewer.js';
 
 /** Directory holding the static assets of the default theme. */
@@ -946,6 +946,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
     viewerMaxEdge: site.images.viewerMaxEdge,
     webpQuality: site.images.webpQuality,
     jpegQuality: site.images.jpegQuality,
+    maxAnimationPixels: site.images.maxAnimationPixels,
   });
   /** @type {ManifestImage[]} */
   const manifestImages = [];
@@ -1365,6 +1366,12 @@ async function buildSite(config, site, options, outRoot, version, report) {
         location: policy.location.value,
         camera: policy.camera.value,
       });
+      // Only a local trailer shows its poster; beside an embedded one the field is ignored.
+      const trailer = /** @type {{ type?: string } | null | undefined} */ (project.fields.trailer);
+      if (field === 'trailerPoster' && trailer?.type === 'file' && processed.animation) {
+        report.addError({ site: site.id, file: posix(relative(config.dir, project.file)), message: `${field}: image '${shown}' ${ANIMATED_POSTER}` });
+        return null;
+      }
       const standIn = publishImage(processed, url, use, page, policy);
       return {
         src: imageFileUrl(processed, standIn),

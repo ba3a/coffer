@@ -13,9 +13,10 @@ Drop the originals next to the post and refer to them in Markdown. coffer resize
 - The text in the brackets is the **alt text**. Write it for someone who cannot see the picture. An image without alt text still builds and appears in the build report as a warning with the file, line and column; an image that is purely decoration can keep its empty alt text and its warning.
 - The optional quoted text after the address is the **caption**. An image that stands alone in its paragraph becomes a `<figure>` with the caption in a `<figcaption>`; without a caption there is no `<figcaption>`. The caption is inline Markdown: `_emphasis_`, `**strong text**`, `` `code` `` and `~~strikethrough~~` keep their markup in the `<figcaption>` and in feeds. A link, an image or raw HTML in a caption is shown as its text, and the image viewer, the list of images and the title of a carousel slide use the caption as plain text.
 - The address is relative to the Markdown file and must stay inside the content directory, so a folder post can keep its pictures beside `index.md`, and several posts can share a folder such as `content/journal/photos/`. An address that starts with `/` (a file of the site's assets) or is a URL (`https://...`) is not an original; it is left exactly as written, without a size.
-- Accepted inputs are **JPEG, PNG, WebP and HEIC** (judged by the file's contents as well as its extension; see [HEIC photos from phones](#heic-photos-from-phones)). Another format, such as GIF or SVG, fails the build with the file, line and column; a file that cannot be decoded does too.
+- Accepted inputs are **JPEG, PNG, WebP, GIF and HEIC**. The extension must be that of an image coffer reads, and the content of the file decides its format; see [HEIC photos from phones](#heic-photos-from-phones). Another format, such as TIFF or SVG, fails the build with the file, line and column; a file that cannot be decoded does too.
+- An animated GIF or WebP stays an animation, see [Animations](#animations).
 
-A post's `cover` (front matter) is processed the same way; its 1200 pixel WebP variant is the preview image of the post (see [SEO and link previews](seo.md)).
+A post's `cover` (front matter) is processed the same way; its 1200 pixel WebP variant is the preview image of the post (see [SEO and link previews](seo.md)). For an animated cover it is the still of the first frame.
 
 ## HEIC photos from phones
 
@@ -31,7 +32,7 @@ sharp's prebuilt binaries cannot read HEIC, so coffer detects the format by the 
 - **Metadata.** As for every image, the position and the camera fields are read from the Exif item (with exifr) and published only as the metadata policy allows; see [What the files carry](#what-the-files-carry).
 - **Errors.** A HEIC file that cannot be decoded (damaged, cut short, or using a HEIF feature that libheif-js lacks) fails the build. The message names the file and says what to do, for example `image 'IMG_4021.HEIC': cannot decode the HEIC image "IMG_4021.HEIC": Could not parse HEIF file ...; convert the file to JPEG or PNG (for example by exporting it from your photo app) and use that instead`. A file called `.heic` that is not HEIC at all fails the same way. As with other formats, a damaged `cover` is a warning, and the post gets a generated card instead.
 - **Limits.**
-  - Only the first (primary) picture of a file is used: no burst sequences, Live Photo videos, depth maps or HDR gain maps.
+  - Only the first (primary) picture of a file is used, also of an image sequence (an animated HEIC): no burst sequences, Live Photo videos, depth maps or HDR gain maps.
   - Pictures are decoded to 8 bits per channel and the colour profile is not converted: a Display P3 photo is treated as sRGB, so very saturated colours look slightly duller than on the phone.
   - The whole decoded picture is held in memory (4 bytes per pixel while decoding, 3 afterwards), so a 48 megapixel photo needs a few hundred megabytes while it is processed. It counts as one of the images processed at the same time, see [The cache](#the-cache).
   - Decoding in WebAssembly is noticeably slower than sharp's own decoders. The result is cached like any other, so that cost is paid once per photo.
@@ -51,10 +52,28 @@ For every image, in the `img/{key}/` folder of the site's output (the `{key}` is
 `{name}` comes from the file name of the original, in lower case with anything but letters and digits turned into hyphens. The original is never copied to the output.
 
 - The **EXIF orientation** is applied: a photo that a phone stored sideways with orientation 6 is published upright, and the size recorded for it (and written into the page) is the upright size.
+- This table is for still images; see [Animations](#animations) for the files of an animation.
 - **The WebP variants never carry metadata**: no EXIF, no GPS position, no camera fields, no colour profile (pixels are converted to sRGB first). The viewer JPEG carries only what the metadata policy allows, see below.
 - Transparency in a PNG is kept in the WebP variants; the viewer JPEG has a white background.
 
 The default widths are 480, 800, 1200, 1600 and 2400 pixels and the viewer image is capped at 3200 pixels; see [`images`](configuration.md#images) to change them. An original of 3000 by 2000 pixels gets variants at 480, 800, 1200, 1600 and 2400 and a viewer JPEG at 3000 by 2000; one of 700 by 500 gets 480 and 700 and a viewer JPEG at 700 by 500.
+
+## Animations
+
+An animated GIF or an animated WebP is published as an animation. coffer reads every frame, the delay of each frame, the loop count and the transparency, and turns the frames upright by an EXIF orientation. The size of the image, in the page and in the manifest, is that of one frame.
+
+| File                  | What                                                                                                 |
+| --------------------- | ---------------------------------------------------------------------------------------------------- |
+| `{name}-{width}.webp` | One animated WebP variant at the width of the original. An animation is never resized, also when it is wider than the widest configured width. |
+| `{name}-full.webp`    | The file for the viewer: the same animation, with the Exif data that the [metadata policy](#what-the-files-carry) allows. |
+| `{name}-still.webp`   | A still of the first frame, without metadata. It is the picture in link previews (`og:image`) and other places that cannot move. |
+
+- A GIF and a lossless WebP original give **lossless** files: every visible pixel of every frame stays. (As for every image, the pixels of a WebP with a colour profile are converted to sRGB.) A lossy WebP original is encoded at `webpQuality`.
+- If WebP cannot keep a property, the build fails and names it: for example a frame side over 16383 pixels. A GIF with a plain text block fails too.
+- [`images.maxAnimationPixels`](configuration.md#images) limits width x height x number of frames (default 200 million). A larger original fails the build before its frames are decoded, and the message gives both numbers.
+- A GIF or WebP with one frame is a still image and gets the files of a still image.
+- The picture of a project (card, logo, key art) and a press kit thumbnail use the animated variant.
+- The poster of a video (`poster`, or `trailerPoster` of a local trailer) is a still picture. An animated one fails the build. The preview that coffer fetches from a video host shows its first frame.
 
 ## Full-resolution downloads
 
@@ -63,9 +82,13 @@ A picture that people are meant to download at its full size, such as a screensh
 | Original                    | Download                                                              |
 | --------------------------- | --------------------------------------------------------------------- |
 | PNG                         | PNG, with its transparency                                            |
+| Animated GIF                | Animated GIF with every frame, delay and the loop count (see below)  |
+| Still GIF                   | PNG, with its transparency                                            |
 | Animated WebP               | Animated WebP with every frame, delay and the loop count (see below) |
 | Still WebP with transparency | PNG                                                                  |
 | JPEG, HEIC, opaque still WebP | JPEG at quality 95 (the pipeline option `downloadJpegQuality`, not a site setting; 4:4:4), on a white background where there was transparency |
+
+An animated GIF is not encoded again: coffer copies its frames, its loop count and its colour profile, and removes comments, XMP and other blocks. A GIF download carries no Exif data.
 
 An animated WebP is not encoded again: coffer copies its frames and its colour profile, removes EXIF, XMP and unknown chunks, and adds the Exif data that the policy allows. A file with an Exif orientation other than 1 is the exception: it is encoded again, upright and without loss; its pixel values and colour profile stay as they are.
 
@@ -85,7 +108,7 @@ Before an image is processed, coffer decides its policy (see [Location and camer
 
 Only these fields are ever copied, and only as the policy says. The time the picture was taken, the altitude, serial numbers, the name of the owner, thumbnails, maker notes, XMP and IPTC data are never published. The orientation is applied to the pixels and is not written, so the file needs no turning.
 
-The position is read from the Exif of the original with [exifr](https://github.com/MikeKovarik/exifr) and written as the Exif GPS fields with sharp, so any program that reads Exif (including exifr) reads back what the policy allows. This works for every accepted format: JPEG, PNG, WebP (from its `EXIF` chunk) and HEIC. A picture that has no position in its Exif data publishes none whatever the policy says. The policy is part of the cache key, so the same photo used in two posts with different policies is published twice, in two folders, and a change of policy gives the files new addresses.
+The position is read from the Exif of the original with [exifr](https://github.com/MikeKovarik/exifr) and written as the Exif GPS fields with sharp, so any program that reads Exif (including exifr) reads back what the policy allows. This works for JPEG, PNG, WebP (from its `EXIF` chunk) and HEIC; a GIF has no place for Exif data. For an animation the viewer file is `{name}-full.webp`, and what this section says of the viewer JPEG applies to it. A picture that has no position in its Exif data publishes none whatever the policy says. The policy is part of the cache key, so the same photo used in two posts with different policies is published twice, in two folders, and a change of policy gives the files new addresses.
 
 `coffer check` reads every published image back and fails if what it finds does not match the policy recorded in the manifest, see [Checking a finished build](checks.md).
 
@@ -109,7 +132,7 @@ The position is read from the Exif of the original with [exifr](https://github.c
 - **All images of a page but the first** have `loading="lazy"` and `decoding="async"`. The first image, which is likely to be on screen when the page opens, loads at once. "First" means the first `<img>` of the page's Markdown, whether or not coffer could process it.
 - An image inside a sentence, or inside a link, is a `<picture>` without a `<figure>`, and a title is kept as a tooltip.
 - Several images on lines of their own in one paragraph become one figure each.
-- Every image is a link to its full-size JPEG and opens in a fullscreen viewer when scripts are on: see [The image viewer](viewer.md).
+- Every image is a link to its full-size file (a JPEG, or an animated WebP for an [animation](#animations)) and opens in a fullscreen viewer when scripts are on: see [The image viewer](viewer.md).
 - Images can also be shown one at a time in a row that scrolls sideways: see [Carousels](carousels.md). Slides are lazy like any other image: only the first image of the page, which is the first slide when a page starts with a carousel, loads at once.
 - The `sizes` attribute says how wide the image is shown. The default fits the text column of the default theme; a theme with another layout sets [`images.sizes`](configuration.md#images).
 

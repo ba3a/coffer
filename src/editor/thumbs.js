@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 
 import { decodeHeic, isHeic } from '../images/decode.js';
+import { SHARP_IMAGE_FORMATS } from '../images/defaults.js';
 import { assertInside, assertSafeName } from './safe-path.js';
 
 /**
@@ -19,7 +20,7 @@ export const THUMBS_DIR = join('.cache', 'editor-thumbs');
 export const THUMB_SIZE = 240;
 
 /** Formats of sharp that the build accepts. */
-const FORMATS = new Set(['jpeg', 'png', 'webp']);
+const FORMATS = new Set(SHARP_IMAGE_FORMATS);
 
 /**
  * Resolves a deck name (a path below the post folder, `/` as separator) to a file.

@@ -144,6 +144,7 @@ images:
   viewerMaxEdge: 3200
   webpQuality: 80
   jpegQuality: 85
+  maxAnimationPixels: 200000000
   sizes: "(min-width: 44rem) 41rem, calc(100vw - 2rem)"
   carouselSizes: "(min-width: 44rem) 41rem, calc(100vw - 2rem)"
 ```
@@ -154,6 +155,7 @@ images:
 | `viewerMaxEdge` | `3200`                                          | Longest edge in pixels of the full-size JPEG kept for the viewer and for downloads (64 to 30000). Smaller images keep their size.   |
 | `webpQuality`   | `80`                                            | WebP quality of the variants, 1 to 100.                                                                                           |
 | `jpegQuality`   | `85`                                            | JPEG quality of the full-size image, 1 to 100.                                                                                    |
+| `maxAnimationPixels` | `200000000`                                | Most pixels of an [animation](images.md#animations): width x height x number of frames, a positive integer. A larger original fails the build. |
 | `sizes`         | `(min-width: 44rem) 41rem, calc(100vw - 2rem)`  | The `sizes` attribute of the pictures: how wide the image is shown at each screen width. Match it to the text column of your theme. |
 | `carouselSizes` | `(min-width: 44rem) 41rem, calc(100vw - 2rem)`  | The `sizes` attribute of the pictures in [carousels](carousels.md): how wide a slide is shown at each screen width. Match it to the width of the carousel in your theme. |
 

@@ -4,7 +4,7 @@ import sharp from 'sharp';
 
 import { PostError, parsePostSource } from '../content/posts.js';
 import { loadTagMeta } from '../content/tags.js';
-import { IMAGE_EXTENSIONS } from '../images/defaults.js';
+import { IMAGE_EXTENSIONS, SHARP_IMAGE_FORMATS } from '../images/defaults.js';
 import { decodeHeic, isHeic } from '../images/decode.js';
 import { readOriginalMetadata } from '../images/metadata.js';
 import { createPolicyResolver, findImageOverride, normalizeImageKey } from '../images/policy.js';
@@ -17,7 +17,7 @@ import { resolveVideoRules } from '../video/rules.js';
  */
 
 /** Formats of sharp that the build accepts. */
-const FORMATS = new Set(['jpeg', 'png', 'webp']);
+const FORMATS = new Set(SHARP_IMAGE_FORMATS);
 
 /** Video files that are listed but never shown as cards. */
 const VIDEO_EXTENSIONS = Object.freeze(['.mp4', '.webm']);

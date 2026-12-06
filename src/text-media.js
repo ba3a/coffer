@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, realpathSync, statSync } from 'nod
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { locateGuideImage } from './docs/guides.js';
-import { IMAGE_EXTENSIONS } from './images/defaults.js';
+import { IMAGE_EXTENSIONS, IMAGE_FORMAT_NAMES } from './images/defaults.js';
 import { ImageError, imageFileUrl, stillStandIn } from './images/pipeline.js';
 import { renderMarkdown } from './markdown/render.js';
 import { resolveVideoRules } from './video/rules.js';
@@ -100,6 +100,9 @@ export const SURFACES = Object.freeze({
  * @property {string} untitledVideo The title of a video that has none.
  * @property {(message: string) => never} fail Stops the build.
  */
+
+/** Why an animated picture of the author cannot be the poster of a video: a poster shows one picture, so the rest would be lost. */
+export const ANIMATED_POSTER = 'is animated, but the poster of a video is a still picture; use a still picture';
 
 /**
  * The path in an image address, without a query or a fragment.
@@ -233,7 +236,7 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
         file: shown,
         line,
         column,
-        message: `unsupported image format '${src}' (use JPEG, PNG, WebP or HEIC)`,
+        message: `unsupported image format '${src}' (use ${IMAGE_FORMAT_NAMES})`,
       });
       return null;
     }
@@ -353,9 +356,9 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
   /**
    * The videos of a text with their titles and previews. A poster is looked up
    * and made like a Markdown image of the text; one that does not exist fails
-   * the build. A remote video without a poster shows the preview of its host,
-   * fetched or from the cache; one that cannot be fetched is a warning, never
-   * an error. A fetched preview is published but is not an image of the author,
+   * the build, and so does an animated one. A remote video without a poster
+   * shows the preview of its host, fetched or from the cache; one that cannot be
+   * fetched is a warning, never an error. A fetched preview is published but is not an image of the author,
    * so the manifest does not list it under `images`.
    *
    * @param {readonly import('./video/types.js').VideoDirective[]} videos
@@ -382,7 +385,8 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
           report.addError({ site: site.id, file: shown, line, column, message: `poster: ${located.error}` });
         } else {
           const done = await processBodyImage({ file: located.file, src: poster, shown, line, column }, pageUrl, page);
-          if (done !== null) preview = stillStandIn(done.processed);
+          if (done?.processed.animation) report.addError({ site: site.id, file: shown, line, column, message: `poster "${poster}" ${ANIMATED_POSTER}` });
+          else if (done !== null) preview = stillStandIn(done.processed);
         }
       } else if (video.match !== null) {
         const found = await videoPreviews.preview(video.match);

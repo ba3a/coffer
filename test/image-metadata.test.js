@@ -32,6 +32,7 @@ import {
   geotaggedPhoto,
   solidImage,
 } from './helpers/images.js';
+import { ANIMATION, gifBytes } from './helpers/media.js';
 import { writeOnePostSite } from './helpers/one-post-site.js';
 
 const exampleDir = fileURLToPath(new URL('../example/', import.meta.url));
@@ -194,10 +195,31 @@ const FORMATS = [
   })),
 ];
 
+/** Extensions of formats that have no place for Exif data. */
+const WITHOUT_EXIF = ['.gif'];
+
 test('every extension the pipeline accepts has a row in the metadata test', () => {
-  const covered = new Set(FORMATS.map((format) => format.file.slice(format.file.lastIndexOf('.'))));
+  const covered = new Set([...FORMATS.map((format) => format.file.slice(format.file.lastIndexOf('.'))), ...WITHOUT_EXIF]);
   assert.deepEqual(IMAGE_EXTENSIONS.filter((extension) => !covered.has(extension)), []);
 });
+
+for (const [name, make] of Object.entries({
+  'still GIF': () => sharp({ create: { width: 8, height: 6, channels: 3, background: '#888' } }).gif().toBuffer(),
+  'animated GIF': async () => gifBytes(ANIMATION),
+})) {
+  test(`${name}: it has no position or camera, and none is published whatever the policy`, async () => {
+    await inTemp(async (root) => {
+      addFiles(root, { 'picture.gif': await make() });
+      const pipeline = createImagePipeline({ cacheDir: join(root, 'cache') });
+      const image = await pipeline.process(join(root, 'picture.gif'), { location: 'keep', camera: 'keep' });
+      const download = await pipeline.download(join(root, 'picture.gif'), { location: 'keep', camera: 'keep' });
+      assert.deepEqual([image.gps, image.camera, download.gps, download.camera], [null, null, null, null]);
+      for (const path of [join(image.dir, image.viewer.file), download.path]) {
+        assert.deepEqual(await readPublishedMetadata(readFileSync(path)), { gps: null, camera: null, cameraTags: [] }, path);
+      }
+    });
+  });
+}
 
 for (const format of FORMATS) {
   test(`${format.name}: position and camera are read from the original and follow the policy`, async () => {

@@ -323,7 +323,7 @@ test('a download that is not an image is an error that says so', async () => {
     writeFileSync(original, 'not an image');
     const pipeline = createImagePipeline({ cacheDir: join(dir, 'cache') });
     await assert.rejects(pipeline.download(original, {}), /cannot read the image/);
-    await assert.rejects(pipeline.download(join(dir, 'x.gif'), {}), /unsupported image format/);
+    await assert.rejects(pipeline.download(join(dir, 'x.bmp'), {}), /unsupported image format/);
     await assert.rejects(async () => pipeline.download(original, { location: /** @type {any} */ ('everything') }), /location must be one of/);
   });
 });

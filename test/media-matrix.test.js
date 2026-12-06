@@ -79,13 +79,6 @@ const PENDING = new Set([
   'press-kit-short/png',
   'press-kit-long/png',
 
-  'post-body/gif',
-  'post-cover/gif',
-  'home-page/gif',
-  'project-page/gif',
-  'landing-file/gif',
-  'guide/gif',
-  'readme-section/gif',
   'press-kit-short/gif',
   'press-kit-long/gif',
 
@@ -99,13 +92,6 @@ const PENDING = new Set([
   'press-kit-short/apng',
   'press-kit-long/apng',
 
-  'post-body/webp-animated',
-  'post-cover/webp-animated',
-  'home-page/webp-animated',
-  'project-page/webp-animated',
-  'landing-file/webp-animated',
-  'guide/webp-animated',
-  'readme-section/webp-animated',
   'press-kit-short/webp-animated',
   'press-kit-long/webp-animated',
 
