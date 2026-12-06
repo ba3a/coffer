@@ -3,6 +3,7 @@ import {
   publishedPosition,
   roundCoordinate,
 } from "../images/metadata.js";
+import { coarseIsoText, IsoError, readIsoText } from "./iso6709.js";
 
 /** @typedef {import('../images/metadata.js').Position} Position */
 /** @typedef {import('../images/metadata.js').PublishedPosition} PublishedPosition */
@@ -53,9 +54,6 @@ const LOCATION_KEY_PREFIX = "com.apple.quicktime.location.";
 const ISO_KEY = "com.apple.quicktime.location.ISO6709";
 const CONTAINERS = new Set(["moov", "trak", "mdia", "minf", "stbl", "udta"]);
 const TIMED_ENTRIES = new Set(["mebx", "gpmd"]);
-const ISO6709 =
-  /^([+-]\d{2}(?:\.\d+)?)([+-]\d{3}(?:\.\d+)?)([+-]\d+(?:\.\d+)?)?(CRS[A-Za-z0-9_]+)?(\/?)$/;
-
 /**
  * Reads a 32-bit field and fails with a reason when it lies outside `[pos, end)`.
  *
@@ -249,41 +247,7 @@ function indexOfNul(buf, from, to) {
 }
 
 /**
- * @param {string} text
- * @returns {{ lat: number, lon: number, latText: string, lonText: string, altitude: boolean, tail: string } | null}
- */
-function parseIso(text) {
-  const match = ISO6709.exec(text);
-  if (match === null) return null;
-  const lat = Number(match[1]);
-  const lon = Number(match[2]);
-  if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) return null;
-  return {
-    lat,
-    lon,
-    latText: match[1],
-    lonText: match[2],
-    altitude: match[3] !== undefined,
-    tail: `${match[4] ?? ""}${match[5]}`,
-  };
-}
-
-/**
- * Formats a degree value as ISO 6709, with the integer part padded to `width`.
- *
- * @param {number} value
- * @param {number} width
- * @returns {string}
- */
-function isoDegrees(value, width) {
-  const text = Math.abs(value).toFixed(COARSE_DECIMALS);
-  const integer = text.indexOf(".");
-  return `${value < 0 ? "-" : "+"}${text.padStart(text.length + width - integer, "0")}`;
-}
-
-/**
- * Patches for a coarse ISO 6709 string at `[from, to)`. The text keeps its length: the rounded
- * longitude gets trailing zero decimals, which do not change its value.
+ * Patches for a coarse ISO 6709 string at `[from, to)`. The text keeps its length.
  *
  * @param {Buffer} buf
  * @param {number} from
@@ -294,30 +258,21 @@ function isoDegrees(value, width) {
 function coarseIso(buf, from, to, what) {
   const textEnd = indexOfNul(buf, from, to);
   const text = buf.toString("latin1", from, textEnd);
-  const parsed = parseIso(text);
-  if (parsed === null)
-    throw new Mp4LocationError(`${what}: cannot read the position "${text}"`);
-  const roundedLat = roundCoordinate(parsed.lat);
-  const roundedLon = roundCoordinate(parsed.lon);
-  const unchanged = roundedLat === parsed.lat && roundedLon === parsed.lon;
-  if (unchanged && !parsed.altitude) return [];
-  // A value that does not change keeps its own text, which may be shorter than the formatted one.
-  const lat = unchanged ? parsed.latText : isoDegrees(roundedLat, 2);
-  const lon = unchanged ? parsed.lonText : isoDegrees(roundedLon, 3);
-  const room = textEnd - from - (lat.length + lon.length + parsed.tail.length);
-  if (room < 0)
-    throw new Mp4LocationError(
-      `${what}: the rounded position does not fit in the ${textEnd - from} bytes of "${text}"`,
-    );
-  // Zero decimals keep the value. Without a decimal point the rest of the region stays empty (NUL).
-  const zeros = lon.includes(".") ? "0".repeat(room) : "";
-  const text2 = `${lat}${lon}${zeros}${parsed.tail}`;
+  let rounded;
+  try {
+    rounded = coarseIsoText(text, textEnd - from);
+  } catch (error) {
+    if (error instanceof IsoError)
+      throw new Mp4LocationError(`${what}: ${error.message}`);
+    throw error;
+  }
+  if (rounded === null) return [];
   return [
     {
       offset: from,
       data: Buffer.concat([
-        Buffer.from(text2, "latin1"),
-        Buffer.alloc(textEnd - from - text2.length),
+        Buffer.from(rounded, "latin1"),
+        Buffer.alloc(textEnd - from - rounded.length),
       ]),
     },
   ];
@@ -330,12 +285,7 @@ function coarseIso(buf, from, to, what) {
  * @returns {Position | null}
  */
 function readIso(buf, from, to) {
-  const parsed = parseIso(
-    buf.toString("latin1", from, indexOfNul(buf, from, to)),
-  );
-  return parsed === null
-    ? null
-    : { latitude: parsed.lat, longitude: parsed.lon };
+  return readIsoText(buf.toString("latin1", from, indexOfNul(buf, from, to)));
 }
 
 /**
