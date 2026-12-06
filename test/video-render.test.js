@@ -61,6 +61,7 @@ test('a ::video directive leaves a placeholder and is listed with every field', 
       start: 12,
       end: null,
       poster: null,
+      loop: false,
       load: 'click',
       embedUrl: 'https://www.youtube-nocookie.com/embed/aBcD3fGh1_-?start=12',
       playUrl: 'https://www.youtube-nocookie.com/embed/aBcD3fGh1_-?start=12&autoplay=1',
@@ -250,6 +251,7 @@ test('a local video is located with locateFile and has no remote fields', async 
       start: 5,
       end: null,
       poster: 'glue.jpg',
+      loop: false,
       load: null,
       embedUrl: null,
       playUrl: null,
@@ -270,7 +272,7 @@ test('the error vectors of a ::video directive', async () => {
     ['::video', 'post.md:1:1: a video needs src="..."'],
     [
       `::video{src="${YT}" size="big"}`,
-      'post.md:1:1: a video has no attribute "size" (the attributes are src, start, end, poster, load and id)',
+      'post.md:1:1: a video has no attribute "size" (the attributes are src, start, end, poster, load, loop and id)',
     ],
     ['::video{src="https://example.org/x"}', 'post.md:1:1: "https://example.org/x" is not a video address that any rule knows'],
     [
@@ -288,6 +290,18 @@ test('the error vectors of a ::video directive', async () => {
     ],
   ];
   for (const [source, message] of vectors) assert.equal(await errorOf(source), message, source);
+});
+
+test('loop is a valueless attribute of a local video and an error on a remote one', async () => {
+  const one = async (/** @type {string} */ attributes) => (await renderMarkdown(`::video{${attributes}}
+`, LOCAL)).videos[0];
+  assert.equal((await one('src="clip.mp4" loop')).loop, true);
+  assert.equal((await one('src="clip.mp4"')).loop, false);
+  assert.equal(await errorOf(`::video{src="${YT}" loop}`), 'post.md:1:1: loop applies to a local video only');
+  assert.equal(await errorOf(`:::video{src="${YT}" loop}
+Text
+:::`), 'post.md:1:1: loop applies to a local video only');
+  assert.equal(await errorOf('::video{src="clip.mp4" loop="yes"}', LOCAL), 'post.md:1:1: loop takes no value; write {loop}');
 });
 
 test('more errors of a ::video directive', async () => {
@@ -321,8 +335,8 @@ test('more errors of a ::video directive', async () => {
 test('the checks of a video run in the order of the specification', async () => {
   const cases = [
     // V2 in source order, before V1.
-    ['::video{size="big" colour="red"}', 'post.md:1:1: a video has no attribute "size" (the attributes are src, start, end, poster, load and id)'],
-    ['::video{.wide src="x.mp4"}', 'post.md:1:1: a video has no attribute "class" (the attributes are src, start, end, poster, load and id)'],
+    ['::video{size="big" colour="red"}', 'post.md:1:1: a video has no attribute "size" (the attributes are src, start, end, poster, load, loop and id)'],
+    ['::video{.wide src="x.mp4"}', 'post.md:1:1: a video has no attribute "class" (the attributes are src, start, end, poster, load, loop and id)'],
     // V1 before V7.
     ['::video{load="auto"}', 'post.md:1:1: a video needs src="..."'],
     // V3 before V7.
@@ -412,6 +426,7 @@ test('auto-embed: of the three paragraphs of 3.3 only the lone address becomes a
       start: null,
       end: null,
       poster: null,
+      loop: false,
       load: 'click',
       embedUrl: 'https://www.youtube-nocookie.com/embed/aBcD3fGh1_-',
       playUrl: 'https://www.youtube-nocookie.com/embed/aBcD3fGh1_-?autoplay=1',
@@ -554,6 +569,7 @@ test('chapters: the :::video container of the main vector of 15.6', async () => 
       start: 12,
       end: null,
       poster: null,
+      loop: false,
       load: 'click',
       embedUrl: 'https://www.youtube-nocookie.com/embed/aBcD3fGh1_-?start=12',
       playUrl: 'https://www.youtube-nocookie.com/embed/aBcD3fGh1_-?start=12&autoplay=1',
@@ -722,7 +738,7 @@ test('chapters: V16 uses the start and end that remain after W1 and W2', async (
 test('chapters: the checks run in the order of the specification', async () => {
   const cases = [
     // V2 for a container, before the chapters.
-    [`:::video{src="${YT}" size="big"}\nText\n:::`, 'post.md:1:1: a video has no attribute "size" (the attributes are src, start, end, poster, load and id)'],
+    [`:::video{src="${YT}" size="big"}\nText\n:::`, 'post.md:1:1: a video has no attribute "size" (the attributes are src, start, end, poster, load, loop and id)'],
     // V12 before V13.
     [`:::video{src="${YT}" start="20" end="10"}\nText\n:::`, 'post.md:1:1: end must be later than start'],
     // V14, V15 and V16 item by item.
@@ -850,7 +866,7 @@ test('seek links: V11 for at, and V16 at the end of what plays', async () => {
 test('seek links: the checks run in the order of the specification', async () => {
   const cases = [
     // Every video before any seek link, whatever comes first in the text.
-    [`:t[1:00]\n\n::video{src="${YT}" size="big"}`, 'post.md:3:1: a video has no attribute "size" (the attributes are src, start, end, poster, load and id)'],
+    [`:t[1:00]\n\n::video{src="${YT}" size="big"}`, 'post.md:3:1: a video has no attribute "size" (the attributes are src, start, end, poster, load, loop and id)'],
     // S2 before S1.
     [`${YT}\n\n:t[soon]{size="big"}`, 'post.md:3:1: a seek link has no attribute "size" (the attributes are at and video)'],
     // S3 before V11.

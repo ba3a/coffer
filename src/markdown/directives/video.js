@@ -57,7 +57,7 @@ const LINK_TYPES = new Set(['link', 'linkReference', 'footnoteReference']);
 export const VIDEO_PLACEHOLDER_ATTRIBUTE = 'data-coffer-video';
 
 /** The attributes a video may have. */
-const ATTRIBUTES = new Set(['src', 'start', 'end', 'poster', 'load', 'id']);
+const ATTRIBUTES = new Set(['src', 'start', 'end', 'poster', 'load', 'loop', 'id']);
 
 /** A scheme at the start of an address, such as `ftp:` or `data:`. */
 const SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/;
@@ -490,7 +490,7 @@ export function remarkVideos({ source, video: settings, idPrefix, onFound }) {
       // V2
       for (const name of Object.keys(attributes)) {
         if (!ATTRIBUTES.has(name)) {
-          throw fail(`a video has no attribute "${name}" (the attributes are src, start, end, poster, load and id)`);
+          throw fail(`a video has no attribute "${name}" (the attributes are src, start, end, poster, load, loop and id)`);
         }
       }
       /** @param {string} name */
@@ -522,6 +522,12 @@ export function remarkVideos({ source, video: settings, idPrefix, onFound }) {
         if (typeof url === 'object') throw fail(url.error);
         file = { url, type };
       }
+
+      // loop: a valueless attribute, for a local video only
+      const loopValue = attribute('loop');
+      if (loopValue !== null && loopValue !== '') throw fail('loop takes no value; write {loop}');
+      const loop = loopValue !== null;
+      if (loop && file === null) throw fail('loop applies to a local video only');
 
       // V7, V8
       const load = attribute('load');
@@ -599,6 +605,7 @@ export function remarkVideos({ source, video: settings, idPrefix, onFound }) {
         start,
         end,
         poster: attribute('poster'),
+        loop,
         load: match === null ? null : (/** @type {'click' | 'iframe' | null} */ (load) ?? settings.load),
         embedUrl: match === null ? null : embedUrl(match, { start, end, autoplay: false }),
         playUrl: match === null ? null : embedUrl(match, { start, end, autoplay: true }),

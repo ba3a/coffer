@@ -219,7 +219,7 @@ function localLines({ video, title, titleShown, preview, labels }) {
   const poster = preview ? ` poster="${esc(preview.src)}"` : '';
   return [
     `<figure class="video" id="${esc(video.htmlId)}" data-video="file">`,
-    `<video controls preload="metadata"${poster}>` +
+    `<video ${video.loop ? 'muted loop playsinline data-video-loop ' : ''}controls preload="metadata"${poster}>` +
       `<source src="${esc(file.url + fragment(video.start, video.end))}" type="${esc(file.type)}">` +
       `<a href="${esc(file.url)}">${esc(labels.download)}</a></video>`,
     titleShown ? `<figcaption><span class="video-title">${esc(title)}</span></figcaption>` : null,

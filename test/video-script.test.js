@@ -132,7 +132,7 @@ const PLAY = 'https://www.youtube-nocookie.com/embed/aBcD3fGh1_-?start=12&autopl
 const PLAY_65 = 'https://www.youtube-nocookie.com/embed/aBcD3fGh1_-?start=65&autoplay=1';
 
 /** A page with the figures of vectors A, C and E of section 15.7, a seek link to each and a figure as a feed has it. */
-function page() {
+function page(reducedMotion = false) {
   const preview = el('a', { class: 'video-preview', href: 'https://www.youtube.com/watch?v=aBcD3fGh1_-&t=12s' }, [
     el('img', {}),
     el('span', { class: 'video-play' }),
@@ -162,6 +162,8 @@ function page() {
   }, [el('div', { class: 'video-frame' }, [existing]), el('figcaption', {})]);
 
   const video = el('video', {});
+  const loop = el('video', { 'data-video-loop': '', muted: '', loop: '' });
+  const loopFigure = el('figure', { class: 'video', id: 'video-loop', 'data-video': 'file' }, [loop]);
   const file = el('figure', { class: 'video', id: 'video-glue', 'data-video': 'file' }, [video]);
 
   const feedPreview = el('a', { class: 'video-preview', href: 'https://vimeo.com/1' }, [el('span', { class: 'video-play' })]);
@@ -181,12 +183,25 @@ function page() {
   const seekMissing = seekLink('video-gone', '7', 'https://example.org/');
   const paragraph = el('p', {}, [seekVimeo, seekFile, seekMissing]);
 
-  const body = el('main', {}, [click, iframe, file, feed, paragraph]);
+  const body = el('main', {}, [click, iframe, file, loopFigure, feed, paragraph]);
 
   /** @type {((event: any) => void)[]} */
   const listeners = [];
   const document = {
     createElement: (/** @type {string} */ tag) => new FakeElement(tag),
+    querySelectorAll: (/** @type {string} */ selector) => {
+      /** @type {FakeElement[]} */
+      const found = [];
+      /** @param {FakeElement} at */
+      const walk = (at) => {
+        for (const child of at.children) {
+          if (matches(child, selector)) found.push(child);
+          walk(child);
+        }
+      };
+      walk(body);
+      return found;
+    },
     getElementById: (/** @type {string} */ id) => {
       /** @param {FakeElement} at @returns {FakeElement | null} */
       const find = (at) => {
@@ -204,7 +219,12 @@ function page() {
       listeners.push(listener);
     },
   };
-  vm.runInNewContext(source, { document });
+  const asked = /** @type {string[]} */ ([]);
+  const matchMedia = (/** @type {string} */ query) => {
+    asked.push(query);
+    return { matches: reducedMotion };
+  };
+  vm.runInNewContext(source, { document, matchMedia });
 
   /**
    * A click as the browser delivers it, for the mouse and for Enter on a link.
@@ -231,7 +251,7 @@ function page() {
     return event;
   };
 
-  return { click, preview, chapter, iframe, existing, file, video, feed, feedPreview, seekVimeo, seekFile, seekMissing, dispatch };
+  return { asked, loop, click, preview, chapter, iframe, existing, file, video, feed, feedPreview, seekVimeo, seekFile, seekMissing, dispatch };
 }
 
 /** @param {FakeElement} iframe */
@@ -351,4 +371,28 @@ test('clicks elsewhere are ignored', () => {
   const run = page();
   assert.equal(run.dispatch(el('a', { href: '/elsewhere' })).defaultPrevented, false);
   assert.equal(run.dispatch(/** @type {any} */ ({})).defaultPrevented, false, 'a target that is not an element');
+});
+
+test('a looping local video starts on load, and only that one', () => {
+  const run = page();
+  assert.deepEqual(run.asked, ['(prefers-reduced-motion: reduce)']);
+  assert.equal(run.loop.plays, 1);
+  assert.equal(run.video.plays, 0, 'a video without loop waits for the visitor');
+});
+
+test('a looping local video does not start when the visitor asks for reduced motion', () => {
+  const run = page(true);
+  assert.deepEqual(run.asked, ['(prefers-reduced-motion: reduce)']);
+  assert.equal(run.loop.plays, 0);
+});
+
+test('without matchMedia nothing starts', () => {
+  const source2 = source;
+  const loop = new FakeElement('video', { 'data-video-loop': '' });
+  const document = {
+    querySelectorAll: () => [loop],
+    addEventListener() {},
+  };
+  vm.runInNewContext(source2, { document });
+  assert.equal(loop.plays, 0);
 });

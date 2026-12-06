@@ -15,7 +15,12 @@
    so the keyboard takes the same path. A click with another button or with a
    modifier key keeps its usual meaning, such as opening a new tab.
 
-   It loads nothing by itself, starts nothing on page load and never animates. */
+   - a local video written with `loop` (data-video-loop, muted, no autoplay
+     attribute) starts on page load, but only when the visitor has not asked
+     for reduced motion (prefers-reduced-motion). Without this script, or with
+     that preference, it waits for the play button.
+
+   It loads nothing by itself and starts nothing else on page load. */
 (function () {
   'use strict';
 
@@ -95,6 +100,18 @@
     // 'instant' keeps the jump from animating even where a style sheet asks for smooth scrolling.
     figure.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   }
+
+  /** Starts the looping local videos, unless the visitor asks for reduced motion. */
+  function startLoops() {
+    if (typeof matchMedia !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var videos = document.querySelectorAll('video[data-video-loop]');
+    for (var i = 0; i < videos.length; i++) {
+      var started = videos[i].play();
+      // A browser may refuse to play; the video then waits for the play button.
+      if (started && typeof started.catch === 'function') started.catch(function () {});
+    }
+  }
+  startLoops();
 
   document.addEventListener('click', function (event) {
     if (event.defaultPrevented || event.button !== 0) return;

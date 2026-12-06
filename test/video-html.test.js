@@ -37,6 +37,7 @@ function remote(src, fields = {}) {
     file: null,
     title: null,
     poster: null,
+    loop: false,
     load: 'click',
     chapters: [],
     line: 1,
@@ -71,6 +72,7 @@ function local(fields = {}) {
     start: null,
     end: null,
     poster: null,
+    loop: false,
     load: null,
     embedUrl: null,
     playUrl: null,
@@ -348,6 +350,19 @@ test('a local video without a title, poster or time', () => {
       '</figure>',
     ]),
   );
+});
+
+test('a looping local video is muted, loops, plays inline, has controls and never autoplays', () => {
+  const html = render(local({ loop: true }));
+  assert.match(html, /<video muted loop playsinline data-video-loop controls preload="metadata">/);
+  assert.doesNotMatch(html, /autoplay/);
+  assert.doesNotMatch(render(local()), /muted|loop|playsinline|data-video-loop/);
+});
+
+test('a looping local video in a feed keeps the playback attributes and drops the data attribute', () => {
+  const html = render(local({ loop: true }), { feed: true });
+  assert.match(html, /<video muted loop playsinline controls preload="metadata">/);
+  assert.doesNotMatch(html, /data-|autoplay/);
 });
 
 test('the fragment of a local video carries its start and end', () => {

@@ -43,6 +43,7 @@ The text in square brackets is the title. It is optional and read as plain text:
 | `end` | no | A timecode at which the video stops. It replaces a stop time in the address. It must be later than the start. |
 | `poster` | no | A still image beside the post, processed like a Markdown image. An animated one fails the build. It replaces the preview of the host, so the build makes no request for the video. |
 | `load` | no | `click` or `iframe`: how this video loads (see [Loading](#loading-click-or-iframe)). It overrides the site's `video.load`. Not allowed on a local video. |
+| `loop` | no | A valueless attribute (`{src="clip.mp4" loop}`) for a [local video](#local-videos) only. On a remote video it is an error. |
 | `id` | no | A name for links to times (`video="..."`) and for the HTML `id`. It starts with a lower-case letter and holds only lower-case letters, digits and `-`, and it is unique in the text. |
 
 No other attribute is allowed. A `src` that starts with `/` or `//`, or with another scheme (`ftp:`, `data:`), is an error.
@@ -193,6 +194,7 @@ A video file beside the post is written with its file name, found like a Markdow
 - The file must be `.mp4` or `.webm`, in any capitalisation.
 - It is copied unchanged into the folder of the post's page. Its published name is made from the original's: the stem (the name without its extension) is lower-cased, each run of characters other than `a` to `z` and `0` to `9` becomes one `-`, leading and trailing `-` are removed, and the lower-cased extension is added. `Glue Up.MP4` becomes `glue-up.mp4`. A stem with no `a`–`z` or `0`–`9` characters, such as that of `Склейка.mp4`, gives `video.mp4`. A file used twice is copied once; two different files that would get the same name fail the build and name both.
 - The page shows it in `<video controls preload="metadata">`, with the `poster` as the picture before it plays and a download link for browsers that cannot play it. `start` and `end` become a media fragment of the address (`glue-up.mp4#t=5`).
+- With `loop`, the page writes `<video muted loop playsinline controls ...>` with a data attribute and no `autoplay` attribute. The video script starts it when the page loads, only if the visitor has not asked for reduced motion (`prefers-reduced-motion`). Without the script, or with that preference, the video waits for the play button. Feeds keep `muted loop playsinline controls` and drop the data attribute. Other motion on the page, such as trailers, is not changed.
 - The `poster` is a still picture. An animated GIF or WebP fails the build.
 - coffer does not convert videos or take pictures from them. Without a `poster`, the browser shows what it shows for the file.
 - The file is published as it is, so the [location and camera metadata policy](location-policy.md), which covers pictures, does not touch it. Remove location data from the file yourself.
@@ -272,13 +274,15 @@ content/journal/plane/index.md:12:1: "https://example.org/x" is not a video addr
 | Message | Cause |
 | --- | --- |
 | `a video needs src="..."` | No `src`. |
-| `a video has no attribute "{name}" (the attributes are src, start, end, poster, load and id)` | An unknown attribute. |
+| `a video has no attribute "{name}" (the attributes are src, start, end, poster, load, loop and id)` | An unknown attribute. |
 | `src="{src}" is not allowed: a video is an http(s) address or a file beside the post` | A `src` starting with `/`, `//` or another scheme. |
 | `"{src}" is not a video address that any rule knows` | An address that no rule recognises. |
 | `a local video must be an .mp4 or .webm file: "{src}"` | Another file type. |
 | `local video "{src}" does not exist` | No such file beside the post, or a file name in a text that is not a post. |
 | `load must be "click" or "iframe"` | Another value of `load`. |
 | `load does not apply to a local video` | `load` on a local video. |
+| `loop applies to a local video only` | `loop` on a remote video. |
+| `loop takes no value; write {loop}` | `loop="..."` with a value. |
 | `id must start with a lower-case letter and hold only lower-case letters, digits and "-"` | An invalid `id`. |
 | `two videos have the id "{id}"` | The same `id` twice in one text. |
 | `{attr}="{value}" is not a timecode (write 83, 1:23, 1:02:03 or 1m23s)` | A `start`, `end` or `at` that is not a timecode. |

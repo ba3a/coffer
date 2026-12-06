@@ -64,7 +64,7 @@ function input(src) {
   if (!match) throw new Error('no rule');
   const video = /** @type {any} */ ({
     index: 0, source: 'link', id: null, htmlId: 'video-1', src, provider: match.provider, providerName: match.providerName,
-    match, file: null, title: null, poster: null, load: 'click', chapters: [], line: 1, column: 1,
+    match, file: null, title: null, poster: null, loop: false, load: 'click', chapters: [], line: 1, column: 1,
     start: null, end: null,
     embedUrl: embedUrl(match, { start: null, end: null, autoplay: false }),
     playUrl: embedUrl(match, { start: null, end: null, autoplay: true }),

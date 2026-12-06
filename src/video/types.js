@@ -41,6 +41,7 @@
  * @property {number | null} start Effective start: attribute, else URL; 0 becomes null; null when the provider cannot start.
  * @property {number | null} end Effective end: attribute, else URL; null when the provider cannot stop.
  * @property {string | null} poster As written.
+ * @property {boolean} loop Whether `loop` is set; only a local video can have it.
  * @property {'click' | 'iframe' | null} load Effective; null for a file.
  * @property {string | null} embedUrl `embedUrl(match, { start, end, autoplay: false })`; null for a file.
  * @property {string | null} playUrl `embedUrl(match, { start, end, autoplay: true })`; null for a file.
