@@ -10,6 +10,7 @@ import { loadConfig } from '../src/config.js';
 import { embedOf, registerProjectKind, unregisterProjectKind } from '../src/content/project-kinds.js';
 import { projectStyle } from '../src/content/project-style.js';
 import { TINY_PNG } from './helpers/images.js';
+import { mp4Bytes, webmBytes } from './helpers/media.js';
 
 const NOW = new Date('2026-06-01T12:00:00Z');
 
@@ -33,7 +34,8 @@ const POST = '---\ntitle: A post\ndate: 2026-01-10\n---\n\nText.\n';
 const MINIMAL = 'name: Tumble\npitch: Falling joints.\nkind: game\nstatus: in-development\ncard: card.png\n';
 
 /** A made-up video and font: they are copied, never read, so their bytes can be anything. */
-const VIDEO = Buffer.from('not really an mp4, but copied as it is');
+const VIDEO = mp4Bytes('trailer');
+const WEBM_VIDEO = webmBytes('trailer');
 const FONT = Buffer.from('not really a font, but copied as it is');
 
 /**
@@ -417,8 +419,39 @@ test('a local trailer is a video with controls, muted and looping, never autopla
   );
 });
 
+test('a trailer that is a Git LFS pointer or has the wrong content fails the build, naming the file', async () => {
+  const pointer = 'version https://git-lfs.github.com/spec/v1\noid sha256:' + 'c'.repeat(64) + '\nsize 9\n';
+  /** @type {[string, string | Buffer, RegExp][]} */
+  const cases = [
+    ['clip.mp4', pointer, /clip\.mp4: the local video ".*clip\.mp4" is a Git LFS pointer/],
+    ['clip.mp4', 'not a video at all', /clip\.mp4: the local video ".*clip\.mp4" is not an MP4 file/],
+    ['clip.webm', VIDEO, /clip\.webm: the local video ".*clip\.webm" is not a WebM file/],
+  ];
+  for (const [name, content, message] of cases) {
+    await inSite(game(MINIMAL + 'trailer: ' + name + '\n', { [name]: content }), async (root) => {
+      await assert.rejects(build(root), message);
+    });
+  }
+});
+
+test('a text video and the trailer of one page share the registry of published names and fail on a collision', async () => {
+  const other = mp4Bytes('other');
+  // The page text shows `trailer.mp4`; the trailer is another file that is published under the same name.
+  await inSite(
+    game(`${MINIMAL}trailer: media/final.mp4\n`, { 'media/final.mp4': VIDEO, 'trailer.mp4': other }, '::video{src="trailer.mp4"}\n'),
+    async (root) => {
+      await assert.rejects(build(root), /"[^"]*(?:trailer|final)\.mp4" and "[^"]*(?:trailer|final)\.mp4" would both be published as \/made\/tumble\/trailer\.mp4/);
+    },
+  );
+  // The same file shown by the text and used as the trailer is published once.
+  await inSite(game(`${MINIMAL}trailer: trailer.mp4\n`, { 'trailer.mp4': VIDEO }, '::video{src="trailer.mp4"}\n'), async (root) => {
+    await build(root);
+    assert.deepEqual(readFileSync(join(root, 'out', 'demo', 'made', 'tumble', 'trailer.mp4')), VIDEO);
+  });
+});
+
 test('a webm trailer works the same, without a poster', async () => {
-  await inSite(game(`${MINIMAL}trailer: clip.WEBM\n`, { 'clip.WEBM': VIDEO }), async (root) => {
+  await inSite(game(`${MINIMAL}trailer: clip.WEBM\n`, { 'clip.WEBM': WEBM_VIDEO }), async (root) => {
     await build(root);
     const html = pageHtml(root, '/made/tumble/');
     assert.match(html, /<video controls muted loop playsinline preload="metadata" aria-label="Trailer of Tumble">/);

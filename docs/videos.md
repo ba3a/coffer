@@ -196,7 +196,9 @@ A video file beside the post is written with its file name, found like a Markdow
 - The `poster` is a still picture. An animated GIF or WebP fails the build.
 - coffer does not convert videos or take pictures from them. Without a `poster`, the browser shows what it shows for the file.
 - The file is published as it is, so the [location and camera metadata policy](location-policy.md), which covers pictures, does not touch it. Remove location data from the file yourself.
-- Local videos exist only in posts. On the home page, a project page, a guide, a README section or a press kit description, a file name is an error: there, use a remote video.
+- Local videos work in every text: posts, the home page, project pages, landing files, guides, README sections and press kit descriptions. The file is found like an image of the same text: beside the content file, or, for a guide, a README section or a landing file, beside the file in the fetched docs source. A path in a docs source cannot lead out of the repository, not even by a symbolic link. The file is published into the folder of the page that shows it: a README section and a press kit description into the folder of the project page, a guide into the folder of its own page. The names follow the rules above, and the names of one page folder are shared by all texts of that page and by the trailer of a project. Two different files with the same name fail the build.
+- The content must be that of the extension: an MP4 file starts with an `ftyp` box, a WebM file with an EBML header. A Git LFS pointer file (a small text that stands in for the video) fails the build with a message that says so; fetch the real file (`git lfs pull`) first. The error `local video "{src}" does not exist` is only for a file that is not there. Any other refusal names its reason, with the file, line and column.
+- A `poster` is looked up in the same way as an image of the text.
 
 With a [`media` block](media.md), `.mp4` and `.webm` files are originals by default, so they stay out of git like photos.
 
@@ -213,7 +215,7 @@ A page that has at least one video loads `/assets/video.js` with `defer`. The sc
 ## Where videos appear
 
 - **Posts** show the figure in the text.
-- **Other texts** (the home page, project pages, guides, README sections and press kit descriptions) show remote videos the same way and load the script; their warnings name their file.
+- **Other texts** (the home page, project pages, guides, README sections and press kit descriptions) show remote and local videos the same way and load the script; their warnings name their file.
 - **List pages that show whole posts** (a blog with `index: full`) show each video with the preview of the post page; its ids start with the post's slug.
 - **Feeds** hold the figure in click mode, without the `data-` attributes and with absolute addresses, so a feed reader shows the preview as a link to the host (see [Feeds](feeds.md)). Seek links in the text keep their `data-video-seek`, `data-video-target` and, for a remote video, `data-video-play` attributes; feed readers ignore them, and the link leads to the time on the host or in the file.
 - **Summaries** (the description of a page, the feed summary and the share summary) leave videos out.

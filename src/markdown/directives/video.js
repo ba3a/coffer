@@ -71,7 +71,7 @@ const LOCAL_TYPES = { '.mp4': 'video/mp4', '.webm': 'video/webm' };
  * @typedef {object} VideoOptions
  * @property {readonly import('../../video/rules.js').VideoRule[]} rules The rules that recognise remote videos, resolved (see `resolveVideoRules`).
  * @property {'click' | 'iframe'} load How remote videos load unless a video says otherwise.
- * @property {(src: string) => string | null} locateFile The site-relative URL at which the build publishes a local video, or null when the file does not exist.
+ * @property {(src: string) => string | { error: string } | null} locateFile The site-relative URL at which the build publishes a local video; null when the file does not exist; `{ error }` when the file is refused, with the reason, which is reported with the position of the video.
  */
 
 /**
@@ -87,7 +87,7 @@ export const CHAPTER_TITLES = new WeakMap();
 export const DEFAULT_VIDEO_OPTIONS = Object.freeze({
   rules: DEFAULT_VIDEO_RULES,
   load: /** @type {'click' | 'iframe'} */ ('click'),
-  locateFile: (/** @type {string} */ _src) => /** @type {string | null} */ (null),
+  locateFile: (/** @type {string} */ _src) => /** @type {string | { error: string } | null} */ (null),
 });
 
 /**
@@ -519,6 +519,7 @@ export function remarkVideos({ source, video: settings, idPrefix, onFound }) {
         if (type === undefined) throw fail(`a local video must be an .mp4 or .webm file: "${src}"`);
         const url = settings.locateFile(src);
         if (url === null) throw fail(`local video "${src}" does not exist`);
+        if (typeof url === 'object') throw fail(url.error);
         file = { url, type };
       }
 

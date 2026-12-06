@@ -10,11 +10,14 @@ import { loadConfig } from '../src/config.js';
 import { MarkdownError } from '../src/markdown/render.js';
 import { ReportError } from '../src/report.js';
 import { solidImage } from './helpers/images.js';
+import { mp4Bytes, webmBytes } from './helpers/media.js';
 
 const NOW = new Date('2026-06-01T12:00:00Z');
 
-/** Bytes that are not valid UTF-8, so a copy that decodes them would change them. */
-const CLIP = Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0xff, 0xfe, 0x80, 0x0a, 0x0d]);
+/** A valid MP4 file whose media data are not valid UTF-8, so a copy that decodes them would change them. */
+const CLIP = mp4Bytes('clip');
+/** The same for WebM. */
+const WEBM_CLIP = webmBytes('clip');
 
 /**
  * Writes a tree of files, runs `body` with its root, and removes the tree.
@@ -110,11 +113,11 @@ test('a local video of a single-file post is resolved beside the Markdown file a
     {
       'coffer.yaml': CONFIG,
       'notes/clip.md': post('::video{src="clips/__My  Clip (2).WebM"}'),
-      'notes/clips/__My  Clip (2).WebM': CLIP,
+      'notes/clips/__My  Clip (2).WebM': WEBM_CLIP,
     },
     async (root) => {
       const [result] = await build(root);
-      assert.deepEqual(readFileSync(join(result.outDir, 'log', 'clip', 'my-clip-2.webm')), CLIP);
+      assert.deepEqual(readFileSync(join(result.outDir, 'log', 'clip', 'my-clip-2.webm')), WEBM_CLIP);
     },
   );
 });
@@ -158,7 +161,8 @@ test('two local videos of a post with the same published name fail the build, na
     },
     async (root) => {
       await assert.rejects(build(root), (error) => {
-        assert.ok(error instanceof BuildError);
+        assert.ok(error instanceof MarkdownError, String(error));
+        assert.match(error.message, /index\.md:\d+:1: /);
         assert.match(error.message, /notes\/glue\/Glue Up\.mp4/);
         assert.match(error.message, /notes\/glue\/glue-up\.mp4/);
         assert.match(error.message, /\/log\/glue\/glue-up\.mp4/);
@@ -1019,27 +1023,43 @@ test('a preview that cannot be fetched for the home page is a warning with the h
   });
 });
 
-test('a local video in a project page fails with V6, even when the file exists', async () => {
+test('a local video in a project page is published beside the page, unchanged', async () => {
   await inTree(
     textsSite('Intro.\n\n::video{src="clip.mp4"}\n', { 'content/projects/lathe/clip.mp4': CLIP }),
     async (root) => {
-      await assert.rejects(build(root), (error) => {
-        assert.ok(error instanceof MarkdownError);
-        assert.match(error.message, /lathe[\\/]index\.md:3:1: local video "clip\.mp4" does not exist$/);
-        return true;
-      });
+      const [result] = await build(root);
+      assert.deepEqual(readFileSync(join(result.outDir, 'made', 'lathe', 'clip.mp4')), CLIP);
+      assert.match(outputPage(result.outDir, 'made/lathe'), /<source src="\/made\/lathe\/clip\.mp4" type="video\/mp4">/);
     },
   );
 });
 
-test('a local video on the home page fails with V6', async () => {
+test('a local video on the home page is published beside the page, unchanged', async () => {
   await inTree(textsSite('The page text.\n', { 'content/clip.mp4': CLIP }, '::video{src="clip.mp4"}'), async (root) => {
-    await assert.rejects(build(root), (error) => {
-      assert.ok(error instanceof MarkdownError);
-      assert.match(error.message, /home\.md:5:1: local video "clip\.mp4" does not exist$/);
-      return true;
-    });
+    const [result] = await build(root);
+    assert.deepEqual(readFileSync(join(result.outDir, 'clip.mp4')), CLIP);
   });
+});
+
+test('an LFS pointer, wrong content and a missing file each fail with their own message', async () => {
+  const pointer = 'version https://git-lfs.github.com/spec/v1\noid sha256:' + 'a'.repeat(64) + '\nsize 12345\n';
+  /** @type {[string, string | Buffer | null, RegExp][]} */
+  const cases = [
+    ['lfs.mp4', pointer, /home\.md:5:1: the local video "content\/lfs\.mp4" is a Git LFS pointer/],
+    ['text.mp4', 'plain text, not a video', /home\.md:5:1: the local video "content\/text\.mp4" is not an MP4 file/],
+    ['webm.mp4', WEBM_CLIP, /home\.md:5:1: the local video "content\/webm\.mp4" is not an MP4 file/],
+    ['mp4.webm', CLIP, /home\.md:5:1: the local video "content\/mp4\.webm" is not a WebM file/],
+    ['gone.mp4', null, /home\.md:5:1: local video "gone\.mp4" does not exist$/],
+  ];
+  for (const [name, content, message] of cases) {
+    await inTree(textsSite('The page text.\n', content === null ? {} : { ['content/' + name]: content }, '::video{src="' + name + '"}'), async (root) => {
+      await assert.rejects(build(root), (error) => {
+        assert.ok(error instanceof MarkdownError, String(error));
+        assert.match(error.message, message);
+        return true;
+      });
+    });
+  }
 });
 
 test('a missing poster in a project page fails the build with its position', async () => {
@@ -1073,18 +1093,33 @@ test('a guide shows its videos with a poster from the repository, reports their 
   );
 });
 
-test('a local video in a guide fails with V6', async () => {
+test('a local video in a guide is published in the folder of the guide, unchanged', async () => {
   await inTree(
     textsSite('The page text.\n', { 'tool/docs/start.md': '# Start\n\n::video{src="clip.mp4"}\n', 'tool/docs/clip.mp4': CLIP }),
     async (root) => {
-      await assert.rejects(build(root), (error) => {
-        assert.ok(error instanceof ReportError, String(error));
-        assert.equal(error.errors.length, 1, error.errors.join('\n'));
-        assert.match(error.errors[0], /docs\/start\.md:3:1 local video "clip\.mp4" does not exist$/);
-        return true;
-      });
+      const [result] = await build(root);
+      assert.deepEqual(readFileSync(join(result.outDir, 'made', 'lathe', 'docs', 'start', 'clip.mp4')), CLIP);
     },
   );
+});
+
+test('a local video of a guide cannot lead out of the repository, and an LFS pointer is named', async () => {
+  const pointer = 'version https://git-lfs.github.com/spec/v1\noid sha256:' + 'b'.repeat(64) + '\nsize 9\n';
+  /** @type {[string, Record<string, string | Buffer>, RegExp][]} */
+  const cases = [
+    ['../../../outside.mp4', {}, /docs\/start\.md:3:1 video '\.\.\/\.\.\/\.\.\/outside\.mp4' cannot be used: it leads out of the repository/],
+    ['lfs.mp4', { 'tool/docs/lfs.mp4': pointer }, /docs\/start\.md:3:1 the local video ".*lfs\.mp4" is a Git LFS pointer/],
+    ['fake.webm', { 'tool/docs/fake.webm': CLIP }, /docs\/start\.md:3:1 the local video ".*fake\.webm" is not a WebM file/],
+  ];
+  for (const [src, extra, message] of cases) {
+    await inTree(textsSite('The page text.\n', { 'tool/docs/start.md': '# Start\n\n::video{src="' + src + '"}\n', ...extra }), async (root) => {
+      await assert.rejects(build(root), (error) => {
+        assert.ok(error instanceof ReportError, String(error));
+        assert.match(error.errors.join('\n'), message);
+        return true;
+      });
+    });
+  }
 });
 
 test('a README section on a project page shows its video and the page loads the video script', async () => {

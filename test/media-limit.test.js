@@ -147,7 +147,7 @@ test('an image variant over the limit fails the build with its file, size and li
 test('a trailer over the limit fails the build with its file, size and limit', async () => {
   const message = await failureOf(withGame('trailer: trailer.mp4\n', { 'trailer.mp4': mp4Bytes('t'.repeat(LIMIT * 2)) }));
   assert.match(message, /content\/projects\/tumble\/trailer\.mp4/);
-  assert.match(message, /project file for trailer \(published as \/made\/tumble\/trailer\.mp4\)/);
+  assert.match(message, /\(trailer\): the local video ".*trailer\.mp4" \(published as \/made\/tumble\/trailer\.mp4\)/);
   assert.match(message, OVER);
 });
 

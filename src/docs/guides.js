@@ -685,19 +685,48 @@ export function resolveGuideLinks(pages, { root, repo, github, ref, urlOf, index
  * @returns {{ file: string } | { error: string } | null} Null for a remote image, which stays as it is.
  */
 export function locateGuideImage(root, pageRel, src) {
+  const found = locateGuideFile(root, pageRel, src, 'image');
+  if (found === null || 'error' in found) return found;
+  const path = decodeSafe(src.split(/[?#]/)[0] ?? src);
+  const extension = posix.extname(path.replace(/\/+$/, '')).toLowerCase();
+  if (extension === '.svg') {
+    return { error: `image '${path}' is an SVG, which a guide cannot publish; convert it to PNG, WebP or JPEG` };
+  }
+  if (!IMAGE_EXTENSIONS.includes(extension)) {
+    return { error: `unsupported image format '${path}' (use ${IMAGE_EXTENSIONS.join(', ')})` };
+  }
+  return found;
+}
+
+/**
+ * Finds a file of a repository that a text names, with any extension: the
+ * lookup that images and local videos share. The path is read as in
+ * {@link locateGuideImage} and goes through `resolveInside`, so it cannot lead
+ * out of the repository, not even by a symbolic link.
+ *
+ * @param {string} root
+ * @param {string} pageRel Path of the page that holds the address, from the root, with `/`.
+ * @param {string} src The address as written.
+ * @param {string} [what] What the file is, for messages: `image` or `video`. A missing file gives a message that starts `missing ${what} '`.
+ * @returns {{ file: string } | { error: string } | null} Null for a remote address, which stays as it is.
+ */
+export function locateGuideFile(root, pageRel, src, what = 'image') {
   const scheme = schemeOf(src);
   if (scheme !== null) {
-    return ALLOWED_SCHEMES.has(scheme) && scheme !== 'mailto' ? null : { error: `refused image '${src.length > 80 ? `${src.slice(0, 80)}...` : src}': a guide can show pictures from http: or https: addresses or from files of the repository, not ${scheme}:` };
+    return ALLOWED_SCHEMES.has(scheme) && scheme !== 'mailto' ? null : { error: `refused ${what} '${src.length > 80 ? `${src.slice(0, 80)}...` : src}': a guide can show pictures from http: or https: addresses or from files of the repository, not ${scheme}:` };
   }
   if (compact(src).startsWith('//')) return null;
   const cut = src.search(/[?#]/);
   const path = decodeSafe(cut < 0 ? src : src.slice(0, cut));
-  if (path === '') return { error: `missing image '${src}'` };
+  if (path === '') return { error: `missing ${what} '${src}'` };
   const target = (path.startsWith('/') ? posix.normalize(path.slice(1) || '.') : posix.normalize(posix.join(posix.dirname(pageRel), path))).replace(/\/+$/, '');
-  if (target === '..' || target.startsWith('../')) return { error: `missing image '${path}' (it leads out of the repository)` };
+  if (target === '..' || target.startsWith('../')) {
+    // A video that leads out is refused with its reason; a picture keeps the message it always had.
+    return { error: what === 'video' ? `video '${path}' cannot be used: it leads out of the repository` : `missing ${what} '${path}' (it leads out of the repository)` };
+  }
   const found = resolveInside(root, target === '' ? '.' : target);
   if (!found.ok) {
-    return { error: found.reason === 'missing' ? `missing image '${path}' (${target} does not exist in the repository)` : `image '${path}' cannot be used: ${found.message}` };
+    return { error: found.reason === 'missing' ? `missing ${what} '${path}' (${target} does not exist in the repository)` : `${what} '${path}' cannot be used: ${found.message}` };
   }
   let isFile = false;
   try {
@@ -705,14 +734,7 @@ export function locateGuideImage(root, pageRel, src) {
   } catch {
     isFile = false;
   }
-  if (!isFile) return { error: `missing image '${path}' (${target} is not a file)` };
-  const extension = posix.extname(target).toLowerCase();
-  if (extension === '.svg') {
-    return { error: `image '${path}' is an SVG, which a guide cannot publish; convert it to PNG, WebP or JPEG` };
-  }
-  if (!IMAGE_EXTENSIONS.includes(extension)) {
-    return { error: `unsupported image format '${path}' (use ${IMAGE_EXTENSIONS.join(', ')})` };
-  }
+  if (!isFile) return { error: `missing ${what} '${path}' (${target} is not a file)` };
   return { file: found.path };
 }
 

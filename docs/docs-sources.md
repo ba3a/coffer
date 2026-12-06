@@ -144,6 +144,10 @@ A tool's page and its project block link to `/{projects}/{slug}/{docs}/` **if an
 
 The fetch result (`FetchedDocs`) carries what they need: `root`, the folder the guides are read from, the `source` with the `sha`, the `github` repository and the normalized `guides`.
 
+## Videos in a source
+
+A guide, a README section and a landing file can show local `.mp4` and `.webm` files of the source with `::video`. The file is found beside the text, like an image, and goes through `resolveInside`, so it cannot lead out of the repository. coffer publishes it unchanged next to the page that shows it, after it checks that it is not a Git LFS pointer and that its content is an MP4 or WebM file. See [Local videos](videos.md#local-videos). A video that the repository keeps in Git LFS is only a pointer in the checkout, so it fails the build until the checkout holds the real file.
+
 ## Trust
 
 The files of the source are content of a repository that may not be yours, and they are treated that way: every file is reached through `resolveInside` (a symbolic link that leads out of the repository is refused), a page can be at most 1 MiB and a project can publish at most 500 pages, nothing outside the repository is read, and every address a page contains is checked (see [link rewriting](project-docs.md#link-rewriting)). **Raw HTML in a guide is passed through unchanged, as it is in your own posts and project pages** (embeds, `<details>`, `<div>`, and also `<script>` or event attributes), because the author of a project is the author of its site. Only addresses are made safe: an `href`, `src`, `srcset` or `poster` that has a scheme other than `http:`, `https:` or `mailto:` (`javascript:`, `data:`, `vbscript:`, `file:`) fails the build and is replaced by `#` in the page. If you publish the documentation of a repository you do not control, review its files like code.

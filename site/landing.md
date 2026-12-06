@@ -135,7 +135,7 @@ coffer is a static site engine. It turns a folder of Markdown and photos into pl
 - **Blogs and feeds.** A tag tree with a page for every subtree, series, full-post index pages if you want them, and Atom feeds per blog, tag, series and project.
 - **Animations.** In releases after 0.4.0, animated GIF, APNG and WebP originals are published as animated WebP with every frame, delay and the loop count. GIF, APNG and lossless WebP stay lossless. A press kit download of an APNG stays a PNG file. They are never resized. `images.maxAnimationPixels` limits their size. Under `prefers-reduced-motion: reduce`, pages show a still of the first frame, without JavaScript.
 - **File size limit.** In releases after 0.4.0, `maxMediaFileBytes` limits every published media file: image variants, viewer and still files, downloads, SVG logos, local videos and trailers. A larger file fails the build, and the message names the file, its size and the limit. The default comes from the deployment strategy (25 MiB for Cloudflare Pages, and without a `deploy` block). `null` turns it off.
-- **Videos.** YouTube, Vimeo, PeerTube, Rutube, VK Video or a file beside the post, with chapters and links to a time.
+- **Videos.** YouTube, Vimeo, PeerTube, Rutube, VK Video or a video file (MP4 or WebM) beside the text, in a post or on any other page, with chapters and links to a time. coffer checks that the file really is a video and copies it unchanged.
 - **Typography by language.** Rules for English, Russian, German, French and Armenian (experimental), applied at build time. The Markdown stays as typed.
 
 <div class="section-marker" id="timeline"></div>

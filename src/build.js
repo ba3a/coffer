@@ -1408,12 +1408,20 @@ async function buildSite(config, site, options, outRoot, version, report) {
    * @param {string} field
    * @param {string} file Path of the file relative to the project folder, with `/`.
    * @param {ManifestProjectFile[]} files Receives the manifest entry.
+   * @param {boolean} [video] Whether the file is a trailer video, which gets the checks and the name registry of every local video of the page.
    * @returns {string} Site-relative address of the published file.
    */
-  const publishProjectFile = (project, url, field, file, files) => {
+  const publishProjectFile = (project, url, field, file, files, video = false) => {
     const name = field.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`) + extname(file).toLowerCase();
     const address = `${url}${name}`;
     const source = join(project.dir, ...file.split('/'));
+    if (video) {
+      const shownSource = posix(relative(config.dir, source));
+      const published = textMedia.publishVideo({ file: source, pageUrl: url, name, shown: `${shownSource} (${field})` });
+      if ('error' in published) throw new BuildError(`${shownSource}: ${published.error}`);
+      files.push({ field, source: shownSource, url: address, file: address.slice(1) });
+      return address;
+    }
     const target = join(outDir, ...address.split('/').filter(Boolean));
     assertMediaFileSize({ file: source, limit: site.maxMediaFileBytes, name: `${posix(relative(config.dir, source))}: the project file for ${field} (published as ${address})` });
     mkdirSync(dirname(target), { recursive: true });
@@ -2116,7 +2124,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
           media[field] =
             trailer.type === 'embed'
               ? trailer
-              : { type: 'video', url: publishProjectFile(project, url, field, trailer.file, files), mime: trailer.mime };
+              : { type: 'video', url: publishProjectFile(project, url, field, trailer.file, files, true), mime: trailer.mime };
         } else if (spec.type === 'font-file') {
           const file = String(value);
           const format = FONT_FILE_FORMATS[/** @type {keyof typeof FONT_FILE_FORMATS} */ (extname(file).toLowerCase())];

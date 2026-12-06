@@ -1,10 +1,11 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { SURFACES, createTextMedia, renderText } from '../src/text-media.js';
+import { mp4Bytes, webmBytes } from './helpers/media.js';
 
 const root = mkdtempSync(join(tmpdir(), 'coffer-text-media-'));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -13,7 +14,12 @@ const repo = join(root, 'repo');
 const outDir = join(root, 'out');
 mkdirSync(contentDir, { recursive: true });
 mkdirSync(join(repo, 'docs'), { recursive: true });
-writeFileSync(join(contentDir, 'clip.mp4'), 'video');
+const MP4 = mp4Bytes('clip');
+const WEBM = webmBytes('clip');
+writeFileSync(join(contentDir, 'clip.mp4'), MP4);
+writeFileSync(join(contentDir, 'clip.webm'), WEBM);
+writeFileSync(join(repo, 'docs', 'clip.mp4'), MP4);
+writeFileSync(join(repo, 'docs', 'clip.webm'), WEBM);
 writeFileSync(join(contentDir, 'photo.png'), 'picture');
 writeFileSync(join(repo, 'docs', 'photo.png'), 'picture');
 
@@ -59,8 +65,8 @@ function setUp() {
    * @param {TextSurfaceId} surface
    * @param {import('../src/text-media.js').Lookup} [lookup]
    */
-  const mediaFor = (surface, lookup = textMedia.contentLookup(join(contentDir, 'index.md'))) =>
-    textMedia.mediaFor(surface, { lookup, pageUrl: `/${surface}/`, page });
+  const mediaFor = (surface, lookup = textMedia.contentLookup(join(contentDir, 'index.md')), pageUrl = `/${surface}/`) =>
+    textMedia.mediaFor(surface, { lookup, pageUrl, page });
   return { textMedia, mediaFor, processed, errors, warnings };
 }
 
@@ -96,13 +102,66 @@ test('every text gets images, except a press kit description for now', () => {
   );
 });
 
-test('only a post publishes a local video for now, into the folder of its page', () => {
+test('every text publishes a local video, byte for byte, into the folder of its page', () => {
   for (const surface of TEXT_SURFACES) {
     const { mediaFor } = setUp();
-    const url = mediaFor(surface).video.locateFile?.('clip.mp4');
-    assert.equal(url, surface === 'post-body' ? '/post-body/clip.mp4' : null, surface);
-    assert.equal(existsSync(join(outDir, surface, 'clip.mp4')), surface === 'post-body', surface);
+    for (const [name, bytes] of /** @type {const} */ ([
+      ['clip.mp4', MP4],
+      ['clip.webm', WEBM],
+    ])) {
+      assert.equal(mediaFor(surface).video.locateFile(name), '/' + surface + '/' + name, surface);
+      assert.deepEqual(readFileSync(join(outDir, surface, name)), bytes, surface);
+    }
   }
+});
+
+test('a lookup in a repository publishes the videos beside the file', () => {
+  const { textMedia, mediaFor } = setUp();
+  const media = mediaFor('guide', textMedia.repositoryLookup(repo, 'docs/start.md', 'repo:docs/start.md'));
+  assert.equal(media.video.locateFile('clip.mp4'), '/guide/clip.mp4');
+  assert.equal(media.video.locateFile('gone.mp4'), null);
+});
+
+test('a path escape, a symbolic link out of the repository, an LFS pointer and wrong content each fail with their own message', (context) => {
+  writeFileSync(join(root, 'outside.mp4'), MP4);
+  writeFileSync(join(repo, 'docs', 'pointer.mp4'), 'version https://git-lfs.github.com/spec/v1\noid sha256:' + 'd'.repeat(64) + '\nsize 3\n');
+  writeFileSync(join(repo, 'docs', 'text.mp4'), 'plain text');
+  writeFileSync(join(repo, 'docs', 'mp4.webm'), MP4);
+  let linked = true;
+  try {
+    symlinkSync(join(root, 'outside.mp4'), join(repo, 'docs', 'link.mp4'));
+  } catch {
+    linked = false;
+    context.diagnostic('symbolic links are not allowed here; the link case is skipped');
+  }
+  const { textMedia, mediaFor } = setUp();
+  const video = mediaFor('guide', textMedia.repositoryLookup(repo, 'docs/start.md', 'repo:docs/start.md')).video;
+  /** @param {string} src */
+  const refused = (src) => {
+    const result = video.locateFile(src);
+    assert.ok(result !== null && typeof result === 'object', src + ' is refused');
+    return result.error;
+  };
+  assert.match(refused('../../outside.mp4'), /leads out of the repository/);
+  if (linked) assert.match(refused('link.mp4'), /a symbolic link points outside it/);
+  assert.match(refused('pointer.mp4'), /is a Git LFS pointer/);
+  assert.match(refused('text.mp4'), /is not an MP4 file/);
+  assert.match(refused('mp4.webm'), /is not a WebM file/);
+  assert.equal(new Set([refused('../../outside.mp4'), refused('pointer.mp4'), refused('text.mp4'), refused('mp4.webm')]).size, 4);
+});
+
+test('two different files with one published name on one page fail, naming both; texts that share a page share the names', () => {
+  writeFileSync(join(contentDir, 'clip!.mp4'), mp4Bytes('other'));
+  const { mediaFor } = setUp();
+  const first = mediaFor('project-page', undefined, '/shared/').video;
+  assert.equal(first.locateFile('clip.mp4'), '/shared/clip.mp4');
+  assert.equal(first.locateFile('clip.mp4'), '/shared/clip.mp4');
+  const second = mediaFor('press-kit-short', undefined, '/shared/').video;
+  const result = second.locateFile('clip!.mp4');
+  assert.ok(result !== null && typeof result === 'object');
+  assert.match(result.error, /content\/clip\.mp4".*content\/clip!\.mp4".*\/shared\/clip\.mp4/);
+  // Another page folder is another registry.
+  assert.equal(mediaFor('guide', undefined, '/elsewhere/').video.locateFile('clip!.mp4'), '/elsewhere/clip.mp4');
 });
 
 test('the pictures of a README section are plain pictures after the first of the page', async () => {

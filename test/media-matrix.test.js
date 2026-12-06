@@ -90,22 +90,6 @@ const PENDING = new Set([
 
   'press-kit-short/webp-animated',
   'press-kit-long/webp-animated',
-
-  'home-page/mp4',
-  'project-page/mp4',
-  'landing-file/mp4',
-  'guide/mp4',
-  'readme-section/mp4',
-  'press-kit-short/mp4',
-  'press-kit-long/mp4',
-
-  'home-page/webm',
-  'project-page/webm',
-  'landing-file/webm',
-  'guide/webm',
-  'readme-section/webm',
-  'press-kit-short/webm',
-  'press-kit-long/webm',
 ]);
 
 /**

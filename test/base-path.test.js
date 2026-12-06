@@ -12,6 +12,7 @@ import { checkLinkTarget, createOutputResolver } from '../src/check/output-links
 import { loadConfig } from '../src/config.js';
 import { listHtmlUrls } from '../src/html-urls.js';
 import { startServer } from '../src/serve.js';
+import { mp4Bytes } from './helpers/media.js';
 import { openSearch } from './helpers/pagefind.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -36,7 +37,7 @@ before(async () => {
   // What the example does not have: a video file, a post shown in full on list pages and a link on the home page.
   const probe = join(dir, 'content', 'journal', 'path-probe');
   mkdirSync(probe);
-  writeFileSync(join(probe, 'clip.mp4'), 'not really a video');
+  writeFileSync(join(probe, 'clip.mp4'), mp4Bytes('probe'));
   writeFileSync(
     join(probe, 'index.md'),
     ['---', 'title: A probe', 'date: 2025-04-01', 'index: full', '---', '', '[The first joint](/journal/first-dovetail/)', '', '::video[A clip]{src="clip.mp4"}', ''].join('\n'),

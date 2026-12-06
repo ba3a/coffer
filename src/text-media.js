@@ -1,7 +1,7 @@
-import { copyFileSync, existsSync, mkdirSync, realpathSync, statSync } from 'node:fs';
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-import { locateGuideImage } from './docs/guides.js';
+import { locateGuideFile, locateGuideImage } from './docs/guides.js';
 import { IMAGE_EXTENSIONS, IMAGE_FORMAT_NAMES } from './images/defaults.js';
 import { ImageError, imageFileUrl, stillStandIn } from './images/pipeline.js';
 import { assertMediaFileSize } from './media-limit.js';
@@ -18,7 +18,6 @@ import { resolveVideoRules } from './video/rules.js';
  * @typedef {object} TextSurface
  * @property {true} text A Markdown text.
  * @property {boolean} images Whether the images of the text are published.
- * @property {boolean} localVideos Whether the local videos of the text are published.
  * @property {boolean} viewer Whether the images of the text open in the viewer of the page.
  * @property {boolean} followsPageImage Whether the page always shows a picture before the text, so that every image of the text is lazy.
  */
@@ -28,14 +27,14 @@ import { resolveVideoRules } from './video/rules.js';
  * @returns {Readonly<TextSurface>}
  */
 const textSurface = (differences = {}) =>
-  Object.freeze({ text: true, images: true, localVideos: false, viewer: true, followsPageImage: false, ...differences });
+  Object.freeze({ text: true, images: true, viewer: true, followsPageImage: false, ...differences });
 
 /** A description of a press kit publishes no picture of its own. */
 const pressKitDescription = textSurface({ images: false, viewer: false });
 
 /** Everything that shows media (specs/media-parity.md, section 3). */
 export const SURFACES = Object.freeze({
-  'post-body': textSurface({ localVideos: true }),
+  'post-body': textSurface(),
   /** A single file that the front matter names, not a Markdown text. */
   'post-cover': Object.freeze({ text: /** @type {const} */ (false) }),
   'home-page': textSurface(),
@@ -68,7 +67,7 @@ export const SURFACES = Object.freeze({
  *
  * @typedef {object} Lookup
  * @property {string} shown How findings name the text's file.
- * @property {(src: string) => { file: string } | { error: string } | null} locate The file an address names; `{ error }` for one that fails the build; null for an address that is left as it is or names nothing.
+ * @property {(src: string, what?: 'image' | 'video') => { file: string } | { error: string } | null} locate The file an address names (an image unless `what` says video); `{ error }` for one that fails the build; null for an address that is left as it is or names nothing. For a video, a file of a repository that is not there is `{ error }` with a message that starts `missing video`; a content lookup gives null.
  */
 
 /**
@@ -213,7 +212,10 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
    * @param {string} shown How findings name the file.
    * @returns {Lookup}
    */
-  const repositoryLookup = (root, rel, shown) => ({ shown, locate: (src) => locateGuideImage(root, rel, src) });
+  const repositoryLookup = (root, rel, shown) => ({
+    shown,
+    locate: (src, what = 'image') => (what === 'video' ? locateGuideFile(root, rel, src, 'video') : locateGuideImage(root, rel, src)),
+  });
 
   /**
    * Processes and publishes an image of a text, the way a Markdown image is:
@@ -311,50 +313,94 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
   };
 
   /**
+   * The local videos published so far, by site-relative address: the original as
+   * found and its real path, which tells whether two addresses name the same
+   * file. The registry of a page folder is the part of the address up to the
+   * name, so texts that share a page, and its trailer, share it.
+   * @type {Map<string, { file: string, real: string }>}
+   */
+  const publishedVideos = new Map();
+
+  /**
+   * Why a file cannot be a local video: it is a Git LFS pointer, or its content
+   * is not that of its extension. The extension alone is not enough.
+   *
+   * @param {string} file
+   * @returns {string | null}
+   */
+  const refusedVideo = (file) => {
+    const head = Buffer.alloc(64);
+    let length = 0;
+    const descriptor = openSync(file, 'r');
+    try {
+      length = readSync(descriptor, head, 0, head.length, 0);
+    } finally {
+      closeSync(descriptor);
+    }
+    const shownFile = shownPath(file);
+    if (head.subarray(0, length).toString('latin1').startsWith('version https://git-lfs.github.com/spec/')) {
+      return `the local video "${shownFile}" is a Git LFS pointer, not the video; fetch the real file (git lfs pull) before the build`;
+    }
+    const extension = extname(file).toLowerCase();
+    if (extension === '.webm') {
+      return length >= 4 && head.readUInt32BE(0) === 0x1a45dfa3 ? null : `the local video "${shownFile}" is not a WebM file: its content does not start with an EBML header`;
+    }
+    return length >= 8 && head.toString('latin1', 4, 8) === 'ftyp' ? null : `the local video "${shownFile}" is not an MP4 file: its content does not start with an ftyp box`;
+  };
+
+  /**
+   * Publishes a local video, unchanged, into the folder of its page. Two
+   * different originals that would be published under one name are refused, and
+   * the message names both.
+   *
+   * @param {object} video
+   * @param {string} video.file Path of the original.
+   * @param {string} video.pageUrl Site-relative URL of the page; the file is published in its folder.
+   * @param {string} [video.name] The published name; by default the name rules of posts.
+   * @param {string} video.shown How findings name the text's file.
+   * @returns {{ url: string } | { error: string }}
+   * @throws {import('./media-limit.js').MediaSizeError} When the file is larger than the limit.
+   */
+  const publishVideo = ({ file, pageUrl, name = localVideoName(file), shown }) => {
+    const url = `${pageUrl}${name}`;
+    const real = realpathSync.native(file);
+    const earlier = publishedVideos.get(url);
+    if (earlier !== undefined) {
+      return earlier.real === real
+        ? { url }
+        : { error: `the local videos "${shownPath(earlier.file)}" and "${shownPath(file)}" would both be published as ${url}; rename one of them` };
+    }
+    const refused = refusedVideo(file);
+    if (refused !== null) return { error: refused };
+    assertMediaFileSize({ file, limit: site.maxMediaFileBytes, name: `${shown}: the local video "${shownPath(file)}" (published as ${url})` });
+    const target = join(outDir, ...url.split('/').filter(Boolean));
+    mkdirSync(dirname(target), { recursive: true });
+    copyFileSync(file, target);
+    publishedVideos.set(url, { file, real });
+    return { url };
+  };
+
+  /**
    * The video option of a text. A local video is found like a Markdown image of
    * the text and copied unchanged into the folder of the page the first time a
-   * render asks for it. Two originals that would be published under the same
-   * name fail the build.
+   * render asks for it.
    *
-   * @param {Readonly<TextSurface>} surface
+   * @param {Readonly<TextSurface>} _surface
    * @param {Lookup} lookup
    * @param {string} pageUrl
    * @returns {import('./markdown/directives/video.js').VideoOptions}
    */
-  const videoOptions = (surface, { shown, locate }, pageUrl) => {
-    /**
-     * The originals published so far, by published name: the path as found and
-     * the real path, which tells whether two addresses name the same file.
-     * @type {Map<string, { file: string, real: string }>}
-     */
-    const published = new Map();
-    return {
-      rules: videoRules,
-      load: site.video.load,
-      locateFile: (src) => {
-        if (!surface.localVideos) return null;
-        const located = locate(src);
-        // Only content lookups publish videos, and they refuse nothing.
-        if (located === null || 'error' in located) return null;
-        const { file } = located;
-        const real = realpathSync.native(file);
-        const name = localVideoName(file);
-        const earlier = published.get(name);
-        if (earlier === undefined) {
-          published.set(name, { file, real });
-          const target = join(outDir, ...pageUrl.split('/').filter(Boolean), name);
-          assertMediaFileSize({ file, limit: site.maxMediaFileBytes, name: `${shown}: the local video "${shownPath(file)}" (published as ${pageUrl}${name})` });
-          mkdirSync(dirname(target), { recursive: true });
-          copyFileSync(file, target);
-        } else if (earlier.real !== real) {
-          fail(
-            `${shown}: the local videos "${shownPath(earlier.file)}" and "${shownPath(file)}" would both be published as ${pageUrl}${name}; rename one of them`,
-          );
-        }
-        return `${pageUrl}${name}`;
-      },
-    };
-  };
+  const videoOptions = (_surface, { shown, locate }, pageUrl) => ({
+    rules: videoRules,
+    load: site.video.load,
+    locateFile: (src) => {
+      const located = locate(src, 'video');
+      if (located === null) return null;
+      if ('error' in located) return located.error.startsWith('missing video ') ? null : { error: located.error };
+      const published = publishVideo({ file: located.file, pageUrl, shown });
+      return 'error' in published ? { error: published.error } : published.url;
+    },
+  });
 
   /**
    * The videos of a text with their titles and previews. A poster is looked up
@@ -430,5 +476,5 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
     };
   };
 
-  return { contentLookup, repositoryLookup, mediaFor };
+  return { contentLookup, repositoryLookup, mediaFor, publishVideo };
 }
