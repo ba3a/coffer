@@ -104,6 +104,46 @@ export function readWebpInfo(bytes) {
 }
 
 /**
+ * What the container of a published file says about how it plays.
+ *
+ * @typedef {object} FrameFacts
+ * @property {number} frames Number of frames; 1 for a still.
+ * @property {number[]} delays Delay of each frame in milliseconds; empty for a still.
+ * @property {number} durationMs Sum of the delays.
+ */
+
+/**
+ * Reads the frames and delays of a GIF or WebP file from its container, as a
+ * check on a published file needs them. A GIF of one frame has no delays (its
+ * single delay does not count), as a WebP of one frame has none.
+ *
+ * @param {Uint8Array} bytes
+ * @returns {FrameFacts | null} Null for a format whose frames are not read here (PNG, JPEG).
+ * @throws {ImageError} When the file is a GIF or WebP and is damaged.
+ */
+export function readFrameFacts(bytes) {
+  const file = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  /** @param {number[]} delays @returns {FrameFacts} */
+  const facts = (delays) => ({ frames: Math.max(delays.length, 1), delays, durationMs: delays.reduce((sum, delay) => sum + delay, 0) });
+  if (isWebp(file)) return facts(readWebpInfo(file).delays);
+  if (!/^GIF8[79]a/.test(file.toString('latin1', 0, 6))) return null;
+  /** @type {number[]} */
+  const delays = [];
+  let pending = 0;
+  for (const block of gifBlocks(file).blocks) {
+    if (block.kind === 'extension') {
+      // A graphic control extension: introducer, label, size 4, flags, then the delay in hundredths of a second.
+      if (block.label === 0xf9 && block.data.length >= 6) pending = block.data.readUInt16LE(4) * 10;
+    } else {
+      delays.push(pending);
+      pending = 0;
+    }
+  }
+  // A GIF of one frame is a still: its delay does not count, as in a WebP of one frame.
+  return facts(delays.length > 1 ? delays : []);
+}
+
+/**
  * The size of a picture, from the header of its bitstream.
  *
  * @param {import('./webp.js').RiffChunk} chunk A `VP8 ` or `VP8L` chunk.

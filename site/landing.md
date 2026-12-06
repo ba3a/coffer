@@ -104,7 +104,7 @@ The editor uses Markdown: plain text with a few marks, such as `**bold**`. It is
 
 - **📍 Private by default.** Where a photo was taken is hidden unless you choose to blur it to about a kilometre or show it. Choose for the whole site, a topic, a post or one photo.
 - **🖼️ Photos sized for the web.** Add the full-size file. Visitors get smaller copies, and your original is never published.
-- **🎞️ Moving pictures keep moving.** In releases after 0.4.0, an animated GIF or WebP picture stays animated on your site, at its full size. Visitors who ask their device for less motion see its first frame instead.
+- **🎞️ Moving pictures keep moving.** In releases after 0.4.0, an animated GIF or WebP picture stays animated on your site, at its full size. Visitors who ask their device for less motion see its first frame instead. The check before you publish makes sure no frame was lost on the way.
 - **🗺️ Maps of your walks.** Add the track from your phone or watch as a GPX file, and the post gets a map. A track shows the exact route, so add only what you want to share.
 - **🎬 Videos that wait for a click.** Link a YouTube or Vimeo video, among others. By default their player loads only when a reader clicks.
 - **🔎 Search and subscriptions.** Readers can search your posts, or follow new ones in a feed reader.
@@ -127,7 +127,7 @@ coffer is a static site engine. It turns a folder of Markdown and photos into pl
 - **Deploy command.** `coffer deploy` checks a finished build and uploads it to Cloudflare Pages, as the `deploy` block of the site says. `--dry-run` lists the files without an upload. `coffer deploy verify` then checks that the deployed site answers.
 - **Deployment setup.** A new site has `bootstrap-deploy.cmd` and `bootstrap-deploy.sh`, which run `coffer deploy setup`. It needs the GitHub CLI `gh`. It asks for the address and the Cloudflare Pages settings and writes them into `coffer.yaml`. If the site is not on GitHub, it offers to make a private repository there. It makes the Pages project, stores your API token and account ID as GitHub secrets, writes the CI workflows, commits, pushes and checks the deployed site. It shows each change and asks first.
 - **Mistakes fail the build.** `coffer build` exits 0 only when every link, image and project reference resolves. A bad value is reported with `file:line:column`.
-- **The output is checked.** `coffer check` reads the finished files. It verifies links, anchors, preview metadata, feeds, the sitemap and the location policy of every image.
+- **The output is checked.** `coffer check` reads the finished files. It verifies links, anchors, preview metadata, feeds, the sitemap, the location policy of every image, and the frames and delays of every published animation.
 - **CV from one file.** `cv.yaml` (JSON Resume keys) gives `/cv/`, a DOCX file, a PDF and schema.org `Person` data. A PDF needs Chrome, Chromium or Edge where the site is built. [The CV](../docs/cv.md)
 - **Location and camera policy.** `location` is `strip`, `coarse` or `keep`, and `camera` is `strip` or `keep`. Both default to `strip`. When tags disagree, the strictest wins.
 - **Originals out of git.** A lock file goes into git, the content into an S3-compatible store such as Cloudflare R2, and git hooks keep them in step.

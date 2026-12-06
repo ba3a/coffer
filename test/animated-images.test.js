@@ -455,3 +455,30 @@ test('every picture of an animation starts with a still for reduced motion, and 
     }
   });
 });
+
+test('coffer check fails on a build where a published animation or download was replaced by a still, and names the file', async () => {
+  const files = siteWithGame('card: card.webp\npressKit:\n  screenshots: [shot.gif]\n', {
+    'card.webp': await animatedWebpBytes(ANIMATION),
+    'shot.gif': gifBytes(ANIMATION),
+  });
+  await inTemp(files, async (root) => {
+    const result = await build(root);
+    const download = result.manifest.projects.find((project) => project.slug === 'tumble')?.downloads[0];
+    assert.deepEqual([download?.frames, download?.durationMs], [FRAMES.length, ANIMATION.delays.reduce((sum, delay) => sum + delay, 0)]);
+    assert.deepEqual((await checkSite(result.outDir, 'demo', { rootDir: root })).failures, []);
+
+    const card = result.manifest.images.find((entry) => entry.source.endsWith('card.webp'));
+    const variant = card?.outputs.find((entry) => entry.role === 'variant')?.file ?? '';
+    const stillWebp = await sharp(ANIMATION.frames[0], { raw: { width: ANIMATION.width, height: ANIMATION.height, channels: 4 } }).webp({ lossless: true }).toBuffer();
+    writeFileSync(join(result.outDir, ...variant.split('/')), stillWebp);
+    const stillGif = await sharp(ANIMATION.frames[0], { raw: { width: ANIMATION.width, height: ANIMATION.height, channels: 4 } }).gif().toBuffer();
+    writeFileSync(join(result.outDir, 'made', 'tumble', 'press-kit', 'tumble-screenshot-01.gif'), stillGif);
+
+    const failures = (await checkSite(result.outDir, 'demo', { rootDir: root })).failures;
+    assert.ok(failures.some((failure) => failure.file === variant && /has 1 frame/.test(failure.message)), JSON.stringify(failures));
+    assert.ok(
+      failures.some((failure) => failure.file === 'made/tumble/press-kit/tumble-screenshot-01.gif' && /has 1 frame/.test(failure.message)),
+      JSON.stringify(failures),
+    );
+  });
+});

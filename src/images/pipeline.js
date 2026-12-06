@@ -4,7 +4,7 @@ import { availableParallelism } from 'node:os';
 import { basename, dirname, extname, join } from 'node:path';
 import sharp from 'sharp';
 
-import { encodeAnimatedWebp, readAnimation, readWebpInfo } from './animation.js';
+import { encodeAnimatedWebp, readAnimation, readFrameFacts, readWebpInfo } from './animation.js';
 import { gifBlocks, rewriteGif, rewriteWebp } from './containers.js';
 import { HEIC_DECODER_VERSION, HEIC_EXTENSIONS, decodeHeic, isHeic } from './decode.js';
 import {
@@ -60,7 +60,7 @@ const INFO_FILE_NAME = 'info.json';
 const PIPELINE_VERSION = 4;
 
 /** Like {@link PIPELINE_VERSION}, for the full-resolution downloads. */
-const DOWNLOAD_VERSION = 3;
+const DOWNLOAD_VERSION = 4;
 
 /** Name of the file, without its extension, that a download is kept under in the cache. */
 const DOWNLOAD_FILE_STEM = 'download';
@@ -167,6 +167,8 @@ sharp.cache({ files: 0 });
  * @property {string} extension File extension with the dot, lower case: `.jpg`, `.png`, `.webp` or `.gif`.
  * @property {number} width Upright width, the same as the original's.
  * @property {number} height Upright height, the same as the original's.
+ * @property {number} frames Number of frames of the file; 1 for a still.
+ * @property {number} durationMs Sum of the frame delays of the file in milliseconds; 0 for a still.
  * @property {number} bytes Size of the file.
  * @property {MetadataPolicy} policy The metadata policy the file was made under.
  * @property {import('./metadata.js').PublishedPosition | null} gps The position the file carries, or null when it carries none.
@@ -182,6 +184,8 @@ sharp.cache({ files: 0 });
  * @property {DownloadFormat} format
  * @property {number} width
  * @property {number} height
+ * @property {number} frames
+ * @property {number} durationMs
  * @property {number} bytes
  * @property {import('./metadata.js').PublishedPosition | null} gps
  * @property {import('./metadata.js').CameraFields | null} camera
@@ -696,9 +700,12 @@ export function createImagePipeline(options) {
     try {
       /** @type {{ width: number, height: number, size: number }} */
       let info;
+      let frames = 1;
+      let durationMs = 0;
       if (animated) {
         const written = format === 'gif' ? rewriteGif(bytes) : await animatedDownload(bytes, opened, exif);
         writeFileSync(join(work, file), written);
+        ({ frames, durationMs } = /** @type {import('./animation.js').FrameFacts} */ (readFrameFacts(written)));
         // The copy of a GIF keeps the screen and every frame of the original.
         info = { ...(format === 'gif' ? { width, height } : readWebpInfo(written)), size: written.length };
       } else {
@@ -719,7 +726,7 @@ export function createImagePipeline(options) {
         throw new Error(`the file is ${info.width} by ${info.height} pixels, not ${width} by ${height}`);
       }
       /** @type {CachedDownload} */
-      const cachedInfo = { format, width, height, bytes: info.size, gps, camera };
+      const cachedInfo = { format, width, height, frames, durationMs, bytes: info.size, gps, camera };
       writeFileSync(join(work, INFO_FILE_NAME), `${JSON.stringify(cachedInfo)}\n`);
       rmSync(folder, { recursive: true, force: true });
       renameSync(work, folder);
@@ -753,6 +760,8 @@ export function createImagePipeline(options) {
       extension,
       width: info.width,
       height: info.height,
+      frames: info.frames ?? 1,
+      durationMs: info.durationMs ?? 0,
       bytes: info.bytes,
       policy: { ...policy },
       gps: info.gps ?? null,

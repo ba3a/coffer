@@ -13,6 +13,7 @@ import { pagePreviewProblems, readPageHead } from '../src/check/output-meta.js';
 import { W3C_REQUEST_INTERVAL_MS, parseW3cResponse, validateFeedsOnline } from '../src/check/w3c.js';
 import { run } from '../src/cli.js';
 import { loadConfig } from '../src/config.js';
+import { ANIMATION, animatedWebpBytes } from './helpers/media.js';
 import { writeOnePostSite } from './helpers/one-post-site.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -247,6 +248,23 @@ test('a canonical link that is not the page address fails, an og:image that is n
       assert.equal(lines.length, 2, lines.join('\n'));
       assert.match(lines[0], /^journal\/first-dovetail\/index\.html: og:image: broken link/);
       assert.match(lines[1], /^journal\/index\.html: canonical link is ".*\/first-dovetail\/", expected "https:\/\/tove-marlowe\.example\/journal\/"/);
+    },
+  );
+});
+
+test('an og:image that is an animation fails and names the page; an unchanged build passes', async () => {
+  const config = loadConfig({ configPath: exampleConfig });
+  const unchanged = await checkOutput(config, { out: pristine });
+  assert.deepEqual(unchanged.failures, []);
+  const address = /<meta property="og:image" content="https:\/\/tove-marlowe\.example([^"]+)"/.exec(readFileSync(join(pristine, 'workshop', ...POST.split('/')), 'utf8'))?.[1];
+  assert.ok(address, 'the post has an og:image on the site');
+  await withBuild(
+    () => {},
+    async (out) => {
+      writeFileSync(join(out, 'workshop', ...address.replace(/^\//, '').split('/')), await animatedWebpBytes(ANIMATION));
+      const result = await checkOutput(config, { out });
+      const lines = result.failures.map((failure) => `${failure.file}: ${failure.message}`);
+      assert.ok(lines.some((line) => line.startsWith(`${POST}: og:image: `) && line.includes('a preview image must be one frame')), lines.join('\n'));
     },
   );
 });

@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
 
+import { readFrameFacts } from '../images/animation.js';
 import {
   isCoarse,
   publishedPosition,
@@ -59,6 +60,10 @@ function policyIsUsable(policy) {
  * - the camera fields are in the viewer file only when the camera policy is
  *   `keep`, and then they are the ones the manifest lists;
  * - the WebP variants and the still of an animation carry no metadata at all;
+ * - the frames of each published file: a variant, the viewer file and a download
+ *   have the frame count and the total delay the manifest lists; a still has one
+ *   frame. When the original is at hand and unchanged, the manifest and the
+ *   delays of each frame are held to the original too;
  * - the downloads of a press kit (listed under `projects[].downloads`) follow
  *   the same rules, have the pixel size of the original, and an SVG logo is
  *   the original file and contains nothing that could run script.
@@ -87,6 +92,8 @@ export async function checkImages(outDir, manifest, options = {}) {
     findings.push({ file, message });
   };
 
+  /** @type {Map<string, FrameFacts | null>} */
+  const factsOfOriginals = new Map();
   const entries = Array.isArray(manifest.images) ? manifest.images : [];
   /** @type {Set<string>} */
   const seen = new Set();
@@ -148,6 +155,13 @@ export async function checkImages(outDir, manifest, options = {}) {
         fail(output.file, `cannot read the image: ${error instanceof Error ? error.message : String(error)}`);
         continue;
       }
+      checkFrames(
+        output.file,
+        bytes,
+        output.role === 'still' ? { frames: 1, durationMs: 0 } : { frames: image.frames, durationMs: image.durationMs },
+        output.role === 'still' ? null : originalFacts(options.rootDir, image.source, image.sha256, factsOfOriginals),
+        fail,
+      );
       if (output.role === 'viewer') {
         await checkViewer(output.file, bytes, { location, cameraPolicy, expected, camera: image.camera ?? null }, fail);
       } else {
@@ -160,7 +174,7 @@ export async function checkImages(outDir, manifest, options = {}) {
     Array.isArray(project.downloads) ? project.downloads : [],
   );
   for (const download of downloads) {
-    await checkDownload(outDir, download, options, originals, fail);
+    await checkDownload(outDir, download, options, originals, factsOfOriginals, fail);
   }
   return { findings, checked: entries.length + downloads.length };
 }
@@ -172,9 +186,10 @@ export async function checkImages(outDir, manifest, options = {}) {
  * @param {import('../build.js').ManifestDownload} download
  * @param {ImageCheckOptions} options
  * @param {Map<string, ReturnType<typeof readFile>>} originals
+ * @param {Map<string, FrameFacts | null>} factsOfOriginals
  * @param {(file: string, message: string) => void} fail
  */
-async function checkDownload(outDir, download, options, originals, fail) {
+async function checkDownload(outDir, download, options, originals, factsOfOriginals, fail) {
   const file = download.file;
   const label = `the download ${download.source}`;
   const path = join(outDir, ...String(file).split('/'));
@@ -190,6 +205,14 @@ async function checkDownload(outDir, download, options, originals, fail) {
     fail(file, `cannot read the download: ${error instanceof Error ? error.message : String(error)}`);
     return;
   }
+
+  checkFrames(
+    file,
+    bytes,
+    { frames: download.frames, durationMs: download.durationMs },
+    originalFacts(options.rootDir, download.source, download.sha256, factsOfOriginals),
+    fail,
+  );
 
   // An SVG is published as it is, so it has to be the file that was built from, and safe to open.
   if (download.type === 'image/svg+xml') {
@@ -259,6 +282,92 @@ async function checkDownload(outDir, download, options, originals, fail) {
     fail(file, `is ${metadata.width} by ${metadata.height} pixels, but the original is ${originalSize.width} by ${originalSize.height}; a download is never resized`);
   }
   await checkViewer(file, bytes, { location, cameraPolicy, expected, camera: download.camera ?? null }, fail);
+}
+
+/**
+ * @typedef {import('../images/animation.js').FrameFacts} FrameFacts
+ */
+
+/**
+ * The frames and delays of an original that is at hand and is the file that was built from.
+ *
+ * @param {string | undefined} rootDir
+ * @param {string} source Path of the original, relative to `rootDir`, with forward slashes.
+ * @param {string} sha256 Hash the manifest records for the original.
+ * @param {Map<string, FrameFacts | null>} cache
+ * @returns {FrameFacts | null} Null when the original is not at hand, has changed, or is of a format whose frames are not read.
+ */
+function originalFacts(rootDir, source, sha256, cache) {
+  if (rootDir === undefined) return null;
+  if (cache.has(source)) return cache.get(source) ?? null;
+  /** @type {FrameFacts | null} */
+  let facts = null;
+  try {
+    const bytes = readFileSync(join(rootDir, ...source.split('/')));
+    if (createHash('sha256').update(bytes).digest('hex') === sha256) facts = readFrameFacts(bytes);
+  } catch {
+    // Missing, unreadable or damaged: the manifest alone is the reference.
+  }
+  cache.set(source, facts);
+  return facts;
+}
+
+/**
+ * Whether a published file is one picture, as the social card and `og:image` of a page must be.
+ *
+ * @param {Buffer} bytes
+ * @returns {string | null} A description of the problem, or null.
+ */
+export function stillProblem(bytes) {
+  try {
+    const frames = readFrameFacts(bytes)?.frames ?? 1;
+    return frames > 1 ? `is an animation of ${frames} frames, but a preview image must be one frame` : null;
+  } catch (error) {
+    return `cannot read the frames: ${error instanceof Error ? error.message : String(error)}`;
+  }
+}
+
+/**
+ * Reads the frames and delays out of a published file and holds them to what
+ * the manifest says for its role: an animation must not have lost a frame or
+ * changed a delay, and a still must have one frame.
+ *
+ * @param {string} file
+ * @param {Buffer} bytes
+ * @param {{ frames: number, durationMs: number }} want What the manifest lists, or one frame for a still.
+ * @param {FrameFacts | null} original The original, when it is at hand and unchanged.
+ * @param {(file: string, message: string) => void} fail
+ */
+function checkFrames(file, bytes, want, original, fail) {
+  /** @type {FrameFacts | null} */
+  let found;
+  try {
+    found = readFrameFacts(bytes);
+  } catch (error) {
+    fail(file, `cannot read the frames: ${error instanceof Error ? error.message : String(error)}`);
+    return;
+  }
+  // A PNG or a JPEG has no frames to read here: it is one picture.
+  const published = found ?? { frames: 1, delays: [], durationMs: 0 };
+  const plural = (/** @type {number} */ count) => `${count} frame${count === 1 ? '' : 's'}`;
+  if (!Number.isInteger(want.frames) || !Number.isFinite(want.durationMs)) {
+    fail(file, 'the manifest lists no frame count or duration for it');
+    return;
+  }
+  if (published.frames !== want.frames) {
+    fail(file, `has ${plural(published.frames)}, but ${want.frames > 1 ? 'the animation it was made from' : 'it'} must have ${plural(want.frames)}${want.frames > 1 ? ' (the manifest lists ' + want.frames + ')' : ''}`);
+    return;
+  }
+  if (published.durationMs !== want.durationMs) {
+    fail(file, `its frames are shown for ${published.durationMs} ms in all, but the manifest says ${want.durationMs} ms`);
+  }
+  if (original === null) return;
+  if (original.frames !== want.frames || original.durationMs !== want.durationMs) {
+    fail(file, `the manifest lists ${plural(want.frames)} and ${want.durationMs} ms, but the original has ${plural(original.frames)} and ${original.durationMs} ms`);
+    return;
+  }
+  const same = original.delays.length === published.delays.length && original.delays.every((delay, number) => delay === published.delays[number]);
+  if (!same) fail(file, 'the delays of its frames are not the delays of the original');
 }
 
 /**

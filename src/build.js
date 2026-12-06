@@ -411,6 +411,8 @@ export class BuildError extends Error {
  * @property {string} type Media type of the published file.
  * @property {number | null} width Width in pixels of the published file (the upright original's, never reduced); null for an SVG that declares none.
  * @property {number | null} height Height in pixels, likewise.
+ * @property {number} frames Number of frames of the published file; 1 for a still picture and for an SVG.
+ * @property {number} durationMs How long the frames of an animation are shown together, in milliseconds; 0 for a still picture.
  * @property {number} bytes Size of the published file.
  * @property {ManifestImagePolicy | null} policy The metadata policy the file was published under; null for an SVG, which is published as it is.
  * @property {import('./images/metadata.js').PublishedPosition | null} gps The position the file carries, never more precise than the policy allows.
@@ -1578,6 +1580,8 @@ async function buildSite(config, site, options, outRoot, version, report) {
             type: 'image/svg+xml',
             width: svg.width,
             height: svg.height,
+            frames: 1,
+            durationMs: 0,
             bytes: bytes.length,
             policy: null,
             gps: null,
@@ -1619,6 +1623,8 @@ async function buildSite(config, site, options, outRoot, version, report) {
             type: download.mime,
             width: download.width,
             height: download.height,
+            frames: download.frames,
+            durationMs: download.durationMs,
             bytes: download.bytes,
             policy: { location: policy.location, camera: policy.camera },
             gps: download.gps,

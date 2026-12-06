@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 
 import { basePathOf } from '../base-path.js';
@@ -8,7 +8,7 @@ import { absoluteUrl } from '../feeds.js';
 import { listHtmlUrls } from '../html-urls.js';
 import { XmlError, parseXml } from '../xml.js';
 import { validateFeed } from './feed-validator.js';
-import { checkImages } from './output-images.js';
+import { checkImages, stillProblem } from './output-images.js';
 import { checkHtmlLinks, checkLinkTarget, createOutputResolver, urlForHtmlFile } from './output-links.js';
 import { pagePreviewProblems, readPageHead } from './output-meta.js';
 import { validateFeedsOnline } from './w3c.js';
@@ -199,6 +199,23 @@ function checkFeedPictures(xml, context) {
 }
 
 /**
+ * @param {string} url An `og:image` URL.
+ * @param {string} baseUrl
+ * @param {OutputResolver} resolver
+ * @returns {string | null} The file of the output that serves the URL, when the URL is on the site and a file serves it.
+ */
+function servedFile(url, baseUrl, resolver) {
+  try {
+    const target = new URL(url.trim(), baseUrl);
+    if (target.origin !== new URL(baseUrl).origin) return null;
+    const found = resolver.resolve(target.pathname);
+    return found !== null && 'file' in found && statSync(found.file).isFile() ? found.file : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Compares `sitemap.xml` with the pages the manifest says belong in it.
  *
  * @param {string} outDir
@@ -336,6 +353,8 @@ export async function checkSite(outDir, siteId, options = {}) {
   // A generated reference is not made by the theme, so it has no preview metadata; its links are checked all the same.
   const referenceDirs = (manifest.projects ?? []).flatMap((project) => (project.docs?.reference ? [project.docs.reference.url.replace(/^\//, '')] : []));
 
+  /** @type {Set<string>} */
+  const previewChecked = new Set();
   for (const file of listFiles(outDir, '.html')) {
     checked.pages += 1;
     const html = readFileSync(join(outDir, ...file.split('/')), 'utf8');
@@ -348,7 +367,16 @@ export async function checkSite(outDir, siteId, options = {}) {
     for (const message of pagePreviewProblems(head, canonicalOf.get(file))) fail(file, message);
     for (const image of head.meta.get('og:image') ?? []) {
       const problem = checkLinkTarget(image, { baseUrl, pageUrl, resolver });
-      if (problem !== null) fail(file, `og:image: ${problem}`);
+      if (problem !== null) {
+        fail(file, `og:image: ${problem}`);
+        continue;
+      }
+      const served = servedFile(image, baseUrl, resolver);
+      if (served !== null && !previewChecked.has(served)) {
+        previewChecked.add(served);
+        const animated = stillProblem(readFileSync(served));
+        if (animated !== null) fail(file, `og:image: ${image} ${animated}`);
+      }
     }
   }
 
