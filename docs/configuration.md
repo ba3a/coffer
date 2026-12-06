@@ -83,7 +83,24 @@ Unknown keys are errors everywhere in the file, so a misspelled key never passes
 | `video`          | no       | see below    | How videos load, whether their previews are fetched, and which addresses are videos (see [Videos](videos.md)).                                                |
 | `analytics`      | no       | none         | An optional analytics snippet, a third-party script in production builds only (see [Analytics](analytics.md)). |
 | `projects`       | no       | none         | Where the site's projects live. Without it the site has no projects.                                                                                         |
+| `maxMediaFileBytes` | no    | 25 MiB (26214400) | The largest media file in bytes that a build publishes: an image variant, viewer or still file, a press kit download or SVG logo, a local video, a trailer or a brand file. A larger file fails the build; the message names the file, its size and the limit. A positive integer, or `null` for no limit. Without it the limit is the one of the deployment strategy in `deploy` (25 MiB for `cloudflare-pages`), or 25 MiB without a `deploy` block. See [Size limit of media files](#size-limit-of-media-files). |
 | `deploy`         | no       | none         | How the site is deployed (see [`deploy`](#deploy) below). Without it nothing deploys.                                                                       |
+
+## Size limit of media files
+
+`maxMediaFileBytes` limits every media file that the build copies into the output: the WebP variants, the viewer file and the still of an image, a press kit download, an SVG logo, a local video of a text, a trailer or other project file, and a brand file of a docs source. One guard checks them all. A file over the limit fails the build, for example:
+
+```
+content/projects/tumble/trailer.mp4: the project file for trailer (published as /made/tumble/trailer.mp4) is 26.0 MiB (27262976 bytes), over the limit of 25.0 MiB (26214400 bytes) (site setting maxMediaFileBytes; ...)
+```
+
+```yaml
+sites:
+  - id: blog
+    maxMediaFileBytes: 10485760 # 10 MiB
+```
+
+The default comes from the deployment strategy of the site, because the host refuses larger files: `cloudflare-pages` gives 25 MiB. Without a `deploy` block the default is also 25 MiB. Set `maxMediaFileBytes: null` to turn the limit off, for example when you deploy by hand to a host without such a limit. The size is the size of the published file, not of the original: a large photo is resized, but a video, a trailer and a download are copied as they are.
 
 ## `author` and `feeds`
 

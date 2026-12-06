@@ -21,6 +21,7 @@ import {
   IMAGE_FORMAT_NAMES,
   SHARP_IMAGE_FORMATS,
 } from './defaults.js';
+import { assertMediaFileSize } from '../media-limit.js';
 import { ImageError } from './errors.js';
 import { exifFor, publishedPosition, readOriginalMetadata } from './metadata.js';
 import { CAMERA_POLICIES, LOCATION_POLICIES } from './policy.js';
@@ -214,6 +215,7 @@ const NAME_MAX_LENGTH = 60;
  * @property {number} [jpegQuality] JPEG quality, 1 to 100 (default 85).
  * @property {number} [downloadJpegQuality] JPEG quality of the downloads of JPEG and HEIC originals, 1 to 100 (default 95).
  * @property {number} [maxAnimationPixels] Most pixels (width x height x frames) of an animation (default 200000000).
+ * @property {number | null} [maxFileBytes] Most bytes of a file that `publish` and `publishDownload` copy; a larger one throws a MediaSizeError (default no limit).
  * @property {number} [concurrency] Images processed at the same time (default the number of CPU cores, at most 4).
  */
 
@@ -1018,6 +1020,7 @@ export function createImagePipeline(options) {
      */
     publishDownload(image, outDir, address) {
       const target = join(outDir, ...address.split('/').filter(Boolean));
+      assertMediaFileSize({ file: image.path, limit: options.maxFileBytes, name: `the download ${address} (from ${image.source})` });
       mkdirSync(dirname(target), { recursive: true });
       copyFileSync(image.path, target);
     },
@@ -1036,6 +1039,11 @@ export function createImagePipeline(options) {
       mkdirSync(target, { recursive: true });
       for (const entry of publishedFiles(image)) {
         const file = join(target, entry.file);
+        assertMediaFileSize({
+          file: join(image.dir, entry.file),
+          limit: options.maxFileBytes,
+          name: `the image file /${IMAGES_OUT_DIR}/${image.key}/${entry.file} (from ${image.source})`,
+        });
         if (!existsSync(file)) copyFileSync(join(image.dir, entry.file), file);
       }
       published.add(id);

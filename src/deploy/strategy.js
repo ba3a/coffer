@@ -83,6 +83,7 @@
  *
  * @typedef {object} DeployStrategy
  * @property {string} name The value of `deploy.strategy`.
+ * @property {number} maxFileBytes The largest file in bytes that the host takes; the default of the site setting `maxMediaFileBytes`.
  * @property {SettingQuestion[]} settings What `coffer deploy setup` asks for, in order.
  * @property {(settings: Record<string, unknown>) => SettingsResult} validate Checks the block without its `strategy` key.
  * @property {(settings?: Record<string, unknown>) => Requirement[]} requirements Without settings, the defaults apply.

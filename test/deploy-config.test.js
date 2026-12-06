@@ -42,6 +42,7 @@ function problemsOf(deploy, registry) {
 /** A strategy that only exists in this test. */
 const made = /** @type {DeployStrategy} */ ({
   name: 'made-up',
+  maxFileBytes: 1000000,
   settings: [],
   validate: (settings) =>
     typeof settings.bucket === 'string'

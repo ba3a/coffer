@@ -24,6 +24,7 @@ const HOST_FILE = 'harbor.json';
 /** Its settings, defaults and requirements differ from those of every real strategy. */
 const harbor = /** @type {DeployStrategy} */ ({
   name: 'harbor',
+  maxFileBytes: 1000000,
   settings: [
     { key: 'dock', question: 'Name of the dock' },
     { key: 'branch', question: 'Branch that sails', default: 'release' },

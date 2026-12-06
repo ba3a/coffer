@@ -273,6 +273,7 @@ test('the cache rule is added to an existing _headers file once', async () => {
 /** A strategy that only exists in this test. */
 const made = /** @type {DeployStrategy} */ ({
   name: 'made-up',
+  maxFileBytes: 1000000,
   settings: [],
   validate: () => ({ problems: [], value: {} }),
   requirements: () => [{ kind: 'env', name: 'MADE_UP_KEY', help: 'Make one up.' }],

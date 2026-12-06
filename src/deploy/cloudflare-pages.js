@@ -11,6 +11,9 @@ import { DEPLOY_EXCLUDES } from '../output-files.js';
 /** @typedef {import('./strategy.js').DeployStrategy} DeployStrategy */
 /** @typedef {import('./strategy.js').SettingProblem} SettingProblem */
 
+/** Cloudflare Pages refuses a file larger than 25 MiB. */
+const MAX_FILE_BYTES = 25 * 1024 * 1024;
+
 const KEYS = ['project', 'branch', 'apiTokenEnv', 'accountIdEnv'];
 
 /** The release of wrangler, the tool of Cloudflare, that uploads a site. */
@@ -348,6 +351,7 @@ function workflow({ site, settings }) {
 /** @type {DeployStrategy} */
 export const cloudflarePages = Object.freeze({
   name: 'cloudflare-pages',
+  maxFileBytes: MAX_FILE_BYTES,
   settings: SETTINGS,
   validate,
   requirements,

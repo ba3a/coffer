@@ -11,6 +11,7 @@ import {
   DEFAULT_WEBP_QUALITY,
   DEFAULT_WIDTHS as DEFAULT_IMAGE_WIDTHS,
 } from './images/defaults.js';
+import { DEFAULT_MAX_MEDIA_FILE_BYTES } from './media-limit.js';
 import { STRATEGIES } from './deploy/registry.js';
 import { DEFAULT_ELEVATION_THRESHOLD_METERS, DEFAULT_TOLERANCE_METERS } from './geo/gpx.js';
 import { CAMERA_POLICIES, LOCATION_POLICIES } from './images/policy.js';
@@ -173,6 +174,7 @@ export const CONFIG_FILE_NAME = 'coffer.yaml';
  * @property {import('./typography/settings.js').TypographyInput} typography The `typography` settings of the site as written; empty when the site has none.
  * @property {import('./typography/settings.js').TypographySettings} resolvedTypography The settings of the site with the defaults applied.
  * @property {SiteVideoConfig} video How the videos of the site load and which addresses are recognised as videos.
+ * @property {number | null} maxMediaFileBytes The largest media file in bytes that a build publishes; null for no limit.
  * @property {import('./deploy/strategy.js').DeployConfig} [deploy] How the site is deployed; absent without a `deploy` block.
  */
 
@@ -277,6 +279,7 @@ const SITE_KEYS = [
   'video',
   'typography',
   'deploy',
+  'maxMediaFileBytes',
 ];
 /** The values of `analytics.provider`. */
 export const ANALYTICS_PROVIDERS = Object.freeze(['none', 'cloudflare', 'custom']);
@@ -1331,6 +1334,26 @@ function normalizeDeploy(raw, path, registry, problems) {
 }
 
 /**
+ * Reads `maxMediaFileBytes`: absent, the limit of the deployment strategy, or
+ * 25 MiB without a `deploy` block; null, no limit.
+ *
+ * @param {Record<string, unknown>} raw
+ * @param {string} path
+ * @param {import('./deploy/strategy.js').DeployStrategy | undefined} strategy
+ * @param {Problems} problems
+ * @returns {number | null}
+ */
+function normalizeMaxMediaFileBytes(raw, path, strategy, problems) {
+  const fallback = strategy?.maxFileBytes ?? DEFAULT_MAX_MEDIA_FILE_BYTES;
+  const value = raw.maxMediaFileBytes;
+  if (value === undefined) return fallback;
+  if (value === null) return null;
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) return value;
+  problems.add(`${path}.maxMediaFileBytes`, 'must be a positive integer (bytes), or null for no limit');
+  return fallback;
+}
+
+/**
  * @param {unknown} raw
  * @param {number} index
  * @param {string} baseDir
@@ -1465,6 +1488,7 @@ function normalizeSite(raw, index, baseDir, registry, problems) {
 
   const video = normalizeVideo(readMapping(raw, 'video', path, problems), `${path}.video`, problems);
   const deploy = normalizeDeploy(readMapping(raw, 'deploy', path, problems), `${path}.deploy`, registry, problems);
+  const maxMediaFileBytes = normalizeMaxMediaFileBytes(raw, path, deploy === undefined ? undefined : registry[deploy.strategy], problems);
 
   /** @type {ProjectsConfig | null} */
   let projects = null;
@@ -1559,6 +1583,7 @@ function normalizeSite(raw, index, baseDir, registry, problems) {
     video,
     typography,
     resolvedTypography: resolveTypography(siteLevel),
+    maxMediaFileBytes,
     ...(deploy === undefined ? {} : { deploy }),
   };
 }

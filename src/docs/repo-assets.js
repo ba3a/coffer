@@ -1,6 +1,7 @@
 import { copyFileSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
+import { MediaSizeError, assertMediaFileSize } from '../media-limit.js';
 import { exactCase } from './readme.js';
 import { repoLabelOf } from './guides.js';
 import { resolveInside } from './sources.js';
@@ -172,9 +173,10 @@ function listBrandFiles(fetched, dir, problems) {
  * @param {string} options.slug The project's slug.
  * @param {string} options.outDir Absolute path of the site's output.
  * @param {OutputClaims} options.claims The addresses taken so far; updated.
+ * @param {number | null} [options.maxFileBytes] Most bytes of a file; a larger one is a problem and is not copied.
  * @returns {{ problems: string[], published: string[] }} What is wrong, and the addresses written (site-relative, with the leading `/`).
  */
-export function publishBrandFiles({ fetched, dir, slug, outDir, claims }) {
+export function publishBrandFiles({ fetched, dir, slug, outDir, claims, maxFileBytes }) {
   /** @type {string[]} */
   const problems = [];
   /** @type {string[]} */
@@ -202,6 +204,13 @@ export function publishBrandFiles({ fetched, dir, slug, outDir, claims }) {
       if (!claims.has(folder.toLowerCase())) claims.set(folder.toLowerCase(), { kind: 'dir', label: `the folder "${folder}" of ${label}` });
     }
     claims.set(target.toLowerCase(), { kind: 'file', label });
+    try {
+      assertMediaFileSize({ file: file.path, limit: maxFileBytes, name: label });
+    } catch (error) {
+      if (!(error instanceof MediaSizeError)) throw error;
+      problems.push(error.message);
+      continue;
+    }
     const out = join(outDir, ...segments);
     mkdirSync(dirname(out), { recursive: true });
     copyFileSync(file.path, out);

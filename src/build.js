@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 
 import { htmlWithBasePath, withBasePath } from './base-path.js';
 import { BUILD_INFO_FILE_NAME, createBuildInfo, renderBuildInfo } from './build-info.js';
+import { assertMediaFileSize } from './media-limit.js';
 import { CARDS_CACHE_DIR, createCardMaker } from './cards.js';
 import { RESERVED_OUTPUT_NAMES } from './config.js';
 import { loadCv } from './content/cv.js';
@@ -949,6 +950,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
     webpQuality: site.images.webpQuality,
     jpegQuality: site.images.jpegQuality,
     maxAnimationPixels: site.images.maxAnimationPixels,
+    maxFileBytes: site.maxMediaFileBytes,
   });
   /** @type {ManifestImage[]} */
   const manifestImages = [];
@@ -1413,6 +1415,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
     const address = `${url}${name}`;
     const source = join(project.dir, ...file.split('/'));
     const target = join(outDir, ...address.split('/').filter(Boolean));
+    assertMediaFileSize({ file: source, limit: site.maxMediaFileBytes, name: `${posix(relative(config.dir, source))}: the project file for ${field} (published as ${address})` });
     mkdirSync(dirname(target), { recursive: true });
     copyFileSync(source, target);
     files.push({ field, source: posix(relative(config.dir, source)), url: address, file: address.slice(1) });
@@ -1568,6 +1571,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
           const fileName = `${stem}.svg`;
           const address = `${url}${PRESS_KIT_DIR}/${fileName}`;
           const target = join(outDir, ...address.split('/').filter(Boolean));
+          assertMediaFileSize({ file: absolute, limit: site.maxMediaFileBytes, name: `${source}: the SVG logo (published as ${address})`, size: bytes.length });
           mkdirSync(dirname(target), { recursive: true });
           writeFileSync(target, bytes);
           downloads.push({
@@ -2069,7 +2073,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
       const yamlFile = posix(relative(config.dir, project.file));
       // The brand folder of the docs source is published unchanged below /assets/{slug}/.
       if (project.brand && fetchedDocs) {
-        const brand = publishBrandFiles({ fetched: fetchedDocs, dir: project.brand.dir, slug: project.slug, outDir, claims: outputClaims });
+        const brand = publishBrandFiles({ fetched: fetchedDocs, dir: project.brand.dir, slug: project.slug, outDir, claims: outputClaims, maxFileBytes: site.maxMediaFileBytes });
         for (const problem of brand.problems) report.addError({ site: site.id, file: yamlFile, message: `brand.dir: ${problem}` });
       }
       /**

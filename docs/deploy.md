@@ -186,6 +186,10 @@ deploy:
 | `apiTokenEnv`  | no       | `CLOUDFLARE_API_TOKEN`  | The NAME of the environment variable that carries the API token. |
 | `accountIdEnv` | no       | `CLOUDFLARE_ACCOUNT_ID` | The NAME of the environment variable that carries the account ID. |
 
+### File size limit
+
+Cloudflare Pages refuses a file larger than 25 MiB, so this strategy sets the default of the site setting [`maxMediaFileBytes`](configuration.md#size-limit-of-media-files) to 25 MiB (`maxFileBytes` of the strategy). A larger image file, download, SVG logo, video or trailer fails the build, before the upload, and the message names the file, its size and the limit. Set `maxMediaFileBytes` to a smaller number for a stricter limit, or to `null` to turn it off. Files that are not media, such as theme assets, are not checked.
+
 ### Secrets
 
 Never write the token or the account ID in `coffer.yaml`. A key such as `apiToken` or `accountId` is refused. The two names must differ, and each is made of capital letters, digits and `_`.

@@ -4,6 +4,7 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } 
 import { locateGuideImage } from './docs/guides.js';
 import { IMAGE_EXTENSIONS, IMAGE_FORMAT_NAMES } from './images/defaults.js';
 import { ImageError, imageFileUrl, stillStandIn } from './images/pipeline.js';
+import { assertMediaFileSize } from './media-limit.js';
 import { renderMarkdown } from './markdown/render.js';
 import { resolveVideoRules } from './video/rules.js';
 
@@ -89,7 +90,7 @@ export const SURFACES = Object.freeze({
 
 /**
  * @typedef {object} TextMediaContext
- * @property {Pick<import('./config.js').SiteConfig, 'id' | 'contentDir' | 'images' | 'video'>} site
+ * @property {Pick<import('./config.js').SiteConfig, 'id' | 'contentDir' | 'images' | 'video' | 'maxMediaFileBytes'>} site
  * @property {string} configDir Folder of the configuration file; findings name files relative to it.
  * @property {string} outDir
  * @property {{ addError: (error: { site: string, file: string, line: number, column: number, message: string }) => void }} report
@@ -342,6 +343,7 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
         if (earlier === undefined) {
           published.set(name, { file, real });
           const target = join(outDir, ...pageUrl.split('/').filter(Boolean), name);
+          assertMediaFileSize({ file, limit: site.maxMediaFileBytes, name: `${shown}: the local video "${shownPath(file)}" (published as ${pageUrl}${name})` });
           mkdirSync(dirname(target), { recursive: true });
           copyFileSync(file, target);
         } else if (earlier.real !== real) {

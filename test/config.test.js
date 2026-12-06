@@ -235,6 +235,7 @@ test('defaults are applied to a minimal site', () => {
     analytics: { provider: 'none' },
     projects: null,
     video: { load: 'click', fetchPreviews: true, builtinRules: true, peertubeHosts: [], rules: [] },
+    maxMediaFileBytes: 25 * 1024 * 1024,
     typography: {},
     resolvedTypography: { enabled: true, locale: 'en', hanging: true, hangLines: false, headings: 'locale', widows: true, feeds: true, dashStyle: 'locale', keep: [] },
   });
