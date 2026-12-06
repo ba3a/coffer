@@ -64,7 +64,7 @@ import { MAP_SCRIPTS, MAP_STYLES } from './geo/map.js';
 import { renderPostMaps, withoutMapPlaceholders } from './geo/post-maps.js';
 import { applyLinkRewrites, checkSourceLinks } from './check/source-links.js';
 import { IMAGE_EXTENSIONS } from './images/defaults.js';
-import { DOWNLOAD_FORMATS, IMAGES_CACHE_DIR, ImageError, createImagePipeline, imageFileUrl, pickVariant } from './images/pipeline.js';
+import { DOWNLOAD_FORMATS, IMAGES_CACHE_DIR, ImageError, createImagePipeline, imageFileUrl, pickVariant, stillStandIn } from './images/pipeline.js';
 import { PolicyError, createPolicyResolver, findImageOverride } from './images/policy.js';
 import { inspectSvg } from './images/svg.js';
 import { buildMeta } from './meta.js';
@@ -263,7 +263,7 @@ export class BuildError extends Error {
  * One file made from an image.
  *
  * @typedef {object} ManifestImageOutput
- * @property {'variant' | 'viewer'} role A WebP variant for `srcset`, or the full-size JPEG for the viewer.
+ * @property {'variant' | 'viewer' | 'still'} role A WebP variant for `srcset`, the full-size file for the viewer, or the still WebP of the first frame of an animation.
  * @property {string} url Site-relative address.
  * @property {string} file Path of the file, relative to the site's output directory.
  * @property {string} type Media type.
@@ -282,10 +282,12 @@ export class BuildError extends Error {
  * @property {string} sha256 Hash of the original.
  * @property {number} width Upright width of the original.
  * @property {number} height Upright height of the original.
+ * @property {number} frames Number of frames; 1 for a still image.
+ * @property {number} durationMs How long the frames of an animation are shown together, in milliseconds; 0 for a still image.
  * @property {ManifestImagePolicy} policy The metadata policy the image was published under, and where each setting came from.
  * @property {import('./images/metadata.js').PublishedPosition | null} gps The position the viewer JPEG carries, which is what a map may show: the exact one (`precision: "exact"`), a rounded one (`"coarse"`) or none. It is never more precise than the policy allows, and no other file carries a position.
  * @property {import('./images/metadata.js').CameraFields | null} camera The camera fields the viewer JPEG carries, or null.
- * @property {ManifestImageOutput[]} outputs The variants, narrowest first, then the viewer image.
+ * @property {ManifestImageOutput[]} outputs The variants, narrowest first, then the viewer image, then the still of an animation.
  */
 
 /**
@@ -1081,7 +1083,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
       recordedImages.add(id);
       /**
        * @param {import('./images/pipeline.js').ImageFile} entry
-       * @param {'variant' | 'viewer'} role
+       * @param {ManifestImageOutput['role']} role
        * @param {string} type
        * @returns {ManifestImageOutput}
        */
@@ -1096,12 +1098,15 @@ async function buildSite(config, site, options, outRoot, version, report) {
         sha256: processed.sha256,
         width: processed.width,
         height: processed.height,
+        frames: processed.animation?.frames ?? 1,
+        durationMs: processed.animation?.durationMs ?? 0,
         policy: { location: policy.location, camera: policy.camera },
         gps: processed.gps,
         camera: processed.camera,
         outputs: [
           ...processed.variants.map((entry) => output(entry, 'variant', 'image/webp')),
-          output(processed.viewer, 'viewer', 'image/jpeg'),
+          output(processed.viewer, 'viewer', processed.viewer.file.endsWith('.webp') ? 'image/webp' : 'image/jpeg'),
+          ...(processed.still ? [output(processed.still, 'still', 'image/webp')] : []),
         ],
       });
     }
@@ -1135,7 +1140,8 @@ async function buildSite(config, site, options, outRoot, version, report) {
         const page = /** @type {PageImages} */ (pageImages.get(post.file));
         const policy = page.policyFor(addressPath(cover));
         const processed = await images.process(source, { location: policy.location.value, camera: policy.camera.value });
-        return imageFileUrl(processed, publishImage(processed, url, 'cover', page, policy));
+        publishImage(processed, url, 'cover', page, policy);
+        return stillStandIn(processed).src;
       } catch (error) {
         if (!(error instanceof ImageError)) throw error;
         warnings.push(`${shown}: cover: "${cover}": ${error.message}; using a generated card`);
@@ -1365,6 +1371,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
         width: standIn.width,
         height: standIn.height,
         srcset: processed.variants.map((entry) => ({ url: imageFileUrl(processed, entry), width: entry.width })),
+        stillSrc: stillStandIn(processed).src,
         alt,
       };
     } catch (error) {
@@ -1669,6 +1676,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
    * @property {number} width
    * @property {number} height
    * @property {{ url: string, width: number }[]} srcset
+   * @property {string} stillSrc Address that stands for the picture where it must not move: `og:image` and the poster of a trailer.
    * @property {string} alt
    */
   /**
@@ -3149,7 +3157,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
           title: project.name,
           description: project.pitch,
           url,
-          image: picture ? picture.src : cardFor(project.name),
+          image: picture ? picture.stillSrc : cardFor(project.name),
         }),
         project: view,
         projectsUrl: projectsIndexUrl,
@@ -3185,7 +3193,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
               title: isIndex ? `${t('docs.title')}: ${project.name}` : `${entry.title}: ${project.name}`,
               description: entry.description || project.pitch,
               url: entry.url,
-              image: picture ? picture.src : cardFor(project.name),
+              image: picture ? picture.stillSrc : cardFor(project.name),
             }),
             project: view,
             projectsUrl: projectsIndexUrl,

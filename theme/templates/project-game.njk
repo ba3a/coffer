@@ -55,7 +55,7 @@
 <h2 id="game-trailer-title">{{ 'projects.game.trailer' | t }}</h2>
 {% if trailer.type == 'video' %}
 {% set poster = project.media.trailerPoster %}
-<video controls muted loop playsinline preload="metadata"{% if poster %} poster="{{ poster.src | url }}"{% endif %} aria-label="{{ 'projects.game.trailer_label' | t({ name: project.name }) }}">
+<video controls muted loop playsinline preload="metadata"{% if poster %} poster="{{ poster.stillSrc | url }}"{% endif %} aria-label="{{ 'projects.game.trailer_label' | t({ name: project.name }) }}">
 <source src="{{ trailer.url | url }}" type="{{ trailer.mime }}">
 <a href="{{ trailer.url | url }}">{{ 'projects.game.trailer_download' | t }}</a>
 </video>

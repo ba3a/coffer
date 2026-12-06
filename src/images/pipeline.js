@@ -102,13 +102,24 @@ sharp.cache({ files: 0 });
  * @property {number} width Upright width of the original.
  * @property {number} height Upright height of the original.
  * @property {ImageFile[]} variants The WebP variants, narrowest first. Never wider than the original.
- * @property {ImageFile} viewer The full-size JPEG for the viewer, downloads and press kits.
+ * @property {ImageFile} viewer The full-size file for the viewer, downloads and press kits: a JPEG, or an animated WebP for an animation.
+ * @property {AnimationFacts} [animation] Absent for a still image.
+ * @property {ImageFile} [still] A still WebP of the first frame, `{name}-still.webp`, without metadata. Every animation has one; a still image has none.
  * @property {MetadataPolicy} policy The metadata policy the files were made under.
  * @property {import('./metadata.js').PublishedPosition | null} gps The position written into the viewer JPEG (exact, or rounded for `coarse`), or null when it carries none. No other file carries a position.
  * @property {import('./metadata.js').CameraFields | null} camera The camera fields written into the viewer JPEG, or null when it carries none.
  * @property {string} dir Absolute path of the folder in the cache that holds the files.
  * @property {string} url Site-relative address of the folder the files are published in, ending in a slash.
  * @property {boolean} cached True when the files were found in the cache.
+ */
+
+/**
+ * How an animation plays.
+ *
+ * @typedef {object} AnimationFacts
+ * @property {number} frames Number of frames.
+ * @property {number} durationMs Sum of the delays of the frames, in milliseconds.
+ * @property {number} loop How many times the animation plays; 0 for ever.
  */
 
 /**
@@ -127,6 +138,8 @@ sharp.cache({ files: 0 });
  * @property {number} height
  * @property {ImageFile[]} variants
  * @property {ImageFile} viewer
+ * @property {AnimationFacts} [animation]
+ * @property {ImageFile} [still]
  * @property {import('./metadata.js').PublishedPosition | null} gps
  * @property {import('./metadata.js').CameraFields | null} camera
  */
@@ -384,6 +397,14 @@ export function pickVariant(variants, width = DEFAULT_IMAGE_WIDTH) {
 }
 
 /**
+ * @param {Pick<CachedInfo, 'variants' | 'viewer' | 'still'>} image
+ * @returns {ImageFile[]} Every file made from an image: the variants, the viewer file and the still.
+ */
+function publishedFiles({ variants, viewer, still }) {
+  return [...variants, viewer, ...(still ? [still] : [])];
+}
+
+/**
  * Creates the image pipeline of one site. For each original it makes WebP
  * variants at the configured widths, which never carry metadata, and one
  * full-size JPEG for the viewer, whose position and camera fields follow the
@@ -432,9 +453,9 @@ export function createImagePipeline(options) {
   function readCached(folder) {
     try {
       const info = JSON.parse(readFileSync(join(folder, INFO_FILE_NAME), 'utf8'));
-      /** @type {ImageFile[]} */
-      const files = [...info.variants, info.viewer];
-      for (const entry of files) {
+      // An animation without its still cannot be shown where nothing may move.
+      if (info.animation && !info.still) return null;
+      for (const entry of publishedFiles(info)) {
         if (statSync(join(folder, entry.file)).size !== entry.bytes) return null;
       }
       return info;
@@ -673,6 +694,8 @@ export function createImagePipeline(options) {
       height: info.height,
       variants: info.variants,
       viewer: info.viewer,
+      ...(info.animation && { animation: info.animation }),
+      ...(info.still && { still: info.still }),
       policy: { ...policy },
       gps: info.gps ?? null,
       camera: info.camera ?? null,
@@ -840,7 +863,7 @@ export function createImagePipeline(options) {
       if (published.has(id)) return;
       const target = join(outDir, IMAGES_OUT_DIR, image.key);
       mkdirSync(target, { recursive: true });
-      for (const entry of [...image.variants, image.viewer]) {
+      for (const entry of publishedFiles(image)) {
         const file = join(target, entry.file);
         if (!existsSync(file)) copyFileSync(join(image.dir, entry.file), file);
       }
@@ -858,4 +881,24 @@ export function createImagePipeline(options) {
  */
 export function imageFileUrl(image, file) {
   return `${image.url}${file.file}`;
+}
+
+/**
+ * What stands for an image where it must not move: in link previews, social
+ * images and previews of videos. For an animation it is the still of its first
+ * frame; for a still image it is the variant of {@link pickVariant}, with all
+ * variants to choose from.
+ *
+ * @param {ProcessedImage} image
+ * @returns {{ src: string, width: number, height: number, srcset: { url: string, width: number }[] }}
+ */
+export function stillStandIn(image) {
+  const files = image.still ? [image.still] : image.variants;
+  const file = pickVariant(files);
+  return {
+    src: imageFileUrl(image, file),
+    width: file.width,
+    height: file.height,
+    srcset: files.map((entry) => ({ url: imageFileUrl(image, entry), width: entry.width })),
+  };
 }

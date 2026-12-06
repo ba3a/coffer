@@ -135,6 +135,8 @@ Each image a page uses is listed in `.coffer-manifest.json` under `images`, so c
   "sha256": "...",
   "width": 1200,
   "height": 800,
+  "frames": 1,
+  "durationMs": 0,
   "outputs": [
     { "role": "variant", "url": "/img/3223a574853e9d3b/dovetail-joint-480.webp", "file": "img/3223a574853e9d3b/dovetail-joint-480.webp", "type": "image/webp", "width": 480, "height": 320 },
     { "role": "viewer", "url": "/img/3223a574853e9d3b/dovetail-joint-full.jpg", "file": "img/3223a574853e9d3b/dovetail-joint-full.jpg", "type": "image/jpeg", "width": 1200, "height": 800 }
@@ -142,7 +144,7 @@ Each image a page uses is listed in `.coffer-manifest.json` under `images`, so c
 }
 ```
 
-`source` is relative to the configuration file, `post` is the address of the page that uses the image (`/` for the home page) and `use` is `body` for a Markdown image and `cover` for a post's cover. `width` and `height` are the upright size of the original. An image used by two pages has two entries.
+`source` is relative to the configuration file, `post` is the address of the page that uses the image (`/` for the home page) and `use` is `body` for a Markdown image and `cover` for a post's cover. `width` and `height` are the upright size of the original. `frames` is its number of frames and `durationMs` the sum of their delays in milliseconds: 1 and 0 for a still image. The `role` of an output is `variant`, `viewer` or `still`, a still WebP of the first frame of an animation. An image used by two pages has two entries.
 
 Each entry also says what was published of the image's metadata, so that maps and checks need not open the files:
 

@@ -53,11 +53,12 @@ function policyIsUsable(policy) {
  * Reads back every image the manifest lists and checks that what the files
  * say matches the metadata policy the manifest records for them:
  *
- * - `strip`: no position anywhere; `coarse`: the position of the viewer JPEG is
- *   the original's rounded to two decimals; `keep`: it is the original's;
- * - the camera fields are in the viewer JPEG only when the camera policy is
+ * - `strip`: no position anywhere; `coarse`: the position of the viewer file (a
+ *   JPEG, or a WebP) is the original's rounded to two decimals; `keep`: it is
+ *   the original's;
+ * - the camera fields are in the viewer file only when the camera policy is
  *   `keep`, and then they are the ones the manifest lists;
- * - the WebP variants carry no metadata at all;
+ * - the WebP variants and the still of an animation carry no metadata at all;
  * - the downloads of a press kit (listed under `projects[].downloads`) follow
  *   the same rules, have the pixel size of the original, and an SVG logo is
  *   the original file and contains nothing that could run script.
@@ -150,7 +151,7 @@ export async function checkImages(outDir, manifest, options = {}) {
       if (output.role === 'viewer') {
         await checkViewer(output.file, bytes, { location, cameraPolicy, expected, camera: image.camera ?? null }, fail);
       } else {
-        await checkVariant(output.file, bytes, fail);
+        await checkBare(output.file, bytes, fail);
       }
     }
   }
@@ -312,13 +313,13 @@ async function checkViewer(file, bytes, want, fail) {
 }
 
 /**
- * A WebP variant carries no metadata at all.
+ * A WebP variant and a still carry no metadata at all.
  *
  * @param {string} file
  * @param {Buffer} bytes
  * @param {(file: string, message: string) => void} fail
  */
-async function checkVariant(file, bytes, fail) {
+async function checkBare(file, bytes, fail) {
   let metadata;
   try {
     metadata = await sharp(bytes).metadata();
@@ -326,7 +327,7 @@ async function checkVariant(file, bytes, fail) {
     fail(file, `cannot read the image: ${error instanceof Error ? error.message : String(error)}`);
     return;
   }
-  if (metadata.exif !== undefined) fail(file, 'carries EXIF data, but only the full-size JPEG may');
+  if (metadata.exif !== undefined) fail(file, 'carries EXIF data, but only the viewer file may');
   await checkNoOtherMetadata(file, bytes, fail, metadata);
 }
 

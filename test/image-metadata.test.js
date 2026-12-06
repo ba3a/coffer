@@ -899,7 +899,7 @@ test('coffer check fails when a WebP variant carries metadata', async () => {
       writeFileSync(join(site, ...variant.file.split('/')), bytes);
     },
     async (out) => {
-      await assertFinding(out, /ridge-480\.webp: carries EXIF data, but only the full-size JPEG may/);
+      await assertFinding(out, /ridge-480\.webp: carries EXIF data, but only the viewer file may/);
     },
   );
 });

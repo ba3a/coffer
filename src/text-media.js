@@ -3,7 +3,7 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } 
 
 import { locateGuideImage } from './docs/guides.js';
 import { IMAGE_EXTENSIONS } from './images/defaults.js';
-import { ImageError, imageFileUrl, pickVariant } from './images/pipeline.js';
+import { ImageError, imageFileUrl, stillStandIn } from './images/pipeline.js';
 import { renderMarkdown } from './markdown/render.js';
 import { resolveVideoRules } from './video/rules.js';
 
@@ -224,7 +224,7 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
    * @param {number} image.column
    * @param {string} pageUrl Site-relative URL of the page the text appears on.
    * @param {PageImages} page Decides the metadata policy of the image.
-   * @returns {Promise<import('./markdown/render.js').ResponsiveImage | null>} Null when the image cannot be made; the problem is reported.
+   * @returns {Promise<{ processed: import('./images/pipeline.js').ProcessedImage, standIn: import('./images/pipeline.js').ImageFile } | null>} The image and the variant that stands in for it; null when the image cannot be made, and the problem is reported.
    */
   const processBodyImage = async ({ file, src, shown, line, column }, pageUrl, page) => {
     if (!IMAGE_EXTENSIONS.includes(extname(file).toLowerCase())) {
@@ -240,25 +240,30 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
     try {
       const policy = page.policyFor(addressPath(src));
       const processed = await images.process(file, { location: policy.location.value, camera: policy.camera.value });
-      const standIn = publishImage(processed, pageUrl, 'body', page, policy);
-      return {
-        src: imageFileUrl(processed, standIn),
-        width: standIn.width,
-        height: standIn.height,
-        srcset: processed.variants.map((entry) => ({ url: imageFileUrl(processed, entry), width: entry.width })),
-        viewer: {
-          src: imageFileUrl(processed, processed.viewer),
-          width: processed.viewer.width,
-          height: processed.viewer.height,
-        },
-        location: processed.gps,
-      };
+      return { processed, standIn: publishImage(processed, pageUrl, 'body', page, policy) };
     } catch (error) {
       if (!(error instanceof ImageError)) throw error;
       report.addError({ site: site.id, file: shown, line, column, message: `image '${src}': ${error.message}` });
       return null;
     }
   };
+
+  /**
+   * @param {NonNullable<Awaited<ReturnType<typeof processBodyImage>>>} made
+   * @returns {import('./markdown/render.js').ResponsiveImage} The picture of a text.
+   */
+  const responsiveImage = ({ processed, standIn }) => ({
+    src: imageFileUrl(processed, standIn),
+    width: standIn.width,
+    height: standIn.height,
+    srcset: processed.variants.map((entry) => ({ url: imageFileUrl(processed, entry), width: entry.width })),
+    viewer: {
+      src: imageFileUrl(processed, processed.viewer),
+      width: processed.viewer.width,
+      height: processed.viewer.height,
+    },
+    location: processed.gps,
+  });
 
   /**
    * How the Markdown renderer turns the images of a text into responsive
@@ -280,8 +285,10 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
         report.addError({ site: site.id, file: shown, line, column, message: located.error });
         return null;
       }
-      const image = await processBodyImage({ file: located.file, src, shown, line, column }, pageUrl, page);
-      return image === null || surface.viewer ? image : { ...image, viewer: undefined };
+      const done = await processBodyImage({ file: located.file, src, shown, line, column }, pageUrl, page);
+      if (done === null) return null;
+      const image = responsiveImage(done);
+      return surface.viewer ? image : { ...image, viewer: undefined };
     };
     /** The images made so far, by place and address: a later render of the text takes them from here. @type {Map<string, ReturnType<typeof make>>} */
     const made = new Map();
@@ -374,23 +381,16 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
         } else if ('error' in located) {
           report.addError({ site: site.id, file: shown, line, column, message: `poster: ${located.error}` });
         } else {
-          const image = await processBodyImage({ file: located.file, src: poster, shown, line, column }, pageUrl, page);
-          if (image !== null) preview = { src: image.src, width: image.width, height: image.height, srcset: image.srcset };
+          const done = await processBodyImage({ file: located.file, src: poster, shown, line, column }, pageUrl, page);
+          if (done !== null) preview = stillStandIn(done.processed);
         }
       } else if (video.match !== null) {
         const found = await videoPreviews.preview(video.match);
         if (found !== undefined) {
           hostTitle = found.title;
           if ('image' in found) {
-            const processed = found.image;
-            images.publish(processed, outDir);
-            const standIn = pickVariant(processed.variants);
-            preview = {
-              src: imageFileUrl(processed, standIn),
-              width: standIn.width,
-              height: standIn.height,
-              srcset: processed.variants.map((entry) => ({ url: imageFileUrl(processed, entry), width: entry.width })),
-            };
+            images.publish(found.image, outDir);
+            preview = stillStandIn(found.image);
           } else {
             warnings.push(`${shown}:${line}:${column}: video "${video.src}": preview not fetched: ${found.warning}`);
           }

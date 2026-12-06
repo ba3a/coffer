@@ -33,6 +33,7 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 - A new site has the deployment scripts `bootstrap-deploy.cmd` and `bootstrap-deploy.sh`. They check for Node.js and git, run `npm install` when coffer is not installed yet, and run `coffer deploy setup` with their arguments. A new site still has no `deploy` block and no workflow until you run one. Documented in `docs/init.md` and `docs/deploy.md`.
 - `coffer write` starts writing in a site folder: it runs `npm install` when needed, builds, checks and commits a new or changed `package-lock.json`, then opens the editor. `--check-only` stops before the editor. It never pushes. Documented in `docs/init.md`.
 - `coffer dev --edit --open` opens the editor link of the first site in the default browser once the servers start. If the browser cannot be opened, a warning is printed and the preview keeps running. Documented in `docs/editor.md`.
+- The build manifest records `frames` and `durationMs` for each image (1 and 0 for a still image) and knows the output role `still`. `coffer check` reads a WebP viewer file and a still, which must carry no metadata. Templates get `stillSrc` for a project picture, and the game template uses it as the poster of the trailer. This prepares animated images; the pages of still images do not change. Documented in `docs/build.md`.
 
 ### Changed
 
