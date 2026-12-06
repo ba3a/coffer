@@ -115,7 +115,7 @@ const CAMERA_TAGS = Object.freeze([
 export const COORDINATE_TOLERANCE = 1e-7;
 
 /** Number of decimals of a coarse position: 0.01 degrees is about 1.1 km. */
-const COARSE_DECIMALS = 2;
+export const COARSE_DECIMALS = 2;
 
 /**
  * What exifr is given to read the Exif data of a file: exifr cannot open a WebP
