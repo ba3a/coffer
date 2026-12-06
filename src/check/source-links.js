@@ -87,6 +87,25 @@ function isInside(root, target) {
 }
 
 /**
+ * Resolves a `project:slug` reference, which every text of the site may use.
+ *
+ * @param {string} raw The address as written, with the `project:` scheme.
+ * @param {ReadonlySet<string> | ReadonlyMap<string, string>} projects The registered projects, as in {@link SourceLinkOptions}.
+ * @returns {{ url: string | null } | { error: string }} The page the reference leads to, with the query and anchor kept (null when `projects` has no addresses); or the finding.
+ */
+export function resolveProjectReference(raw, projects) {
+  const reference = raw.slice(raw.indexOf(':') + 1);
+  const slug = decode(reference.split(/[?#]/, 1)[0]);
+  if (!projects.has(slug)) {
+    const known = [...(projects instanceof Map ? projects.keys() : projects)].sort();
+    const hint = known.length === 0 ? 'the site has no projects' : `registered: ${known.join(', ')}`;
+    return { error: `unknown project '${slug}' in '${decode(raw)}' (${hint})` };
+  }
+  const url = projects instanceof Map ? projects.get(slug) : undefined;
+  return { url: url === undefined ? null : `${url}${reference.slice(reference.search(/[?#]|$/))}` };
+}
+
+/**
  * Why a post that exists is not part of the build.
  *
  * @param {SourceFile} post
@@ -175,19 +194,12 @@ export function checkSourceLinks({ posts, rootDir, contentDir, projects }) {
 
     if (scheme) {
       if (scheme[1].toLowerCase() !== PROJECT_SCHEME) return;
-      const reference = raw.slice(scheme[0].length);
-      const slug = decode(reference.split(/[?#]/, 1)[0]);
-      if (!projects.has(slug)) {
-        const known = [...(projects instanceof Map ? projects.keys() : projects)].sort();
-        const hint = known.length === 0 ? 'the site has no projects' : `registered: ${known.join(', ')}`;
-        issues.push(issue(entry, link, `unknown project '${slug}' in '${display}' (${hint})`));
-      } else if (projects instanceof Map && link.kind === 'link') {
-        const url = projects.get(slug);
-        if (url !== undefined) {
-          let map = rewrites.get(entry.post);
-          if (!map) rewrites.set(entry.post, (map = new Map()));
-          map.set(raw, `${url}${reference.slice(reference.search(/[?#]|$/))}`);
-        }
+      const found = resolveProjectReference(raw, projects);
+      if ('error' in found) issues.push(issue(entry, link, found.error));
+      else if (found.url !== null && link.kind === 'link') {
+        let map = rewrites.get(entry.post);
+        if (!map) rewrites.set(entry.post, (map = new Map()));
+        map.set(raw, found.url);
       }
       return;
     }

@@ -1,6 +1,6 @@
 # Links, images and the build report
 
-`coffer build` resolves every Markdown link and image of every post, and of every [project page](projects.md), before it writes a page. A broken link, a missing image or an unknown project reference fails the build, so a mistake never reaches the published site.
+`coffer build` resolves every Markdown link and image of every text of the site before it writes a page: posts, the home page, [project pages](projects.md), landing files, guides, README sections and press kit descriptions. The checks below apply to all of them. In a text that comes from a repository (a landing file, a guide, a README section) a relative path is read from the file's folder, and `/path` from the root of the repository, as on GitHub; a link to a file that is not published becomes a link to GitHub (see [Documentation sources](docs-sources.md)). A broken link, a missing image or an unknown project reference fails the build, so a mistake never reaches the published site.
 
 ## What is checked
 
@@ -13,6 +13,14 @@
 | `![alt](photo.jpg)` | A file inside the content directory, usually beside the post. | Resized and published by the image pipeline (see [Images](images.md)). |
 | `[x](project:slug)` | A registered project: a folder `{projects.dir}/{slug}/` that [declares a project](projects.md). | Rewritten to the project's page, such as `/made/slug/`; an anchor or a query is kept. |
 | `https:`, `mailto:`, `tel:`, `//host/...`, `data:` | Not checked. | Kept. |
+
+A root-relative link (`/path`) names a page of the built site in a post, the home page, a project page and a press kit description, and a file of the repository in a landing file, a guide and a README section (on GitHub it means the same). In both cases a target that does not exist fails the build as a broken link. `/` is the home page of the site in the first group and the root of the repository in the second.
+
+A relative `src`, `srcset` or `poster` in raw HTML fails the build on every surface: coffer publishes no file that raw HTML names, so the address would lead nowhere. Use a Markdown image or `::video`, or write an absolute address. Absolute (`https:`), `//host`, root-relative (`/pic.png`) and `data:` addresses are not checked. The message names the file and line:
+
+```
+content/journal/foo/index.md:9:1 the relative address "small.jpg" in the src of <img> is not published: coffer publishes no file that raw HTML names. Use a Markdown image or ::video, or write an absolute address
+```
 
 Links to a draft, or to a post dated in the future, fail a normal build and pass in preview mode (`--drafts`), because in preview mode those posts are built. A relative link to another kind of file inside the content directory, such as `data.csv`, is accepted as written; a link to a Markdown file that is not a post, or to anything outside the content directory, fails. Links inside code blocks and code spans are text, not links.
 

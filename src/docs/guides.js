@@ -1,9 +1,9 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join, posix } from 'node:path';
 
-import { applyLinkRewrites } from '../check/source-links.js';
 import { withoutMapPlaceholders } from '../geo/post-maps.js';
 import { excerptOf } from '../feeds.js';
+import { PROJECT_SCHEME, applyLinkRewrites, resolveProjectReference } from '../check/source-links.js';
 import { mapHtmlUrls } from '../html-urls.js';
 import { IMAGE_EXTENSIONS } from '../images/defaults.js';
 import { decodeEntities } from '../xml.js';
@@ -471,6 +471,7 @@ function hasAnchor(ids, fragment) {
  * @property {string} indexUrl Site-relative address of the docs index.
  * @property {ReadonlyMap<GuidePage, RenderedGuide>} rendered
  * @property {import('./symbols.js').SymbolIndex | null} [symbols] The symbols of the project's reference, which `ref:` links name; null (the default) when the project has none to link to.
+ * @property {ReadonlySet<string> | ReadonlyMap<string, string> | null} [projects] The registered projects of the site, or the slugs with the site-relative address of each project's page. A `project:slug` link names one, as in every text of the site; an unknown project is an error. Null (the default): `project:` links are refused.
  * @property {readonly GuidePage[]} [sections] Texts that are shown on a page of the site that is not part of the guides (a section of the README on the project's page). Their links are resolved from the file they come from, like those of the guides, but no link leads to them. Their `slug` is not used.
  */
 
@@ -498,6 +499,7 @@ function hasAnchor(ids, fragment) {
  * - a `ref:Name` link (`ref:com.example.Name`) becomes the address of that symbol
  *   in the project's reference; a name that is unknown or finds more than one
  *   symbol is an error;
+ * - a `project:slug` link becomes the address of that project's page; an unknown project is an error (given `projects`);
  * - `http:`, `https:` and `mailto:` links and `//host` links are left alone; any
  *   other scheme is refused;
  * - `#anchor` must be a heading or id of the page.
@@ -508,7 +510,7 @@ function hasAnchor(ids, fragment) {
  * @param {GuideLinkOptions} options
  * @returns {GuideLinkResult}
  */
-export function resolveGuideLinks(pages, { root, repo, github, ref, urlOf, indexUrl, rendered, symbols = null, sections = [] }) {
+export function resolveGuideLinks(pages, { root, repo, github, ref, urlOf, indexUrl, rendered, symbols = null, projects = null, sections = [] }) {
   /** @type {Map<string, GuidePage>} */
   const byRel = new Map(pages.map((page) => [page.rel, page]));
   const index = pages.find((page) => page.isIndex);
@@ -595,6 +597,14 @@ export function resolveGuideLinks(pages, { root, repo, github, ref, urlOf, index
           fail(`broken link '${shown}' (the project has no symbols to link to: configure "reference" in the "docs" block, and "index" when the reference is html)`);
         } else if (found === null) fail(`broken link '${shown}' (the reference has no symbol "${symbol}")`);
         else fail(`ambiguous link '${shown}' ("${symbol}" names ${listCandidates(found.ambiguous)}; write the qualified name)`);
+        continue;
+      }
+      if (scheme === PROJECT_SCHEME && projects !== null) {
+        const reference = resolveProjectReference(compact(raw), projects);
+        if ('error' in reference) {
+          refusedHere.add(raw);
+          fail(reference.error);
+        } else if (reference.url !== null) map.set(raw, reference.url);
         continue;
       }
       if (scheme !== null) {

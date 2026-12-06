@@ -37,7 +37,7 @@ function setUp() {
   const errors = [];
   /** @type {string[]} */
   const warnings = [];
-  const file = { name: 'photo.webp', width: 8, height: 6 };
+  const file = { file: 'photo.webp', name: 'photo.webp', width: 8, height: 6 };
   const textMedia = createTextMedia({
     site: /** @type {any} */ ({ id: 'demo', contentDir, images: { sizes: '100vw', carouselSizes: '50vw' }, video: { load: 'click', rules: [], peertubeHosts: [] } }),
     configDir: root,
@@ -47,7 +47,7 @@ function setUp() {
     images: /** @type {any} */ ({
       process: async (/** @type {string} */ path) => {
         processed.push(path);
-        return { key: 'k', slug: 'photo', variants: [file], viewer: file, gps: null };
+        return { key: 'k', slug: 'photo', url: '/img/k/', variants: [file], viewer: file, gps: null };
       },
       publish: () => {},
     }),

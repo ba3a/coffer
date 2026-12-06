@@ -10,7 +10,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { htmlWithBasePath, withBasePath } from './base-path.js';
@@ -1772,6 +1772,9 @@ async function buildSite(config, site, options, outRoot, version, report) {
     return place !== '' && error.message.startsWith(`${place}: `) ? error.message.slice(place.length + 2) : error.message;
   };
 
+  /** The page of each registered project by slug, for `project:slug` links; filled before any text is prepared. @type {Map<string, string>} */
+  const projectPages = new Map();
+
   /**
    * Reads, renders and checks the guides of a project: selects the files,
    * renders them with the site's Markdown pipeline (images go through the image
@@ -1878,6 +1881,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
       indexUrl,
       rendered: renderedPages,
       symbols: reference?.symbols ?? null,
+      projects: projectPages,
     });
     for (const issue of links.issues) report.addError({ site: site.id, ...issue });
     for (const { directive, page, videos } of sectionPages) {
@@ -2027,6 +2031,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
     const projectResolver = createResolver(new Map(), null);
     const loadedProjects = loadProjects(site.projects.dir);
     for (const project of loadedProjects) if (project.landing) landingFiles.set(project.slug, project.landing.file);
+    for (const project of loadedProjects) projectPages.set(project.slug, projectUrl(site.urls.projects, project.slug));
     // The documentation sources are fetched before anything is rendered, and a source that cannot be fetched fails the build: there is no fallback to empty documentation.
     docsFetched = await fetchDocsSources(
       loadedProjects.flatMap((project) =>
@@ -2182,6 +2187,48 @@ async function buildSite(config, site, options, outRoot, version, report) {
       }
     }
   }
+
+  // The home page lives at "/". A blog at the site root has that address. It is
+  // rendered here, before the link check, so that its links are checked like those of every text.
+  const rootBlog = site.blogs.find((blog) => blog.prefix === '');
+  const home = loadHome(site.contentDir);
+  /** @type {RenderedPost | null} */
+  let homeRendered = null;
+  /** @type {Awaited<ReturnType<ReturnType<typeof textMedia.mediaFor>['resolveVideos']>>} */
+  let homeVideos = [];
+  if (rootBlog) {
+    if (home) {
+      warnings.push(
+        `${home.file}: not used, because the blog "${rootBlog.id}" has an empty prefix and its index is the home page of the site`,
+      );
+    }
+  } else if (home) {
+    // The home page has no front matter for the metadata policy: the site's
+    // settings apply to its images.
+    const homePage = pageImagesOf(home.file, null, createResolver(new Map(), null));
+    pageImages.set(home.file, homePage);
+    const media = textMedia.mediaFor('home-page', { lookup: textMedia.contentLookup(home.file), pageUrl: '/', page: homePage });
+    const homeShown = posix(relative(config.dir, home.file));
+    homeRendered = await renderText('home-page', home.body, media, {
+      file: home.file,
+      startLine: home.bodyLine,
+      carousel: carouselLabels,
+      typography: site.resolvedTypography,
+    });
+    reportVideoWarnings(homeShown, homeRendered);
+    reportTypographyWarnings(homeShown, homeRendered);
+    homeVideos = await media.resolveVideos(homeRendered.videos);
+    // Only a post has tracks and located photos, so a map has nothing to show here.
+    for (const directive of homeRendered.maps) {
+      warnings.push(`${homeShown}:${directive.line ?? 1}: the ::map directive is only for posts and is left out`);
+    }
+    sourcePosts.push({
+      post: { slug: basename(home.file), kind: 'file', file: home.file, dir: dirname(home.file), draft: false },
+      url: '/',
+      rendered: homeRendered,
+    });
+  }
+  const homeSource = sourcePosts.find((entry) => entry.url === '/')?.post;
 
   const linkCheck = checkSourceLinks({
     posts: sourcePosts,
@@ -3394,42 +3441,8 @@ async function buildSite(config, site, options, outRoot, version, report) {
     manifestCv = { url: cvUrl, file: fileForUrl(cvUrl), source: shown, downloads };
   }
 
-  // The home page lives at "/". A blog at the site root has that address.
-  const rootBlog = site.blogs.find((blog) => blog.prefix === '');
-  const home = loadHome(site.contentDir);
-  if (rootBlog) {
-    if (home) {
-      warnings.push(
-        `${home.file}: not used, because the blog "${rootBlog.id}" has an empty prefix and its index is the home page of the site`,
-      );
-    }
-  } else {
-    // The home page has no front matter for the metadata policy: the site's
-    // settings apply to its images.
-    const homePage = home ? pageImagesOf(home.file, null, createResolver(new Map(), null)) : null;
-    if (home && homePage) pageImages.set(home.file, homePage);
-    const media = home && homePage ? textMedia.mediaFor('home-page', { lookup: textMedia.contentLookup(home.file), pageUrl: '/', page: homePage }) : null;
-    const rendered =
-      home && media
-        ? await renderText('home-page', home.body, media, {
-            file: home.file,
-            startLine: home.bodyLine,
-            carousel: carouselLabels,
-            typography: site.resolvedTypography,
-          })
-        : null;
-    const homeShown = home ? posix(relative(config.dir, home.file)) : '';
-    if (rendered) {
-      reportVideoWarnings(homeShown, rendered);
-      reportTypographyWarnings(homeShown, rendered);
-    }
-    const homeVideos = media && rendered ? await media.resolveVideos(rendered.videos) : [];
-    // Only a post has tracks and located photos, so a map has nothing to show here.
-    if (home) {
-      for (const directive of rendered?.maps ?? []) {
-        warnings.push(`${posix(relative(config.dir, home.file))}:${directive.line ?? 1}: the ::map directive is only for posts and is left out`);
-      }
-    }
+  if (!rootBlog) {
+    const rendered = homeRendered;
     const firstBlog = site.blogs[0];
     const latest = firstBlogPosts.slice(0, home?.latestPosts ?? DEFAULT_LATEST_POSTS);
     const title = home?.title ?? site.title;
@@ -3451,7 +3464,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
         title,
         heading: typesetTitle(title, site.resolvedTypography),
         description: site.description,
-        content: withVideos(onPage(withoutMapPlaceholders(rendered?.html ?? '')), homeVideos),
+        content: withVideos(onPage(withoutMapPlaceholders(applyLinkRewrites(rendered?.html ?? '', homeSource ? linkCheck.rewrites.get(homeSource) : undefined))), homeVideos),
       },
     });
     writeOutput(outDir, fileForUrl('/'), homeHtml);

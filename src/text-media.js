@@ -5,7 +5,8 @@ import { locateGuideFile, locateGuideImage } from './docs/guides.js';
 import { IMAGE_EXTENSIONS, IMAGE_FORMAT_NAMES } from './images/defaults.js';
 import { ImageError, imageFileUrl, stillStandIn } from './images/pipeline.js';
 import { assertMediaFileSize } from './media-limit.js';
-import { renderMarkdown } from './markdown/render.js';
+import { isAbsoluteUrl, mapHtmlUrls } from './html-urls.js';
+import { MarkdownError, renderMarkdown } from './markdown/render.js';
 import { resolveVideoRules } from './video/rules.js';
 
 /**
@@ -135,19 +136,82 @@ function localVideoName(file) {
 }
 
 /**
+ * Position in the source of the first raw tag that names the address; falls back
+ * to the first occurrence of the address.
+ *
+ * @param {string} source
+ * @param {string} tag
+ * @param {string} url
+ * @returns {number} -1 when not found.
+ */
+function positionOfTag(source, tag, url) {
+  for (const match of source.matchAll(new RegExp(`<${tag}\\b[^>]*>`, 'gi'))) {
+    if (match[0].includes(url)) return match.index + match[0].indexOf(url);
+  }
+  return source.indexOf(url);
+}
+
+/**
+ * Fails the build for a relative `src`, `srcset` or `poster` that is left in the
+ * HTML of a text once its media are resolved. Only raw HTML can leave one: coffer
+ * publishes no file that raw HTML names.  An image of Markdown that
+ * could not be made keeps its address and is not reported here: the build fails
+ * for it as a missing image.
+ *
+ * @param {import('./markdown/render.js').RenderResult} result
+ * @param {string} source
+ * @param {Map<string, number>} unresolved How many Markdown images of each address were left as written.
+ * @param {{ file?: string, startLine?: number }} where
+ * @throws {MarkdownError}
+ */
+function assertPublishedAddresses(result, source, unresolved, { file, startLine = 1 }) {
+  mapHtmlUrls(result.html, (url, site) => {
+    const address = url.trim();
+    if (site.attribute === 'href' || address === '' || address.startsWith('/') || address.startsWith('#') || isAbsoluteUrl(address)) return url;
+    // A Markdown image that could not be made keeps its address; the build fails for it as a missing image.
+    const left = unresolved.get(url) ?? 0;
+    if (site.tag === 'img' && site.attribute === 'src' && left > 0) {
+      unresolved.set(url, left - 1);
+      return url;
+    }
+    const at = positionOfTag(source, site.tag, url);
+    const before = at < 0 ? '' : source.slice(0, at);
+    throw new MarkdownError(
+      `the relative address "${url}" in the ${site.attribute} of <${site.tag}> is not published: coffer publishes no file that raw HTML names. Use a Markdown image or ::video, or write an absolute address`,
+      { file, line: startLine + (before.split(String.fromCharCode(10)).length - 1), column: at < 0 ? 1 : at - before.lastIndexOf(String.fromCharCode(10)) },
+    );
+  });
+}
+
+/**
  * Renders a text of a surface. The build renders Markdown only through this
- * function, with the media of `mediaFor`.
+ * function, with the media of `mediaFor`. A relative `src`, `srcset` or
+ * `poster` in the text's raw HTML fails the build, on every surface.
  *
  * @param {TextSurfaceId} surface
  * @param {string} source Markdown text without front matter.
  * @param {TextMedia} media The media of this text.
  * @param {Omit<import('./markdown/render.js').RenderOptions, 'images' | 'video'> & { leadingImage?: boolean }} [options] `leadingImage`: whether this page shows a picture of its own before the text.
  * @returns {ReturnType<typeof renderMarkdown>}
+ * @throws {MarkdownError} As `renderMarkdown`, and for a relative address in raw HTML.
  */
 export function renderText(surface, source, media, { leadingImage = false, ...options } = {}) {
   if (media.surface !== surface) throw new TypeError(`the media of a "${media.surface}" cannot render a "${surface}"`);
-  const images = media.images && leadingImage ? { ...media.images, leadingImage } : media.images;
-  return renderMarkdown(source, { ...options, ...(images ? { images } : {}), video: media.video });
+  /** @type {Map<string, number>} */
+  const unresolved = new Map();
+  const base = media.images && leadingImage ? { ...media.images, leadingImage } : media.images;
+  const images = base && {
+    ...base,
+    resolve: async (/** @type {Parameters<typeof base.resolve>[0]} */ image) => {
+      const found = await base.resolve(image);
+      if (!found) unresolved.set(image.src, (unresolved.get(image.src) ?? 0) + 1);
+      return found;
+    },
+  };
+  return renderMarkdown(source, { ...options, ...(images ? { images } : {}), video: media.video }).then((result) => {
+    assertPublishedAddresses(result, source, unresolved, options);
+    return result;
+  });
 }
 
 /**

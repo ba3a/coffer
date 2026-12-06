@@ -233,7 +233,7 @@ test('feed content has absolute links, images and srcset URLs', async () => {
         '',
         '![A bench](bench.jpg)',
         '',
-        '<img src="small.jpg" srcset="small.jpg 480w, /media/large.jpg 960w" alt="raw">',
+        '<img src="/media/small.jpg" srcset="/media/small.jpg 480w, /media/large.jpg 960w" alt="raw">',
         '',
         '## Below',
         '',
@@ -263,7 +263,7 @@ test('feed content has absolute links, images and srcset URLs', async () => {
     assert.ok(!entry.html.includes('<picture'), entry.html);
     assert.ok(!entry.html.includes('loading='), entry.html);
     assert.ok(
-      entry.html.includes(`srcset="${SITE}/journal/links/small.jpg 480w, ${SITE}/media/large.jpg 960w"`),
+      entry.html.includes(`srcset="${SITE}/media/small.jpg 480w, ${SITE}/media/large.jpg 960w"`),
       entry.html,
     );
     // Text that only looks like markup is left as it was.

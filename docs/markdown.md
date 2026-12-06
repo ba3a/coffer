@@ -117,7 +117,7 @@ Always give an iframe a `title`.
 
 HTML comments are the exception: `<!-- a note to myself -->` stays in the source and is left out of the page, so it can mark text that still needs work without being published. A comment runs from `<!--` to the next `-->`, and `<!-->` and `<!--->` are complete, empty comments, as in HTML. A comment inside a `<script>` or `<style>` block is kept. A `<!--` that is never closed is kept as it is, together with the text after it, so a mistyped note cannot delete content; close it with `-->`.
 
-The engine does not otherwise rewrite, check or sandbox raw HTML, and does not read links or images inside it, so they are not part of `links` or `firstImage`. Prefer Markdown syntax for images and links.
+The engine does not otherwise rewrite or sandbox raw HTML, and does not read links or images inside it, so they are not part of `links` or `firstImage`. It fails with a `MarkdownError` that names the file and line when a text rendered for a site holds a relative `src`, `srcset` or `poster` in raw HTML, because coffer publishes no such file (see [Links](links.md)). Prefer Markdown syntax for images and links.
 
 ### Directives
 
