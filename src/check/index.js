@@ -10,6 +10,7 @@ import { XmlError, parseXml } from '../xml.js';
 import { validateFeed } from './feed-validator.js';
 import { checkImages, stillProblem } from './output-images.js';
 import { checkHtmlLinks, checkLinkTarget, createOutputResolver, urlForHtmlFile } from './output-links.js';
+import { checkVideoFiles } from './output-videos.js';
 import { pagePreviewProblems, readPageHead } from './output-meta.js';
 import { validateFeedsOnline } from './w3c.js';
 
@@ -418,6 +419,8 @@ export async function checkSite(outDir, siteId, options = {}) {
   const imageCheck = await checkImages(outDir, manifest, { rootDir: options.rootDir });
   checked.images = imageCheck.checked;
   for (const finding of imageCheck.findings) fail(finding.file, finding.message);
+
+  for (const finding of checkVideoFiles(outDir, manifest).findings) fail(finding.file, finding.message);
 
   return { site: siteId, outDir, failures, checked, feedFiles: manifest.feeds.map((feed) => feed.file) };
 }

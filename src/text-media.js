@@ -1,4 +1,5 @@
-import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readSync, realpathSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { locateGuideFile, locateGuideImage } from './docs/guides.js';
@@ -49,6 +50,18 @@ export const SURFACES = Object.freeze({
 });
 
 /** @typedef {Exclude<keyof typeof SURFACES, 'post-cover'>} TextSurfaceId */
+
+/**
+ * A local video file the build published.
+ *
+ * @typedef {object} PublishedVideoFile
+ * @property {string} page Site-relative URL of the page whose folder holds it; the first page that published it.
+ * @property {string} source Path of the original, relative to the configuration file.
+ * @property {string} url Site-relative address of the published file.
+ * @property {string} file Path of the published file, relative to the site's output directory.
+ * @property {string} sha256 Hash of the published bytes.
+ * @property {number} bytes Size of the published file.
+ */
 
 /**
  * What decides the metadata policy of the images of one page source, and what
@@ -381,9 +394,15 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
    * found and its real path, which tells whether two addresses name the same
    * file. The registry of a page folder is the part of the address up to the
    * name, so texts that share a page, and its trailer, share it.
-   * @type {Map<string, { file: string, real: string }>}
+   * @type {Map<string, { file: string, real: string, page: string, sha256: string, bytes: number }>}
    */
   const publishedVideos = new Map();
+
+  /**
+   * The videos of every text, as resolved, with the page each text is on.
+   * @type {{ page: string, resolved: ResolvedVideo }[]}
+   */
+  const resolvedVideos = [];
 
   /**
    * Why a file cannot be a local video: it is a Git LFS pointer, or its content
@@ -440,7 +459,8 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
     const target = join(outDir, ...url.split('/').filter(Boolean));
     mkdirSync(dirname(target), { recursive: true });
     copyFileSync(file, target);
-    publishedVideos.set(url, { file, real });
+    const content = readFileSync(target);
+    publishedVideos.set(url, { file, real, page: pageUrl, sha256: createHash('sha256').update(content).digest('hex'), bytes: content.length });
     return { url };
   };
 
@@ -536,9 +556,23 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
       surface: id,
       images: surface.images ? imageOptions(surface, lookup, pageUrl, page) : undefined,
       video: videoOptions(surface, lookup, pageUrl),
-      resolveVideos: (videos) => resolveVideos(videos, lookup, pageUrl, page),
+      resolveVideos: async (videos) => {
+        const resolved = await resolveVideos(videos, lookup, pageUrl, page);
+        for (const entry of resolved) resolvedVideos.push({ page: pageUrl, resolved: entry });
+        return resolved;
+      },
     };
   };
 
-  return { contentLookup, repositoryLookup, mediaFor, publishVideo };
+  /**
+   * Every local video file published so far, trailers included, by address.
+   *
+   * @returns {PublishedVideoFile[]}
+   */
+  const videoFiles = () =>
+    [...publishedVideos]
+      .map(([url, { file, page, sha256, bytes }]) => ({ page, source: shownPath(file), url, file: url.slice(1), sha256, bytes }))
+      .sort((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0));
+
+  return { contentLookup, repositoryLookup, mediaFor, publishVideo, videoFiles, resolvedVideos: () => resolvedVideos };
 }

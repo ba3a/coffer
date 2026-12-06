@@ -201,6 +201,18 @@ export class BuildError extends Error {
  */
 
 /**
+ * One video of a page, as listed in the manifest.
+ *
+ * @typedef {ManifestVideo & { page: string }} ManifestPageVideo
+ */
+
+/**
+ * One published local video file, as listed in the manifest.
+ *
+ * @typedef {import('./text-media.js').PublishedVideoFile} ManifestVideoFile
+ */
+
+/**
  * One GPX track published with a post, as listed in the manifest. The GPX file
  * is published unchanged, so it carries the exact positions of the track.
  *
@@ -318,6 +330,8 @@ export class BuildError extends Error {
  * @property {ManifestRedirect[]} redirects Permanent redirects from old post addresses.
  * @property {ManifestFeed[]} feeds Every Atom feed, with the page it belongs to.
  * @property {string[]} sitemap Site-relative URLs listed in `sitemap.xml`, sorted.
+ * @property {ManifestPageVideo[]} videos Every video of every page (posts, home, projects, guides, README sections, press kit descriptions), with the page it is on, sorted by page; a text's own order is kept. `posts[].videos` lists those of posts as before.
+ * @property {ManifestVideoFile[]} videoFiles Every local video file the build published, trailers included, sorted by address. `coffer check` reads each one back.
  * @property {ManifestImage[]} images Every image used by a page, with the files made from it; sorted by page, then original.
  * @property {ManifestCv | null} cv The CV of the site, or null.
  * @property {ManifestRootFile[]} files The files the build copies to the root of the site from the `favicon` and `appleTouchIcon` settings (`/favicon.ico`, `/apple-touch-icon.png`); empty without those settings. They are files, not pages, so they are not in `pages` or the sitemap.
@@ -3636,6 +3650,11 @@ async function buildSite(config, site, options, outRoot, version, report) {
     redirects: redirects.map(({ from, to, status }) => ({ from, to, status })),
     feeds: manifestFeeds,
     sitemap: sitemapEntries.map((entry) => entry.url).sort(),
+    videos: textMedia
+      .resolvedVideos()
+      .map(({ page, resolved }) => ({ page, ...manifestVideoOf(resolved) }))
+      .sort((a, b) => (a.page < b.page ? -1 : a.page > b.page ? 1 : 0)),
+    videoFiles: textMedia.videoFiles(),
     images: manifestImages,
     files: manifestFiles,
   };
