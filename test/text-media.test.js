@@ -94,11 +94,11 @@ test('a surface that is not a text of the list gets no resolver', () => {
   assert.throws(() => mediaFor(/** @type {TextSurfaceId} */ ('toString')), /"toString" is not a Markdown text/);
 });
 
-test('every text gets images, except a press kit description for now', () => {
+test('every text gets images', () => {
   const { mediaFor } = setUp();
   assert.deepEqual(
     TEXT_SURFACES.filter((surface) => mediaFor(surface).images === undefined),
-    ['press-kit-short', 'press-kit-long'],
+    [],
   );
 });
 
@@ -166,11 +166,12 @@ test('two different files with one published name on one page fail, naming both;
 
 test('the pictures of a README section are plain pictures after the first of the page', async () => {
   const { mediaFor } = setUp();
-  for (const surface of /** @type {const} */ (['guide', 'readme-section'])) {
+  for (const surface of /** @type {const} */ (['guide', 'readme-section', 'press-kit-short', 'press-kit-long'])) {
+    const plain = surface !== 'guide';
     const images = mediaFor(surface).images;
     const image = await images?.resolve(request);
-    assert.equal(image?.viewer === undefined, surface === 'readme-section', surface);
-    assert.equal(images?.leadingImage === true, surface === 'readme-section', surface);
+    assert.equal(image?.viewer === undefined, plain, surface);
+    assert.equal(images?.leadingImage === true, plain, surface);
   }
 });
 

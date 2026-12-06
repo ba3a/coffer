@@ -29,8 +29,8 @@ import { resolveVideoRules } from './video/rules.js';
 const textSurface = (differences = {}) =>
   Object.freeze({ text: true, images: true, viewer: true, followsPageImage: false, ...differences });
 
-/** A description of a press kit publishes no picture of its own. */
-const pressKitDescription = textSurface({ images: false, viewer: false });
+/** A description of a press kit is on the project's page, after its picture, and has no viewer, like a README section. */
+const pressKitDescription = textSurface({ viewer: false, followsPageImage: true });
 
 /** Everything that shows media (specs/media-parity.md, section 3). */
 export const SURFACES = Object.freeze({

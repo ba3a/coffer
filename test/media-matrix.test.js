@@ -76,21 +76,7 @@ const EXPECTATIONS = Object.freeze({
  * The cells that do not work yet. Each must fail: the change that makes one
  * work removes its line.
  */
-const PENDING = new Set([
-  'press-kit-short/png',
-  'press-kit-long/png',
-
-  'press-kit-short/gif',
-  'press-kit-long/gif',
-
-  'press-kit-short/apng',
-  'press-kit-long/apng',
-  'press-kit-short/apng-named',
-  'press-kit-long/apng-named',
-
-  'press-kit-short/webp-animated',
-  'press-kit-long/webp-animated',
-]);
+const PENDING = new Set(/** @type {string[]} */ ([]));
 
 /**
  * @typedef {object} Cell

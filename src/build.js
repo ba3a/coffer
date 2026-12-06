@@ -1533,14 +1533,6 @@ async function buildSite(config, site, options, outRoot, version, report) {
       for (const directive of rendered.maps) {
         warnings.push(`${shown}:${directive.line ?? description.line}: pressKit.${name}: the ::map directive is only for posts and is left out`);
       }
-      if (rendered.carousels > 0) {
-        warnings.push(`${shown}:${description.line}: pressKit.${name}: a carousel needs pictures of the page; it is shown as plain pictures (list screenshots under "screenshots")`);
-      }
-      for (const image of rendered.images) {
-        if (!/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(image.src)) {
-          warnings.push(`${shown}:${description.line}: pressKit.${name}: the picture "${image.src}" is not published from a description; list it under "screenshots" or "logos"`);
-        }
-      }
       return {
         rendered,
         source: {
@@ -2221,8 +2213,12 @@ async function buildSite(config, site, options, outRoot, version, report) {
     for (const description of [entry.pressKit?.shortDescription, entry.pressKit?.longDescription]) {
       if (description) {
         description.html = withVideos(onPage(applyLinkRewrites(description.html, linkCheck.rewrites.get(description.source))), description.videos);
-        // The descriptions are part of the project's page, which then loads the video script.
-        entry.rendered = { ...entry.rendered, videos: [...entry.rendered.videos, ...description.rendered.videos] };
+        // The descriptions are part of the project's page, which then loads the video and carousel scripts.
+        entry.rendered = {
+          ...entry.rendered,
+          videos: [...entry.rendered.videos, ...description.rendered.videos],
+          carousels: entry.rendered.carousels + description.rendered.carousels,
+        };
       }
     }
   }

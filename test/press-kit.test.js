@@ -1500,3 +1500,37 @@ test('a rebuild reuses the downloads from the cache and produces the same files'
     assert.ok(existsSync(join(root, '.cache', 'images')));
   });
 });
+
+test('pictures and a carousel in a description are published under the project page, listed as body images, and load the carousel script', async () => {
+  const yaml = [
+    MINIMAL,
+    'pressKit:',
+    '  shortDescription: "A ![shot](pic.png) in the pitch."',
+    '  longDescription: |',
+    '    :::carousel[Shots]',
+    '    ![one](pic.png)',
+    '    ![two](pic2.png)',
+    '    :::',
+    '',
+  ].join('\n');
+  await inSite(game(yaml, { 'pic.png': await solidImage(40, 30, 'png'), 'pic2.png': await solidImage(40, 30, 'png', '#aa3355') }), async (root) => {
+    const result = await build(root);
+    const warnings = result[0]?.warnings ?? [];
+    assert.ok(!warnings.some((warning) => /pressKit\./.test(warning)), warnings.join('\n'));
+    const html = pageHtml(root, '/made/tumble/');
+    const section = sectionOf(html);
+    assert.match(section, /<img[^>]*src="\/img\/[^"]*"[^>]*alt="shot"/);
+    assert.match(section, /<section class="carousel" aria-label="Shots"/);
+    assert.match(html, /\/assets\/carousel\.js/);
+    const manifest = JSON.parse(readFileSync(join(root, 'out', 'demo', '.coffer-manifest.json'), 'utf8'));
+    const uses = manifest.images.filter((/** @type {{ use: string }} */ image) => image.use === 'body').length;
+    assert.ok(uses >= 2, `body images in the manifest: ${uses}`);
+  });
+});
+
+test('a missing picture in a description fails the build with the line of project.yaml', async () => {
+  await inSite(game(`${MINIMAL}pressKit:\n  longDescription: |\n    Text.\n\n    ![gone](gone.png)\n`), async (root) => {
+    const errors = await buildErrors(root);
+    assert.match(errors.join('\n'), /content\/projects\/tumble\/project\.yaml:10:\d+ missing image 'gone\.png'/);
+  });
+});
