@@ -1379,6 +1379,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
         height: standIn.height,
         srcset: processed.variants.map((entry) => ({ url: imageFileUrl(processed, entry), width: entry.width })),
         stillSrc: stillStandIn(processed).src,
+        ...(processed.still && { still: imageFileUrl(processed, processed.still) }),
         alt,
       };
     } catch (error) {
@@ -1684,6 +1685,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
    * @property {number} height
    * @property {{ url: string, width: number }[]} srcset
    * @property {string} stillSrc Address that stands for the picture where it must not move: `og:image` and the poster of a trailer.
+   * @property {string} [still] For an animation, the address of the still of its first frame, which the `<picture>` shows to visitors who ask for reduced motion; left out for a still image.
    * @property {string} alt
    */
   /**

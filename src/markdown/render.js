@@ -76,6 +76,7 @@ export const DEFAULT_CAROUSEL_LABELS = Object.freeze({
  * @property {number} height Height of that variant in pixels.
  * @property {{ url: string, width: number }[]} srcset The variants to choose from, narrowest first.
  * @property {string} [type] Media type of the variants (default `image/webp`).
+ * @property {string} [still] For an animation, the address of the still WebP of its first frame, which visitors who ask for reduced motion see; left out for a still image.
  * @property {ViewerFile} [viewer] The full-size file for the viewer. When given, the picture is a link to it, and the image joins the list of images of the text; without it the picture is not linked.
  * @property {{ latitude: number, longitude: number, precision: 'exact' | 'coarse' } | null} [location] The position the full-size file publishes, which the viewer offers on a map; null or left out for none.
  */
@@ -837,6 +838,9 @@ function responsiveImages({ images, lineOffset, onViewerImages }) {
         srcSet: image.srcset.map((entry) => `${entry.url} ${entry.width}w`).join(', '),
         sizes: slides.has(node) ? (images.carouselSizes ?? images.sizes) : images.sizes,
       });
+      const still = image.still
+        ? [element('source', { media: '(prefers-reduced-motion: reduce)', type: 'image/webp', srcSet: image.still })]
+        : [];
       const img = element('img', {
         src: image.src,
         alt: typeof node.properties.alt === 'string' ? node.properties.alt : '',
@@ -846,7 +850,7 @@ function responsiveImages({ images, lineOffset, onViewerImages }) {
         loading: lazy ? 'lazy' : undefined,
         decoding: lazy ? 'async' : undefined,
       });
-      const inner = element('picture', {}, [source, img]);
+      const inner = element('picture', {}, [...still, source, img]);
       const index = viewerIndex.get(node);
       if (index === undefined || !image.viewer) return inner;
       const caption = plainCaption(node.properties.title);

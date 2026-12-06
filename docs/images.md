@@ -73,7 +73,22 @@ An animated GIF or an animated WebP is published as an animation. coffer reads e
 - [`images.maxAnimationPixels`](configuration.md#images) limits width x height x number of frames (default 200 million). A larger original fails the build before its frames are decoded, and the message gives both numbers.
 - A GIF or WebP with one frame is a still image and gets the files of a still image.
 - The picture of a project (card, logo, key art) and a press kit thumbnail use the animated variant.
+- A visitor who asks for [reduced motion](#reduced-motion) sees the still instead.
 - The poster of a video (`poster`, or `trailerPoster` of a local trailer) is a still picture. An animated one fails the build. The preview that coffer fetches from a video host shows its first frame.
+
+### Reduced motion
+
+The `<picture>` of an animation, in a text and in a project picture or a press kit thumbnail, starts with a source for visitors who ask for reduced motion in their system or browser. It shows the still of the first frame. No script is needed.
+
+```html
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" type="image/webp" srcset="/img/3223a574853e9d3b/spin-still.webp">
+  <source type="image/webp" srcset="/img/3223a574853e9d3b/spin-480.webp 480w" sizes="(min-width: 44rem) 41rem, calc(100vw - 2rem)">
+  <img src="/img/3223a574853e9d3b/spin-480.webp" alt="A turning joint." width="480" height="320">
+</picture>
+```
+
+The link of the picture still leads to the animated full-size file, so the viewer shows the animation. A [feed](#feeds) has no `<source>`: it shows the animation. A theme that replaces `project-picture.njk` must write this source itself, from `picture.still`.
 
 ## Full-resolution downloads
 
@@ -138,7 +153,7 @@ The position is read from the Exif of the original with [exifr](https://github.c
 
 ## Feeds
 
-Feed readers rarely understand `<picture>`, so in a feed every picture is a plain `<img>` with the **1200 pixel variant** as an absolute address, with its `width` and `height` and without `srcset`, `loading` and `decoding`. See [Feeds](feeds.md).
+Feed readers rarely understand `<picture>`, so in a feed every picture is a plain `<img>` with the **1200 pixel variant** as an absolute address, with its `width` and `height` and without `srcset`, `loading` and `decoding`. The picture of an animation is that `<img>` too, without the [still for reduced motion](#reduced-motion). See [Feeds](feeds.md).
 
 ## The cache
 

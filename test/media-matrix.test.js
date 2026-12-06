@@ -427,6 +427,12 @@ async function checkImage(built, cell, animated) {
   assert.ok(entry.outputs.some((output) => output.role === 'variant' && output.url === src), `the page shows a variant, not ${src}`);
   assert.match(tag, new RegExp(` width="${WIDTH}"`));
   assert.match(tag, new RegExp(` height="${HEIGHT}"`));
+  const picture = [...html.matchAll(/<picture>[\s\S]*?<\/picture>/g)].map((match) => match[0]).find((entry) => entry.includes(tag));
+  assert.ok(picture, `${url} shows the picture in a <picture>`);
+  const still = entry.outputs.find((output) => output.role === 'still')?.url;
+  const first = /^<picture>\s*(<source [^>]*>)/.exec(picture)?.[1];
+  if (animated) assert.equal(first, `<source media="(prefers-reduced-motion: reduce)" type="image/webp" srcset="${still}">`, 'the still comes first, for reduced motion');
+  else assert.doesNotMatch(picture, /prefers-reduced-motion/);
 }
 
 /**

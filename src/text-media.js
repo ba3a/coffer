@@ -260,6 +260,7 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
     width: standIn.width,
     height: standIn.height,
     srcset: processed.variants.map((entry) => ({ url: imageFileUrl(processed, entry), width: entry.width })),
+    ...(processed.still && { still: imageFileUrl(processed, processed.still) }),
     viewer: {
       src: imageFileUrl(processed, processed.viewer),
       width: processed.viewer.width,

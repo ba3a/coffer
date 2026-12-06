@@ -592,6 +592,20 @@ test('simplifyPictures keeps the img with its size and drops srcset, loading and
   assert.equal(simplifyPictures(foreign), foreign, 'a picture written by hand is left as it was');
 });
 
+test('the picture of an animation starts with its still for visitors who ask for reduced motion, and feeds drop it', async () => {
+  const { resolve } = fakeResolver();
+  const moving = async (/** @type {Parameters<typeof resolve>[0]} */ image) => {
+    const resolved = await resolve(image);
+    return resolved && { ...resolved, still: `/img/k/${image.src}-still.webp` };
+  };
+  const { html } = await renderMarkdown('![A hill](hill.gif)', { images: { resolve: moving, sizes: '100vw' } });
+  assert.equal(
+    html,
+    '<figure><picture><source media="(prefers-reduced-motion: reduce)" type="image/webp" srcset="/img/k/hill.gif-still.webp"><source type="image/webp" srcset="/img/k/hill.gif-480.webp 480w, /img/k/hill.gif-1200.webp 1200w" sizes="100vw"><img src="/img/k/hill.gif-1200.webp" alt="A hill" width="1200" height="900"></picture></figure>',
+  );
+  assert.equal(simplifyPictures(html), '<figure><img src="/img/k/hill.gif-1200.webp" alt="A hill" width="1200" height="900"></figure>');
+});
+
 test('the example site publishes resized WebP variants and never the originals', () => {
   const root = sharedRoot;
   const result = sharedBuild;

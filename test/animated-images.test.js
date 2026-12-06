@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import sharp from 'sharp';
@@ -379,5 +379,79 @@ test('images.maxAnimationPixels defaults to 200000000 and must be a positive int
       () => loadConfig({ configPath: join(root, 'coffer.yaml') }),
       (error) => error instanceof ConfigError && /sites\[0\]\.images\.maxAnimationPixels: must be an integer from 1 /.test(error.message),
     );
+  });
+});
+
+/** The first child of every picture of an animation, with the address of its still. */
+const reducedMotionSource = (/** @type {string} */ still) => `<source media="(prefers-reduced-motion: reduce)" type="image/webp" srcset="${still}">`;
+
+test('every picture of an animation starts with a still for reduced motion, and its feed content is a plain img', async () => {
+  const spin = await animatedWebpBytes(ANIMATION);
+  const files = {
+    ...siteWithGame('card: card.webp\nlogo: logo.gif\nkeyArt: art.webp\nkeyArtAlt: A spinning joint.\npressKit:\n  logos: [mark.webp]\n  screenshots: [shot.gif, still.png]\n', {
+      'card.webp': spin,
+      'logo.gif': gifBytes(ANIMATION),
+      'art.webp': spin,
+      'mark.webp': spin,
+      'shot.gif': gifBytes(ANIMATION),
+      'still.png': TINY_PNG,
+    }),
+    'content/journal/moving/index.md': [
+      '---\ntitle: Moving\ndate: 2026-01-12\nindex: full\n---',
+      '![Alone](alone.gif "A caption")',
+      'In a [![Linked](linked.webp)](https://example.com/) link.',
+      ':::carousel\n![One](one.gif)\n![Two](two.webp)\n:::',
+      '![Still](still.png)',
+      '',
+    ].join('\n\n'),
+    'content/journal/moving/alone.gif': gifBytes(ANIMATION),
+    'content/journal/moving/linked.webp': spin,
+    'content/journal/moving/one.gif': gifBytes(ANIMATION),
+    'content/journal/moving/two.webp': spin,
+    'content/journal/moving/still.png': TINY_PNG,
+  };
+  await inTemp(files, async (root) => {
+    const result = await build(root);
+    /** The still of each animation, by the address of its variant. @type {Map<string, string>} */
+    const stills = new Map();
+    for (const image of result.manifest.images) {
+      const [variant, still] = ['variant', 'still'].map((role) => image.outputs.find((output) => output.role === role)?.url);
+      if (variant && still) stills.set(variant, still);
+    }
+    const outputs = readdirSync(result.outDir, { recursive: true, encoding: 'utf8' }).map((name) => name.replaceAll('\\', '/'));
+    const read = (/** @type {string} */ name) => readFileSync(join(result.outDir, ...name.split('/')), 'utf8');
+
+    /** How many pictures of animations and of stills each page shows. @type {Map<string, [number, number]>} */
+    const counts = new Map();
+    for (const name of outputs.filter((entry) => entry.endsWith('.html'))) {
+      for (const [picture] of read(name).matchAll(/<picture>[\s\S]*?<\/picture>/g)) {
+        const src = /<img src="([^"]+)"/.exec(picture)?.[1] ?? '';
+        const still = stills.get(src);
+        const count = counts.get(name) ?? [0, 0];
+        counts.set(name, count);
+        if (still === undefined) {
+          count[1] += 1;
+          assert.ok(!picture.includes('prefers-reduced-motion'), `${name}: ${picture}`);
+        } else {
+          count[0] += 1;
+          assert.equal(/^<picture>\s*(<source [^>]*>)/.exec(picture)?.[1], reducedMotionSource(still), `${name}: ${picture}`);
+          assert.equal(picture.split('<source ').length - 1, 2, picture);
+        }
+      }
+    }
+    assert.deepEqual(counts.get('journal/moving/index.html'), [4, 1], 'a post body with a carousel and a linked picture');
+    assert.deepEqual(counts.get('journal/index.html'), [4, 1], 'the post in full on its list page');
+    assert.deepEqual(counts.get('made/index.html'), [1, 1], 'project cards');
+    assert.deepEqual(counts.get('made/tumble/index.html'), [4, 1], 'logo, key art and press kit thumbnails');
+    // A still picture is written as before: one source, then the img, on lines of their own in a template.
+    assert.match(read('made/tumble/index.html'), /<picture>\n<source type="image\/webp" srcset="[^"]+" sizes="[^"]+">\n<img /);
+
+    const feeds = outputs.filter((entry) => entry.endsWith('.xml')).map(read).filter((xml) => xml.includes('Moving') && xml.includes('<entry>'));
+    assert.ok(feeds.length > 0, 'a feed holds the post');
+    for (const feed of feeds) {
+      assert.doesNotMatch(feed, /(?:<|&lt;)\/?(?:picture|source)\b/);
+      assert.equal(feed.match(/(?:<|&lt;)img /g)?.length, 5);
+      assert.ok([...stills.keys()].some((variant) => feed.includes(`https://demo.example${variant}`)), 'the feed shows the animation');
+    }
   });
 });
