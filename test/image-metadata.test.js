@@ -30,9 +30,10 @@ import {
   geotaggedCopy,
   geotaggedHeic,
   geotaggedPhoto,
+  geotaggedTiff,
   solidImage,
 } from './helpers/images.js';
-import { ANIMATION, gifBytes } from './helpers/media.js';
+import { ANIMATION, apngBytes, apngWithChunks, gifBytes } from './helpers/media.js';
 import { writeOnePostSite } from './helpers/one-post-site.js';
 
 const exampleDir = fileURLToPath(new URL('../example/', import.meta.url));
@@ -186,6 +187,7 @@ const FORMATS = [
   { name: 'lossy WebP', file: 'photo.webp', make: () => geotaggedCopy('webp') },
   { name: 'lossless WebP', file: 'photo.webp', make: () => geotaggedCopy('webp', { lossless: true }) },
   { name: 'WebP with a bare TIFF chunk', file: 'photo.webp', make: geotaggedBareWebp },
+  { name: 'APNG (.apng)', file: 'photo.apng', make: async () => apngWithChunks(apngBytes(ANIMATION), { exif: await geotaggedTiff() }) },
   { name: 'HEIC', file: 'photo.heic', make: () => geotaggedHeic() },
   { name: 'HEIF (.heif)', file: 'photo.heif', make: () => geotaggedHeic(['mif1', 'mif1', 'heic']) },
   ...Object.entries(UNUSUAL_HEIC_BRANDS).map(([name, brands]) => ({

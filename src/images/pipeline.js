@@ -5,7 +5,8 @@ import { basename, dirname, extname, join } from 'node:path';
 import sharp from 'sharp';
 
 import { encodeAnimatedWebp, readAnimation, readFrameFacts, readWebpInfo } from './animation.js';
-import { gifBlocks, rewriteGif, rewriteWebp } from './containers.js';
+import { encodeApng, isApng, readApng, readApngInfo } from './apng.js';
+import { gifBlocks, pngExif, rewriteGif, rewritePng, rewriteWebp } from './containers.js';
 import { HEIC_DECODER_VERSION, HEIC_EXTENSIONS, decodeHeic, isHeic } from './decode.js';
 import {
   DEFAULT_DOWNLOAD_JPEG_QUALITY,
@@ -57,10 +58,10 @@ const INFO_FILE_NAME = 'info.json';
  * Changes whenever the processing code changes in a way that alters the
  * files, so that images cached by an older engine are not reused.
  */
-const PIPELINE_VERSION = 4;
+const PIPELINE_VERSION = 5;
 
 /** Like {@link PIPELINE_VERSION}, for the full-resolution downloads. */
-const DOWNLOAD_VERSION = 4;
+const DOWNLOAD_VERSION = 5;
 
 /** Name of the file, without its extension, that a download is kept under in the cache. */
 const DOWNLOAD_FILE_STEM = 'download';
@@ -265,9 +266,10 @@ export function createLimiter(limit) {
  * @property {number} height Upright height.
  * @property {string} format The format of the file as sharp names it (`heic` for a HEIC picture).
  * @property {boolean} hasAlpha Whether the file has a transparency channel.
- * @property {boolean} animated Whether the file is an animated WebP or GIF.
+ * @property {boolean} animated Whether the file is an animated WebP, GIF or APNG.
  * @property {boolean} lossless Whether the pictures of an animation are stored without loss; false for a still.
  * @property {number} orientation The Exif orientation still to be applied, 1 for none.
+ * @property {number} maxAnimationPixels Most pixels of all frames of an animation together.
  */
 
 /**
@@ -305,6 +307,33 @@ async function openOriginal(source, bytes, heic, maxAnimationPixels) {
     ({ width, height } = decoded);
     format = 'heic';
     hasAlpha = channels === 4;
+  } else if (isApng(bytes)) {
+    // A PNG with an acTL chunk never goes to the still path: libvips would read its default image, which
+    // need not be a frame, and drop the others without a word.
+    const info = readApngInfo(bytes);
+    ({ width, height, orientation } = info);
+    format = 'png';
+    lossless = true;
+    animated = info.frames > 1;
+    const pixels = width * height * info.frames;
+    if (animated && pixels > maxAnimationPixels) {
+      throw new ImageError(
+        `the animation has ${pixels} pixels (${width}x${height}, ${info.frames} frames), over the limit of ${maxAnimationPixels} (images.maxAnimationPixels)`,
+      );
+    }
+    if (animated) {
+      hasAlpha = true;
+      open = () => {
+        throw new ImageError('an animation has no still picture to open');
+      };
+    } else {
+      // The frame, not the default image, is the picture. The pixels are upright already.
+      const model = await readApng(bytes, { maxPixels: maxAnimationPixels });
+      const [frame] = model.frames;
+      open = () => sharp(frame, { raw: { width: model.width, height: model.height, channels: 4 }, limitInputPixels: false });
+      hasAlpha = model.alpha;
+      orientation = 1;
+    }
   } else {
     let metadata;
     try {
@@ -348,7 +377,7 @@ async function openOriginal(source, bytes, heic, maxAnimationPixels) {
     }
     orientation = metadata.orientation ?? 1;
   }
-  return { open, width, height, format, hasAlpha, animated, lossless, orientation };
+  return { open, width, height, format, hasAlpha, animated, lossless, orientation, maxAnimationPixels };
 }
 
 /**
@@ -368,6 +397,27 @@ async function animatedDownload(bytes, { width, height, orientation }, exif) {
     upright = await encodeAnimatedWebp(model, { lossless: true });
   }
   return withWebpExif(upright, width, height, exif);
+}
+
+/**
+ * The download of an animated PNG: the file with its metadata replaced and every
+ * frame and chunk of the picture copied. Only a file that has to be turned
+ * upright is written again, with whole-canvas frames.
+ *
+ * @param {Buffer} bytes The content of the original.
+ * @param {OpenedOriginal} original
+ * @param {Record<string, Record<string, string>> | null} exif What the policy allows, as `exifFor` gives it.
+ * @returns {Promise<Buffer>}
+ */
+async function apngDownload(bytes, { orientation, maxAnimationPixels }, exif) {
+  const upright = orientation > 1 ? await encodeApng(await readApng(bytes, { maxPixels: maxAnimationPixels })) : bytes;
+  if (exif === null) return rewritePng(upright);
+  // sharp writes Exif data only into a picture, so it is taken from an empty one.
+  const carrier = await sharp({ create: { width: 1, height: 1, channels: 3, background: '#000000' } })
+    .png()
+    .withExif(exif)
+    .toBuffer();
+  return rewritePng(upright, pngExif(carrier));
 }
 
 /**
@@ -404,8 +454,8 @@ async function withWebpExif(bytes, width, height, exif) {
  * @param {Record<string, Record<string, string>> | null} options.exif What the policy allows, as `exifFor` gives it.
  * @returns {Promise<Pick<CachedInfo, 'variants' | 'viewer' | 'animation' | 'still'>>}
  */
-async function animationFiles(bytes, { lossless }, { name, folder, quality, exif }) {
-  const model = /** @type {import('./animation.js').AnimationModel} */ (await readAnimation(bytes));
+async function animationFiles(bytes, { lossless, maxAnimationPixels: maxPixels }, { name, folder, quality, exif }) {
+  const model = /** @type {import('./animation.js').AnimationModel} */ (await readAnimation(bytes, { maxPixels }));
   const { width, height, frames, delays, loop } = model;
   const animation = await encodeAnimatedWebp(model, { lossless, quality });
   const still = await sharp(frames[0], { raw: { width, height, channels: 4 }, limitInputPixels: false })
@@ -680,7 +730,7 @@ export function createImagePipeline(options) {
     // becomes a JPEG, which every viewer opens.
     /** @type {DownloadFormat} */
     const format = animated
-      ? sourceFormat === 'gif' ? 'gif' : 'webp'
+      ? sourceFormat === 'gif' ? 'gif' : sourceFormat === 'png' ? 'png' : 'webp'
       : sourceFormat === 'png' || sourceFormat === 'gif' || (sourceFormat === 'webp' && hasAlpha) ? 'png' : 'jpeg';
 
     // Only what the policy lets through is ever taken from the original.
@@ -703,11 +753,12 @@ export function createImagePipeline(options) {
       let frames = 1;
       let durationMs = 0;
       if (animated) {
-        const written = format === 'gif' ? rewriteGif(bytes) : await animatedDownload(bytes, opened, exif);
+        const written =
+          format === 'gif' ? rewriteGif(bytes) : format === 'png' ? await apngDownload(bytes, opened, exif) : await animatedDownload(bytes, opened, exif);
         writeFileSync(join(work, file), written);
         ({ frames, durationMs } = /** @type {import('./animation.js').FrameFacts} */ (readFrameFacts(written)));
-        // The copy of a GIF keeps the screen and every frame of the original.
-        info = { ...(format === 'gif' ? { width, height } : readWebpInfo(written)), size: written.length };
+        // The copy of a GIF or APNG keeps the screen and every frame of the original.
+        info = { ...(format === 'webp' ? readWebpInfo(written) : { width, height }), size: written.length };
       } else {
         // The picture is turned upright and never resized. Sharp writes no
         // metadata unless it is told to, so only what the policy allows is added.

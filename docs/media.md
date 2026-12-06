@@ -19,7 +19,7 @@ Without a `media` block nothing changes and nothing here applies. The example si
 
 ## How it works
 
-- An **original** is a file that matches `media.include` (by default the common image and video formats below each site's `contentDir`).
+- An **original** is a file that matches `media.include` (by default the image formats `jpg`, `jpeg`, `png`, `apng`, `webp`, `gif`, `avif`, `heic`, `heif` and `tiff`, and the video formats `mp4`, `mov`, `webm`, `m4v` and `mkv`, below each site's `contentDir`). An APNG is an original under the name `.apng` or `.png`.
 - The **lock file** (`media.lock.json`, committed) has one line per original: its path, the SHA-256 of its content and its size.
 - The **store** keeps each original under the name `originals/{sha256}`. Objects are named by their content, so two copies of one photo are one object, an object is never overwritten with something else, and a replaced photo adds a new object next to the old one.
 - Every working copy has a private folder `.coffer/` (never committed) with a cache of file hashes, so that a file that did not change is not read again, and a record of what the working copy has synced, which is what lets `pull` delete a photo that was removed somewhere else without ever deleting one that was not.

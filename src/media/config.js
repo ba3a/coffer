@@ -36,7 +36,7 @@ export const MAX_INCLUDE_PATTERNS = 100;
 /**
  * Photo formats that are originals by default.
  */
-export const IMAGE_EXTENSIONS = Object.freeze(['jpg', 'jpeg', 'png', 'webp', 'gif', 'avif', 'heic', 'heif', 'tiff']);
+export const IMAGE_EXTENSIONS = Object.freeze(['jpg', 'jpeg', 'png', 'webp', 'gif', 'apng', 'avif', 'heic', 'heif', 'tiff']);
 
 /**
  * Video formats that are originals by default.

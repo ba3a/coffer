@@ -13,8 +13,8 @@ Drop the originals next to the post and refer to them in Markdown. coffer resize
 - The text in the brackets is the **alt text**. Write it for someone who cannot see the picture. An image without alt text still builds and appears in the build report as a warning with the file, line and column; an image that is purely decoration can keep its empty alt text and its warning.
 - The optional quoted text after the address is the **caption**. An image that stands alone in its paragraph becomes a `<figure>` with the caption in a `<figcaption>`; without a caption there is no `<figcaption>`. The caption is inline Markdown: `_emphasis_`, `**strong text**`, `` `code` `` and `~~strikethrough~~` keep their markup in the `<figcaption>` and in feeds. A link, an image or raw HTML in a caption is shown as its text, and the image viewer, the list of images and the title of a carousel slide use the caption as plain text.
 - The address is relative to the Markdown file and must stay inside the content directory, so a folder post can keep its pictures beside `index.md`, and several posts can share a folder such as `content/journal/photos/`. An address that starts with `/` (a file of the site's assets) or is a URL (`https://...`) is not an original; it is left exactly as written, without a size.
-- Accepted inputs are **JPEG, PNG, WebP, GIF and HEIC**. The extension must be that of an image coffer reads, and the content of the file decides its format; see [HEIC photos from phones](#heic-photos-from-phones). Another format, such as TIFF or SVG, fails the build with the file, line and column; a file that cannot be decoded does too.
-- An animated GIF or WebP stays an animation, see [Animations](#animations).
+- Accepted inputs are **JPEG, PNG (also an animated PNG, APNG), WebP, GIF and HEIC**. The extension must be that of an image coffer reads, and the content of the file decides its format; see [HEIC photos from phones](#heic-photos-from-phones). Another format, such as TIFF or SVG, fails the build with the file, line and column; a file that cannot be decoded does too.
+- An animated GIF, APNG or WebP stays an animation, see [Animations](#animations).
 
 A post's `cover` (front matter) is processed the same way; its 1200 pixel WebP variant is the preview image of the post (see [SEO and link previews](seo.md)). For an animated cover it is the still of the first frame.
 
@@ -60,7 +60,7 @@ The default widths are 480, 800, 1200, 1600 and 2400 pixels and the viewer image
 
 ## Animations
 
-An animated GIF or an animated WebP is published as an animation. coffer reads every frame, the delay of each frame, the loop count and the transparency, and turns the frames upright by an EXIF orientation. The size of the image, in the page and in the manifest, is that of one frame.
+An animated GIF, APNG or WebP is published as an animation. coffer reads every frame, the delay of each frame, the loop count and the transparency, and turns the frames upright by an EXIF orientation. The size of the image, in the page and in the manifest, is that of one frame.
 
 | File                  | What                                                                                                 |
 | --------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -68,10 +68,10 @@ An animated GIF or an animated WebP is published as an animation. coffer reads e
 | `{name}-full.webp`    | The file for the viewer: the same animation, with the Exif data that the [metadata policy](#what-the-files-carry) allows. |
 | `{name}-still.webp`   | A still of the first frame, without metadata. It is the picture in link previews (`og:image`) and other places that cannot move. |
 
-- A GIF and a lossless WebP original give **lossless** files: every visible pixel of every frame stays. (As for every image, the pixels of a WebP with a colour profile are converted to sRGB.) A lossy WebP original is encoded at `webpQuality`.
+- A GIF, an APNG and a lossless WebP original give **lossless** files: every visible pixel of every frame stays. (As for every image, the pixels of a WebP with a colour profile are converted to sRGB.) A lossy WebP original is encoded at `webpQuality`.
 - If WebP cannot keep a property, the build fails and names it: for example a frame side over 16383 pixels. A GIF with a plain text block fails too.
 - [`images.maxAnimationPixels`](configuration.md#images) limits width x height x number of frames (default 200 million). A larger original fails the build before its frames are decoded, and the message gives both numbers.
-- A GIF or WebP with one frame is a still image and gets the files of a still image.
+- A GIF, APNG or WebP with one frame is a still image and gets the files of a still image. An APNG whose first picture is not a frame shows its frame, not that picture.
 - The picture of a project (card, logo, key art) and a press kit thumbnail use the animated variant.
 - A visitor who asks for [reduced motion](#reduced-motion) sees the still instead.
 - The poster of a video (`poster`, or `trailerPoster` of a local trailer) is a still picture. An animated one fails the build. The preview that coffer fetches from a video host shows its first frame.
@@ -99,11 +99,14 @@ A picture that people are meant to download at its full size, such as a screensh
 | PNG                         | PNG, with its transparency                                            |
 | Animated GIF                | Animated GIF with every frame, delay and the loop count (see below)  |
 | Still GIF                   | PNG, with its transparency                                            |
+| APNG (`.png` or `.apng`)    | APNG with every frame, delay and the loop count: a PNG file (see below) |
 | Animated WebP               | Animated WebP with every frame, delay and the loop count (see below) |
 | Still WebP with transparency | PNG                                                                  |
 | JPEG, HEIC, opaque still WebP | JPEG at quality 95 (the pipeline option `downloadJpegQuality`, not a site setting; 4:4:4), on a white background where there was transparency |
 
 An animated GIF is not encoded again: coffer copies its frames, its loop count and its colour profile, and removes comments, XMP and other blocks. A GIF download carries no Exif data.
+
+An APNG is not encoded again: coffer copies its frames, frame controls and colour chunks, removes text, time, Exif and unknown chunks, and adds the Exif data that the policy allows. The file stays a PNG and keeps the name `.png`, and every viewer that shows a PNG shows its first picture at least. A file with an Exif orientation other than 1 is the exception: it is written again, upright and without loss, with every frame as a whole picture. A damaged APNG (a wrong CRC, a missing frame, a frame outside the picture, a bit depth of 16) fails the build, and the message names the file and the reason.
 
 An animated WebP is not encoded again: coffer copies its frames and its colour profile, removes EXIF, XMP and unknown chunks, and adds the Exif data that the policy allows. A file with an Exif orientation other than 1 is the exception: it is encoded again, upright and without loss; its pixel values and colour profile stay as they are.
 
@@ -123,7 +126,7 @@ Before an image is processed, coffer decides its policy (see [Location and camer
 
 Only these fields are ever copied, and only as the policy says. The time the picture was taken, the altitude, serial numbers, the name of the owner, thumbnails, maker notes, XMP and IPTC data are never published. The orientation is applied to the pixels and is not written, so the file needs no turning.
 
-The position is read from the Exif of the original with [exifr](https://github.com/MikeKovarik/exifr) and written as the Exif GPS fields with sharp, so any program that reads Exif (including exifr) reads back what the policy allows. This works for JPEG, PNG, WebP (from its `EXIF` chunk) and HEIC; a GIF has no place for Exif data. For an animation the viewer file is `{name}-full.webp`, and what this section says of the viewer JPEG applies to it. A picture that has no position in its Exif data publishes none whatever the policy says. The policy is part of the cache key, so the same photo used in two posts with different policies is published twice, in two folders, and a change of policy gives the files new addresses.
+The position is read from the Exif of the original with [exifr](https://github.com/MikeKovarik/exifr) and written as the Exif GPS fields with sharp, so any program that reads Exif (including exifr) reads back what the policy allows. This works for JPEG, PNG (also an APNG, from its `eXIf` chunk), WebP (from its `EXIF` chunk) and HEIC; a GIF has no place for Exif data. For an animation the viewer file is `{name}-full.webp`, and what this section says of the viewer JPEG applies to it. A picture that has no position in its Exif data publishes none whatever the policy says. The policy is part of the cache key, so the same photo used in two posts with different policies is published twice, in two folders, and a change of policy gives the files new addresses.
 
 `coffer check` reads every published image back and fails if what it finds does not match the policy recorded in the manifest, see [Checking a finished build](checks.md).
 

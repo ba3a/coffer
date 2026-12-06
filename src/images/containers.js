@@ -4,6 +4,8 @@
  * copied untouched, everything else is left behind.
  */
 
+import { crc32 } from 'node:zlib';
+
 import { ImageError } from './errors.js';
 import { ANMF_HEADER, PICTURE_CHUNKS, VP8X, isWebp, riffChunk, riffChunks, webpChunks } from './webp.js';
 
@@ -17,6 +19,20 @@ const GIF_APPLICATION = 0xff;
 
 /** Application blocks of a GIF that are kept: the two that carry the loop count, and the colour profile. */
 const GIF_KEPT_APPLICATIONS = new Set(['NETSCAPE2.0', 'ANIMEXTS1.0', 'ICCRGBG1012']);
+
+/** What libvips and others put in front of the TIFF header in an `eXIf` chunk, though the PNG specification does not. */
+const EXIF_PREFIX = 'Exif' + String.fromCharCode(0, 0);
+
+/** The first bytes of every PNG file. */
+export const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+/**
+ * Chunks of a PNG or APNG file that are kept: the header, the palette, what says what the pixel values mean, how the
+ * picture is shown and the picture itself. Text, time, Exif and every unknown chunk are left behind.
+ */
+const PNG_KEPT_CHUNKS = new Set([
+  'IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'gAMA', 'cHRM', 'sRGB', 'iCCP', 'sBIT', 'cICP', 'bKGD', 'pHYs', 'acTL', 'fcTL', 'fdAT',
+]);
 
 /** Chunks of a WebP file, outside its frames, that are kept. */
 const WEBP_KEPT_CHUNKS = new Set(['VP8X', 'ICCP', 'ANIM', 'ANMF', ...PICTURE_CHUNKS]);
@@ -144,4 +160,87 @@ export function rewriteWebp(bytes, exif = null) {
   }
   if (exif !== null) parts.push(riffChunk('EXIF', exif));
   return riffChunk('RIFF', Buffer.concat([Buffer.from('WEBP'), ...parts]));
+}
+
+/**
+ * One chunk of a PNG file.
+ *
+ * @typedef {object} PngChunk
+ * @property {string} type Four characters, such as `IDAT`.
+ * @property {Buffer} data The content.
+ */
+
+/**
+ * @param {string} type
+ * @param {Buffer} data
+ * @returns {Buffer} A PNG chunk with its length and CRC.
+ */
+export function pngChunk(type, data) {
+  const out = Buffer.alloc(12 + data.length);
+  out.writeUInt32BE(data.length, 0);
+  out.write(type, 4, 'latin1');
+  data.copy(out, 8);
+  out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)), 8 + data.length);
+  return out;
+}
+
+/**
+ * Splits a PNG file into chunks and checks the CRC of each.
+ *
+ * @param {Uint8Array} bytes A PNG or APNG file.
+ * @returns {PngChunk[]} The chunks up to and with `IEND`.
+ * @throws {ImageError} When the file is not a PNG, or a chunk is cut off or its CRC is wrong.
+ */
+export function pngChunks(bytes) {
+  const fail = (/** @type {string} */ reason) => new ImageError(`cannot read the APNG: ${reason}`);
+  const file = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (file.length < PNG_SIGNATURE.length || !file.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) throw fail('not a PNG file');
+  /** @type {PngChunk[]} */
+  const chunks = [];
+  let at = PNG_SIGNATURE.length;
+  while (at < file.length) {
+    if (at + 8 > file.length) throw fail('the file is cut off in a chunk header');
+    const length = file.readUInt32BE(at);
+    const type = file.toString('latin1', at + 4, at + 8);
+    if (at + 12 + length > file.length) throw fail(`the ${type} chunk is cut off`);
+    const data = file.subarray(at + 8, at + 8 + length);
+    if (crc32(file.subarray(at + 4, at + 8 + length)) !== file.readUInt32BE(at + 8 + length)) {
+      throw fail(`the ${type} chunk has a wrong CRC`);
+    }
+    chunks.push({ type, data });
+    at += 12 + length;
+    if (type === 'IEND') break;
+  }
+  return chunks;
+}
+
+/**
+ * The Exif data of a PNG file.
+ *
+ * @param {Uint8Array} bytes A PNG file.
+ * @returns {Buffer | null} The content of the `eXIf` chunk from its TIFF header on, or null when there is none.
+ */
+export function pngExif(bytes) {
+  const data = pngChunks(bytes).find((chunk) => chunk.type === 'eXIf')?.data;
+  if (!data) return null;
+  return data.toString('latin1', 0, 6) === EXIF_PREFIX ? data.subarray(6) : data;
+}
+
+/**
+ * A copy of a PNG or APNG file without Exif data, text, time and unknown
+ * chunks, with the Exif data given instead. The pictures, the frame controls
+ * and the colour chunks are copied untouched.
+ *
+ * @param {Uint8Array} bytes A PNG or APNG file.
+ * @param {Buffer | null} [exif] Exif data to add, from its TIFF header on.
+ * @returns {Buffer}
+ * @throws {ImageError} When the file is not a PNG file, is damaged or is cut off.
+ */
+export function rewritePng(bytes, exif = null) {
+  const chunks = pngChunks(bytes);
+  if (chunks.at(-1)?.type !== 'IEND') throw new ImageError('cannot read the APNG: the file is cut off: there is no IEND chunk');
+  const kept = chunks.filter((chunk) => PNG_KEPT_CHUNKS.has(chunk.type)).map(({ type, data }) => pngChunk(type, data));
+  // The header is first; the Exif data follows it.
+  if (exif !== null) kept.splice(1, 0, pngChunk('eXIf', exif));
+  return Buffer.concat([PNG_SIGNATURE, ...kept]);
 }

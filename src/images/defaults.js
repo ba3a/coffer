@@ -35,7 +35,7 @@ export const DEFAULT_IMAGE_WIDTH = 1200;
 export const DEFAULT_MAX_ANIMATION_PIXELS = 200_000_000;
 
 /** File extensions of the images the pipeline reads, lower case. */
-export const IMAGE_EXTENSIONS = Object.freeze(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif']);
+export const IMAGE_EXTENSIONS = Object.freeze(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.apng', '.heic', '.heif']);
 
 /** The formats of {@link IMAGE_EXTENSIONS} that sharp reads, as sharp names them. HEIC has a decoder of its own. */
 export const SHARP_IMAGE_FORMATS = Object.freeze(['jpeg', 'png', 'webp', 'gif']);

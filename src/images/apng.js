@@ -8,11 +8,10 @@ import { crc32 } from 'node:zlib';
 
 import sharp from 'sharp';
 
+import { PNG_SIGNATURE as SIGNATURE, pngChunk as chunk, pngChunks } from './containers.js';
 import { orientPixels } from './decode.js';
 import { DEFAULT_MAX_ANIMATION_PIXELS } from './defaults.js';
 import { ImageError } from './errors.js';
-
-const SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 /** Chunks, in front of the picture data, that say what the pixel values mean. They are copied to each frame. */
 const COLOUR_CHUNKS = new Set(['PLTE', 'tRNS', 'gAMA', 'cHRM', 'sRGB', 'iCCP', 'sBIT']);
@@ -21,11 +20,7 @@ const DISPOSE_BACKGROUND = 1;
 const DISPOSE_PREVIOUS = 2;
 const BLEND_OVER = 1;
 
-/**
- * @typedef {object} PngChunk
- * @property {string} type
- * @property {Buffer} data
- */
+/** @typedef {import('./containers.js').PngChunk} PngChunk */
 
 /**
  * @param {string} reason
@@ -36,38 +31,31 @@ function fail(reason) {
 }
 
 /**
+ * Whole milliseconds from the delay fractions of frames. A zero denominator
+ * means hundredths of a second. Each delay is rounded from the running total,
+ * so the rounding error does not add up over the frames.
+ *
+ * @param {readonly { delayNum: number, delayDen: number }[]} frames
+ * @returns {number[]}
+ */
+function delaysOf(frames) {
+  let exact = 0;
+  let given = 0;
+  return frames.map((frame) => {
+    exact += (frame.delayNum * 1000) / (frame.delayDen === 0 ? 100 : frame.delayDen);
+    const total = Math.round(exact);
+    const delay = total - given;
+    given = total;
+    return delay;
+  });
+}
+
+/**
  * @param {Uint8Array} bytes
  * @returns {Buffer}
  */
 function asBuffer(bytes) {
   return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-}
-
-/**
- * Splits a PNG file into chunks and checks the CRC of each.
- *
- * @param {Buffer} file
- * @returns {PngChunk[]}
- * @throws {ImageError} When a chunk is cut off or its CRC is wrong.
- */
-function pngChunks(file) {
-  /** @type {PngChunk[]} */
-  const chunks = [];
-  let at = SIGNATURE.length;
-  while (at < file.length) {
-    if (at + 8 > file.length) throw fail('the file is cut off in a chunk header');
-    const length = file.readUInt32BE(at);
-    const type = file.toString('latin1', at + 4, at + 8);
-    if (at + 12 + length > file.length) throw fail(`the ${type} chunk is cut off`);
-    const data = file.subarray(at + 8, at + 8 + length);
-    if (crc32(file.subarray(at + 4, at + 8 + length)) !== file.readUInt32BE(at + 8 + length)) {
-      throw fail(`the ${type} chunk has a wrong CRC`);
-    }
-    chunks.push({ type, data });
-    at += 12 + length;
-    if (type === 'IEND') break;
-  }
-  return chunks;
 }
 
 /**
@@ -100,20 +88,6 @@ export function isApng(bytes) {
  */
 function needSize(chunk, type, size) {
   if (chunk.length !== size) throw fail(`the ${type} chunk has ${chunk.length} bytes instead of ${size}`);
-}
-
-/**
- * @param {string} type
- * @param {Buffer} data
- * @returns {Buffer}
- */
-function chunk(type, data) {
-  const out = Buffer.alloc(12 + data.length);
-  out.writeUInt32BE(data.length, 0);
-  out.write(type, 4, 'latin1');
-  data.copy(out, 8);
-  out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)), 8 + data.length);
-  return out;
 }
 
 /**
@@ -194,11 +168,13 @@ function draw(canvas, canvasWidth, frame, pixels) {
  * Decodes an APNG file into frames, as a viewer shows them.
  *
  * @param {Uint8Array} bytes The whole file.
+ * @param {object} [options]
+ * @param {number} [options.maxPixels] Most pixels (width x height x frames) to decode; default `DEFAULT_MAX_ANIMATION_PIXELS`.
  * @returns {Promise<import('./animation.js').AnimationModel>} The frames are upright and as large as the canvas. A file
  *   whose `acTL` chunk says 1 frame gives a model of 1 frame.
  * @throws {ImageError} With the reason, when the file is damaged or uses a feature that is not supported.
  */
-export async function readApng(bytes) {
+export async function readApng(bytes, { maxPixels = DEFAULT_MAX_ANIMATION_PIXELS } = {}) {
   const file = asBuffer(bytes);
   if (!isApng(file)) throw fail('the file has no acTL chunk');
   const chunks = pngChunks(file);
@@ -214,8 +190,8 @@ export async function readApng(bytes) {
   if (width === 0 || height === 0) throw fail('the image size is 0');
   if (depth === 16) throw fail('a bit depth of 16 is not supported');
   // Each frame keeps a full canvas copy, so the size is bounded before any allocation.
-  if (width * height > DEFAULT_MAX_ANIMATION_PIXELS) {
-    throw fail(`the canvas of ${width}x${height} pixels is over the limit of ${DEFAULT_MAX_ANIMATION_PIXELS} pixels`);
+  if (width * height > maxPixels) {
+    throw fail(`the canvas of ${width}x${height} pixels is over the limit of ${maxPixels} pixels`);
   }
 
   /** @type {PngChunk[]} */
@@ -298,8 +274,8 @@ export async function readApng(bytes) {
   if (frames.length !== control.frames) throw fail(`the acTL chunk says ${control.frames} frames, but ${frames.length} were found`);
   if (frames.some((frame) => frame.data.length === 0)) throw fail('a frame has no picture data');
   if (!seenData) throw fail('the default image has no picture data');
-  if (frames.length * width * height > DEFAULT_MAX_ANIMATION_PIXELS) {
-    throw fail(`${frames.length} frames of ${width}x${height} pixels are over the limit of ${DEFAULT_MAX_ANIMATION_PIXELS} pixels`);
+  if (frames.length * width * height > maxPixels) {
+    throw fail(`${frames.length} frames of ${width}x${height} pixels are over the limit of ${maxPixels} pixels`);
   }
 
   const interlace = /** @type {number} */ (header.data[12]);
@@ -308,9 +284,6 @@ export async function readApng(bytes) {
 
   let canvas = Buffer.alloc(width * height * 4);
   const rendered = [];
-  const delays = [];
-  let exact = 0;
-  let given = 0;
   for (const [index, frame] of frames.entries()) {
     const ihdr = Buffer.alloc(13);
     ihdr.writeUInt32BE(frame.width, 0);
@@ -352,13 +325,8 @@ export async function readApng(bytes) {
     } else if (before) {
       canvas = before;
     }
-
-    // A zero denominator means hundredths of a second. The rounding error does not add up over the frames.
-    exact += (frame.delayNum * 1000) / (frame.delayDen === 0 ? 100 : frame.delayDen);
-    const total = Math.round(exact);
-    delays.push(total - given);
-    given = total;
   }
+  const delays = delaysOf(frames);
 
   const upright = rendered.map((pixels) => orientPixels(pixels, width, height, 4, orientation));
   const first = /** @type {{ width: number, height: number }} */ (upright[0]);
@@ -374,4 +342,114 @@ export async function readApng(bytes) {
       return false;
     }),
   };
+}
+
+/**
+ * What the chunks of an APNG say about it, without decoding a picture.
+ *
+ * @typedef {object} ApngInfo
+ * @property {number} width Upright width of the canvas.
+ * @property {number} height Upright height of the canvas.
+ * @property {number} frames Number of frames; 1 for a file whose `acTL` chunk says so.
+ * @property {number[]} delays Delay of each frame in whole milliseconds, as {@link readApng} gives them.
+ * @property {number} loop How many times the animation plays; 0 for ever.
+ * @property {number} orientation The Exif orientation (1 to 8) that is still to be applied; 1 for none.
+ */
+
+/**
+ * Reads the size, the frame count, the delays and the orientation of an APNG
+ * from its chunks, so that a limit can be checked before any frame is decoded.
+ *
+ * @param {Uint8Array} bytes The whole file.
+ * @returns {ApngInfo}
+ * @throws {ImageError} With the reason, when the file has no `acTL` chunk or its chunks are damaged.
+ */
+export function readApngInfo(bytes) {
+  const file = asBuffer(bytes);
+  if (!isApng(file)) throw fail('the file has no acTL chunk');
+  const chunks = pngChunks(file);
+  if (chunks.at(-1)?.type !== 'IEND') throw fail('the file is cut off: there is no IEND chunk');
+  const header = chunks[0];
+  if (header?.type !== 'IHDR') throw fail('the first chunk is not IHDR');
+  needSize(header.data, 'IHDR', 13);
+  const width = header.data.readUInt32BE(0);
+  const height = header.data.readUInt32BE(4);
+  if (width === 0 || height === 0) throw fail('the image size is 0');
+  const control = chunks.find((entry) => entry.type === 'acTL');
+  if (!control) throw fail('the acTL chunk is missing');
+  needSize(control.data, 'acTL', 8);
+  const frames = chunks
+    .filter((entry) => entry.type === 'fcTL')
+    .map(({ data }) => {
+      needSize(data, 'fcTL', 26);
+      return { delayNum: data.readUInt16BE(20), delayDen: data.readUInt16BE(22) };
+    });
+  if (frames.length !== control.data.readUInt32BE(0)) {
+    throw fail(`the acTL chunk says ${control.data.readUInt32BE(0)} frames, but ${frames.length} were found`);
+  }
+  const exif = chunks.findLast((entry) => entry.type === 'eXIf')?.data;
+  const orientation = exif ? exifOrientation(exif) : 1;
+  const turned = orientation >= 5;
+  return {
+    width: turned ? height : width,
+    height: turned ? width : height,
+    frames: frames.length,
+    delays: delaysOf(frames),
+    loop: control.data.readUInt32BE(4),
+    orientation,
+  };
+}
+
+/**
+ * Writes an APNG whose frames are the whole canvas, each replacing the one
+ * before it. Pixels, delays and loop count stay as the model has them.
+ *
+ * @param {import('./animation.js').AnimationModel} model
+ * @returns {Promise<Buffer>}
+ * @throws {ImageError} When a delay cannot be written as a fraction of 16 bits.
+ */
+export async function encodeApng({ width, height, frames, delays, loop }) {
+  /** @type {Buffer | null} */
+  let header = null;
+  /** @type {Buffer[]} */
+  const parts = [];
+  let sequence = 0;
+  for (const [index, pixels] of frames.entries()) {
+    const written = await sharp(pixels, { raw: { width, height, channels: 4 }, limitInputPixels: false })
+      .png({ compressionLevel: 9, palette: false })
+      .toBuffer();
+    const found = pngChunks(written);
+    const ihdr = found[0]?.data;
+    if (!ihdr) throw fail('the encoder wrote no header');
+    if (header && !header.equals(ihdr)) throw fail(`frame ${index + 1} was written in another colour format than the first`);
+    header = ihdr;
+    const delay = /** @type {number} */ (delays[index]);
+    const fraction = [1000, 100, 1].map((den) => ({ den, num: (delay * den) / 1000 })).find(({ num }) => Number.isInteger(num) && num <= 0xffff);
+    if (!fraction) throw fail(`the delay of frame ${index + 1} (${delay} ms) cannot be written in an APNG`);
+    const control = Buffer.alloc(26);
+    control.writeUInt32BE(sequence++, 0);
+    control.writeUInt32BE(width, 4);
+    control.writeUInt32BE(height, 8);
+    control.writeUInt16BE(fraction.num, 20);
+    control.writeUInt16BE(fraction.den, 22);
+    // dispose_op none and blend_op source, at offset 0,0: the frame is the canvas.
+    parts.push(chunk('fcTL', control));
+    const data = Buffer.concat(found.filter((entry) => entry.type === 'IDAT').map((entry) => entry.data));
+    if (index === 0) parts.push(chunk('IDAT', data));
+    else parts.push(chunk('fdAT', Buffer.concat([u32(sequence++), data])));
+  }
+  const animation = Buffer.alloc(8);
+  animation.writeUInt32BE(frames.length, 0);
+  animation.writeUInt32BE(loop, 4);
+  return Buffer.concat([SIGNATURE, chunk('IHDR', /** @type {Buffer} */ (header)), chunk('acTL', animation), ...parts, chunk('IEND', Buffer.alloc(0))]);
+}
+
+/**
+ * @param {number} number
+ * @returns {Buffer}
+ */
+function u32(number) {
+  const out = Buffer.alloc(4);
+  out.writeUInt32BE(number);
+  return out;
 }

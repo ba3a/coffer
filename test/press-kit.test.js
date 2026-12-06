@@ -11,12 +11,13 @@ import { checkOutput } from '../src/check/index.js';
 import { loadConfig } from '../src/config.js';
 import { parseProjectSource } from '../src/content/projects.js';
 import { orientPixels } from '../src/images/decode.js';
+import { pngChunks } from '../src/images/containers.js';
 import { readPublishedMetadata } from '../src/images/metadata.js';
 import { createImagePipeline } from '../src/images/pipeline.js';
 import { inspectSvg } from '../src/images/svg.js';
 import { webpChunks } from '../src/images/webp.js';
 import { PHOTO_CAMERA, PHOTO_POSITION, geotaggedPhoto, geotaggedTiff, solidImage, TINY_PNG } from './helpers/images.js';
-import { ANIMATION, animatedWebpBytes, readWebpContainer, webpWithChunks } from './helpers/media.js';
+import { ANIMATION, animatedWebpBytes, apngBytes, apngWithChunks, readWebpContainer, webpWithChunks } from './helpers/media.js';
 
 const NOW = new Date('2026-06-01T12:00:00Z');
 
@@ -457,6 +458,43 @@ test('a press kit screenshot that is an animated WebP downloads as an animated W
         assert.ok(failures.some((failure) => /tumble-screenshot-01\.webp: carries XMP data/.test(failure)), failures.join('\n'));
       },
       configOf('en', `    location: { default: ${policy} }`),
+    );
+  }
+});
+
+test('a press kit screenshot that is an APNG downloads as a PNG with every frame and only the allowed metadata, and coffer check passes', async () => {
+  const shot = apngWithChunks(apngBytes(ANIMATION), { exif: await geotaggedTiff(), text: true, xmp: Buffer.from('<x:xmpmeta>secret place</x:xmpmeta>') });
+  for (const name of ['shot.png', 'shot.apng']) {
+    const files = game(`${MINIMAL}pressKit:\n  screenshots: [${name}]\n`, { [name]: shot });
+    await inSite(
+      files,
+      async (root) => {
+        await build(root);
+        const address = '/made/tumble/press-kit/tumble-screenshot-01.png';
+        const published = readFileSync(publishedPath(root, address));
+        assert.deepEqual(
+          pngChunks(published).map((chunk) => chunk.type).filter((type, at, all) => all.indexOf(type) === at),
+          ['IHDR', 'acTL', 'fcTL', 'IDAT', 'fdAT', 'IEND'],
+        );
+        assert.equal(pngChunks(published).filter((chunk) => chunk.type === 'fcTL').length, ANIMATION.frames.length);
+        assert.equal(published.includes('secret'), false);
+        assert.match(sectionOf(pageHtml(root, '/made/tumble/')), /Download Screenshot 1 \(PNG, 24 × 16 px/);
+        const manifest = JSON.parse(readFileSync(join(root, 'out', 'demo', '.coffer-manifest.json'), 'utf8'));
+        assert.deepEqual(
+          [manifest.projects[0].downloads[0].type, manifest.projects[0].downloads[0].frames],
+          ['image/png', ANIMATION.frames.length],
+        );
+        assert.deepEqual(await checkFailures(root), []);
+
+        // A still PNG in place of the animation.
+        writeFileSync(publishedPath(root, address), await sharp(ANIMATION.frames[0], { raw: { width: ANIMATION.width, height: ANIMATION.height, channels: 4 } }).png().toBuffer());
+        const failures = await checkFailures(root);
+        assert.ok(failures.some((failure) => /tumble-screenshot-01\.png: has 1 frame, but the animation it was made from must have 5 frames/.test(failure)), failures.join('\n'));
+
+        // The original, with its text chunks, in place of the download.
+        writeFileSync(publishedPath(root, address), shot);
+        assert.ok((await checkFailures(root)).some((failure) => /tumble-screenshot-01\.png: carries XMP data|publishes a position/.test(failure)));
+      },
     );
   }
 });

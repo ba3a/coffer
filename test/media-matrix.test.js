@@ -47,13 +47,14 @@ const FORMATS = Object.freeze({
   png: { extension: '.png', bytes: () => pngBytes(/** @type {Buffer} */ (ANIMATION.frames[0]), WIDTH, HEIGHT) },
   gif: { extension: '.gif', bytes: () => gifBytes(ANIMATION) },
   apng: { extension: '.png', bytes: () => apngBytes(ANIMATION) },
+  'apng-named': { extension: '.apng', bytes: () => apngBytes(ANIMATION) },
   'webp-animated': { extension: '.webp', bytes: () => animatedWebpBytes(ANIMATION) },
   mp4: { extension: '.mp4', bytes: mp4Bytes },
   webm: { extension: '.webm', bytes: webmBytes },
 });
 
 /** What a Markdown text must do with each format. */
-const TEXT = Object.freeze({ png: 'still', gif: 'animation', apng: 'animation', 'webp-animated': 'animation', mp4: 'video', webm: 'video' });
+const TEXT = Object.freeze({ png: 'still', gif: 'animation', apng: 'animation', 'apng-named': 'animation', 'webp-animated': 'animation', mp4: 'video', webm: 'video' });
 
 /** A post cover is not a text: a video there gives a warning and a generated card. */
 const COVER = Object.freeze({ ...TEXT, mp4: 'refused-cover', webm: 'refused-cover' });
@@ -82,15 +83,10 @@ const PENDING = new Set([
   'press-kit-short/gif',
   'press-kit-long/gif',
 
-  'post-body/apng',
-  'post-cover/apng',
-  'home-page/apng',
-  'project-page/apng',
-  'landing-file/apng',
-  'guide/apng',
-  'readme-section/apng',
   'press-kit-short/apng',
   'press-kit-long/apng',
+  'press-kit-short/apng-named',
+  'press-kit-long/apng-named',
 
   'press-kit-short/webp-animated',
   'press-kit-long/webp-animated',

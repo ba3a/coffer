@@ -347,8 +347,9 @@ test('the media block gets its defaults', () => {
   assert.ok(media.include.includes('content/**/*.[jJ][pP][gG]'));
   assert.ok(media.include.includes('content/**/*.[hH][eE][iI][cC]'));
   assert.ok(media.include.includes('content/**/*.[mM][pP]4'));
+  assert.ok(media.include.includes('content/**/*.[aA][pP][nN][gG]'), 'an APNG is an original by default');
   assert.ok(!media.include.some((pattern) => /[sS][vV][gG]/.test(pattern)), 'SVG is not an original by default');
-  assert.equal(media.include.length, 14);
+  assert.equal(media.include.length, 15);
 });
 
 test('the default patterns follow the content folders of all sites and cover nested ones once', () => {

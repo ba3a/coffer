@@ -5,6 +5,7 @@
 
 import sharp from 'sharp';
 
+import { isApng, readApng, readApngInfo } from './apng.js';
 import { gifBlocks } from './containers.js';
 import { orientPixels } from './decode.js';
 import { DEFAULT_WEBP_QUALITY } from './defaults.js';
@@ -118,14 +119,19 @@ export function readWebpInfo(bytes) {
  * single delay does not count), as a WebP of one frame has none.
  *
  * @param {Uint8Array} bytes
- * @returns {FrameFacts | null} Null for a format whose frames are not read here (PNG, JPEG).
- * @throws {ImageError} When the file is a GIF or WebP and is damaged.
+ * @returns {FrameFacts | null} Null for a format whose frames are not read here (a still PNG, JPEG).
+ * @throws {ImageError} When the file is a GIF, WebP or APNG and is damaged.
  */
 export function readFrameFacts(bytes) {
   const file = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   /** @param {number[]} delays @returns {FrameFacts} */
   const facts = (delays) => ({ frames: Math.max(delays.length, 1), delays, durationMs: delays.reduce((sum, delay) => sum + delay, 0) });
   if (isWebp(file)) return facts(readWebpInfo(file).delays);
+  if (isApng(file)) {
+    // An APNG of one frame is a still: its delay does not count, as in a WebP of one frame.
+    const { frames, delays } = readApngInfo(file);
+    return facts(frames > 1 ? delays : []);
+  }
   if (!/^GIF8[79]a/.test(file.toString('latin1', 0, 6))) return null;
   /** @type {number[]} */
   const delays = [];
@@ -165,14 +171,19 @@ function bitstreamSize({ type, data }) {
  * @param {object} [options]
  * @param {boolean} [options.keepProfile] Whether the pixel values of a WebP stay as they are stored, with its
  *   colour profile in the model. Else they are converted to sRGB.
+ * @param {number} [options.maxPixels] Most pixels (width x height x frames) of an APNG to decode.
  * @returns {Promise<AnimationModel | null>} Null for a still: a file with one frame.
  * @throws {ImageError} When the file is of another format, is damaged or cannot be decoded.
  */
-export async function readAnimation(bytes, { keepProfile = false } = {}) {
+export async function readAnimation(bytes, { keepProfile = false, maxPixels } = {}) {
   const file = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (isApng(file)) {
+    const model = await readApng(file, maxPixels === undefined ? {} : { maxPixels });
+    return model.frames.length < 2 ? null : model;
+  }
   const webp = isWebp(file) ? readWebpInfo(file) : null;
   if (!webp && !/^GIF8[79]a/.test(file.toString('latin1', 0, 6))) {
-    throw new ImageError('cannot read the animation: only GIF and WebP files are read here');
+    throw new ImageError('cannot read the animation: only GIF, WebP and APNG files are read here');
   }
   // The decoder reads a GIF that is cut off without a message and returns fewer or
   // unfinished frames, so the blocks of the file are counted.

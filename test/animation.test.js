@@ -190,7 +190,7 @@ test('a GIF without its end mark is complete', async () => {
 
 test('a format that is not read here fails instead of passing as a still', async () => {
   const png = pngBytes(/** @type {Buffer} */ (frames[0]), width, height);
-  await assert.rejects(readAnimation(png), (error) => error instanceof ImageError && /GIF and WebP/.test(error.message));
+  await assert.rejects(readAnimation(png), (error) => error instanceof ImageError && /GIF, WebP and APNG/.test(error.message));
 });
 
 test('what WebP cannot hold fails with the property', async () => {

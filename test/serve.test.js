@@ -167,6 +167,7 @@ test('contentTypeFor knows the types a site uses and falls back to octet-stream'
   assert.equal(contentTypeFor('x.html'), 'text/html; charset=utf-8');
   assert.equal(contentTypeFor('feed.xml'), 'application/xml; charset=utf-8');
   assert.equal(contentTypeFor('a.WEBP'), 'image/webp');
+  assert.equal(contentTypeFor('a.APNG'), 'image/apng');
   assert.equal(contentTypeFor('track.gpx'), 'application/gpx+xml; charset=utf-8');
   assert.equal(contentTypeFor('x.unknown'), 'application/octet-stream');
 });

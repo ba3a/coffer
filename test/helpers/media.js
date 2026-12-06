@@ -266,6 +266,57 @@ export function apngBytes({ width, height, frames, delays, plays }) {
 }
 
 /**
+ * An APNG of one frame whose default image is not that frame: the default image
+ * shows the second frame of the animation, the only frame the first.
+ *
+ * @param {Readonly<Animation>} animation
+ * @returns {Buffer}
+ */
+export function apngWithSkippedDefault({ width, height, frames, delays, plays }) {
+  const header = Buffer.concat([be32(width), be32(height), Buffer.from([8, 6, 0, 0, 0])]);
+  const control = Buffer.concat([be32(0), be32(width), be32(height), be32(0), be32(0), be16(/** @type {number} */ (delays[0])), be16(1000), Buffer.from([0, 0])]);
+  return Buffer.concat([
+    PNG_SIGNATURE,
+    pngChunk('IHDR', header),
+    pngChunk('acTL', Buffer.concat([be32(1), be32(plays)])),
+    pngChunk('IDAT', pngData(/** @type {Buffer} */ (frames[1]), width)),
+    pngChunk('fcTL', control),
+    pngChunk('fdAT', Buffer.concat([be32(1), pngData(/** @type {Buffer} */ (frames[0]), width)])),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+/**
+ * A copy of a PNG or APNG with chunks of metadata added after the header.
+ *
+ * @param {Buffer} bytes
+ * @param {object} chunks
+ * @param {Buffer} [chunks.exif] Exif data from its TIFF header on, in an `eXIf` chunk.
+ * @param {boolean} [chunks.text] Whether to add `tEXt`, `zTXt`, `iTXt` and `tIME` chunks.
+ * @param {Buffer} [chunks.xmp] XMP in an `iTXt` chunk.
+ * @param {Buffer} [chunks.unknown] The content of a private chunk.
+ * @returns {Buffer}
+ */
+export function apngWithChunks(bytes, { exif, text = false, xmp, unknown }) {
+  const [header, ...rest] = pngChunks(bytes);
+  const extra = [
+    ...(exif ? [pngChunk('eXIf', exif)] : []),
+    ...(text
+      ? [
+          pngChunk('tEXt', Buffer.from('Comment\0secret place', 'latin1')),
+          pngChunk('zTXt', Buffer.concat([Buffer.from('Note\0\0', 'latin1'), deflateSync(Buffer.from('secret place'))])),
+          pngChunk('iTXt', Buffer.from('Title\0\0\0\0\0secret place', 'latin1')),
+          pngChunk('tIME', Buffer.from([0x07, 0xea, 1, 2, 3, 4, 5])),
+        ]
+      : []),
+    ...(xmp ? [pngChunk('iTXt', Buffer.concat([Buffer.from('XML:com.adobe.xmp\0\0\0\0\0', 'latin1'), xmp]))] : []),
+    ...(unknown ? [pngChunk('prVt', unknown)] : []),
+  ];
+  const chunk = (/** @type {{ type: string, data: Buffer }} */ { type, data }) => pngChunk(type, data);
+  return Buffer.concat([PNG_SIGNATURE, chunk(/** @type {{ type: string, data: Buffer }} */ (header)), ...extra, ...rest.map(chunk)]);
+}
+
+/**
  * Writes a still 8-bit RGBA PNG.
  *
  * @param {Buffer} pixels
