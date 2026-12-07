@@ -10,6 +10,32 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 ## Unreleased
 
+### Added
+
+- `::video` and `:::video` accept the valueless attribute `loop` on a local video (on a remote video it is an error). The page writes `<video muted loop playsinline controls>` with no `autoplay` attribute, and the video script starts it on load only when the visitor has not asked for reduced motion. Without the script nothing autoplays. Feeds drop the data attribute. The `videos` list of the Markdown result has a new boolean `loop`. Documented in `docs/videos.md`.
+- The manifest lists the videos of every page in a top-level `videos` list (the `page` and the fields of `posts[].videos`) and every published local video file, trailers included, in `videoFiles` (`page`, `source`, `url`, `file`, `sha256`, `bytes`). `coffer check` fails when a listed video file is missing, differs from its hash or does not start as MP4 or WebM. Feeds hold absolute addresses for a local video and its poster. A build made by an older coffer has no `videoFiles`, and the check skips it. Documented in `docs/build.md`, `docs/feeds.md` and `docs/checks.md`.
+- A relative `src`, `srcset` or `poster` in raw HTML fails the build on every text (posts, list pages, home page, project pages, landing files, guides, README sections, press kit descriptions), with the file and line, because coffer publishes no file that raw HTML names. Before, the address was left as written and led nowhere. Absolute, root-relative, `data:` and external addresses behave as before. Documented in `docs/links.md` and `docs/markdown.md`.
+- The link check covers the home page: a broken link, a missing anchor, a missing image or an unknown project reference fails the build there too, and a link to `/` checks the anchor in the home page. A `project:slug` link works in guides, README sections and landing files, and an unknown project fails the build there. Documented in `docs/links.md`.
+- The short and long descriptions of a press kit show pictures, still and animated, and carousels. The pictures are found beside `project.yaml`, published like the pictures of the project's page, with its metadata policy, and listed in the manifest; a missing one fails the build with the line in `project.yaml`. A description has no image viewer. The two warnings that said a picture is not published from a description and that a carousel is shown as plain pictures are removed. Documented in `docs/projects.md`.
+- `maxMediaFileBytes` (a positive integer, or `null` for no limit) limits the size of each published media file: an image variant, viewer or still file, a press kit download or SVG logo, a local video, a trailer or project file, and a brand file of a docs source. A larger file fails the build, and the message names the file, its size and the limit. The default is the new field `maxFileBytes` of the deployment strategy (25 MiB for `cloudflare-pages`), and 25 MiB without a `deploy` block. Documented in `docs/configuration.md` and `docs/deploy.md`.
+- `coffer check` reads the frames of every published animation and fails, naming the file, when a variant, viewer file or download has lost a frame or changed a delay, when a still or an `og:image` has more than one frame, or when the manifest differs from the original. The manifest lists `frames` and `durationMs` for each press kit download. A build made by an older coffer lists no `frames` or `durationMs` for a download, so the check fails on it until the site is rebuilt. Documented in `docs/checks.md`.
+- Visitors who ask for reduced motion see a still of the first frame in place of an animated picture, in texts and in project pictures and press kit thumbnails, without a script. Feeds show the animation. A theme that replaces `project-picture.njk` must write the new source itself, from `picture.still`. Documented in `docs/images.md`.
+- An APNG (animated PNG) is published as an animation, as a GIF or WebP is, in any text and as a project or press kit picture. Before, only one picture of it was published, without a message. The `.apng` extension is accepted, and `media.include` takes it by default. A press kit download of an APNG stays a PNG file with every frame, delay and the loop count, and only the metadata its policy allows. A damaged APNG fails the build, and the message names the file. `coffer check` reads the frames of an APNG download. Cached images are made again. Documented in `docs/images.md`.
+- GIF images are accepted. A still GIF is published like any still image and downloads from a press kit as PNG. An animated GIF stays an animation and downloads as GIF. The editor deck shows GIF files; the editor does not accept GIF uploads yet. Documented in `docs/images.md`.
+- Local `.mp4` and `.webm` videos work in every text, not only in posts: the home page, project pages, landing files, guides, README sections and press kit descriptions. The file is found like an image of the same text, a path in a docs source cannot lead out of the repository, and the file is published unchanged in the folder of the page that shows it. The names of one page folder are shared by all its texts and its trailer; two different files with one name fail the build and are both named. Documented in `docs/videos.md`, `docs/projects.md` and `docs/docs-sources.md`.
+- A local video or trailer must start as MP4 (`ftyp`) or WebM (EBML); the extension alone is not enough. A Git LFS pointer file fails the build with a message that says so. Any refusal of a local video except a missing file gives its reason with the file, line and column.
+- `images.maxAnimationPixels` (width x height x frames, default 200000000) limits an animation. A larger original fails the build, and the message gives both numbers. Documented in `docs/configuration.md`.
+
+### Changed
+
+- An existing site can now fail to build: a published media file over 25 MiB (a video, a trailer, a press kit download or any image file) is an error. Make the file smaller, or set `maxMediaFileBytes` to a larger number or to `null`.
+- An animated poster of a video (`poster`, or `trailerPoster` of a local trailer) fails the build. Use a still picture.
+- Cached images are made again.
+
+### Fixed
+
+- An animated WebP is published as an animation. Before, only its first frame was published, without a message. It gets one variant at its own width, never resized, a viewer file `{name}-full.webp` and a still of the first frame for link previews. Documented in `docs/images.md`.
+
 ## 0.5.1 - 2026-12-06
 
 ### Fixed
