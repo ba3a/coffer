@@ -22,6 +22,7 @@ import { resolveVideoRules } from './video/rules.js';
  * @property {boolean} images Whether the images of the text are published.
  * @property {boolean} viewer Whether the images of the text open in the viewer of the page.
  * @property {boolean} followsPageImage Whether the page always shows a picture before the text, so that every image of the text is lazy.
+ * @property {boolean} plain Whether the loader of the file accepts plain Markdown only, with no raw HTML, image or video in the text. Its own error then says so.
  */
 
 /**
@@ -29,7 +30,7 @@ import { resolveVideoRules } from './video/rules.js';
  * @returns {Readonly<TextSurface>}
  */
 const textSurface = (differences = {}) =>
-  Object.freeze({ text: true, images: true, viewer: true, followsPageImage: false, ...differences });
+  Object.freeze({ text: true, images: true, viewer: true, followsPageImage: false, plain: false, ...differences });
 
 /** A description of a press kit is on the project's page, after its picture, and has no viewer, like a README section. */
 const pressKitDescription = textSurface({ viewer: false, followsPageImage: true });
@@ -40,8 +41,8 @@ export const SURFACES = Object.freeze({
   /** A single file that the front matter names, not a Markdown text. */
   'post-cover': Object.freeze({ text: /** @type {const} */ (false) }),
   'home-page': textSurface(),
-  /** The fields of cv.yaml. Its loader refuses images and videos in them; only the photo of `basics.image` is a picture, and it has no viewer. */
-  'cv-page': textSurface({ viewer: false }),
+  /** The fields of cv.yaml. Its loader refuses images, videos and raw HTML in them; only the photo of `basics.image` is a picture, and it has no viewer. */
+  'cv-page': textSurface({ viewer: false, plain: true }),
   'project-page': textSurface(),
   'landing-file': textSurface(),
   guide: textSurface(),

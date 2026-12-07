@@ -8,6 +8,7 @@ import { buildSites } from '../src/build.js';
 import { loadConfig } from '../src/config.js';
 import { SURFACES } from '../src/text-media.js';
 import { TINY_PNG } from './helpers/images.js';
+import { mp4Bytes } from './helpers/media.js';
 
 // Specs/media-parity.md, section 6: every check of the link check, and the check
 // of relative addresses in raw HTML, apply to every surface. The tests are
@@ -15,10 +16,15 @@ import { TINY_PNG } from './helpers/images.js';
 
 const TEXT_SURFACES = Object.entries(SURFACES).flatMap(([id, surface]) => (surface.text ? [id] : []));
 
+/** The texts whose loader accepts plain Markdown only. It refuses raw HTML, images and videos with an error of its own. */
+const PLAIN = new Set(TEXT_SURFACES.filter((surface) => /** @type {Record<string, { plain?: boolean }>} */ (SURFACES)[surface]?.plain));
+const RICH_SURFACES = TEXT_SURFACES.filter((surface) => !PLAIN.has(surface));
+
 /** Where each text of a surface is, and how a finding names the file. */
 const FILES = /** @type {Record<string, string>} */ ({
   'post-body': 'index.md',
   'home-page': 'home.md',
+  'cv-page': 'cv.yaml',
   'project-page': 'index.md',
   'landing-file': 'landing.md',
   guide: 'start.md',
@@ -38,9 +44,10 @@ let cacheDir;
 
 /**
  * @param {Record<string, string>} texts The Markdown of each text surface.
+ * @param {Record<string, string | Buffer>} [extra] More files of the site.
  * @returns {Record<string, string | Buffer>}
  */
-function siteOf(texts) {
+function siteOf(texts, extra = {}) {
   /** @param {string} surface */
   const textOf = (surface) => ['Words.', texts[surface] ?? ''].join('\n\n');
   /** @param {string} text */
@@ -60,6 +67,7 @@ function siteOf(texts) {
       '',
     ].join('\n'),
     'content/home.md': `---\ntitle: Demo\n---\n\n${textOf('home-page')}\n`,
+    'content/cv.yaml': `basics:\n  name: Demo Person\n  summary: |\n${indented(textOf('cv-page'))}\n`,
     'content/journal/first/index.md': `---\ntitle: First\ndate: 2026-01-10\n---\n\n${textOf('post-body')}\n`,
     'content/projects/tumble/project.yaml': [
       'name: Tumble',
@@ -102,6 +110,7 @@ function siteOf(texts) {
     'tool/shared.png': TINY_PNG,
     'tool/site/shared.png': TINY_PNG,
     'tool/docs/shared.png': TINY_PNG,
+    ...extra,
   };
 }
 
@@ -111,10 +120,10 @@ function siteOf(texts) {
  * @param {Record<string, string>} texts
  * @returns {Promise<string[]>}
  */
-async function errorsOf(texts) {
+async function errorsOf(texts, extra = {}) {
   const root = mkdtempSync(join(tmpdir(), 'coffer-surface-links-'));
   directories.push(root);
-  for (const [name, content] of Object.entries(siteOf(texts))) {
+  for (const [name, content] of Object.entries(siteOf(texts, extra))) {
     const target = join(root, ...name.split('/'));
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, content);
@@ -146,8 +155,27 @@ test('the test covers every Markdown text of SURFACES', () => {
   assert.deepEqual(TEXT_SURFACES.filter((surface) => FILES[surface] === undefined), [], 'a surface without a file in this test');
 });
 
+describe('a text of plain Markdown', () => {
+  for (const surface of PLAIN) {
+    for (const [what, text] of /** @type {[string, string][]} */ ([
+      ['raw HTML', '<img src="raw.png" alt="Raw">'],
+      ['an image', '![Gone](shared.png)'],
+      ['a video that does not exist', '::video[Clip]{src="clip.mp4"}'],
+    ])) {
+      test(`refuses ${what} in ${surface}, and the finding names the file`, async () => {
+        const errors = await errorsOf({ [surface]: text });
+        assert.ok(reported(errors, surface, /is not supported|local video "clip.mp4" does not exist/), `${surface}: ${errors.join(' | ')}`);
+      });
+    }
+    test(`refuses a video that exists in ${surface}, and the finding names the file and the field`, async () => {
+      const errors = await errorsOf({ [surface]: '::video[Clip]{src="clip.mp4"}' }, { 'content/clip.mp4': mp4Bytes('cv') });
+      assert.ok(reported(errors, surface, /a video is not allowed in a CV text/), `${surface}: ${errors.join(' | ')}`);
+    });
+  }
+});
+
 describe('a relative address in raw HTML', () => {
-  for (const surface of TEXT_SURFACES) {
+  for (const surface of RICH_SURFACES) {
     for (const [attribute, html] of /** @type {[string, string][]} */ ([
       ['src', '<img src="raw.png" alt="Raw">'],
       ['srcset', '<img src="https://demo.example/a.png" srcset="https://demo.example/a.png 1x, raw.png 2x" alt="Raw">'],
@@ -188,38 +216,50 @@ describe('a relative address in raw HTML', () => {
     // A text of a repository has never been allowed a data address; the other texts are.
     const data = '<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="A">';
     const repositories = new Set(['landing-file', 'guide', 'readme-section']);
-    const errors = await errorsOf(Object.fromEntries(TEXT_SURFACES.map((surface) => [surface, repositories.has(surface) ? html : `${html}
+    const errors = await errorsOf({
+      ...Object.fromEntries(RICH_SURFACES.map((surface) => [surface, repositories.has(surface) ? html : `${html}
 
-${data}`])));
+${data}`])),
+      // A plain text has no raw HTML; an address of a link is its own check.
+      ...Object.fromEntries([...PLAIN].map((surface) => [surface, '[Site](https://example.com/a)\n\n[Home](/)'])),
+    });
     assert.deepEqual(errors, []);
   });
 });
 
 describe('the checks of the link check', () => {
   /** What every text gets, and what the finding must say. */
-  const DEFECTS = [
-    ['a broken link', '[Gone](missing.md)', /broken link 'missing\.md'/],
-    ['a missing anchor', '[Up](#nowhere)', /broken link '#nowhere'/],
-    ['a missing image', '![Gone](nope.png)', /missing image '[^']*nope\.png'/],
-    ['a missing root-relative target', '[Gone](/no-such-page/)', /broken link '\/no-such-page\/'/],
-    ['an unknown project', '[P](project:nobody)', /unknown project 'nobody'/],
-  ];
+  const DEFECTS = /** @type {[string, string, RegExp, RegExp][]} */ ([
+    // The fourth is what a plain text says: its loader refuses what it cannot show before the link check runs.
+    ['a broken link', '[Gone](missing.md)', /broken link 'missing\.md'/, /the link "missing\.md" must be/],
+    ['a missing anchor', '[Up](#nowhere)', /broken link '#nowhere'/, /the link "#nowhere" must be/],
+    ['a missing image', '![Gone](nope.png)', /missing image '[^']*nope\.png'/, /image is not supported/],
+    ['a missing root-relative target', '[Gone](/no-such-page/)', /broken link '\/no-such-page\/'/, /broken link '\/no-such-page\/'/],
+    ['an unknown project', '[P](project:nobody)', /unknown project 'nobody'/, /the link "project:nobody" must be/],
+  ]);
 
   /** @type {string[] | undefined} */
   let errors;
-  const built = async () => (errors ??= await errorsOf(Object.fromEntries(TEXT_SURFACES.map((surface) => [surface, DEFECTS.map((defect) => defect[1]).join('\n\n')]))));
+  const built = async () => (errors ??= await errorsOf(Object.fromEntries(RICH_SURFACES.map((surface) => [surface, DEFECTS.map((defect) => defect[1]).join('\n\n')]))));
 
   for (const surface of TEXT_SURFACES) {
-    for (const [name, , expected] of DEFECTS) {
+    for (const [name, text, expected, plainExpected] of DEFECTS) {
       test(`${name} fails the build in ${surface}`, async () => {
-        const found = await built();
-        assert.ok(reported(found, surface, /** @type {RegExp} */ (expected)), `${surface}: ${found.join(' | ')}`);
+        // A plain text stops at its first problem, so each defect gets a build of its own.
+        const found = PLAIN.has(surface) ? await errorsOf({ [surface]: text }) : await built();
+        assert.ok(reported(found, surface, PLAIN.has(surface) ? plainExpected : expected), `${surface}: ${found.join(' | ')}`);
       });
     }
   }
 
   test('a link to a project and to the home page of the site is fine on every surface', async () => {
     const text = '[P](project:tumble)\n\n[Home](/)\n\n[Top](#top)';
-    assert.deepEqual(await errorsOf(Object.fromEntries(TEXT_SURFACES.map((surface) => [surface, text]))), []);
+    assert.deepEqual(
+      await errorsOf({
+        ...Object.fromEntries(RICH_SURFACES.map((surface) => [surface, text])),
+        ...Object.fromEntries([...PLAIN].map((surface) => [surface, '[Home](/)\n\n[Projects](#projects)'])),
+      }),
+      [],
+    );
   });
 });

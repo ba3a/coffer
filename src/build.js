@@ -18,7 +18,7 @@ import { BUILD_INFO_FILE_NAME, createBuildInfo, renderBuildInfo } from './build-
 import { assertMediaFileSize } from './media-limit.js';
 import { CARDS_CACHE_DIR, createCardMaker } from './cards.js';
 import { RESERVED_OUTPUT_NAMES } from './config.js';
-import { loadCv } from './content/cv.js';
+import { CV_SECTIONS, loadCv } from './content/cv.js';
 import { renderCvDocx } from './cv/docx.js';
 import { cvFileStem, formatCvDate, formatLocation, formatPeriod } from './cv/format.js';
 import { printPdf } from './cv/pdf.js';
@@ -2244,6 +2244,91 @@ async function buildSite(config, site, options, outRoot, version, report) {
   }
   const homeSource = sourcePosts.find((entry) => entry.url === '/')?.post;
 
+  // The CV page: its fields are rendered here, before the link check, so that their links are checked like those of every text. The page is written later, from the same renderings.
+  /** @type {(() => Promise<{ view: Record<string, unknown>, jsonLd: string, downloads: { format: 'pdf' | 'docx', url: string, file: string }[] }>) | null} */
+  let buildCv = null;
+  if (cv && cvUrl) {
+    const shown = posix(relative(config.dir, cv.file));
+    const cvImages = pageImagesOf(cv.file, null, createResolver(new Map(), null));
+    pageImages.set(cv.file, cvImages);
+    const cvMedia = textMedia.mediaFor('cv-page', { lookup: textMedia.contentLookup(cv.file), pageUrl: cvUrl, page: cvImages });
+    /** @type {Map<string, { post: Post, rendered: RenderedPost }>} */
+    const cvFields = new Map();
+    // The first pass renders a field, reports its warnings and hands it to the link check.
+    const renderField = async (/** @type {string} */ source, /** @type {string} */ field) => {
+      const rendered = await renderText('cv-page', source, cvMedia, { file: cv.file, typography: site.resolvedTypography });
+      // The loader of cv.yaml refuses a video in a field; a video here would be a bug of the loader.
+      if (rendered.videos.length > 0) report.addError({ site: site.id, file: shown, message: `${field}: a video is not allowed in a CV text` });
+      // A line of one text means nothing in the file, so a warning names the field.
+      for (const warning of rendered.typographyWarnings) warnings.push(`${shown}: ${field}: ${warning.message}`);
+      // The sections of the page are anchors that its own texts may link to.
+      const checked = { ...rendered, ids: [...rendered.ids, ...CV_SECTIONS] };
+      const post = /** @type {Post} */ (/** @type {unknown} */ ({ slug: `cv-${field}`, kind: 'file', file: cv.file, dir: dirname(cv.file), draft: false }));
+      cvFields.set(field, { post, rendered: checked });
+      sourcePosts.push({ post, url: cvUrl, rendered: checked });
+      return onPage(rendered.html);
+    };
+    // The second pass takes the rendering of the first, with the links as the link check resolved them.
+    const finishField = async (/** @type {string} */ _source, /** @type {string} */ field) => {
+      const entry = /** @type {{ post: Post, rendered: RenderedPost }} */ (cvFields.get(field));
+      return onPage(applyLinkRewrites(entry.rendered.html, linkCheck.rewrites.get(entry.post)));
+    };
+    const makeCv = async (/** @type {(source: string, field: string) => Promise<string>} */ render) => {
+      const optional = async (/** @type {string | undefined} */ source, /** @type {string} */ field) => (source ? render(source, field) : '');
+      // A highlight is one line of a list, so its paragraph is taken off.
+      const inline = async (/** @type {string} */ source, /** @type {string} */ field) => (await render(source, field)).trim().replace(/^<p>((?:(?!<\/?p>)[\s\S])*)<\/p>$/, '$1');
+      const entries = (/** @type {string} */ key, /** @type {import('./content/cv.js').CvEntry[]} */ list) =>
+        Promise.all(
+          list.map(async (entry, index) => ({
+            ...entry,
+            period: formatPeriod(entry, site.lang, t('cv.present')),
+            dateText: entry.date ? formatCvDate(entry.date, site.lang) : '',
+            rolesText: [entry.roles?.join(', '), entry.type].filter(Boolean).join(' · '),
+            summaryHtml: await optional(entry.summary, `${key}[${index}].summary`),
+            descriptionHtml: await optional(entry.description, `${key}[${index}].description`),
+            highlightsHtml: await Promise.all((entry.highlights ?? []).map((item, at) => inline(item, `${key}[${index}].highlights[${at}]`))),
+          })),
+        );
+
+      // The photo goes through the image pipeline, like a picture of a text.
+      const photo = cv.imageFile ? await render(`![${cv.basics.name.replace(/[\[\]\\]/g, '\\$&')}](<${posix(relative(dirname(cv.file), cv.imageFile))}>)`, 'basics.image') : '';
+      const photoSource = /<img\b[^>]*?\ssrc="([^"]+)"/.exec(photo)?.[1] ?? null;
+      const stem = cvFileStem(cv.basics.name);
+      const downloads = cv.downloads.map((format) => ({
+        format,
+        url: `${cvUrl}${stem}.${format}`,
+        file: `${site.urls.cv}/${stem}.${format}`,
+      }));
+      const view = {
+        url: cvUrl,
+        name: cv.basics.name,
+        label: cv.basics.label ?? '',
+        photo: photo.trim().replace(/^<p>|<\/p>$/g, ''),
+        email: cv.basics.email ?? '',
+        phone: cv.basics.phone ?? '',
+        website: cv.basics.url ?? '',
+        profiles: cv.basics.profiles ?? [],
+        location: formatLocation(cv.basics.location, site.lang),
+        availability: cv.basics.availability ?? '',
+        summaryHtml: await optional(cv.basics.summary, 'basics.summary'),
+        work: await entries('work', cv.work),
+        projects: await entries('projects', cv.projects),
+        education: await entries('education', cv.education),
+        skills: cv.skills,
+        languages: cv.languages,
+        certificates: await entries('certificates', cv.certificates),
+        downloads,
+      };
+      const jsonLd = personJsonLd(cv, {
+        baseUrl: site.baseUrl,
+        image: photoSource ? new URL(photoSource, site.baseUrl).href : null,
+      });
+      return { view, jsonLd, downloads };
+    };
+    await makeCv(renderField);
+    buildCv = () => makeCv(finishField);
+  }
+
   const linkCheck = checkSourceLinks({
     posts: sourcePosts,
     rootDir: config.dir,
@@ -3376,68 +3461,9 @@ async function buildSite(config, site, options, outRoot, version, report) {
   let profile = null;
   /** @type {ManifestCv | null} */
   let manifestCv = null;
-  if (cv && cvUrl) {
+  if (cv && cvUrl && buildCv) {
     const shown = posix(relative(config.dir, cv.file));
-    const cvImages = pageImagesOf(cv.file, null, createResolver(new Map(), null));
-    pageImages.set(cv.file, cvImages);
-    const cvMedia = textMedia.mediaFor('cv-page', { lookup: textMedia.contentLookup(cv.file), pageUrl: cvUrl, page: cvImages });
-    const render = async (/** @type {string} */ source, /** @type {string} */ field) => {
-      const rendered = await renderText('cv-page', source, cvMedia, { file: cv.file, typography: site.resolvedTypography });
-      // The loader of cv.yaml refuses a video in a field; a video here would be a bug of the loader.
-      if (rendered.videos.length > 0) throw new Error(`${shown}: ${field}: a video is not allowed`);
-      // A line of one text means nothing in the file, so a warning names the field.
-      for (const warning of rendered.typographyWarnings) warnings.push(`${shown}: ${field}: ${warning.message}`);
-      return onPage(rendered.html);
-    };
-    const optional = async (/** @type {string | undefined} */ source, /** @type {string} */ field) => (source ? render(source, field) : '');
-    // A highlight is one line of a list, so its paragraph is taken off.
-    const inline = async (/** @type {string} */ source, /** @type {string} */ field) => (await render(source, field)).trim().replace(/^<p>((?:(?!<\/?p>)[\s\S])*)<\/p>$/, '$1');
-    const entries = (/** @type {string} */ key, /** @type {import('./content/cv.js').CvEntry[]} */ list) =>
-      Promise.all(
-        list.map(async (entry, index) => ({
-          ...entry,
-          period: formatPeriod(entry, site.lang, t('cv.present')),
-          dateText: entry.date ? formatCvDate(entry.date, site.lang) : '',
-          rolesText: [entry.roles?.join(', '), entry.type].filter(Boolean).join(' · '),
-          summaryHtml: await optional(entry.summary, `${key}[${index}].summary`),
-          descriptionHtml: await optional(entry.description, `${key}[${index}].description`),
-          highlightsHtml: await Promise.all((entry.highlights ?? []).map((item, at) => inline(item, `${key}[${index}].highlights[${at}]`))),
-        })),
-      );
-
-    // The photo goes through the image pipeline, like a picture of a text.
-    const photo = cv.imageFile ? await render(`![${cv.basics.name.replace(/[\[\]\\]/g, '\\$&')}](<${posix(relative(dirname(cv.file), cv.imageFile))}>)`, 'basics.image') : '';
-    const photoSource = /<img\b[^>]*?\ssrc="([^"]+)"/.exec(photo)?.[1] ?? null;
-    const stem = cvFileStem(cv.basics.name);
-    const downloads = cv.downloads.map((format) => ({
-      format,
-      url: `${cvUrl}${stem}.${format}`,
-      file: `${site.urls.cv}/${stem}.${format}`,
-    }));
-    const view = {
-      url: cvUrl,
-      name: cv.basics.name,
-      label: cv.basics.label ?? '',
-      photo: photo.trim().replace(/^<p>|<\/p>$/g, ''),
-      email: cv.basics.email ?? '',
-      phone: cv.basics.phone ?? '',
-      website: cv.basics.url ?? '',
-      profiles: cv.basics.profiles ?? [],
-      location: formatLocation(cv.basics.location, site.lang),
-      availability: cv.basics.availability ?? '',
-      summaryHtml: await optional(cv.basics.summary, 'basics.summary'),
-      work: await entries('work', cv.work),
-      projects: await entries('projects', cv.projects),
-      education: await entries('education', cv.education),
-      skills: cv.skills,
-      languages: cv.languages,
-      certificates: await entries('certificates', cv.certificates),
-      downloads,
-    };
-    const jsonLd = personJsonLd(cv, {
-      baseUrl: site.baseUrl,
-      image: photoSource ? new URL(photoSource, site.baseUrl).href : null,
-    });
+    const { view, jsonLd, downloads } = await buildCv();
     profile = { view, jsonLd };
     const title = t('cv.title');
     const html = templates.render('cv.njk', {

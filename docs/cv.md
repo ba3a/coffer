@@ -51,10 +51,10 @@ skills:
 - Entries are shown in the order of the file.
 - In a `[...]` list, quote a text that has a comma: `keywords: ["Joints (tenon, mitre)"]`. YAML splits it otherwise, and a split inside parentheses fails the build.
 - A date is `YYYY`, `YYYY-MM` or `YYYY-MM-DD`; the page shows the month and the year. An entry with a start and no end is still running. A running `work` entry is the `worksFor` of the `Person`.
-- `summary`, `description` and `highlights` are Markdown: paragraphs, bulleted lists, bold, italics, code and links. Anything else fails the build, because the DOCX file could not show it. A link can name a section of the page: `#experience`, `#projects`, `#education`, `#skills`, `#languages` or `#certificates`.
+- `summary`, `description` and `highlights` are Markdown: paragraphs, bulleted lists, bold, italics, code and links. Anything else fails the build, because the DOCX file could not show it. A link can name a section of the page: `#experience`, `#projects`, `#education`, `#skills`, `#languages` or `#certificates`. A link to a page of the site is checked like the links of every text: a page that does not exist fails the build, and the finding names `cv.yaml`.
 - A `location.region` that names the country is not followed by the country again.
 - An unknown key fails the build, so nothing you write is left out without a message.
-- `image` is a file in the content directory. It goes through the [image pipeline](images.md) with the [location and camera policy](location-policy.md) of the site.
+- `image` is a file in the content directory. It goes through the [image pipeline](images.md), so an animated photo stays an animation, with the [location and camera policy](location-policy.md) of the site.
 
 The CV and its files are public. Do not put in `cv.yaml` what you do not want to publish, and remember that git keeps earlier versions.
 

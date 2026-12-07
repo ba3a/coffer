@@ -28,7 +28,7 @@ work:
     startDate: 2021-04
     description: A shop
     keywords: [Chisels]
-    highlights: ["Wrote [a tool](/about/), see [below](#projects)."]
+    highlights: ["Wrote [a tool](/), see [below](#projects)."]
   - { name: Hansa, position: Maker, startDate: 2016, endDate: 2021-03 }
 skills:
   - { name: Wood, keywords: [Veneer] }
@@ -89,7 +89,7 @@ test('a cv.yaml gives a page, a DOCX file, a profile and a Person', async () => 
   const text = unzip(docx, 'word/document.xml');
   assert.match(text, /w:anchor="projects"/);
   for (const word of ['Tove Marlowe', 'Experience', 'Marlowe Workshop', 'boxes', 'Veneer', 'A shop', 'Chisels', 'open source', 'Sawdust']) assert.ok(text.includes(word), word);
-  assert.match(unzip(docx, 'word/_rels/document.xml.rels'), /https:\/\/tove\.example\/about\//);
+  assert.match(unzip(docx, 'word/_rels/document.xml.rels'), /https:\/\/tove\.example\//);
 });
 
 test('a typography warning names the field of cv.yaml', async () => {
@@ -152,6 +152,6 @@ test('the PDF is a print of the page with links to the live site', { skip: !brow
   await built.build();
   const pdf = built.read('cv/tove-marlowe-cv.pdf').toString('latin1');
   assert.ok(pdf.startsWith('%PDF-'));
-  assert.match(pdf, /\(https:\/\/tove\.example\/about\/\)/);
+  assert.match(pdf, /\(https:\/\/tove\.example\/\)/);
   assert.doesNotMatch(pdf, /localhost|127\.0\.0\.1/);
 });

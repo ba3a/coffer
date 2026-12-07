@@ -53,17 +53,24 @@ const FORMATS = Object.freeze({
   webm: { extension: '.webm', bytes: webmBytes },
 });
 
+/** The name in the made-up CV. */
+const CV_NAME = 'Demo Person';
+
 /** What a Markdown text must do with each format. */
 const TEXT = Object.freeze({ png: 'still', gif: 'animation', apng: 'animation', 'apng-named': 'animation', 'webp-animated': 'animation', mp4: 'video', webm: 'video' });
 
 /** A post cover is not a text: a video there gives a warning and a generated card. */
 const COVER = Object.freeze({ ...TEXT, mp4: 'refused-cover', webm: 'refused-cover' });
 
+/** The photo of a CV is one image, and a video cannot be one: the build fails and names the file. */
+const PHOTO = Object.freeze({ ...TEXT, mp4: 'refused-photo', webm: 'refused-photo' });
+
 /** @type {Readonly<Record<string, Readonly<Record<string, string>>>>} */
 const EXPECTATIONS = Object.freeze({
   'post-body': TEXT,
   'post-cover': COVER,
   'home-page': TEXT,
+  'cv-page': PHOTO,
   'project-page': TEXT,
   'landing-file': TEXT,
   guide: TEXT,
@@ -117,12 +124,14 @@ function placeOf({ surface, format }) {
   const { extension } = /** @type {Format} */ (FORMATS[format]);
   const slug = `${surface}-${format}`;
   const name = `${slug}${extension}`;
-  const alt = `Cell ${slug}`;
+  // The alternative text of the photo of a CV is the name of the person.
+  const alt = surface === 'cv-page' ? CV_NAME : `Cell ${slug}`;
   const markdown = extension === '.mp4' || extension === '.webm' ? `::video[${alt}]{src="${name}"}` : `![${alt}](${name})`;
   const places = /** @type {Record<string, [string, string]>} */ ({
     'post-body': [`content/journal/${slug}`, `/journal/${slug}/`],
     'post-cover': [`content/journal/${slug}`, `/journal/${slug}/`],
     'home-page': ['content', '/'],
+    'cv-page': ['content', '/cv/'],
     'project-page': ['content/projects/tumble', '/made/tumble/'],
     'landing-file': ['tool/site', '/made/lathe/'],
     guide: ['tool/docs', '/made/lathe/docs/start/'],
@@ -200,6 +209,14 @@ async function siteOf(cells) {
     'tool/docs/start.md': `# Start\n\n${textOf('guide')}\n`,
     'tool/README.md': `# Lathe\n\n## Media\n\n${textOf('readme-section')}\n`,
   };
+  // The photo of a CV is a single file, so a build holds at most one cell of the CV page.
+  const photos = cells.filter((cell) => cell.surface === 'cv-page');
+  assert.ok(photos.length <= 1, 'a CV has one photo, so one cell of the CV page at a time');
+  const [photo] = photos;
+  files['content/cv.yaml'] = `basics:
+  name: ${CV_NAME}
+${photo ? `  image: ${placeOf(photo).name}
+` : ''}`;
   for (const cell of cells) {
     const place = placeOf(cell);
     files[place.path] = await /** @type {Format} */ (FORMATS[cell.format]).bytes(idOf(cell));
@@ -436,12 +453,31 @@ function checkRefusedCover(built, cell) {
   assert.deepEqual(readdirSync(join(built.result.outDir, ...url.split('/').filter(Boolean))), ['index.html']);
 }
 
+/**
+ * A video as the photo of a CV: the build fails, and the finding names the file
+ * of the CV. The cell is built alone, because the build is the result.
+ *
+ * @param {Cell} cell
+ */
+async function assertRefusedPhoto(cell) {
+  await assert.rejects(buildCells([cell]), (error) => {
+    assert.ok(error instanceof ReportError || error instanceof BuildError, `a build error, not ${error}`);
+    assert.match(error.message, /cv.yaml/);
+    return true;
+  });
+}
+
+/** The surfaces that hold one file only, so that each of their cells is built alone. */
+const ALONE = Object.freeze(['cv-page']);
+
 /** @type {Readonly<Record<string, (built: Built, cell: Cell) => void | Promise<void>>>} */
 const CHECKS = Object.freeze({
   still: (built, cell) => checkImage(built, cell, false),
   animation: (built, cell) => checkImage(built, cell, true),
   video: checkVideo,
   'refused-cover': checkRefusedCover,
+  // The cell is built by `assertRefusedPhoto`, and the build it is given is the one that failed to refuse.
+  'refused-photo': (_built, cell) => assertRefusedPhoto(cell),
 });
 
 /**
@@ -470,7 +506,7 @@ let together;
 
 /** @returns {Promise<Built>} The one build of all cells that work, made when it is first asked for. */
 function buildWorking() {
-  together ??= buildCells(CELLS.filter((cell) => !PENDING.has(idOf(cell))));
+  together ??= buildCells(CELLS.filter((cell) => !PENDING.has(idOf(cell)) && !ALONE.includes(cell.surface)));
   return together;
 }
 
@@ -701,8 +737,10 @@ describe('media matrix', () => {
       assert.ok(check, `no expectation for ${id}`);
       await judge(id, pending, async () => {
         // When the common build fails, each of its cells is built alone, so that one broken cell does not hide the others.
-        const shared = pending ? null : await buildWorking().catch(() => null);
-        await check(shared ?? (await buildCells([cell])), cell);
+        const refused = EXPECTATIONS[cell.surface]?.[cell.format] === 'refused-photo';
+        const shared = pending || refused || ALONE.includes(cell.surface) ? null : await buildWorking().catch(() => null);
+        // A refusal builds the cell itself; every other check reads the build of its cell.
+        await check(shared ?? (refused ? /** @type {Built} */ (/** @type {unknown} */ (null)) : await buildCells([cell])), cell);
       });
     });
   }

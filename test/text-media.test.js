@@ -77,6 +77,7 @@ test('the surfaces are the Markdown texts of the specification, and the post cov
     'post-body',
     'post-cover',
     'home-page',
+    'cv-page',
     'project-page',
     'landing-file',
     'guide',
