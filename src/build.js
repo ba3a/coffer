@@ -3380,8 +3380,11 @@ async function buildSite(config, site, options, outRoot, version, report) {
     const shown = posix(relative(config.dir, cv.file));
     const cvImages = pageImagesOf(cv.file, null, createResolver(new Map(), null));
     pageImages.set(cv.file, cvImages);
+    const cvMedia = textMedia.mediaFor('cv-page', { lookup: textMedia.contentLookup(cv.file), pageUrl: cvUrl, page: cvImages });
     const render = async (/** @type {string} */ source, /** @type {string} */ field) => {
-      const rendered = await renderMarkdown(source, { file: cv.file, images: imageOptionsFor(cv.file, cvUrl, cvImages), typography: site.resolvedTypography });
+      const rendered = await renderText('cv-page', source, cvMedia, { file: cv.file, typography: site.resolvedTypography });
+      // The loader of cv.yaml refuses a video in a field; a video here would be a bug of the loader.
+      if (rendered.videos.length > 0) throw new Error(`${shown}: ${field}: a video is not allowed`);
       // A line of one text means nothing in the file, so a warning names the field.
       for (const warning of rendered.typographyWarnings) warnings.push(`${shown}: ${field}: ${warning.message}`);
       return onPage(rendered.html);

@@ -40,6 +40,8 @@ export const SURFACES = Object.freeze({
   /** A single file that the front matter names, not a Markdown text. */
   'post-cover': Object.freeze({ text: /** @type {const} */ (false) }),
   'home-page': textSurface(),
+  /** The fields of cv.yaml. Its loader refuses images and videos in them; only the photo of `basics.image` is a picture, and it has no viewer. */
+  'cv-page': textSurface({ viewer: false }),
   'project-page': textSurface(),
   'landing-file': textSurface(),
   guide: textSurface(),
