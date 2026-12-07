@@ -10,6 +10,8 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 ## Unreleased
 
+## 0.5.2 - 2026-12-07
+
 ### Added
 
 - `::video` and `:::video` accept the valueless attribute `loop` on a local video (on a remote video it is an error). The page writes `<video muted loop playsinline controls>` with no `autoplay` attribute, and the video script starts it on load only when the visitor has not asked for reduced motion. Without the script nothing autoplays. Feeds drop the data attribute. The `videos` list of the Markdown result has a new boolean `loop`. Documented in `docs/videos.md`.
