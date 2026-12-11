@@ -26,6 +26,7 @@ import { ImageError } from './errors.js';
 import { exifFor, publishedPosition, readOriginalMetadata } from './metadata.js';
 import { CAMERA_POLICIES, LOCATION_POLICIES } from './policy.js';
 import { isWebp, webpExif } from './webp.js';
+import { encode as encodeVideo, notConvertible, probe as probeFfmpeg, runFfmpeg } from '../video/ffmpeg.js';
 
 export {
   DEFAULT_DOWNLOAD_JPEG_QUALITY,
@@ -108,13 +109,15 @@ sharp.cache({ files: 0 });
  * @property {string} name Base name of the files: the name given to `process`, else made from the name of the original.
  * @property {number} width Upright width of the original.
  * @property {number} height Upright height of the original.
- * @property {ImageFile[]} variants The WebP variants, narrowest first. Never wider than the original. An animation has one, at its own width.
- * @property {ImageFile} viewer The full-size file for the viewer, downloads and press kits: a JPEG, or an animated WebP for an animation.
+ * @property {ImageFile[]} variants The WebP variants, narrowest first. Never wider than the original. An animation has one, at its own width; for an animation converted to video it is the video.
+ * @property {ImageFile} viewer The full-size file for the viewer, downloads and press kits: a JPEG, or an animated WebP for an animation; for an animation converted to video it is the video.
  * @property {AnimationFacts} [animation] Absent for a still image.
  * @property {ImageFile} [still] A still WebP of the first frame, `{name}-still.webp`, without metadata. Every animation has one; a still image has none.
+ * @property {ImageFile} [video] The VP9 WebM video, `{name}.webm`, that replaces the variant and the viewer file of a large animation. Absent when the image was not converted.
+ * @property {VideoConversion} [conversion] Present when the animated WebP variant is larger than `animationToVideoBytes`.
  * @property {MetadataPolicy} policy The metadata policy the files were made under.
- * @property {import('./metadata.js').PublishedPosition | null} gps The position written into the viewer file (exact, or rounded for `coarse`), or null when it carries none. No other file carries a position.
- * @property {import('./metadata.js').CameraFields | null} camera The camera fields written into the viewer file, or null when it carries none.
+ * @property {import('./metadata.js').PublishedPosition | null} gps The position written into the viewer file (exact, or rounded for `coarse`), or null when it carries none. No other file carries a position. Null for an animation converted to video: the video carries no metadata. Its download (see `download`) is not converted and keeps what the policy allows.
+ * @property {import('./metadata.js').CameraFields | null} camera The camera fields written into the viewer file, or null when it carries none. Null for an animation converted to video, as for `gps`.
  * @property {string} dir Absolute path of the folder in the cache that holds the files.
  * @property {string} url Site-relative address of the folder the files are published in, ending in a slash.
  * @property {boolean} cached True when the files were found in the cache.
@@ -127,6 +130,16 @@ sharp.cache({ files: 0 });
  * @property {number} frames Number of frames.
  * @property {number} durationMs Sum of the delays of the frames, in milliseconds.
  * @property {number} loop How many times the animation plays; 0 for ever.
+ */
+
+/**
+ * What became of an animation whose animated WebP variant is larger than the
+ * threshold `animationToVideoBytes`.
+ *
+ * @typedef {object} VideoConversion
+ * @property {number} bytes Size of the animated WebP variant.
+ * @property {number} threshold The threshold it is larger than.
+ * @property {string | null} reason Why the animation stays an animated WebP; null when it became a video.
  */
 
 /**
@@ -147,6 +160,8 @@ sharp.cache({ files: 0 });
  * @property {ImageFile} viewer
  * @property {AnimationFacts} [animation]
  * @property {ImageFile} [still]
+ * @property {ImageFile} [video]
+ * @property {VideoConversion} [conversion]
  * @property {import('./metadata.js').PublishedPosition | null} gps
  * @property {import('./metadata.js').CameraFields | null} camera
  */
@@ -198,6 +213,7 @@ sharp.cache({ files: 0 });
  *
  * @typedef {object} ProcessOptions
  * @property {string} [name] Base name of the files, used instead of the one made from the name of the original, such as `youtube-preview`. Lower-case letters and digits separated by single hyphens, at most 60 characters. It is part of the cache key.
+ * @property {string} [notConvertible] Why this use of the image cannot show a video, such as `it is inside a link`. A large animation then stays an animated WebP, with this reason.
  */
 
 /** What a name given to `process` must look like: what {@link baseNameOf} makes. */
@@ -216,6 +232,8 @@ const NAME_MAX_LENGTH = 60;
  * @property {number} [downloadJpegQuality] JPEG quality of the downloads of JPEG and HEIC originals, 1 to 100 (default 95).
  * @property {number} [maxAnimationPixels] Most pixels (width x height x frames) of an animation (default 200000000).
  * @property {number | null} [maxFileBytes] Most bytes of a file that `publish` and `publishDownload` copy; a larger one throws a MediaSizeError (default no limit).
+ * @property {number | null} [animationToVideoBytes] An animation whose animated WebP variant is larger than this many bytes becomes a VP9 WebM video when ffmpeg is usable (default null: never).
+ * @property {import('../video/ffmpeg.js').FfmpegRunner} [ffmpeg] Runs ffmpeg (default the ffmpeg of the `PATH`).
  * @property {number} [concurrency] Images processed at the same time (default the number of CPU cores, at most 4).
  */
 
@@ -454,9 +472,12 @@ async function withWebpExif(bytes, width, height, exif) {
  * @param {string} options.folder Where the files are written.
  * @param {number} options.quality WebP quality of the files of a lossy original.
  * @param {Record<string, Record<string, string>> | null} options.exif What the policy allows, as `exifFor` gives it.
- * @returns {Promise<Pick<CachedInfo, 'variants' | 'viewer' | 'animation' | 'still'>>}
+ * @param {VideoOptions | null} options.video How a large animation becomes a video; null when none does.
+ * @returns {Promise<Pick<CachedInfo, 'variants' | 'viewer' | 'animation' | 'still' | 'video' | 'conversion'>>}
+ * @throws {import('../video/ffmpeg.js').FfmpegError} When ffmpeg fails or writes a video that differs from the animation.
  */
-async function animationFiles(bytes, { lossless, maxAnimationPixels: maxPixels }, { name, folder, quality, exif }) {
+async function animationFiles(bytes, { lossless, maxAnimationPixels: maxPixels }, { name, folder, quality, exif, video }) {
+  // The pixels are converted to sRGB, so a colour profile never keeps an animation from becoming a video.
   const model = /** @type {import('./animation.js').AnimationModel} */ (await readAnimation(bytes, { maxPixels }));
   const { width, height, frames, delays, loop } = model;
   const animation = await encodeAnimatedWebp(model, { lossless, quality });
@@ -472,12 +493,55 @@ async function animationFiles(bytes, { lossless, maxAnimationPixels: maxPixels }
     writeFileSync(join(folder, file), content);
     return { file, width, height, bytes: content.length };
   };
+  const facts = { frames: frames.length, durationMs: delays.reduce((sum, delay) => sum + delay, 0), loop };
+  /** @type {VideoConversion | undefined} */
+  let conversion;
+  if (video !== null && animation.length > video.threshold) {
+    const reason = video.refused ?? notConvertible(model) ?? video.ffmpeg.reason;
+    conversion = { bytes: animation.length, threshold: video.threshold, reason };
+    if (reason === null) {
+      // The video replaces the variant and the viewer file, which would carry the same animation.
+      const file = write(`${name}.webm`, (await encodeVideo(model, { runner: video.runner })).bytes);
+      return { variants: [file], viewer: file, animation: facts, still: write(`${name}-still.webp`, still), video: file, conversion };
+    }
+  }
   return {
     variants: [write(`${name}-${width}.webp`, animation)],
     viewer: write(`${name}-full.webp`, await withWebpExif(animation, width, height, exif)),
-    animation: { frames: frames.length, durationMs: delays.reduce((sum, delay) => sum + delay, 0), loop },
+    animation: facts,
     still: write(`${name}-still.webp`, still),
+    ...(conversion && { conversion }),
   };
+}
+
+/**
+ * How an animation over the threshold becomes a video.
+ *
+ * @typedef {object} VideoOptions
+ * @property {number} threshold Most bytes of an animated WebP variant.
+ * @property {import('../video/ffmpeg.js').FfmpegProbe} ffmpeg Whether ffmpeg is usable.
+ * @property {import('../video/ffmpeg.js').FfmpegRunner} runner
+ * @property {string | null} refused Why the caller cannot show a video; null when it can.
+ */
+
+/**
+ * Whether an original is an animation, read from its container only. A file
+ * that cannot be read is said to be still: processing it gives the reason.
+ *
+ * @param {Buffer} bytes
+ * @returns {boolean}
+ */
+function isAnimatedOriginal(bytes) {
+  try {
+    if (isApng(bytes)) return readApngInfo(bytes).frames > 1;
+    if (isWebp(bytes)) return readWebpInfo(bytes).frames > 1;
+    if (/^GIF8[79]a/.test(bytes.toString('latin1', 0, 6))) {
+      return gifBlocks(bytes).blocks.filter((block) => block.kind === 'image').length > 1;
+    }
+  } catch {
+    // The file is damaged; openOriginal says how.
+  }
+  return false;
 }
 
 /**
@@ -530,11 +594,13 @@ export function pickVariant(variants, width = DEFAULT_IMAGE_WIDTH) {
 }
 
 /**
- * @param {Pick<CachedInfo, 'variants' | 'viewer' | 'still'>} image
- * @returns {ImageFile[]} Every file made from an image: the variants, the viewer file and the still.
+ * @param {Pick<CachedInfo, 'variants' | 'viewer' | 'still' | 'video'>} image
+ * @returns {ImageFile[]} Every file made from an image, once each: the variants, the viewer file, the still and the video.
  */
-function publishedFiles({ variants, viewer, still }) {
-  return [...variants, viewer, ...(still ? [still] : [])];
+function publishedFiles({ variants, viewer, still, video }) {
+  const files = new Map();
+  for (const entry of [...variants, viewer, ...(still ? [still] : []), ...(video ? [video] : [])]) files.set(entry.file, entry);
+  return [...files.values()];
 }
 
 /**
@@ -571,6 +637,15 @@ export function createImagePipeline(options) {
     Number.MAX_SAFE_INTEGER,
     DEFAULT_MAX_ANIMATION_PIXELS,
   );
+  const videoThreshold =
+    options.animationToVideoBytes === undefined || options.animationToVideoBytes === null
+      ? null
+      : integerOption(options.animationToVideoBytes, 'animationToVideoBytes', 0, Number.MAX_SAFE_INTEGER, 0);
+  const ffmpegRunner = options.ffmpeg ?? runFfmpeg;
+  /** @type {Promise<import('../video/ffmpeg.js').FfmpegProbe> | null} */
+  let ffmpegProbe = null;
+  /** @returns {Promise<import('../video/ffmpeg.js').FfmpegProbe>} Whether ffmpeg is usable, asked once per pipeline. */
+  const ffmpegState = () => (ffmpegProbe ??= probeFfmpeg(ffmpegRunner));
   const concurrency = integerOption(
     options.concurrency,
     'concurrency',
@@ -597,6 +672,9 @@ export function createImagePipeline(options) {
       const info = JSON.parse(readFileSync(join(folder, INFO_FILE_NAME), 'utf8'));
       // An animation without its still cannot be shown where nothing may move.
       if (info.animation && !info.still) return null;
+      // A converted animation has the video as its only variant and as its viewer file.
+      if (info.conversion && (info.conversion.reason === null) !== Boolean(info.video)) return null;
+      if (info.video && (info.variants.length !== 1 || info.variants[0].file !== info.video.file || info.viewer.file !== info.video.file)) return null;
       for (const entry of publishedFiles(info)) {
         if (statSync(join(folder, entry.file)).size !== entry.bytes) return null;
       }
@@ -614,9 +692,10 @@ export function createImagePipeline(options) {
    * @param {string} key
    * @param {boolean} heic Whether the original is a HEIC picture, which sharp cannot read.
    * @param {MetadataPolicy} policy
+   * @param {VideoOptions | null} video How a large animation becomes a video; null when none does.
    * @returns {Promise<ProcessedImage>}
    */
-  async function produce(source, bytes, sha256, name, key, heic, policy) {
+  async function produce(source, bytes, sha256, name, key, heic, policy, video) {
     const folder = join(cacheDir, key);
     const found = readCached(folder);
     if (found) {
@@ -641,10 +720,12 @@ export function createImagePipeline(options) {
     mkdirSync(work, { recursive: true });
     try {
       const files = opened.animated
-        ? await animationFiles(bytes, opened, { name, folder: work, quality: webpQuality, exif })
+        ? await animationFiles(bytes, opened, { name, folder: work, quality: webpQuality, exif, video })
         : await stillFiles(opened, name, work, exif);
+      // A video carries no metadata: a converted animation claims no position or camera fields.
+      const converted = Boolean(/** @type {Pick<CachedInfo, 'video'>} */ (files).video);
       /** @type {CachedInfo} */
-      const info = { width, height, ...files, gps, camera };
+      const info = { width, height, ...files, gps: converted ? null : gps, camera: converted ? null : camera };
       writeFileSync(join(work, INFO_FILE_NAME), `${JSON.stringify(info)}\n`);
       rmSync(folder, { recursive: true, force: true });
       renameSync(work, folder);
@@ -865,6 +946,8 @@ export function createImagePipeline(options) {
       viewer: info.viewer,
       ...(info.animation && { animation: info.animation }),
       ...(info.still && { still: info.still }),
+      ...(info.video && { video: info.video }),
+      ...(info.conversion && { conversion: info.conversion }),
       policy: { ...policy },
       gps: info.gps ?? null,
       camera: info.camera ?? null,
@@ -883,6 +966,7 @@ export function createImagePipeline(options) {
       jpegQuality,
       downloadJpegQuality,
       maxAnimationPixels,
+      animationToVideoBytes: videoThreshold,
       concurrency,
     }),
     /** Images processed and images found in the cache since the pipeline was created. */
@@ -894,7 +978,7 @@ export function createImagePipeline(options) {
      *
      * @param {string} source Absolute path of a JPEG, PNG, WebP, GIF or HEIC file.
      * @param {Partial<MetadataPolicy>} [policy] What the viewer file keeps of the original's location and camera fields (default `strip` for both).
-     * @param {ProcessOptions} [processOptions] The base name of the files (default one made from the name of the original).
+     * @param {ProcessOptions} [processOptions] The base name of the files (default one made from the name of the original), and why this use cannot show a video.
      * @returns {Promise<ProcessedImage>}
      * @throws {ImageError} When the file is not an image of an accepted format or cannot be decoded.
      * @throws {TypeError} When the policy has an unknown value or the name is not valid.
@@ -910,8 +994,12 @@ export function createImagePipeline(options) {
           `name must be lower-case letters and digits separated by hyphens, at most ${NAME_MAX_LENGTH} characters`,
         );
       }
+      const refused = processOptions.notConvertible ?? null;
+      if (refused !== null && (typeof refused !== 'string' || refused.trim() === '')) {
+        throw new TypeError('notConvertible must be a reason: a string that is not empty');
+      }
       // A file processed under a name is a different result from the same file without one.
-      const id = `${source}\n${effective.location}\n${effective.camera}\n${given ?? ''}`;
+      const id = `${source}\n${effective.location}\n${effective.camera}\n${given ?? ''}\n${refused ?? ''}`;
       let pending = processing.get(id);
       if (!pending) {
         pending = limit(async () => {
@@ -927,6 +1015,13 @@ export function createImagePipeline(options) {
           const sha256 = createHash('sha256').update(bytes).digest('hex');
           const heic = isHeic(bytes);
           const name = given ?? baseNameOf(source);
+          // Only an animation can become a video, so only its key holds what decides that. The reason
+          // the caller gives is a message; only whether it gave one changes the files.
+          /** @type {VideoOptions | null} */
+          const video =
+            videoThreshold !== null && !heic && isAnimatedOriginal(bytes)
+              ? { threshold: videoThreshold, ffmpeg: await ffmpegState(), runner: ffmpegRunner, refused }
+              : null;
           const key = createHash('sha256')
             .update(
               JSON.stringify({
@@ -943,11 +1038,23 @@ export function createImagePipeline(options) {
                 webpQuality,
                 jpegQuality,
                 maxAnimationPixels,
+                ...(video && {
+                  video: {
+                    threshold: video.threshold,
+                    convertible: refused === null,
+                    ffmpeg: video.ffmpeg.present,
+                    ffmpegVersion: video.ffmpeg.version,
+                  },
+                }),
               }),
             )
             .digest('hex')
             .slice(0, 16);
-          return produce(source, bytes, sha256, name, key, heic, effective);
+          const image = await produce(source, bytes, sha256, name, key, heic, effective, video);
+          // A cached reason may come from another use with another wording.
+          return refused !== null && image.conversion && image.conversion.reason !== null
+            ? { ...image, conversion: { ...image.conversion, reason: refused } }
+            : image;
         });
         processing.set(id, pending);
       }

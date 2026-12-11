@@ -7,74 +7,7 @@ import sharp from 'sharp';
 
 import { encode, encodeArguments, FfmpegError, frameName, LIST, notConvertible, OUTPUT, probe, VP9_ENCODER } from '../src/video/ffmpeg.js';
 import { readWebm } from '../src/video/webm.js';
-
-/**
- * @param {number} id
- * @param {Buffer} data
- * @returns {Buffer} The element with an 8-byte size.
- */
-function sized(id, data) {
-  const hex = id.toString(16);
-  const size = Buffer.alloc(8);
-  size.writeBigUInt64BE(BigInt(data.length));
-  size[0] = 0x01;
-  return Buffer.concat([Buffer.from(hex.length % 2 ? `0${hex}` : hex, 'hex'), size, data]);
-}
-
-/**
- * @param {number} id
- * @param {number} value
- * @param {number} [bytes]
- * @returns {Buffer}
- */
-function uint(id, value, bytes = 4) {
-  const data = Buffer.alloc(bytes);
-  data.writeUIntBE(value, 0, Math.min(bytes, 6));
-  return sized(id, data);
-}
-
-/**
- * A WebM file as ffmpeg writes it: an 8-byte track UID and one block per frame.
- *
- * @param {{ width: number, height: number, delays: number[], codec?: string }} video
- * @returns {Buffer}
- */
-function webmOf({ width, height, delays, codec = 'V_VP9' }) {
-  const duration = Buffer.alloc(8);
-  duration.writeDoubleBE(delays.reduce((sum, delay) => sum + delay, 0));
-  /** @type {Buffer[]} */
-  const blocks = [];
-  let time = 0;
-  for (const delay of delays) {
-    const header = Buffer.from([0x81, 0, 0, 0x80]);
-    header.writeInt16BE(time, 1);
-    blocks.push(sized(0xa3, Buffer.concat([header, Buffer.from('frame')])));
-    time += delay;
-  }
-  return Buffer.concat([
-    sized(0x1a45dfa3, sized(0x4282, Buffer.from('webm'))),
-    sized(
-      0x18538067,
-      Buffer.concat([
-        sized(0x1549a966, Buffer.concat([uint(0x2ad7b1, 1_000_000), sized(0x4489, duration)])),
-        sized(
-          0x1654ae6b,
-          sized(
-            0xae,
-            Buffer.concat([
-              uint(0xd7, 1, 1),
-              sized(0x73c5, Buffer.from('f0e1d2c3b4a59687', 'hex')),
-              uint(0x83, 1, 1),
-              sized(0x86, Buffer.from(codec)),
-              sized(0xe0, Buffer.concat([uint(0xb0, width, 2), uint(0xba, height, 2)])),
-            ]),
-          ),
-        ),
-        sized(0x1f43b675, Buffer.concat([uint(0xe7, 0, 1), ...blocks])),
-      ]),
-    ),
-  ]);
-}
+import { vp9WebmBytes as webmOf } from './helpers/media.js';
 
 /**
  * @param {object} [options]

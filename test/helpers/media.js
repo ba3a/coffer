@@ -693,3 +693,71 @@ export function ebmlElements(bytes, prefix = '') {
   }
   return found;
 }
+
+/**
+ * @param {number} id
+ * @param {Buffer} data
+ * @returns {Buffer} The element with an 8-byte size.
+ */
+function sizedElement(id, data) {
+  const hex = id.toString(16);
+  const size = Buffer.alloc(8);
+  size.writeBigUInt64BE(BigInt(data.length));
+  size[0] = 0x01;
+  return Buffer.concat([Buffer.from(hex.length % 2 ? `0${hex}` : hex, 'hex'), size, data]);
+}
+
+/**
+ * @param {number} id
+ * @param {number} value
+ * @param {number} [bytes]
+ * @returns {Buffer}
+ */
+function uintOfSize(id, value, bytes = 4) {
+  const data = Buffer.alloc(bytes);
+  data.writeUIntBE(value, 0, Math.min(bytes, 6));
+  return sizedElement(id, data);
+}
+
+/**
+ * A WebM file as ffmpeg writes it: an 8-byte track UID and one block per frame.
+ *
+ * @param {{ width: number, height: number, delays: number[], codec?: string }} video
+ * @returns {Buffer}
+ */
+export function vp9WebmBytes({ width, height, delays, codec = 'V_VP9' }) {
+  const duration = Buffer.alloc(8);
+  duration.writeDoubleBE(delays.reduce((sum, delay) => sum + delay, 0));
+  /** @type {Buffer[]} */
+  const blocks = [];
+  let time = 0;
+  for (const delay of delays) {
+    const header = Buffer.from([0x81, 0, 0, 0x80]);
+    header.writeInt16BE(time, 1);
+    blocks.push(sizedElement(0xa3, Buffer.concat([header, Buffer.from('frame')])));
+    time += delay;
+  }
+  return Buffer.concat([
+    sizedElement(0x1a45dfa3, sizedElement(0x4282, Buffer.from('webm'))),
+    sizedElement(
+      0x18538067,
+      Buffer.concat([
+        sizedElement(0x1549a966, Buffer.concat([uintOfSize(0x2ad7b1, 1_000_000), sizedElement(0x4489, duration)])),
+        sizedElement(
+          0x1654ae6b,
+          sizedElement(
+            0xae,
+            Buffer.concat([
+              uintOfSize(0xd7, 1, 1),
+              sizedElement(0x73c5, Buffer.from('f0e1d2c3b4a59687', 'hex')),
+              uintOfSize(0x83, 1, 1),
+              sizedElement(0x86, Buffer.from(codec)),
+              sizedElement(0xe0, Buffer.concat([uintOfSize(0xb0, width, 2), uintOfSize(0xba, height, 2)])),
+            ]),
+          ),
+        ),
+        sizedElement(0x1f43b675, Buffer.concat([uintOfSize(0xe7, 0, 1), ...blocks])),
+      ]),
+    ),
+  ]);
+}
