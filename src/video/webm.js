@@ -227,6 +227,22 @@ export function uintOf(buf, element) {
 }
 
 /**
+ * A UID: up to 8 bytes, which ffmpeg uses for track UIDs.
+ *
+ * @param {Buffer} buf
+ * @param {Element | undefined} element
+ * @returns {string} The value in lowercase hexadecimal without leading zeros, "0" when absent.
+ */
+export function uidOf(buf, element) {
+  if (element === undefined) return "0";
+  if (element.dataEnd - element.dataStart > 8) {
+    throw new WebmError(`a UID at ${element.start} has more than 8 bytes`);
+  }
+  const hex = buf.toString("hex", element.dataStart, element.dataEnd).replace(/^0+/, "");
+  return hex === "" ? "0" : hex;
+}
+
+/**
  * @param {Buffer} buf
  * @param {Element | undefined} element
  * @returns {string} The string in the element, without trailing NUL padding.
@@ -279,7 +295,7 @@ export function voidElement(size) {
 /**
  * @typedef {object} Track
  * @property {number} number
- * @property {number} uid
+ * @property {string} uid Hexadecimal: a UID has up to 8 bytes, more than a number holds exactly.
  * @property {number} type 1 video, 2 audio, 17 subtitles, 33 timed metadata.
  * @property {string} codec
  * @property {number} width Pixels, 0 for a track that is not video.
@@ -292,7 +308,7 @@ export function voidElement(size) {
  * @property {string} name
  * @property {string | null} string
  * @property {boolean} binary
- * @property {number[]} trackUids Tracks that the tag targets, empty for the whole file.
+ * @property {string[]} trackUids Hexadecimal UIDs of the tracks that the tag targets, empty for the whole file.
  * @property {number} depth 0 for a tag, 1 and more for nested ones.
  */
 
@@ -312,6 +328,7 @@ export function voidElement(size) {
  * @property {number} clusters
  * @property {number} blocks All blocks, whatever the track.
  * @property {number} frameCount Frames of the first video track.
+ * @property {number[]} frameTimesMs Timestamp of each block of the first video track, in file order.
  * @property {number} width Of the first video track.
  * @property {number} height
  * @property {Tag[]} tags
@@ -352,7 +369,7 @@ export function readWebm(bytes) {
   let clusters = 0;
   let blocks = 0;
   let lastTickEnd = 0;
-  /** @type {{ track: number, count: number }[]} */
+  /** @type {{ track: number, count: number, tick: number }[]} */
   const counted = [];
 
   for (const segment of segments) {
@@ -406,6 +423,9 @@ export function readWebm(bytes) {
     if (found !== undefined) found.frames += count;
   }
   const video = tracks.find((track) => track.type === TRACK_TYPE_VIDEO);
+  const frameTimesMs = counted
+    .filter(({ track }) => track === video?.number)
+    .map(({ tick }) => (tick * timecodeScale) / 1e6);
   const durationMs =
     infoDuration === null
       ? (lastTickEnd * timecodeScale) / 1e6
@@ -418,6 +438,7 @@ export function readWebm(bytes) {
     clusters,
     blocks,
     frameCount: video?.frames ?? 0,
+    frameTimesMs,
     width: video?.width ?? 0,
     height: video?.height ?? 0,
     tags,
@@ -439,7 +460,7 @@ function readTrack(buf, entry) {
       buf,
       parts.find((e) => e.id === ID.TrackNumber),
     ),
-    uid: uintOf(
+    uid: uidOf(
       buf,
       parts.find((e) => e.id === ID.TrackUID),
     ),
@@ -476,7 +497,7 @@ function readTag(buf, tag, out) {
       ? []
       : children(buf, targets)
           .filter((e) => e.id === ID.TagTrackUID)
-          .map((e) => uintOf(buf, e));
+          .map((e) => uidOf(buf, e));
   for (const simple of parts.filter((e) => e.id === ID.SimpleTag)) {
     readSimpleTag(buf, simple, trackUids, 0, out);
   }
@@ -485,7 +506,7 @@ function readTag(buf, tag, out) {
 /**
  * @param {Buffer} buf
  * @param {Element} simple
- * @param {number[]} trackUids
+ * @param {string[]} trackUids
  * @param {number} depth
  * @param {Tag[]} out
  */
@@ -510,7 +531,7 @@ function readSimpleTag(buf, simple, trackUids, depth, out) {
 /**
  * @param {Buffer} buf
  * @param {Element} cluster
- * @param {{ track: number, count: number }[]} counted
+ * @param {{ track: number, count: number, tick: number }[]} counted
  * @returns {{ blocks: number, lastTickEnd: number }}
  */
 function readCluster(buf, cluster, counted) {
@@ -528,7 +549,7 @@ function readCluster(buf, cluster, counted) {
   const addBlock = (block, duration) => {
     const info = readBlock(buf, block);
     blocks += info.frames;
-    counted.push({ track: info.track, count: info.frames });
+    counted.push({ track: info.track, count: info.frames, tick: base + info.timecode });
     lastTickEnd = Math.max(lastTickEnd, base + info.timecode + duration);
   };
   for (const part of parts) {
