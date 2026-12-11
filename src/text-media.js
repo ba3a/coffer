@@ -119,6 +119,7 @@ export const SURFACES = Object.freeze({
  * @property {(processed: import('./images/pipeline.js').ProcessedImage, pageUrl: string, use: 'body', page: PageImages, policy: import('./images/policy.js').ImagePolicy) => import('./images/pipeline.js').ImageFile} publishImage Publishes a processed image, lists it in the manifest and returns the variant that stands in for it.
  * @property {ReturnType<typeof import('./video/previews.js').createVideoPreviews<import('./images/pipeline.js').ProcessedImage>>} videoPreviews
  * @property {string} untitledVideo The title of a video that has none.
+ * @property {string} [videoDownload] The text of the link to the file inside the video of an animation (default the renderer's English one).
  * @property {(message: string) => never} fail Stops the build.
  */
 
@@ -239,7 +240,7 @@ export function renderText(surface, source, media, { leadingImage = false, ...op
  *
  * @param {TextMediaContext} context
  */
-export function createTextMedia({ site, configDir, outDir, report, warnings, images, publishImage, videoPreviews, untitledVideo, fail }) {
+export function createTextMedia({ site, configDir, outDir, report, warnings, images, publishImage, videoPreviews, untitledVideo, videoDownload, fail }) {
   /** The rules that recognise the remote videos of the site, in the order they are tried. */
   const videoRules = resolveVideoRules(site.video);
 
@@ -386,6 +387,7 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
     return {
       sizes: site.images.sizes,
       carouselSizes: site.images.carouselSizes,
+      ...(videoDownload === undefined ? {} : { videoDownload }),
       ...(surface.followsPageImage ? { leadingImage: true } : {}),
       resolve: (request) => {
         const key = `${request.line}:${request.column}:${request.src}`;

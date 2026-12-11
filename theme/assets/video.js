@@ -19,6 +19,9 @@
      attribute) starts on page load, but only when the visitor has not asked
      for reduced motion (prefers-reduced-motion). Without this script, or with
      that preference, it waits for the play button.
+   - the video of a large animation (data-video-animation, muted, no
+     autoplay attribute; it loops only when the animation plays for ever)
+     starts on page load under the same rule.
 
    It loads nothing by itself and starts nothing else on page load. */
 (function () {
@@ -101,15 +104,20 @@
     figure.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   }
 
-  /** Starts the looping local videos, unless the visitor asks for reduced motion. */
-  function startLoops() {
-    if (typeof matchMedia !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    var videos = document.querySelectorAll('video[data-video-loop]');
+  /** @param {ArrayLike<HTMLVideoElement>} videos */
+  function start(videos) {
     for (var i = 0; i < videos.length; i++) {
       var started = videos[i].play();
       // A browser may refuse to play; the video then waits for the play button.
       if (started && typeof started.catch === 'function') started.catch(function () {});
     }
+  }
+
+  /** Starts the looping local videos and the videos of animations, unless the visitor asks for reduced motion. */
+  function startLoops() {
+    if (typeof matchMedia !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    start(document.querySelectorAll('video[data-video-loop]'));
+    start(document.querySelectorAll('video[data-video-animation]'));
   }
   startLoops();
 

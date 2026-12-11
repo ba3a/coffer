@@ -539,6 +539,20 @@ main > article > .post-layout {
   display: block;
 }
 
+/* The video of a large animation stands where its picture would: as wide as
+   the picture at most, with its own shape, on the colour of code blocks until
+   its poster loads. video.js starts it unless the visitor asks for reduced
+   motion. */
+.animated-video {
+  max-width: 100%;
+  height: auto;
+  background: var(--coffer-code-bg);
+}
+
+.post-body figure .animated-video {
+  display: block;
+}
+
 .js .post-body a.viewer-link {
   cursor: zoom-in;
 }
@@ -590,7 +604,8 @@ main > article > .post-layout {
   margin: 0;
 }
 
-.carousel .carousel-slide img {
+.carousel .carousel-slide img,
+.carousel .carousel-slide .animated-video {
   width: 100%;
   height: auto;
   max-height: 80vh;

@@ -70,7 +70,7 @@ function setUp() {
   return { textMedia, mediaFor, processed, errors, warnings };
 }
 
-const request = { src: 'photo.png', alt: 'A photo', title: '', line: 1, column: 1 };
+const request = { src: 'photo.png', alt: 'A photo', title: '', line: 1, column: 1, convertible: true };
 
 test('the surfaces are the Markdown texts of the specification, and the post cover, which is not a text', () => {
   assert.deepEqual(Object.keys(SURFACES), [

@@ -437,6 +437,22 @@ test('the arrow keys, Home and End move between slides while the focus is in the
   assert.equal(page.position.textContent, '2 / 4');
 });
 
+test('the arrow keys on the video of an animation in a slide are left to its controls', () => {
+  const page = carouselPage(3);
+  const video = new FakeElement('VIDEO');
+  page.track.children[0]?.appendChild(video);
+  const event = video.dispatch('keydown', { key: 'ArrowRight', target: video });
+  assert.equal(event.defaultPrevented, false);
+  assert.equal(page.position.textContent, '1 / 3');
+  page.track.dispatch('keydown', { key: 'ArrowRight', target: page.track });
+  assert.equal(page.position.textContent, '2 / 3', 'the keys still work elsewhere in the carousel');
+});
+
+test('the video of an animation in a slide fills the slide like a picture', () => {
+  const css = withoutComments(readFileSync(join(themeAssets, 'coffer.css'), 'utf8'));
+  assert.match(css, /\.carousel \.carousel-slide img,\s*\.carousel \.carousel-slide \.animated-video\s*\{[^}]*width:\s*100%/);
+});
+
 test('swiping or scrolling by hand updates the position and the buttons', () => {
   const page = carouselPage(5);
   page.track.scrollLeft = 3 * SLIDE_WIDTH + 10;

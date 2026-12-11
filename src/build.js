@@ -497,6 +497,17 @@ export function postUrl(blog, slug) {
   return `${blogUrl(blog)}${slug}/`;
 }
 
+/**
+ * Whether a page needs the video script: it shows a video, or the video of an
+ * animation, which only the script starts.
+ *
+ * @param {readonly { videos: readonly unknown[], animationVideos: number }[]} texts The rendered texts of the page.
+ * @returns {boolean}
+ */
+export function needsVideoScript(texts) {
+  return texts.some((text) => text.videos.length > 0 || text.animationVideos > 0);
+}
+
 /** Site-relative URL and file of the page that hosts serve for an unknown address. */
 export const NOT_FOUND_URL = '/404.html';
 const NOT_FOUND_FILE = '404.html';
@@ -856,12 +867,12 @@ async function buildSite(config, site, options, outRoot, version, report) {
    * The part of a rendered text that decides what its page loads. Only the
    * number of `videos` matters.
    *
-   * @typedef {{ carousels: number, videos: readonly unknown[], viewerImages: import('./markdown/render.js').ViewerImage[] }} PageText
+   * @typedef {{ carousels: number, animationVideos: number, videos: readonly unknown[], viewerImages: import('./markdown/render.js').ViewerImage[] }} PageText
    */
   /**
    * What a page needs besides its HTML, as template variables: the carousel
    * script when the page has a carousel, the video script when it has a video
-   * and, when it has images the viewer can
+   * or the video of an animation (the script starts it) and, when it has images the viewer can
    * open, the viewer (PhotoSwipe, its styles, the engine's script and styles)
    * and the list of those images as JSON for it. Pages without such images load
    * nothing of it.
@@ -878,7 +889,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
     const texts = rendered === null ? [] : Array.isArray(rendered) ? rendered : [rendered];
     const viewerImages = texts.flatMap((text) => text.viewerImages);
     const scripts = texts.some((text) => text.carousels > 0) ? ['/assets/carousel.js'] : [];
-    if (texts.some((text) => text.videos.length > 0)) scripts.push('/assets/video.js');
+    if (needsVideoScript(texts)) scripts.push('/assets/video.js');
     if (texts.length > 0 && site.resolvedTypography.enabled && site.resolvedTypography.hangLines) scripts.push('/assets/hang-lines.js');
     const styles = [];
     let viewerData = '';
@@ -1197,6 +1208,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
     publishImage,
     videoPreviews,
     untitledVideo: videoLabels.untitled,
+    videoDownload: videoLabels.download,
     fail: (message) => {
       throw new BuildError(message);
     },
@@ -1700,6 +1712,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
    * @typedef {object} PreparedReadmeSection
    * @property {string} html The section, links rewritten, no map placeholders, videos filled in.
    * @property {number} carousels Number of carousels in it.
+   * @property {number} animationVideos Number of videos of animations in it.
    * @property {readonly import('./video/types.js').VideoDirective[]} videos The videos in it.
    */
   /**
@@ -1916,7 +1929,12 @@ async function buildSite(config, site, options, outRoot, version, report) {
       });
       for (const issue of finished.issues) report.addError({ site: site.id, ...issue });
       // The section's videos are filled in here: once in the project's page, their placeholders could not be told from the page's own.
-      sections.set(directive.index, { html: withVideos(onPage(finished.html), videos), carousels: rendered.carousels, videos: rendered.videos });
+      sections.set(directive.index, {
+        html: withVideos(onPage(finished.html), videos),
+        carousels: rendered.carousels,
+        animationVideos: rendered.animationVideos,
+        videos: rendered.videos,
+      });
     }
     if (landing) {
       const finished = finishGuidePage({
@@ -2355,6 +2373,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
         ...entry.rendered,
         html: fillReadmeSections(entry.rendered.html, new Map([...entry.readmes].map(([index, section]) => [index, section.html]))),
         carousels: entry.rendered.carousels + [...entry.readmes.values()].reduce((sum, section) => sum + section.carousels, 0),
+        animationVideos: entry.rendered.animationVideos + [...entry.readmes.values()].reduce((sum, section) => sum + section.animationVideos, 0),
         videos: [...entry.rendered.videos, ...[...entry.readmes.values()].flatMap((section) => section.videos)],
       };
     }
@@ -2366,6 +2385,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
           ...entry.rendered,
           videos: [...entry.rendered.videos, ...description.rendered.videos],
           carousels: entry.rendered.carousels + description.rendered.carousels,
+          animationVideos: entry.rendered.animationVideos + description.rendered.animationVideos,
         };
       }
     }

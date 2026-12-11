@@ -106,6 +106,40 @@ const startTag = (/** @type {string} */ name) => String.raw`<${name}\b(?:"[^"]*"
 const STILL_SOURCE = String.raw`<source media="\(prefers-reduced-motion: reduce\)"(?:"[^"]*"|'[^']*'|[^'">])*>`;
 const PICTURE_RE = new RegExp(String.raw`<picture>\s*(?:${STILL_SOURCE}\s*)?${startTag('source')}\s*(${startTag('img')})\s*</picture>`, 'g');
 const LAZY_ATTRIBUTE_RE = /\s(?:loading|decoding)="[^"]*"/g;
+/** The video of an animation, as the Markdown renderer writes it, with the address of its file. */
+const ANIMATION_VIDEO_RE = new RegExp(
+  String.raw`<video class="animated-video"((?:"[^"]*"|'[^']*'|[^'">])*)>\s*<source src="([^"]*)"(?:"[^"]*"|'[^']*'|[^'">])*>[\s\S]*?</video>`,
+  'g',
+);
+
+/**
+ * The value of an attribute of a start tag the renderer wrote, as written
+ * (still escaped); null when the tag has none.
+ *
+ * @param {string} attributes
+ * @param {string} name
+ * @returns {string | null}
+ */
+function attributeOf(attributes, name) {
+  const match = new RegExp(String.raw`\s${name}="([^"]*)"`).exec(attributes);
+  return match ? /** @type {string} */ (match[1]) : null;
+}
+
+/**
+ * The video of an animation for a feed reader, which may neither play it nor
+ * run the script that starts it: its poster, with its name as alt text and its
+ * size, as a link to the video.
+ *
+ * @param {string} attributes The attributes of the `<video>` start tag.
+ * @param {string} src The address of the video file, as written.
+ * @returns {string}
+ */
+function posterLink(attributes, src) {
+  const kept = ['width', 'height'].map((name) => [name, attributeOf(attributes, name)]).filter(([, value]) => value !== null);
+  const size = kept.map(([name, value]) => ` ${name}="${value}"`).join('');
+  return `<a href="${src}"><img src="${attributeOf(attributes, 'poster') ?? ''}" alt="${attributeOf(attributes, 'aria-label') ?? ''}"${size}></a>`;
+}
+
 const VIEWER_LINK_RE = /(<a href="[^"]*")\s+class="viewer-link"\s+data-viewer="\d+"/g;
 
 /**
@@ -115,7 +149,8 @@ const VIEWER_LINK_RE = /(<a href="[^"]*")\s+class="viewer-link"\s+data-viewer="\
  * `decoding`. The `width` and `height` stay. The picture of an animation loses
  * its still for reduced motion too, so the feed shows the animation. The link
  * to the full-size file that wraps a picture stays a link, without the class
- * and the number that only the viewer script of the site uses.
+ * and the number that only the viewer script of the site uses. The video of an
+ * animation becomes its poster, linked to the video.
  *
  * @param {string} html
  * @returns {string}
@@ -123,6 +158,7 @@ const VIEWER_LINK_RE = /(<a href="[^"]*")\s+class="viewer-link"\s+data-viewer="\
 export function simplifyPictures(html) {
   return html
     .replace(PICTURE_RE, (_whole, img) => String(img).replace(LAZY_ATTRIBUTE_RE, ''))
+    .replace(ANIMATION_VIDEO_RE, (_whole, attributes, src) => posterLink(String(attributes), String(src)))
     .replace(VIEWER_LINK_RE, '$1');
 }
 

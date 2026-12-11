@@ -6,7 +6,8 @@
 
    - Previous and Next buttons,
    - a position indicator such as "2 / 7",
-   - the arrow keys, Home and End while the focus is in the carousel.
+   - the arrow keys, Home and End while the focus is in the carousel, except
+     on a video, whose controls use those keys.
 
    It never starts anything by itself and never animates: a slide is shown by
    jumping to it. */
@@ -92,6 +93,9 @@
     });
     root.addEventListener('keydown', function (event) {
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      // A slide can be the video of an animation; its controls seek with these keys.
+      var target = event.target;
+      if (target && typeof target.tagName === 'string' && target.tagName.toLowerCase() === 'video') return;
       var wanted;
       if (event.key === 'ArrowLeft') wanted = index - 1;
       else if (event.key === 'ArrowRight') wanted = index + 1;

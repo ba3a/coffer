@@ -165,6 +165,10 @@ function page(reducedMotion = false) {
   const loop = el('video', { 'data-video-loop': '', muted: '', loop: '' });
   const loopFigure = el('figure', { class: 'video', id: 'video-loop', 'data-video': 'file' }, [loop]);
   const file = el('figure', { class: 'video', id: 'video-glue', 'data-video': 'file' }, [video]);
+  // The videos of animations as the renderer writes them: one that loops, one that plays once.
+  const animation = el('video', { class: 'animated-video', 'data-video-animation': '', muted: '', loop: '', controls: '' });
+  const once = el('video', { class: 'animated-video', 'data-video-animation': '', muted: '', controls: '' });
+  const animationFigure = el('figure', {}, [animation]);
 
   const feedPreview = el('a', { class: 'video-preview', href: 'https://vimeo.com/1' }, [el('span', { class: 'video-play' })]);
   const feed = el('figure', { class: 'video', id: 'video-feed' }, [feedPreview]);
@@ -183,7 +187,7 @@ function page(reducedMotion = false) {
   const seekMissing = seekLink('video-gone', '7', 'https://example.org/');
   const paragraph = el('p', {}, [seekVimeo, seekFile, seekMissing]);
 
-  const body = el('main', {}, [click, iframe, file, loopFigure, feed, paragraph]);
+  const body = el('main', {}, [click, iframe, file, loopFigure, animationFigure, el('p', {}, [once]), feed, paragraph]);
 
   /** @type {((event: any) => void)[]} */
   const listeners = [];
@@ -251,7 +255,7 @@ function page(reducedMotion = false) {
     return event;
   };
 
-  return { asked, loop, click, preview, chapter, iframe, existing, file, video, feed, feedPreview, seekVimeo, seekFile, seekMissing, dispatch };
+  return { asked, loop, animation, once, click, preview, chapter, iframe, existing, file, video, feed, feedPreview, seekVimeo, seekFile, seekMissing, dispatch };
 }
 
 /** @param {FakeElement} iframe */
@@ -384,6 +388,19 @@ test('a looping local video does not start when the visitor asks for reduced mot
   const run = page(true);
   assert.deepEqual(run.asked, ['(prefers-reduced-motion: reduce)']);
   assert.equal(run.loop.plays, 0);
+});
+
+test('the videos of animations start on load, whether they loop or play once', () => {
+  const run = page();
+  assert.equal(run.animation.plays, 1);
+  assert.equal(run.once.plays, 1);
+  assert.equal(run.video.plays, 0, 'other local videos wait for the visitor');
+});
+
+test('the videos of animations do not start when the visitor asks for reduced motion', () => {
+  const run = page(true);
+  assert.equal(run.animation.plays, 0);
+  assert.equal(run.once.plays, 0);
 });
 
 test('without matchMedia nothing starts', () => {
