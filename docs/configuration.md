@@ -100,7 +100,7 @@ sites:
     maxMediaFileBytes: 10485760 # 10 MiB
 ```
 
-The default comes from the deployment strategy of the site, because the host refuses larger files: `cloudflare-pages` gives 25 MiB. Without a `deploy` block the default is also 25 MiB. Set `maxMediaFileBytes: null` to turn the limit off, for example when you deploy by hand to a host without such a limit. The size is the size of the published file, not of the original: a large photo is resized, but a video, a trailer and a download are copied as they are.
+The default comes from the deployment strategy of the site, because the host refuses larger files: `cloudflare-pages` gives 25 MiB. Without a `deploy` block the default is also 25 MiB. Set `maxMediaFileBytes: null` to turn the limit off, for example when you deploy by hand to a host without such a limit. The size is the size of the published file, not of the original: a large photo is resized, but a video, a trailer and a download are not resized.
 
 ## `author` and `feeds`
 

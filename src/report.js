@@ -22,14 +22,15 @@ export const REPORT_FILE_NAME = 'report.json';
  */
 
 /**
- * A page that publishes exact locations: images whose published file carries
- * the exact position, and GPX tracks (a GPX file is published unchanged, so it
- * always carries exact positions).
+ * A page that publishes exact locations: images and local videos whose
+ * published file carries the exact position, and GPX tracks (a GPX file is
+ * published unchanged, so it always carries exact positions).
  *
  * @typedef {object} ExactLocation
  * @property {string} site Id of the site.
  * @property {string} file Path of the post (or other page source), relative to the configuration file, with forward slashes.
- * @property {number} images Number of its distinct images whose published file carries the exact position; 0 for a page that only publishes tracks.
+ * @property {number} images Number of its distinct images whose published file carries the exact position; 0 for a page that only publishes videos or tracks.
+ * @property {number} [videos] Number of its distinct local videos whose published file carries the exact position; absent when there are none.
  * @property {number} [tracks] Number of GPX files it publishes; absent when there are none.
  */
 
@@ -63,7 +64,7 @@ export const EXACT_LOCATIONS_TITLE = 'Posts publishing exact locations';
 
 /**
  * The section "Posts publishing exact locations" as text: the heading with the
- * number of posts, then one line per post with its image and track counts. With none, a
+ * number of posts, then one line per post with its image, video and track counts. With none, a
  * single line says so.
  *
  * @param {readonly ExactLocation[]} entries
@@ -76,7 +77,8 @@ export function formatExactLocations(entries) {
   const lines = entries.map((entry) => {
     /** @type {string[]} */
     const what = [];
-    if (entry.images > 0 || !entry.tracks) what.push(`${entry.images} image(s)`);
+    if (entry.images > 0 || (!entry.videos && !entry.tracks)) what.push(`${entry.images} image(s)`);
+    if (entry.videos) what.push(`${entry.videos} video(s)`);
     if (entry.tracks) what.push(`${entry.tracks} track(s)`);
     return `  ${several ? `${entry.site}: ` : ''}${entry.file}: ${what.join(', ')}`;
   });

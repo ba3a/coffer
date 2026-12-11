@@ -1,6 +1,6 @@
 # Location and camera metadata
 
-Photos carry more than pixels: a phone records where a picture was taken, a camera records its model, lens and settings. coffer decides, for every image of every post, what happens to both. This page describes the settings and how coffer chooses between them; what the files finally contain is described in [Images](images.md).
+Photos carry more than pixels: a phone records where a picture was taken, a camera records its model, lens and settings. coffer decides, for every image of every post, what happens to both. The `location` setting also applies to local videos (see [Videos](#videos)). This page describes the settings and how coffer chooses between them; what the files finally contain is described in [Images](images.md).
 
 ## The two settings
 
@@ -116,3 +116,24 @@ The build resolves the policy of every image of every post, of the cover and of 
 
   Without such a post it prints `Posts publishing exact locations: none`. Only images that really have a position count: a post with `location: keep` whose photos have none is not listed.
 - The manifest records each image's policy and the coordinates it publishes, see [Images](images.md#the-manifest). `coffer check` reads the published files back and fails when they do not match, see [Checking a finished build](checks.md).
+
+## Videos
+
+The `location` setting applies to every local video (`::video` with an `.mp4` or `.webm` file, and a project's trailer), at the same levels as for an image: the site, the tags, the post, and the post's `images` map. The key of a video in the map is its path as the directive writes it:
+
+```yaml
+---
+title: A walk
+date: 2025-07-12
+images:
+  clips/walk.mp4:
+    location: keep
+---
+```
+
+- `strip` removes the position from the file, `coarse` rounds it to two decimals and drops the altitude, and `keep` leaves it. coffer changes only the location data, in place; the rest of the file stays as it is. A video that needs no change is published byte for byte.
+- If coffer cannot apply the policy, for example because the file cannot be read or a position is in a place that it cannot rewrite, the build fails and names the file and the reason.
+- One file that two texts of one page folder would publish under two policies fails the build.
+- The build report counts the videos that publish an exact position beside the images: `content/journal/walk.md: 1 image(s), 1 video(s)`.
+- The `camera` setting does not apply to videos: coffer does not change camera data in a video.
+- The manifest lists each published video under `videoFiles` with its location policy (`policy.location`) and the position it carries (`gps`). `coffer check` reads each file back and fails when it carries more location data than its policy allows or a position other than the recorded one. The message does not show coordinates.

@@ -107,6 +107,16 @@ test('the exact-locations section counts tracks beside images, and a track-only 
   );
 });
 
+test('the exact-locations section counts videos beside images and tracks, and a video-only page has no image line', () => {
+  assert.equal(
+    formatExactLocations([
+      { site: 'a', file: 'x.md', images: 2, videos: 1, tracks: 1 },
+      { site: 'a', file: 'y/index.md', images: 0, videos: 2 },
+    ]),
+    'Posts publishing exact locations (2)\n  x.md: 2 image(s), 1 video(s), 1 track(s)\n  y/index.md: 2 video(s)\n',
+  );
+});
+
 test('the report lists headings changed by typography, and has no section without them', () => {
   const report = new Report();
   assert.equal(report.format(), '');

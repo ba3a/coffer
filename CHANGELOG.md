@@ -10,6 +10,14 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 ## Unreleased
 
+### Added
+
+- The location policy of photos applies to local videos and trailers, at the same levels (site, tags, post, and the post's `images:` entry for the video). `strip` removes the position from an MP4 or WebM file, `coarse` rounds it and drops the altitude, and `keep` leaves it. Only location data change; a video that needs no change is published byte for byte. The build report counts the videos that publish an exact position (`exactLocations[].videos`, printed as `1 video(s)`). The manifest lists the policy (`policy.location`) and the published position (`gps`) of each entry of `videoFiles`, and `coffer check` reads each video back and fails, without printing coordinates, when it carries more location data than its policy allows. Documented in `docs/location-policy.md`, `docs/videos.md`, `docs/projects.md`, `docs/build.md` and `docs/checks.md`.
+
+### Changed
+
+- An existing site can now fail to build: a local video or trailer whose location data coffer cannot read or rewrite under `strip` or `coarse` fails the build, and so does one file that two texts of one page folder would publish under two location policies. Before, coffer published every video unchanged, with its position. With the default policy `strip`, a geotagged video is now published without its position.
+
 ## 0.5.2 - 2026-12-07
 
 ### Added

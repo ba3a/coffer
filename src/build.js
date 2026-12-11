@@ -463,7 +463,7 @@ export class BuildError extends Error {
  * @property {string[]} warnings
  * @property {{ generated: number, reused: number }} cards Title cards drawn by this build, and cards found in the cache.
  * @property {{ generated: number, reused: number }} images Images processed by this build, and images found in the cache.
- * @property {import('./report.js').ExactLocation[]} exactLocations The posts (and other pages) whose published images carry exact positions, by file.
+ * @property {import('./report.js').ExactLocation[]} exactLocations The posts (and other pages) whose published images, videos or GPX tracks carry exact positions, by file.
  * @property {{ pages: number }} search Pages put in the full-text search index.
  */
 
@@ -1055,6 +1055,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
       overrides: policyPost.images,
       used,
       exact: new Set(),
+      exactVideos: new Set(),
       tracks: 0,
       policyFor: (reference) => {
         const found = findImageOverride(policyPost.images, reference);
@@ -1412,26 +1413,27 @@ async function buildSite(config, site, options, outRoot, version, report) {
   };
 
   /**
-   * Copies a file of a project (a trailer video, a font) to the output
-   * unchanged. It is published beside the project's page under a fixed name
-   * made from the field name and the extension, so nothing the author typed
-   * becomes part of a path.
+   * Publishes a file of a project (a trailer video, a font) beside the
+   * project's page under a fixed name made from the field name and the
+   * extension, so nothing the author typed becomes part of a path. A font is
+   * copied unchanged; a trailer is published like every local video of the
+   * page, under the page's location policy.
    *
    * @param {import('./content/projects.js').Project} project
    * @param {string} url Site-relative URL of the project's page.
    * @param {string} field
    * @param {string} file Path of the file relative to the project folder, with `/`.
    * @param {ManifestProjectFile[]} files Receives the manifest entry.
-   * @param {boolean} [video] Whether the file is a trailer video, which gets the checks and the name registry of every local video of the page.
+   * @param {PageImages | null} [videoPage] For a trailer video, which gets the checks, the location policy and the name registry of every local video of the page: the page that decides its policy. Null for any other file.
    * @returns {string} Site-relative address of the published file.
    */
-  const publishProjectFile = (project, url, field, file, files, video = false) => {
+  const publishProjectFile = (project, url, field, file, files, videoPage = null) => {
     const name = field.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`) + extname(file).toLowerCase();
     const address = `${url}${name}`;
     const source = join(project.dir, ...file.split('/'));
-    if (video) {
+    if (videoPage !== null) {
       const shownSource = posix(relative(config.dir, source));
-      const published = textMedia.publishVideo({ file: source, pageUrl: url, name, shown: `${shownSource} (${field})` });
+      const published = textMedia.publishVideo({ file: source, pageUrl: url, name, shown: `${shownSource} (${field})`, page: videoPage, reference: file });
       if ('error' in published) throw new BuildError(`${shownSource}: ${published.error}`);
       files.push({ field, source: shownSource, url: address, file: address.slice(1) });
       return address;
@@ -2135,7 +2137,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
           media[field] =
             trailer.type === 'embed'
               ? trailer
-              : { type: 'video', url: publishProjectFile(project, url, field, trailer.file, files, true), mime: trailer.mime };
+              : { type: 'video', url: publishProjectFile(project, url, field, trailer.file, files, page), mime: trailer.mime };
         } else if (spec.type === 'font-file') {
           const file = String(value);
           const format = FONT_FILE_FORMATS[/** @type {keyof typeof FONT_FILE_FORMATS} */ (extname(file).toLowerCase())];
@@ -3703,11 +3705,12 @@ async function buildSite(config, site, options, outRoot, version, report) {
 
   /** @type {import('./report.js').ExactLocation[]} */
   const exactLocations = [...pageImages.values()]
-    .filter((page) => page.exact.size > 0 || page.tracks > 0)
+    .filter((page) => page.exact.size > 0 || page.exactVideos.size > 0 || page.tracks > 0)
     .map((page) => ({
       site: site.id,
       file: page.shown,
       images: page.exact.size,
+      ...(page.exactVideos.size > 0 ? { videos: page.exactVideos.size } : {}),
       ...(page.tracks > 0 ? { tracks: page.tracks } : {}),
     }))
     .sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));

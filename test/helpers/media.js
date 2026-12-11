@@ -503,9 +503,10 @@ const MATRIX = Buffer.concat([0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000].ma
  * valid UTF-8, not decodable video.
  *
  * @param {string} label Makes the file differ from other fixtures.
+ * @param {{ location?: string }} [options] `location`: an ISO 6709 position, written as a `moov/udta/©xyz` box, as phones do.
  * @returns {Buffer}
  */
-export function mp4Bytes(label) {
+export function mp4Bytes(label, { location } = {}) {
   const sample = Buffer.concat([Buffer.from([0xff, 0xfe, 0x80, 0x00]), Buffer.from(label)]);
   const ftyp = box('ftyp', Buffer.from('isom'), be32(0x200), Buffer.from('isomiso2mp41'));
   /** @param {number} offset Place of the sample in the file. */
@@ -539,7 +540,9 @@ export function mp4Bytes(label) {
       media,
     );
     const head = fullBox('mvhd', 0, be32(0), be32(0), be32(1000), be32(1000), be32(0x10000), be16(0x100), Buffer.alloc(10), MATRIX, Buffer.alloc(24), be32(2));
-    return box('moov', head, track);
+    if (location === undefined) return box('moov', head, track);
+    const text = Buffer.from(location, 'latin1');
+    return box('moov', head, track, box('udta', box('©xyz', be16(text.length), be16(0x15c7), text)));
   };
   // The size of the movie box does not depend on the offset it holds.
   const offset = ftyp.length + movie(0).length + 8;
@@ -607,9 +610,10 @@ function uintElement(id, value) {
  * UTF-8, not decodable video.
  *
  * @param {string} label Makes the file differ from other fixtures.
+ * @param {{ location?: string }} [options] `location`: an ISO 6709 position, written as a `LOCATION` tag of the segment.
  * @returns {Buffer}
  */
-export function webmBytes(label) {
+export function webmBytes(label, { location } = {}) {
   const duration = Buffer.alloc(8);
   duration.writeDoubleBE(1000);
   const header = element(
@@ -640,7 +644,11 @@ export function webmBytes(label) {
   // Track 1, timestamp 0, a key frame.
   const block = element(0xa3, Buffer.from([0x81, 0, 0, 0x80, 0xff, 0xfe]), Buffer.from(label));
   const cluster = element(0x1f43b675, uintElement(0xe7, 0), block);
-  return Buffer.concat([header, element(0x18538067, info, element(0x1654ae6b, track), cluster)]);
+  const tags =
+    location === undefined
+      ? []
+      : [element(0x1254c367, element(0x7373, element(0x63c0), element(0x67c8, element(0x45a3, Buffer.from('LOCATION')), element(0x4487, Buffer.from(location)))))];
+  return Buffer.concat([header, element(0x18538067, info, element(0x1654ae6b, track), ...tags, cluster)]);
 }
 
 /** EBML elements whose content is elements. */

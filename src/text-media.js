@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { locateGuideFile, locateGuideImage } from './docs/guides.js';
@@ -9,6 +9,7 @@ import { assertMediaFileSize } from './media-limit.js';
 import { isAbsoluteUrl, mapHtmlUrls } from './html-urls.js';
 import { MarkdownError, renderMarkdown } from './markdown/render.js';
 import { resolveVideoRules } from './video/rules.js';
+import { applyVideoLocationPolicy, isVideoLocationError } from './video/location.js';
 
 /**
  * The media of every Markdown text: its images, posters and videos come from
@@ -64,6 +65,8 @@ export const SURFACES = Object.freeze({
  * @property {string} file Path of the published file, relative to the site's output directory.
  * @property {string} sha256 Hash of the published bytes.
  * @property {number} bytes Size of the published file.
+ * @property {{ location: import('./images/policy.js').PolicyDecision<'strip' | 'coarse' | 'keep'> }} policy The location policy the file was published under, and where it came from.
+ * @property {import('./images/metadata.js').PublishedPosition | null} gps The position the published file carries: the exact one, a rounded one or none.
  */
 
 /**
@@ -76,6 +79,7 @@ export const SURFACES = Object.freeze({
  * @property {ReadonlyMap<string, import('./images/policy.js').ImageOverride>} overrides The page's `images:` map.
  * @property {Set<string>} used Keys of `overrides` that matched an image.
  * @property {Set<string>} exact Originals of the page whose published file carries the exact position.
+ * @property {Set<string>} exactVideos Local videos of the page (paths relative to the configuration file) whose published file carries the exact position.
  * @property {number} tracks Number of GPX files the page publishes; each carries the exact positions of its track.
  */
 
@@ -95,7 +99,7 @@ export const SURFACES = Object.freeze({
 
 /**
  * The media of one text. All renders of the text share it, so that each image is
- * processed, published and reported once, and each local video is copied once.
+ * processed, published and reported once, and each local video is published once.
  *
  * @typedef {object} TextMedia
  * @property {TextSurfaceId} surface
@@ -396,8 +400,9 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
    * The local videos published so far, by site-relative address: the original as
    * found and its real path, which tells whether two addresses name the same
    * file. The registry of a page folder is the part of the address up to the
-   * name, so texts that share a page, and its trailer, share it.
-   * @type {Map<string, { file: string, real: string, page: string, sha256: string, bytes: number }>}
+   * name, so texts that share a page, and its trailer, share it. Each entry
+   * keeps the location policy it was published under and the position it carries.
+   * @type {Map<string, { file: string, real: string, page: string, sha256: string, bytes: number, location: import('./images/policy.js').PolicyDecision<'strip' | 'coarse' | 'keep'>, gps: import('./images/metadata.js').PublishedPosition | null }>}
    */
   const publishedVideos = new Map();
 
@@ -435,56 +440,87 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
   };
 
   /**
-   * Publishes a local video, unchanged, into the folder of its page. Two
-   * different originals that would be published under one name are refused, and
-   * the message names both.
+   * Publishes a local video into the folder of its page, under the location
+   * policy of the page for it (site, tags, post and the post's `images:` entry
+   * for the file). Only location data changes; a file that needs no change is
+   * published byte for byte. Two different originals that would be published
+   * under one name are refused, and the message names both; so is one original
+   * that two texts of a page folder would publish under two location policies.
    *
    * @param {object} video
    * @param {string} video.file Path of the original.
    * @param {string} video.pageUrl Site-relative URL of the page; the file is published in its folder.
    * @param {string} [video.name] The published name; by default the name rules of posts.
    * @param {string} video.shown How findings name the text's file.
+   * @param {PageImages} video.page Decides the location policy of the file.
+   * @param {string} video.reference The file as the page refers to it, for the page's `images:` map.
    * @returns {{ url: string } | { error: string }}
    * @throws {import('./media-limit.js').MediaSizeError} When the file is larger than the limit.
    */
-  const publishVideo = ({ file, pageUrl, name = localVideoName(file), shown }) => {
+  const publishVideo = ({ file, pageUrl, name = localVideoName(file), shown, page, reference }) => {
     const url = `${pageUrl}${name}`;
     const real = realpathSync.native(file);
+    const location = page.policyFor(reference).location;
+    const shownFile = shownPath(file);
     const earlier = publishedVideos.get(url);
     if (earlier !== undefined) {
-      return earlier.real === real
-        ? { url }
-        : { error: `the local videos "${shownPath(earlier.file)}" and "${shownPath(file)}" would both be published as ${url}; rename one of them` };
+      if (earlier.real !== real) {
+        return { error: `the local videos "${shownPath(earlier.file)}" and "${shownFile}" would both be published as ${url}; rename one of them` };
+      }
+      if (earlier.location.value !== location.value) {
+        return {
+          error: `the local video "${shownFile}" would be published as ${url} under two location policies, "${earlier.location.value}" and "${location.value}"; give it one policy`,
+        };
+      }
+      if (earlier.gps?.precision === 'exact') page.exactVideos.add(shownFile);
+      return { url };
     }
     const refused = refusedVideo(file);
     if (refused !== null) return { error: refused };
-    assertMediaFileSize({ file, limit: site.maxMediaFileBytes, name: `${shown}: the local video "${shownPath(file)}" (published as ${url})` });
+    assertMediaFileSize({ file, limit: site.maxMediaFileBytes, name: `${shown}: the local video "${shownFile}" (published as ${url})` });
+    /** @type {import('./video/location-mp4.js').LocationResult} */
+    let result;
+    try {
+      result = applyVideoLocationPolicy(readFileSync(file), file, location.value);
+    } catch (error) {
+      if (!isVideoLocationError(error)) throw error;
+      return { error: `the local video "${shownFile}" cannot be published under the location policy "${location.value}": ${error.message}` };
+    }
     const target = join(outDir, ...url.split('/').filter(Boolean));
     mkdirSync(dirname(target), { recursive: true });
-    copyFileSync(file, target);
-    const content = readFileSync(target);
-    publishedVideos.set(url, { file, real, page: pageUrl, sha256: createHash('sha256').update(content).digest('hex'), bytes: content.length });
+    writeFileSync(target, result.bytes);
+    if (result.position?.precision === 'exact') page.exactVideos.add(shownFile);
+    publishedVideos.set(url, {
+      file,
+      real,
+      page: pageUrl,
+      sha256: createHash('sha256').update(result.bytes).digest('hex'),
+      bytes: result.bytes.length,
+      location,
+      gps: result.position,
+    });
     return { url };
   };
 
   /**
    * The video option of a text. A local video is found like a Markdown image of
-   * the text and copied unchanged into the folder of the page the first time a
-   * render asks for it.
+   * the text and published into the folder of the page, under the page's
+   * location policy, the first time a render asks for it.
    *
    * @param {Readonly<TextSurface>} _surface
    * @param {Lookup} lookup
    * @param {string} pageUrl
+   * @param {PageImages} page Decides the location policy of a video.
    * @returns {import('./markdown/directives/video.js').VideoOptions}
    */
-  const videoOptions = (_surface, { shown, locate }, pageUrl) => ({
+  const videoOptions = (_surface, { shown, locate }, pageUrl, page) => ({
     rules: videoRules,
     load: site.video.load,
     locateFile: (src) => {
       const located = locate(src, 'video');
       if (located === null) return null;
       if ('error' in located) return located.error.startsWith('missing video ') ? null : { error: located.error };
-      const published = publishVideo({ file: located.file, pageUrl, shown });
+      const published = publishVideo({ file: located.file, pageUrl, shown, page, reference: addressPath(src) });
       return 'error' in published ? { error: published.error } : published.url;
     },
   });
@@ -558,7 +594,7 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
     return {
       surface: id,
       images: surface.images ? imageOptions(surface, lookup, pageUrl, page) : undefined,
-      video: videoOptions(surface, lookup, pageUrl),
+      video: videoOptions(surface, lookup, pageUrl, page),
       resolveVideos: async (videos) => {
         const resolved = await resolveVideos(videos, lookup, pageUrl, page);
         for (const entry of resolved) resolvedVideos.push({ page: pageUrl, resolved: entry });
@@ -574,7 +610,7 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
    */
   const videoFiles = () =>
     [...publishedVideos]
-      .map(([url, { file, page, sha256, bytes }]) => ({ page, source: shownPath(file), url, file: url.slice(1), sha256, bytes }))
+      .map(([url, { file, page, sha256, bytes, location, gps }]) => ({ page, source: shownPath(file), url, file: url.slice(1), sha256, bytes, policy: { location }, gps }))
       .sort((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0));
 
   return { contentLookup, repositoryLookup, mediaFor, publishVideo, videoFiles, resolvedVideos: () => resolvedVideos };

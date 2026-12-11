@@ -146,7 +146,7 @@ The fetch result (`FetchedDocs`) carries what they need: `root`, the folder the 
 
 ## Videos in a source
 
-A guide, a README section and a landing file can show local `.mp4` and `.webm` files of the source with `::video`. The file is found beside the text, like an image, and goes through `resolveInside`, so it cannot lead out of the repository. coffer publishes it unchanged next to the page that shows it, after it checks that it is not a Git LFS pointer and that its content is an MP4 or WebM file. See [Local videos](videos.md#local-videos). A video that the repository keeps in Git LFS is only a pointer in the checkout, so it fails the build until the checkout holds the real file.
+A guide, a README section and a landing file can show local `.mp4` and `.webm` files of the source with `::video`. The file is found beside the text, like an image, and goes through `resolveInside`, so it cannot lead out of the repository. coffer publishes it next to the page that shows it, after it checks that it is not a Git LFS pointer and that its content is an MP4 or WebM file. The [location policy](location-policy.md) of the page applies to it: only its location data can change. See [Local videos](videos.md#local-videos). A video that the repository keeps in Git LFS is only a pointer in the checkout, so it fails the build until the checkout holds the real file.
 
 ## Trust
 
