@@ -1,5 +1,5 @@
 import { selectCard } from './insert.js';
-import { bindDrop, bindPaste, bindPicker, createDeck, markersOf, menuItems, runMenuAction, videoNote } from './deck.js';
+import { bindDrop, bindPaste, bindPicker, createDeck, markersOf, menuItems, runMenuAction, thumbUrl, videoNote } from './deck.js';
 
 /**
  * The deck on the editor page. The browser code only; the logic is in `deck.js`.
@@ -171,13 +171,14 @@ export function mountDeck({ api, root, frame = null, onImages = () => {}, onInse
       const image = /** @type {HTMLImageElement} */ (element('img', 'deck-thumb'));
       image.loading = 'lazy';
       image.alt = '';
-      image.src = `${api}/images/${encodeURIComponent(card.name)}/thumb`;
+      image.src = thumbUrl(api, card.name);
       const name = element('span', 'deck-name', card.name);
       name.title = card.name;
       const marks = element('span', 'deck-marks');
       for (const marker of markersOf(card)) {
         const mark = element('span', 'deck-mark', marker);
         mark.dataset.marker = marker.toLowerCase();
+        if (marker === 'animated') mark.title = 'An animation. The thumbnail shows its first frame; the page shows it moving.';
         marks.append(mark);
       }
       item.append(image, name, marks, menuOf(card));

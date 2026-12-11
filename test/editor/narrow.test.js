@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { mountPaneTabs } from '../../src/editor/assets/pane-tabs.js';
+import { ACCEPT_ATTRIBUTE } from '../../src/editor/names.js';
 
 const read = (/** @type {string} */ path) => readFileSync(fileURLToPath(new URL(`../../src/editor/${path}`, import.meta.url)), 'utf8');
 const narrow = () => read('assets/editor.css').split('Narrow screens')[1];
@@ -38,7 +39,8 @@ test('dialogs fit the screen and controls are touch sized', () => {
 });
 
 test('the file picker accepts photos so a phone opens its library', () => {
-  assert.match(read('routes.js'), /data-deck-input multiple hidden accept="image\/jpeg,image\/png,image\/webp,image\/heic,image\/heif/);
+  assert.match(read('routes.js'), /data-deck-input multiple hidden accept="\$\{ACCEPT_ATTRIBUTE\}"/);
+  assert.match(ACCEPT_ATTRIBUTE, /^image\/jpeg,image\/png,image\/apng,image\/webp,image\/gif,image\/heic,image\/heif,/);
 });
 
 test('a tab click shows its pane and marks the tab pressed', () => {

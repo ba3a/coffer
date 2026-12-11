@@ -8,6 +8,7 @@ import { showProblems } from './problems.js';
 import { createAutosave, keepMine, statusText } from './autosave.js';
 import { mountFrontMatterForm } from './front-matter-dom.js';
 import { mountDeck } from './deck-dom.js';
+import { thumbUrl } from './deck.js';
 import { openInsertDialog } from './insert-dom.js';
 import { openLocationPanel } from './location-panel-dom.js';
 import { readPublishResponse } from './publish-dialog.js';
@@ -307,7 +308,7 @@ try {
     parent: sourceParent,
     doc: initial.text,
     extensions: [
-      ...imageWidgetExtensions({ thumbUrl: (name) => `${api}/images/${encodeURIComponent(name)}/thumb` }),
+      ...imageWidgetExtensions({ thumbUrl: (name) => thumbUrl(api, name) }),
       ...directiveExtensions({
       known: config.directives,
       isVideoAddress: (paragraph) => isBareVideoAddress(paragraph, config.videoRules),
@@ -346,7 +347,7 @@ try {
     onInsert: (cards) =>
       openInsertDialog({
         cards,
-        thumbUrl: (card) => `${api}/images/${encodeURIComponent(card.name)}/thumb`,
+        thumbUrl: (card) => thumbUrl(api, card.name),
         onRename: renameImage,
         onInsert: (markdown) => source.insertBlock(markdown),
       }),

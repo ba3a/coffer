@@ -3,7 +3,13 @@ import { posix } from 'node:path';
 import { IMAGE_EXTENSIONS } from '../images/defaults.js';
 
 /** Image formats the editor accepts, as the build does. */
-export const ACCEPTED_FORMATS = 'JPEG, PNG, WebP and HEIC';
+export const ACCEPTED_FORMATS = 'JPEG, PNG, APNG, WebP, GIF and HEIC';
+
+/** Media types of the accepted formats, for the `accept` attribute of a file picker. */
+const ACCEPTED_TYPES = Object.freeze(['image/jpeg', 'image/png', 'image/apng', 'image/webp', 'image/gif', 'image/heic', 'image/heif']);
+
+/** The `accept` attribute of the file picker of the deck: the media types and the extensions of the build. */
+export const ACCEPT_ATTRIBUTE = [...ACCEPTED_TYPES, ...IMAGE_EXTENSIONS].join(',');
 
 /** Video extensions that the editor refuses with their own reason. */
 export const VIDEO_EXTENSIONS = Object.freeze(['.mp4', '.webm']);

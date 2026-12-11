@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'no
 import { join } from 'node:path';
 import sharp from 'sharp';
 
+import { isApng, readApng } from '../images/apng.js';
 import { decodeHeic, isHeic } from '../images/decode.js';
 import { SHARP_IMAGE_FORMATS } from '../images/defaults.js';
 import { assertInside, assertSafeName } from './safe-path.js';
@@ -10,7 +11,8 @@ import { assertInside, assertSafeName } from './safe-path.js';
 /**
  * Thumbnails for the deck. They are made on the server from the original, kept
  * in `.cache/editor-thumbs/` by the hash of the file, and never go through the
- * image pipeline, so nothing is written to `.cache/images`.
+ * image pipeline, so nothing is written to `.cache/images`. The thumbnail of an
+ * animation is a still of its first frame.
  */
 
 /** Folder of the thumbnails, below the cache folder beside the configuration. */
@@ -18,6 +20,13 @@ export const THUMBS_DIR = join('.cache', 'editor-thumbs');
 
 /** Pixels on the long edge. */
 export const THUMB_SIZE = 240;
+
+/**
+ * Version of the thumbnails, in their cache names and their `ETag`. Raise it
+ * when thumbnails of the same file must be made again. 2: the thumbnail of an
+ * APNG is its first frame, not the default image of the file.
+ */
+export const THUMB_VERSION = 2;
 
 /** Formats of sharp that the build accepts. */
 const FORMATS = new Set(SHARP_IMAGE_FORMATS);
@@ -42,13 +51,14 @@ export function resolveDeckFile(folder, name) {
  * @param {object} options
  * @param {string} options.file Absolute path of the image.
  * @param {string} options.cacheDir Cache folder beside the configuration (`.cache`); thumbnails go in its `editor-thumbs` folder.
- * @returns {Promise<{ bytes: Buffer, hash: string, cached: boolean } | null>} Null when the file is not an image coffer accepts.
+ * @returns {Promise<{ bytes: Buffer, hash: string, cached: boolean } | null>} Null when the file is not an image coffer
+ *   accepts or cannot be read. `hash` is that of the file.
  */
 export async function thumbnailOf({ file, cacheDir }) {
   const original = readFileSync(file);
   const hash = createHash('sha256').update(original).digest('hex');
   const folder = join(cacheDir, 'editor-thumbs');
-  const target = join(folder, `${hash}.webp`);
+  const target = join(folder, `${hash}.v${THUMB_VERSION}.webp`);
   try {
     if (statSync(target).isFile()) return { bytes: readFileSync(target), hash, cached: true };
   } catch {
@@ -61,10 +71,15 @@ export async function thumbnailOf({ file, cacheDir }) {
     if (isHeic(original)) {
       const decoded = await decodeHeic(original);
       image = sharp(decoded.data, { raw: { width: decoded.width, height: decoded.height, channels: decoded.channels } });
+    } else if (isApng(original)) {
+      // libvips reads only the default image of an APNG, which need not be a frame.
+      const model = await readApng(original);
+      image = sharp(/** @type {Buffer} */ (model.frames[0]), { raw: { width: model.width, height: model.height, channels: 4 } });
     } else {
       const metadata = await sharp(original).metadata();
       if (metadata.format === undefined || !FORMATS.has(metadata.format)) return null;
-      image = sharp(original).rotate();
+      // The first frame of an animated GIF or WebP.
+      image = sharp(original, { pages: 1, page: 0 }).rotate();
     }
     const bytes = await image
       .resize({ width: THUMB_SIZE, height: THUMB_SIZE, fit: 'inside' })

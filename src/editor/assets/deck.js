@@ -13,6 +13,7 @@
  * @property {number[]} used
  * @property {boolean} cover
  * @property {boolean} gps
+ * @property {boolean} [animated] Whether the file is an animation; its thumbnail is a still of the first frame.
  */
 
 /**
@@ -54,6 +55,23 @@ export function sortCards(cards) {
 }
 
 /**
+ * Query of the thumbnail addresses. The browser keeps a thumbnail for a year, so
+ * the query changes with `THUMB_VERSION` of `src/editor/thumbs.js`.
+ */
+export const THUMB_QUERY = 'v=2';
+
+/**
+ * The address of the thumbnail of a card.
+ *
+ * @param {string} api Address of the post's API.
+ * @param {string} name
+ * @returns {string}
+ */
+export function thumbUrl(api, name) {
+  return `${api}/images/${encodeURIComponent(name)}/thumb?${THUMB_QUERY}`;
+}
+
+/**
  * The markers of a card, in the order they are shown.
  *
  * @param {Card} card
@@ -64,6 +82,7 @@ export function markersOf(card) {
   if (card.used.length > 0) markers.push('used');
   if (card.cover) markers.push('cover');
   if (card.gps) markers.push('GPS');
+  if (card.animated) markers.push('animated');
   return markers;
 }
 

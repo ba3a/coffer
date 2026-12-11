@@ -104,14 +104,7 @@ test('same bytes write nothing and name the existing file', async () => {
   assert.deepEqual(names(), before);
 });
 
-test('GIF and video files are refused with the reasons of the spec', async () => {
-  const gif = Buffer.from('GIF89a\u0001\u0000\u0001\u0000', 'latin1');
-  await assert.rejects(
-    saveUpload({ folder: folder(), fileName: 'photo.gif', body: body(gif) }),
-    (error) => error instanceof UploadError && error.status === 415 && error.message === 'photo.gif: GIF is not accepted; coffer accepts JPEG, PNG, WebP and HEIC',
-  );
-  // A GIF under a JPEG name is still a GIF: the bytes decide.
-  await assert.rejects(saveUpload({ folder: folder(), fileName: 'photo.jpg', body: body(gif) }), /GIF is not accepted/);
+test('video files and other formats are refused with the reasons of the spec', async () => {
   for (const name of ['walk.mp4', 'walk.webm']) {
     await assert.rejects(
       saveUpload({ folder: folder(), fileName: name, body: body(jpeg) }),
@@ -121,7 +114,13 @@ test('GIF and video files are refused with the reasons of the spec', async () =>
         error.message === `${name}: the editor does not add videos yet; copy the file beside the post and write ::video[What it shows]{src="${name}"}`,
     );
   }
-  await assert.rejects(saveUpload({ folder: folder(), fileName: 'notes.txt', body: body(Buffer.from('hello world, not an image at all, no')) }), /not an image coffer accepts/);
+  await assert.rejects(
+    saveUpload({ folder: folder(), fileName: 'notes.txt', body: body(Buffer.from('hello world, not an image at all, no')) }),
+    (error) =>
+      error instanceof UploadError &&
+      error.status === 415 &&
+      error.message === 'notes.txt: this is not an image coffer accepts; coffer accepts JPEG, PNG, APNG, WebP, GIF and HEIC',
+  );
   assert.deepEqual(names(), ['index.md']);
 });
 
@@ -186,11 +185,8 @@ test('the route saves an image, returns its card, and the same bytes return the 
   assert.deepEqual(names(), ['img-4021.jpg', 'index.md']);
 });
 
-test('the route refuses GIF with 415 and a flat post with 409', async () => {
+test('the route refuses a video with 415 and a flat post with 409', async () => {
   const session = await start();
-  const gif = await post(session, 'live', Buffer.from('GIF89a\u0001\u0000\u0001\u0000', 'latin1'), { 'X-File-Name': 'photo.gif' });
-  assert.equal(gif.status, 415);
-  assert.match(/** @type {any} */ (await gif.json()).error, /GIF is not accepted/);
   const video = await post(session, 'live', jpeg, { 'X-File-Name': 'walk.mp4' });
   assert.equal(video.status, 415);
   assert.match(/** @type {any} */ (await video.json()).error, /does not add videos yet/);

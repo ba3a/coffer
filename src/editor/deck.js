@@ -4,6 +4,7 @@ import sharp from 'sharp';
 
 import { PostError, parsePostSource } from '../content/posts.js';
 import { loadTagMeta } from '../content/tags.js';
+import { isApng, readApngInfo } from '../images/apng.js';
 import { IMAGE_EXTENSIONS, SHARP_IMAGE_FORMATS } from '../images/defaults.js';
 import { decodeHeic, isHeic } from '../images/decode.js';
 import { readOriginalMetadata } from '../images/metadata.js';
@@ -31,6 +32,7 @@ const VIDEO_EXTENSIONS = Object.freeze(['.mp4', '.webm']);
  * @property {number[]} used 1-based lines of the post file that refer to the image, ascending; empty when unused.
  * @property {boolean} cover Whether the image is the cover of the post.
  * @property {boolean} gps Whether the original holds a position.
+ * @property {boolean} animated Whether the original is an animation: a GIF, APNG or WebP of more than one frame.
  * @property {{ location: string, camera: string } | null} policy The metadata policy that applies; null when the policy settings are wrong.
  */
 
@@ -50,25 +52,45 @@ const VIDEO_EXTENSIONS = Object.freeze(['.mp4', '.webm']);
 /** What is read from a file once, kept while its size and time stay the same. */
 const facts = new Map();
 
+/** @typedef {{ width: number, height: number, gps: boolean, animated: boolean }} FileFacts */
+
+/**
+ * The upright size of one frame of an APNG and whether it has more than one
+ * frame. libvips reads an APNG as a still, so its chunks are read here. A
+ * damaged APNG is still taken as an animation: it has an `acTL` chunk.
+ *
+ * @param {Buffer} bytes
+ * @returns {{ width: number, height: number, animated: boolean } | null} Null when the chunks cannot be read.
+ */
+function apngFacts(bytes) {
+  try {
+    const info = readApngInfo(bytes);
+    return { width: info.width, height: info.height, animated: info.frames > 1 };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Reads what the deck needs of an image file, judged by content like the build:
- * HEIC by its `ftyp` box, the rest by sharp. Undefined for any other file.
+ * HEIC by its `ftyp` box, an APNG by its chunks, the rest by sharp. Undefined
+ * for any other file.
  *
  * @param {string} file
  * @param {number} size
  * @param {number} mtimeMs
- * @returns {Promise<{ width: number, height: number, gps: boolean } | undefined>}
+ * @returns {Promise<FileFacts | undefined>}
  */
 async function readFacts(file, size, mtimeMs) {
   const key = `${file}\n${size}\n${mtimeMs}`;
   if (facts.has(key)) return facts.get(key);
   const bytes = readFileSync(file);
-  /** @type {{ width: number, height: number, gps: boolean } | undefined} */
+  /** @type {FileFacts | undefined} */
   let found;
   try {
     if (isHeic(bytes)) {
       const decoded = await decodeHeic(bytes);
-      found = { width: decoded.width, height: decoded.height, gps: false };
+      found = { width: decoded.width, height: decoded.height, gps: false, animated: false };
     } else {
       const metadata = await sharp(bytes).metadata();
       if (metadata.format !== undefined && FORMATS.has(metadata.format) && metadata.width && metadata.height) {
@@ -77,7 +99,10 @@ async function readFacts(file, size, mtimeMs) {
           width: turned ? metadata.height : metadata.width,
           height: turned ? metadata.width : metadata.height,
           gps: false,
+          // sharp counts the frames of a GIF and a WebP, but not of an APNG.
+          animated: (metadata.pages ?? 1) > 1,
         };
+        if (isApng(bytes)) found = { ...found, animated: true, ...apngFacts(bytes) };
       }
     }
     if (found !== undefined) found.gps = (await readOriginalMetadata(bytes)).gps !== null;
@@ -266,7 +291,17 @@ export async function listDeck({ source, site = {}, blogDir = dirname(source.dir
         policy = null;
       }
     }
-    images.push({ name: file.name, bytes: file.bytes, width: found.width, height: found.height, used, cover, gps: found.gps, policy });
+    images.push({
+      name: file.name,
+      bytes: file.bytes,
+      width: found.width,
+      height: found.height,
+      used,
+      cover,
+      gps: found.gps,
+      animated: found.animated,
+      policy,
+    });
   }
   images.sort((a, b) => Number(a.used.length > 0) - Number(b.used.length > 0) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   return { images, videos };

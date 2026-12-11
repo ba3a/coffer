@@ -10,7 +10,7 @@ import { saveUpload } from './upload.js';
  * its name in `X-File-Name` (percent-encoded when it is not ASCII).
  *
  * @param {object} options
- * @param {import('./list.js').ListSite & { location?: { default: string, camera: string } }} options.site
+ * @param {import('./list.js').ListSite & { location?: { default: string, camera: string }, images?: { maxAnimationPixels?: number } }} options.site
  * @param {string} options.blogId
  * @param {string} options.slug
  * @param {import('node:http').IncomingMessage} options.request
@@ -40,6 +40,7 @@ export async function uploadImage({ site, blogId, slug, request, root, maxBytes 
     body: request,
     contentLength: Number.isFinite(announced) ? announced : undefined,
     maxBytes,
+    ...(site.images?.maxAnimationPixels === undefined ? {} : { maxAnimationPixels: site.images.maxAnimationPixels }),
   });
   const deck = await listDeck({
     source: { file: found.file, slug: found.slug, kind: found.kind, dir: found.dir },

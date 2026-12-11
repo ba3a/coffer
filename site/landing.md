@@ -104,7 +104,7 @@ The editor uses Markdown: plain text with a few marks, such as `**bold**`. It is
 
 - **📍 Private by default.** Where a photo was taken is hidden unless you choose to blur it to about a kilometre or show it. Choose for the whole site, a topic, a post or one photo.
 - **🖼️ Photos sized for the web.** Add the full-size file. Visitors get smaller copies, and your original is never published.
-- **🎞️ Moving pictures keep moving.** In releases after 0.4.0, an animated GIF, PNG or WebP picture stays animated on your site, at its full size. Visitors who ask their device for less motion see its first frame instead. The check before you publish makes sure no frame was lost on the way.
+- **🎞️ Moving pictures keep moving.** In releases after 0.4.0, an animated GIF, PNG or WebP picture stays animated on your site, at its full size. Visitors who ask their device for less motion see its first frame instead. The check before you publish makes sure no frame was lost on the way. In releases after 0.5.2, you can also drop them into the post editor, which marks them as animated.
 - **🗺️ Maps of your walks.** Add the track from your phone or watch as a GPX file, and the post gets a map. A track shows the exact route, so add only what you want to share.
 - **🎬 Videos that wait for a click.** Link a YouTube or Vimeo video, among others. By default their player loads only when a reader clicks.
 - **🔎 Search and subscriptions.** Readers can search your posts, or follow new ones in a feed reader.

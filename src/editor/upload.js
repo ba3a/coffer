@@ -2,8 +2,10 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createWriteStream, linkSync, lstatSync, readFileSync, readdirSync, renameSync, unlinkSync } from 'node:fs';
 import { join, posix } from 'node:path';
 
-import { IMAGE_EXTENSIONS } from '../images/defaults.js';
+import { isApng, readApng } from '../images/apng.js';
+import { DEFAULT_MAX_ANIMATION_PIXELS, IMAGE_EXTENSIONS } from '../images/defaults.js';
 import { isHeic } from '../images/decode.js';
+import { ImageError } from '../images/errors.js';
 import { ACCEPTED_FORMATS, VIDEO_EXTENSIONS, freeName, pastedName, sanitizeName, withImageExtension } from './names.js';
 
 /** Largest upload, in bytes: 100 MB. */
@@ -25,7 +27,7 @@ export class UploadError extends Error {
  * The image format of the first bytes, or what the bytes are otherwise.
  *
  * @param {Buffer} head
- * @returns {{ kind: 'image', extension: string } | { kind: 'gif' | 'video' | 'other' }}
+ * @returns {{ kind: 'image', extension: string } | { kind: 'video' | 'other' }}
  */
 export function sniff(head) {
   if (head.length >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) return { kind: 'image', extension: '.jpg' };
@@ -36,7 +38,7 @@ export function sniff(head) {
     return { kind: 'image', extension: '.webp' };
   }
   if (isHeic(head)) return { kind: 'image', extension: '.heic' };
-  if (head.toString('latin1', 0, 4) === 'GIF8') return { kind: 'gif' };
+  if (/^GIF8[79]a/.test(head.toString('latin1', 0, 6))) return { kind: 'image', extension: '.gif' };
   if (head.length >= 4 && head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3) return { kind: 'video' };
   return { kind: 'other' };
 }
@@ -58,6 +60,27 @@ function videoReason(shown) {
 export function refuseByName(shown) {
   if (VIDEO_EXTENSIONS.includes(posix.extname(shown).toLowerCase())) return new UploadError(415, videoReason(shown));
   return null;
+}
+
+/**
+ * Refuses an APNG that the build cannot read, with the reason of the decoder.
+ * An APNG is a PNG file, so only its content tells it apart.
+ *
+ * @param {string} file The saved bytes.
+ * @param {string} label Name as sent, or "The file".
+ * @param {number} maxPixels
+ * @returns {Promise<void>}
+ * @throws {UploadError}
+ */
+async function checkApng(file, label, maxPixels) {
+  const bytes = readFileSync(file);
+  if (!isApng(bytes)) return;
+  try {
+    await readApng(bytes, { maxPixels });
+  } catch (error) {
+    if (error instanceof ImageError) throw new UploadError(422, `${label}: ${error.message}`);
+    throw error;
+  }
 }
 
 /**
@@ -95,11 +118,20 @@ function files(folder, prefix = '') {
  * @param {AsyncIterable<Buffer>} options.body
  * @param {number} [options.contentLength] The announced size, when known.
  * @param {number} [options.maxBytes]
+ * @param {number} [options.maxAnimationPixels] Most pixels (width x height x frames) of an APNG, as `images.maxAnimationPixels` of the site.
  * @param {Date} [options.now]
  * @returns {Promise<{ name: string, existing: boolean }>} Path below the folder of the new or the already existing file.
  * @throws {UploadError} For a refused file.
  */
-export async function saveUpload({ folder, fileName, body, contentLength, maxBytes = MAX_UPLOAD_BYTES, now = new Date() }) {
+export async function saveUpload({
+  folder,
+  fileName,
+  body,
+  contentLength,
+  maxBytes = MAX_UPLOAD_BYTES,
+  maxAnimationPixels = DEFAULT_MAX_ANIMATION_PIXELS,
+  now = new Date(),
+}) {
   const shown = (fileName ?? '').split(/[/\\]/).pop() ?? '';
   const early = refuseByName(shown);
   if (early !== null) throw early;
@@ -140,7 +172,6 @@ export async function saveUpload({ folder, fileName, body, contentLength, maxByt
     const found = sniff(head);
     if (found.kind === 'image') return found;
     const label = shown === '' ? 'The file' : shown;
-    if (found.kind === 'gif') throw new UploadError(415, `${label}: GIF is not accepted; coffer accepts ${ACCEPTED_FORMATS}`);
     if (found.kind === 'video') throw new UploadError(415, videoReason(label));
     throw new UploadError(415, `${label}: this is not an image coffer accepts; coffer accepts ${ACCEPTED_FORMATS}`);
   };
@@ -173,6 +204,7 @@ export async function saveUpload({ folder, fileName, body, contentLength, maxByt
       out.end(resolve);
     });
     if (writeError !== null) throw writeError;
+    if (format.extension === '.png') await checkApng(temp, shown === '' ? 'The file' : shown, maxAnimationPixels);
 
     // The same bytes as an existing image: write nothing.
     const digest = hash.digest();

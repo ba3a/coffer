@@ -46,11 +46,13 @@ The editor saves the file 1 second after you stop typing, and when you leave the
 
 ## Images
 
-The deck under the text shows the image files in the post's folder: JPEG, PNG, WebP, GIF and HEIC. Each card shows a thumbnail and the file name. Marks show if the post uses the image, if it is the cover, and if the file holds a GPS position. Images that the post does not use yet come first.
+The deck under the text shows the image files in the post's folder: JPEG, PNG, APNG, WebP, GIF and HEIC. Each card shows a thumbnail and the file name. Marks show if the post uses the image, if it is the cover, if the file holds a GPS position, and if it is an animation. The thumbnail of an animation is a still of its first frame; the preview shows it moving. Images that the post does not use yet come first.
 
 ### Adding images
 
 Drop files on the editor, paste an image, or press **+ Add images** (on a phone this opens the photo library). Files are saved beside the post with a safe name: lower case, with other characters changed to `-`, so `IMG 4021.HEIC` becomes `img-4021.heic`. An existing file is never overwritten; a new file gets `-2`, `-3` and so on. A file with the same content as one that exists is not saved again.
+
+Animated GIF, APNG and WebP files are saved unchanged. An APNG keeps its name, `.png` or `.apng`. An APNG that the build cannot read, because it is damaged or over [`images.maxAnimationPixels`](configuration.md), is refused with the problem.
 
 Other formats are refused with the reason. Videos are not added by the editor yet. A post can still use them: write the `::video` line yourself, see [Videos](videos.md).
 

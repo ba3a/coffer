@@ -73,6 +73,7 @@ h1 { font-size: 1.4rem; }
 .deck-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .deck-marks { display: flex; flex-wrap: wrap; gap: 0.2rem; }
 .deck-mark { padding: 0 0.3rem; border-radius: 0.2rem; background: #8883; font-size: 0.7rem; }
+.deck-mark[data-marker="animated"] { background: #2f6fdb33; }
 .deck-uploading { justify-content: center; }
 .deck-progress { width: 100%; }
 .deck-highlight { outline: 3px solid #2f6fdb; outline-offset: 1px; }

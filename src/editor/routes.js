@@ -16,7 +16,8 @@ import { ConvertError } from './convert.js';
 import { ImageActionError } from './image-actions.js';
 import { RenameError } from './rename.js';
 import { UploadError } from './upload.js';
-import { resolveDeckFile, thumbnailOf } from './thumbs.js';
+import { ACCEPT_ATTRIBUTE } from './names.js';
+import { THUMB_VERSION, resolveDeckFile, thumbnailOf } from './thumbs.js';
 import { problemsOfPost } from './problems.js';
 import { typesetTitleOf } from './title-preview.js';
 import { fieldProblems, mergeFrontMatter, readFrontMatter } from './front-matter.js';
@@ -570,7 +571,7 @@ async function thumbApi(site, parts, response, root, head) {
     }
     reply(response, 200, 'image/webp', head ? '' : thumb.bytes, {
       'Cache-Control': 'private, max-age=31536000, immutable',
-      ETag: `"${thumb.hash}"`,
+      ETag: `"${thumb.hash}.v${THUMB_VERSION}"`,
     });
   } catch (error) {
     if (error instanceof NotFoundError) json(response, 404, { error: error.message });
@@ -737,7 +738,7 @@ ${badge ? `<span class="badge">${escapeHtml(badge)}</span>` : ''}
 </aside>
 </div>
 <section id="deck" class="deck" aria-label="Deck">
-<div class="deck-head"><strong>Deck</strong> <button type="button" data-deck-add>+ Add images</button> <button type="button" data-deck-insert disabled>Insert</button><input type="file" data-deck-input multiple hidden accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"></div>
+<div class="deck-head"><strong>Deck</strong> <button type="button" data-deck-add>+ Add images</button> <button type="button" data-deck-insert disabled>Insert</button><input type="file" data-deck-input multiple hidden accept="${ACCEPT_ATTRIBUTE}"></div>
 <ul data-deck-refusals class="deck-refusals" role="alert" hidden></ul>
 <ul data-deck-cards class="deck-cards"></ul>
 <p data-deck-videos class="deck-videos" hidden></p>

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 
 import { startDev } from '../src/dev.js';
-import { thumbnailOf } from '../src/editor/thumbs.js';
+import { THUMB_VERSION, thumbnailOf } from '../src/editor/thumbs.js';
 import { solidImage } from './helpers/images.js';
 
 const HEIC = fileURLToPath(new URL('./fixtures/sideways.heic', import.meta.url));
@@ -57,7 +57,7 @@ test('thumbnailOf makes a 240 px WebP and keys the cache by content hash', async
   assert.deepEqual([meta.format, meta.width, meta.height], ['webp', 240, 120]);
   const hash = createHash('sha256').update(readFileSync(file)).digest('hex');
   assert.equal(first.hash, hash);
-  assert.deepEqual(readdirSync(join(cacheDir, 'editor-thumbs')), [`${hash}.webp`]);
+  assert.deepEqual(readdirSync(join(cacheDir, 'editor-thumbs')), [`${hash}.v${THUMB_VERSION}.webp`]);
   const second = await thumbnailOf({ file, cacheDir });
   assert.ok(second?.cached);
   assert.deepEqual(second.bytes, first.bytes);
