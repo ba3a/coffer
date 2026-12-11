@@ -13,4 +13,6 @@ The sides are mitred and held with a spline. The lid is the hard part: it has
 to close with a quiet click, and wood moves with the seasons, so I left a gap
 about as thick as a sheet of paper all the way round.
 
+![The lid of the box closes onto the walnut sides.](lid-click.webp)
+
 I finished it with oil, which smells wonderful and takes a weekend to cure.

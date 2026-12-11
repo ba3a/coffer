@@ -2,6 +2,10 @@
 
 Run the tests with `npm test`. The rules for documentation and the changelog are in CONTRIBUTING.md.
 
+## Media
+
+A Markdown surface gets media only through the shared resolver. A pipeline never drops a property of an input silently: keep it, or fail the build.
+
 ## Website landing page (ba3a.dev)
 
 `site/landing.md` is this project's landing page on ba3a.dev. The site fetches it from `main`

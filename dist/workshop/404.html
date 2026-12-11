@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+(function () {
+  var root = document.documentElement;
+  var key = 'coffer-theme';
+  var modes = ['system', 'light', 'dark'];
+  function read() {
+    try {
+      var stored = window.localStorage.getItem(key);
+      return modes.indexOf(stored) < 0 ? 'system' : stored;
+    } catch (e) {
+      return 'system';
+    }
+  }
+  function write(mode) {
+    try {
+      if (mode === 'system') window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, mode);
+    } catch (e) {}
+  }
+  function apply(mode) {
+    if (mode === 'system') root.removeAttribute('data-theme');
+    else root.setAttribute('data-theme', mode);
+  }
+  function label(button, mode) {
+    button.textContent = button.getAttribute('data-label-' + mode);
+    button.setAttribute('data-mode', mode);
+  }
+  var mode = read();
+  root.classList.add('js');
+  apply(mode);
+  document.addEventListener('DOMContentLoaded', function () {
+    var buttons = document.querySelectorAll('[data-theme-toggle]');
+    for (var i = 0; i < buttons.length; i++) label(buttons[i], mode);
+  });
+  document.addEventListener('click', function (event) {
+    var button = event.target && event.target.closest && event.target.closest('[data-theme-toggle]');
+    if (!button) return;
+    mode = modes[(modes.indexOf(mode) + 1) % modes.length];
+    apply(mode);
+    write(mode);
+    label(button, mode);
+  });
+})();
+</script>
+<link rel="stylesheet" href="/assets/coffer.css">
+<title>Page not found | Tove Marlowe</title>
+<meta name="description" content="Small wooden things, and notes on making them.">
+<link rel="canonical" href="https://tove-marlowe.example/404.html">
+<meta property="og:site_name" content="Tove Marlowe">
+<meta property="og:title" content="Page not found | Tove Marlowe">
+<meta property="og:description" content="Small wooden things, and notes on making them.">
+<meta property="og:url" content="https://tove-marlowe.example/404.html">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://tove-marlowe.example/assets/social-default.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Page not found | Tove Marlowe">
+<meta name="twitter:description" content="Small wooden things, and notes on making them.">
+<meta name="twitter:image" content="https://tove-marlowe.example/assets/social-default.png">
+<link rel="alternate" type="application/atom+xml" title="Feed of Workshop journal" href="/journal/feed.xml">
+
+<meta name="robots" content="noindex">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+<a class="site-title" href="/">Tove Marlowe</a>
+<nav aria-label="Main navigation">
+<ul>
+<li><a href="/">Home</a></li>
+<li><a href="/made/">Projects</a></li>
+<li><a href="/journal/">Workshop journal</a></li>
+<li><a href="/cv/">CV</a></li>
+<li><a href="/journal/search/">Search</a></li>
+</ul>
+</nav>
+<button type="button" class="theme-switch" data-theme-toggle data-mode="system" data-label-system="Theme: System" data-label-light="Theme: Light" data-label-dark="Theme: Dark">Theme: System</button>
+</header>
+<main id="main">
+<article class="not-found">
+<h1>Page not found</h1>
+<p>The page you are looking for does not exist or has moved.</p>
+<p><a href="/">Back to the home page</a></p>
+</article>
+</main>
+<footer class="site-footer">
+<p class="license">Content: CC BY 4.0</p>
+<p class="credit">Built with coffer</p>
+</footer>
+</body>
+</html>

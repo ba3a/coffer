@@ -298,7 +298,7 @@ Posts publishing exact locations (2)
   content/journal/ridge-walk/index.md: 1 image(s), 1 track(s)
 
 $ npx coffer check --config example/coffer.yaml
-workshop: 30 page(s), 12 feed(s), 22 image(s) checked, no failures
+workshop: 30 page(s), 12 feed(s), 23 image(s) checked, no failures
 ```
 
 To start your own site with 0.5.2, copy `example/coffer.yaml` and `example/content`, then change the names and the texts. Pin a release tag, not the main branch.

@@ -8,7 +8,6 @@ import ts from 'typescript';
 
 import { BuildError, buildSites } from '../src/build.js';
 import { loadConfig } from '../src/config.js';
-import { MarkdownError } from '../src/markdown/render.js';
 import { ReportError } from '../src/report.js';
 import { SURFACES as TEXT_MEDIA_SURFACES } from '../src/text-media.js';
 import { fakeFfmpeg } from './helpers/ffmpeg.js';
@@ -79,12 +78,6 @@ const EXPECTATIONS = Object.freeze({
   'press-kit-short': TEXT,
   'press-kit-long': TEXT,
 });
-
-/**
- * The cells that do not work yet. Each must fail: the change that makes one
- * work removes its line.
- */
-const PENDING = new Set(/** @type {string[]} */ ([]));
 
 /**
  * @typedef {object} Cell
@@ -483,33 +476,12 @@ const CHECKS = Object.freeze({
   'refused-photo': (_built, cell) => assertRefusedPhoto(cell),
 });
 
-/**
- * Runs the check of a cell. A pending cell must fail, by an assertion or by a
- * build error; any other exception is a fault of the test and is not accepted
- * as the failure.
- *
- * @param {string} id
- * @param {boolean} pending
- * @param {() => Promise<void>} check
- */
-async function judge(id, pending, check) {
-  if (!pending) return check();
-  try {
-    await check();
-  } catch (error) {
-    const expected = [assert.AssertionError, ReportError, BuildError, MarkdownError].some((kind) => error instanceof kind);
-    if (!expected) throw error;
-    return;
-  }
-  assert.fail(`${id} works now: remove it from PENDING`);
-}
-
 /** @type {Promise<Built> | undefined} */
 let together;
 
 /** @returns {Promise<Built>} The one build of all cells that work, made when it is first asked for. */
 function buildWorking() {
-  together ??= buildCells(CELLS.filter((cell) => !PENDING.has(idOf(cell)) && !ALONE.includes(cell.surface)));
+  together ??= buildCells(CELLS.filter((cell) => !ALONE.includes(cell.surface)));
   return together;
 }
 
@@ -530,24 +502,16 @@ test('a new surface or format without an expectation is found', () => {
   assert.deepEqual(missingExpectations(['guide'], ['png', 'avif'], EXPECTATIONS), ['guide/avif']);
 });
 
-test('every pending entry names a cell', () => {
-  const ids = new Set(CELLS.map(idOf));
-  assert.deepEqual([...PENDING].filter((id) => !ids.has(id)), []);
+test('CLAUDE.md holds the rule of the media parity specification', () => {
+  const rule = readFileSync(new URL('../CLAUDE.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+  assert.ok(rule.includes('A Markdown surface gets media only through the shared resolver.'));
+  assert.ok(rule.includes('A pipeline never drops a property of an input silently: keep it, or fail the build.'));
 });
 
-test('a pending cell must fail, and a fault of the test does not count as its failure', async () => {
-  await judge('x/y', true, async () => assert.fail('not yet'));
-  await judge('x/y', true, async () => {
-    throw new BuildError('not yet');
-  });
-  await assert.rejects(judge('x/y', true, async () => {}), /x\/y works now: remove it from PENDING/);
-  await assert.rejects(
-    judge('x/y', true, async () => {
-      throw new TypeError('a bug');
-    }),
-    TypeError,
-  );
-  await assert.rejects(judge('x/y', false, async () => assert.fail('broken')), /broken/);
+test('the example site shows an animation', () => {
+  const post = readFileSync(new URL('../example/content/journal/walnut-box.md', import.meta.url), 'utf8');
+  assert.match(post, /\]\(lid-click\.webp\)/);
+  assert.ok(readFileSync(new URL('../example/content/journal/lid-click.webp', import.meta.url)).includes('ANIM'));
 });
 
 test('the made-up site builds without any cell', async () => {
@@ -734,17 +698,14 @@ describe('media matrix', () => {
 
   for (const cell of CELLS) {
     const id = idOf(cell);
-    const pending = PENDING.has(id);
-    test(`${id}${pending ? ' (pending: must fail)' : ''}`, async () => {
+    test(id, async () => {
       const check = CHECKS[EXPECTATIONS[cell.surface]?.[cell.format] ?? ''];
       assert.ok(check, `no expectation for ${id}`);
-      await judge(id, pending, async () => {
-        // When the common build fails, each of its cells is built alone, so that one broken cell does not hide the others.
-        const refused = EXPECTATIONS[cell.surface]?.[cell.format] === 'refused-photo';
-        const shared = pending || refused || ALONE.includes(cell.surface) ? null : await buildWorking().catch(() => null);
-        // A refusal builds the cell itself; every other check reads the build of its cell.
-        await check(shared ?? (refused ? /** @type {Built} */ (/** @type {unknown} */ (null)) : await buildCells([cell])), cell);
-      });
+      // When the common build fails, each of its cells is built alone, so that one broken cell does not hide the others.
+      const refused = EXPECTATIONS[cell.surface]?.[cell.format] === 'refused-photo';
+      const shared = refused || ALONE.includes(cell.surface) ? null : await buildWorking().catch(() => null);
+      // A refusal builds the cell itself; every other check reads the build of its cell.
+      await check(shared ?? (refused ? /** @type {Built} */ (/** @type {unknown} */ (null)) : await buildCells([cell])), cell);
     });
   }
 });

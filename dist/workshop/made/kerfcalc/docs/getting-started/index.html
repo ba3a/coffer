@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+(function () {
+  var root = document.documentElement;
+  var key = 'coffer-theme';
+  var modes = ['system', 'light', 'dark'];
+  function read() {
+    try {
+      var stored = window.localStorage.getItem(key);
+      return modes.indexOf(stored) < 0 ? 'system' : stored;
+    } catch (e) {
+      return 'system';
+    }
+  }
+  function write(mode) {
+    try {
+      if (mode === 'system') window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, mode);
+    } catch (e) {}
+  }
+  function apply(mode) {
+    if (mode === 'system') root.removeAttribute('data-theme');
+    else root.setAttribute('data-theme', mode);
+  }
+  function label(button, mode) {
+    button.textContent = button.getAttribute('data-label-' + mode);
+    button.setAttribute('data-mode', mode);
+  }
+  var mode = read();
+  root.classList.add('js');
+  apply(mode);
+  document.addEventListener('DOMContentLoaded', function () {
+    var buttons = document.querySelectorAll('[data-theme-toggle]');
+    for (var i = 0; i < buttons.length; i++) label(buttons[i], mode);
+  });
+  document.addEventListener('click', function (event) {
+    var button = event.target && event.target.closest && event.target.closest('[data-theme-toggle]');
+    if (!button) return;
+    mode = modes[(modes.indexOf(mode) + 1) % modes.length];
+    apply(mode);
+    write(mode);
+    label(button, mode);
+  });
+})();
+</script>
+<link rel="stylesheet" href="/assets/coffer.css">
+<link rel="stylesheet" href="/assets/vendor/photoswipe/photoswipe.css">
+<link rel="stylesheet" href="/assets/viewer.css">
+<title>Getting Started: Kerfcalc | Tove Marlowe</title>
+<meta name="description" content="Kerfcalc is a command-line calculator for saw kerf. This page is part of a fixture: the tool does not exist. Run the first calculation: Next, read Usage for every command, or jump to the options. The…">
+<link rel="canonical" href="https://tove-marlowe.example/made/kerfcalc/docs/getting-started/">
+<meta property="og:site_name" content="Tove Marlowe">
+<meta property="og:title" content="Getting Started: Kerfcalc | Tove Marlowe">
+<meta property="og:description" content="Kerfcalc is a command-line calculator for saw kerf. This page is part of a fixture: the tool does not exist. Run the first calculation: Next, read Usage for every command, or jump to the options. The…">
+<meta property="og:url" content="https://tove-marlowe.example/made/kerfcalc/docs/getting-started/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://tove-marlowe.example/img/1d01156a2b2a88c9/card-1200.webp">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Getting Started: Kerfcalc | Tove Marlowe">
+<meta name="twitter:description" content="Kerfcalc is a command-line calculator for saw kerf. This page is part of a fixture: the tool does not exist. Run the first calculation: Next, read Usage for every command, or jump to the options. The…">
+<meta name="twitter:image" content="https://tove-marlowe.example/img/1d01156a2b2a88c9/card-1200.webp">
+<link rel="alternate" type="application/atom+xml" title="Feed of Kerfcalc" href="/made/kerfcalc/feed.xml">
+<link rel="alternate" type="application/atom+xml" title="Feed of Workshop journal" href="/journal/feed.xml">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+<a class="site-title" href="/">Tove Marlowe</a>
+<nav aria-label="Main navigation">
+<ul>
+<li><a href="/">Home</a></li>
+<li><a href="/made/">Projects</a></li>
+<li><a href="/journal/">Workshop journal</a></li>
+<li><a href="/cv/">CV</a></li>
+<li><a href="/journal/search/">Search</a></li>
+</ul>
+</nav>
+<button type="button" class="theme-switch" data-theme-toggle data-mode="system" data-label-system="Theme: System" data-label-light="Theme: Light" data-label-dark="Theme: Dark">Theme: System</button>
+</header>
+<main id="main">
+<div class="docs">
+<nav class="docs-breadcrumbs" aria-label="Breadcrumbs">
+<ol>
+<li><a href="/made/">Projects</a></li>
+<li><a href="/made/kerfcalc/">Kerfcalc</a></li>
+<li><a href="/made/kerfcalc/docs/">Documentation</a></li>
+<li><a href="/made/kerfcalc/docs/getting-started/" aria-current="page">Getting Started</a></li>
+</ol>
+</nav>
+<div class="docs-layout">
+<nav class="docs-sidebar" aria-label="Kerfcalc: documentation pages">
+<p class="docs-sidebar-title">Kerfcalc</p>
+<ul>
+<li><a href="/made/kerfcalc/docs/">Documentation</a></li>
+<li><a href="/made/kerfcalc/docs/getting-started/" aria-current="page">Getting Started</a></li>
+<li><a href="/made/kerfcalc/docs/usage/">Usage</a></li>
+<li><a href="/made/kerfcalc/docs/internals/">Internals</a></li>
+<li><a href="/made/kerfcalc/docs/reference/">Kerfcalc reference</a></li>
+</ul>
+</nav>
+<article class="docs-page">
+<h1 id="getting-started">Getting Started</h1>
+<div class="post-body docs-body" data-pagefind-body data-pagefind-filter="guides:kerfcalc">
+<p>Kerfcalc is a command-line calculator for saw kerf. This page is part of a
+fixture: the tool does not exist.</p>
+<figure><a href="/img/830316dcec0363de/board-full.jpg" class="viewer-link" data-viewer="0"><picture><source type="image/webp" srcset="/img/830316dcec0363de/board-160.webp 160w" sizes="(min-width: 44rem) 41rem, calc(100vw - 2rem)"><img src="/img/830316dcec0363de/board-160.webp" alt="A board with a thin cut" width="160" height="64"></picture></a></figure>
+<p>Run the first calculation:</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">kerfcalc</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> waste</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --board</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> 2400</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --kerf</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> 2.4</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --pieces</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> 600,450,450,300</span></span></code></pre>
+<p>Next, read <a href="/made/kerfcalc/docs/usage/">Usage</a> for every command, or jump to
+<a href="/made/kerfcalc/docs/usage/#options">the options</a>. The calculation itself lives in
+<a href="https://github.com/tove-marlowe/kerfcalc/blob/main/src/main/kotlin/Sample.kt">Sample.kt</a>, all the sources are in the
+<a href="https://github.com/tove-marlowe/kerfcalc/tree/main/src">src folder</a>, and the history of the tool is in the
+<a href="https://github.com/tove-marlowe/kerfcalc/blob/main/CHANGELOG.md">changelog</a>.</p>
+</div>
+<nav class="docs-pager" aria-label="Previous and next page">
+<ul>
+<li class="docs-previous"><a rel="prev" href="/made/kerfcalc/docs/"><span class="docs-pager-label">Previous</span> Documentation</a></li>
+<li class="docs-next"><a rel="next" href="/made/kerfcalc/docs/usage/"><span class="docs-pager-label">Next</span> Usage</a></li>
+</ul>
+</nav>
+<p class="docs-source"><a href="https://github.com/tove-marlowe/kerfcalc/blob/main/docs/getting-started.md" rel="noopener">View this page on GitHub</a></p>
+</article>
+</div>
+</div>
+</main>
+<footer class="site-footer">
+<p class="license">Content: CC BY 4.0</p>
+<p class="credit">Built with coffer</p>
+</footer>
+<script type="application/json" id="coffer-viewer">{"labels":{"close":"Close (Esc)","zoom":"Zoom in or out","previous":"Previous image","next":"Next image","error":"The image could not be loaded.","showOnMap":"Show on map"},"images":[{"src":"/img/830316dcec0363de/board-full.jpg","width":160,"height":64,"alt":"A board with a thin cut","caption":""}]}</script>
+<script src="/assets/hang-lines.js" defer></script>
+<script src="/assets/vendor/photoswipe/photoswipe.umd.min.js" defer></script>
+<script src="/assets/vendor/photoswipe/photoswipe-lightbox.umd.min.js" defer></script>
+<script src="/assets/viewer.js" defer></script>
+</body>
+</html>

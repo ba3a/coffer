@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+(function () {
+  var root = document.documentElement;
+  var key = 'coffer-theme';
+  var modes = ['system', 'light', 'dark'];
+  function read() {
+    try {
+      var stored = window.localStorage.getItem(key);
+      return modes.indexOf(stored) < 0 ? 'system' : stored;
+    } catch (e) {
+      return 'system';
+    }
+  }
+  function write(mode) {
+    try {
+      if (mode === 'system') window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, mode);
+    } catch (e) {}
+  }
+  function apply(mode) {
+    if (mode === 'system') root.removeAttribute('data-theme');
+    else root.setAttribute('data-theme', mode);
+  }
+  function label(button, mode) {
+    button.textContent = button.getAttribute('data-label-' + mode);
+    button.setAttribute('data-mode', mode);
+  }
+  var mode = read();
+  root.classList.add('js');
+  apply(mode);
+  document.addEventListener('DOMContentLoaded', function () {
+    var buttons = document.querySelectorAll('[data-theme-toggle]');
+    for (var i = 0; i < buttons.length; i++) label(buttons[i], mode);
+  });
+  document.addEventListener('click', function (event) {
+    var button = event.target && event.target.closest && event.target.closest('[data-theme-toggle]');
+    if (!button) return;
+    mode = modes[(modes.indexOf(mode) + 1) % modes.length];
+    apply(mode);
+    write(mode);
+    label(button, mode);
+  });
+})();
+</script>
+<link rel="stylesheet" href="/assets/coffer.css">
+<link rel="stylesheet" href="/assets/vendor/photoswipe/photoswipe.css">
+<link rel="stylesheet" href="/assets/viewer.css">
+<link rel="stylesheet" href="/assets/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="/assets/map.css">
+<title>My first hand-cut dovetail | Tove Marlowe</title>
+<meta name="description" content="Six attempts, one tidy joint, and what the saw taught me about patience.">
+<link rel="canonical" href="https://tove-marlowe.example/journal/first-dovetail/">
+<meta property="og:site_name" content="Tove Marlowe">
+<meta property="og:title" content="My first hand-cut dovetail | Tove Marlowe">
+<meta property="og:description" content="Six attempts, one tidy joint, and what the saw taught me about patience.">
+<meta property="og:url" content="https://tove-marlowe.example/journal/first-dovetail/">
+<meta property="og:type" content="article">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://tove-marlowe.example/cards/d584bc4819243859.png">
+<meta property="article:published_time" content="2025-03-13T23:00:00.000Z">
+<meta property="article:tag" content="dovetails">
+<meta property="article:tag" content="Tenon Tumble">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="My first hand-cut dovetail | Tove Marlowe">
+<meta name="twitter:description" content="Six attempts, one tidy joint, and what the saw taught me about patience.">
+<meta name="twitter:image" content="https://tove-marlowe.example/cards/d584bc4819243859.png">
+<link rel="alternate" type="application/atom+xml" title="Feed of Workshop journal" href="/journal/feed.xml">
+<link rel="alternate" type="application/atom+xml" title="Feed of the tag dovetails" href="/journal/tags/workshop/boxes/dovetails/feed.xml">
+<link rel="alternate" type="application/atom+xml" title="Feed of the tag Tenon Tumble" href="/journal/tags/projects/tenon-tumble/feed.xml">
+<link rel="alternate" type="application/atom+xml" title="Feed of the series Boxes by hand" href="/journal/series/boxes-by-hand/feed.xml">
+<link rel="alternate" type="application/atom+xml" title="Feed of Tenon Tumble" href="/made/tenon-tumble/feed.xml">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+<a class="site-title" href="/">Tove Marlowe</a>
+<nav aria-label="Main navigation">
+<ul>
+<li><a href="/">Home</a></li>
+<li><a href="/made/">Projects</a></li>
+<li><a href="/journal/">Workshop journal</a></li>
+<li><a href="/cv/">CV</a></li>
+<li><a href="/journal/search/">Search</a></li>
+</ul>
+</nav>
+<button type="button" class="theme-switch" data-theme-toggle data-mode="system" data-label-system="Theme: System" data-label-light="Theme: Light" data-label-dark="Theme: Dark">Theme: System</button>
+</header>
+<main id="main">
+<article class="post">
+<header class="post-header">
+<ul class="project-badges" aria-label="Projects">
+<li><a class="project-badge" href="/made/tenon-tumble/">Tenon Tumble</a></li>
+</ul>
+<h1>My First Hand-Cut Dovetail</h1>
+<p class="post-meta">
+<time datetime="2025-03-14">Published Mar 14, 2025</time>
+<span aria-hidden="true">&middot;</span>
+<span class="reading-time">2 minutes</span>
+</p>
+<ul class="post-tags" aria-label="Tags">
+<li><a href="/journal/tags/workshop/boxes/dovetails/">dovetails</a></li>
+<li><a href="/journal/tags/projects/tenon-tumble/">Tenon Tumble</a></li>
+</ul>
+<nav class="series-nav series-nav-top" aria-label="Series: Boxes by hand">
+<p class="series-title"><a href="/journal/series/boxes-by-hand/">Boxes by hand</a> <span class="series-part">Part 1 of 2</span></p>
+<ul class="series-links">
+<li class="series-next"><a rel="next" href="/journal/walnut-box/"><span class="series-label">Next part</span> A walnut keepsake box</a></li>
+</ul>
+</nav>
+
+</header>
+<div class="post-layout has-toc">
+
+<details class="toc">
+<summary>Contents</summary>
+<ol>
+<li class="toc-depth-2"><a href="#the-plan">The Plan</a></li>
+<li class="toc-depth-2"><a href="#marking-out">Marking Out</a></li>
+<li class="toc-depth-3"><a href="#spacing-the-tails">Spacing the Tails</a></li>
+<li class="toc-depth-2"><a href="#sawing-and-chopping">Sawing and Chopping</a></li>
+<li class="toc-depth-2"><a href="#fitting-the-joint">Fitting the Joint</a></li>
+<li class="toc-depth-2"><a href="#what-i-would-change">What I Would Change</a></li>
+</ol>
+</details>
+<div class="post-body" data-pagefind-body data-pagefind-filter="blog:journal">
+<p>I have glued up plenty of boxes with screws and pocket holes. This month I
+wanted a joint that holds a drawer together for fifty years without hardware,
+so I cut a dovetail by hand.</p>
+<h2 id="the-plan">The Plan</h2>
+<p>A dovetail is a row of wedge-shaped pins and tails that lock two boards
+together. The wedge shape means the joint cannot be pulled apart, even before
+any glue goes in.</p>
+<figure><a href="/img/9d92cc8b6e28f361/marking-gauge-full.jpg" class="viewer-link" data-viewer="0"><picture><source type="image/webp" srcset="/img/9d92cc8b6e28f361/marking-gauge-480.webp 480w, /img/9d92cc8b6e28f361/marking-gauge-800.webp 800w, /img/9d92cc8b6e28f361/marking-gauge-1200.webp 1200w" sizes="(min-width: 44rem) 41rem, calc(100vw - 2rem)"><img src="/img/9d92cc8b6e28f361/marking-gauge-1200.webp" alt="A marking gauge and a knife line scribed across a pale board." width="1200" height="800"></picture></a></figure>
+<p>I picked a board of soft maple, because it forgives a wandering saw, and set
+a few rules for myself:</p>
+<ul>
+<li>mark every line with a knife, never a pencil;</li>
+<li>saw on the waste side of the line;</li>
+<li>stop and look after every cut.</li>
+</ul>
+<h2 id="marking-out">Marking Out</h2>
+<p>The tails go first. I set a marking gauge to the thickness of the board and
+scribed a line around both ends. Then I drew the slope with a bevel gauge set
+to about one in seven, which is the classic ratio for softwood and works well
+for maple too.</p>
+<h3 id="spacing-the-tails">Spacing the Tails</h3>
+<p>Evenly spaced tails look machine-made. I spaced mine by eye and made the pins
+between them narrow, which is what makes a hand-cut joint recognisable.</p>
+<h2 id="sawing-and-chopping">Sawing and Chopping</h2>
+<p>Sawing is the easy part once the lines are right. This is the rhythm that
+finally worked, written as a small checklist in code form:</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">const</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> steps</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583"> =</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> [</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">'saw the tails'</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">, </span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">'chop the waste'</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">, </span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">'transfer to the pin board'</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">];</span></span>
+<span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">for</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">const</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> step</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583"> of</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> steps) {</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">  console.</span><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">log</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">(</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">`Do: ${</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">step</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">}`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>Chopping the waste is slower. I worked from both faces of the board toward the
+middle, so the edge never blew out.</p>
+<h2 id="fitting-the-joint">Fitting the Joint</h2>
+<p>The first four joints were loose. The fifth was tight on one side. For the
+sixth I set up a camera on the bench and filmed the whole joint, from the
+first saw cut to the dry fit:</p>
+<figure class="video" id="video-sixth" data-video="youtube" data-video-load="click" data-video-play="https://www.youtube-nocookie.com/embed/Dovetail-01?autoplay=1" data-video-title="Cutting the sixth dovetail">
+<a class="video-preview" href="https://www.youtube.com/watch?v=Dovetail-01"><img src="/img/5aa02ae53d8d06e4/dry-fit-1200.webp" srcset="/img/5aa02ae53d8d06e4/dry-fit-480.webp 480w, /img/5aa02ae53d8d06e4/dry-fit-800.webp 800w, /img/5aa02ae53d8d06e4/dry-fit-1200.webp 1200w, /img/5aa02ae53d8d06e4/dry-fit-1280.webp 1280w" sizes="(min-width: 44rem) 41rem, calc(100vw - 2rem)" width="1200" height="675" alt="" loading="lazy" decoding="async"><span class="video-play">Play: Cutting the sixth dovetail</span></a>
+<figcaption><span class="video-title">Cutting the sixth dovetail</span> <a class="video-source" href="https://www.youtube.com/watch?v=Dovetail-01">Watch on YouTube</a></figcaption>
+<ol class="video-chapters" aria-label="Chapters"><li><a href="https://www.youtube.com/watch?v=Dovetail-01" data-video-seek="0" data-video-target="video-sixth" data-video-play="https://www.youtube-nocookie.com/embed/Dovetail-01?autoplay=1"><time datetime="PT0S">0:00</time></a> Sawing the tails</li><li><a href="https://www.youtube.com/watch?v=Dovetail-01&amp;t=100s" data-video-seek="100" data-video-target="video-sixth" data-video-play="https://www.youtube-nocookie.com/embed/Dovetail-01?start=100&amp;autoplay=1"><time datetime="PT1M40S">1:40</time></a> Chopping the waste</li><li><a href="https://www.youtube.com/watch?v=Dovetail-01&amp;t=195s" data-video-seek="195" data-video-target="video-sixth" data-video-play="https://www.youtube-nocookie.com/embed/Dovetail-01?start=195&amp;autoplay=1"><time datetime="PT3M15S">3:15</time></a> Marking the pins from the tails</li><li><a href="https://www.youtube.com/watch?v=Dovetail-01&amp;t=302s" data-video-seek="302" data-video-target="video-sixth" data-video-play="https://www.youtube-nocookie.com/embed/Dovetail-01?start=302&amp;autoplay=1"><time datetime="PT5M2S">5:02</time></a> The dry fit</li></ol>
+</figure>
+<p>It slid together with a soft knock, at <a class="video-seek" href="https://www.youtube.com/watch?v=Dovetail-01&#x26;t=310s" data-video-seek="310" data-video-target="video-sixth" data-video-play="https://www.youtube-nocookie.com/embed/Dovetail-01?start=310&#x26;autoplay=1"><time datetime="PT5M10S">5:10</time></a>, and stayed there. I did not
+glue it; it is sitting on the bench so I can look at it.</p>
+<figure><a href="/img/82528cbc4404a3ee/dovetail-joint-full.jpg" class="viewer-link" data-viewer="1"><picture><source type="image/webp" srcset="/img/82528cbc4404a3ee/dovetail-joint-480.webp 480w, /img/82528cbc4404a3ee/dovetail-joint-800.webp 800w, /img/82528cbc4404a3ee/dovetail-joint-1200.webp 1200w" sizes="(min-width: 44rem) 41rem, calc(100vw - 2rem)"><img src="/img/82528cbc4404a3ee/dovetail-joint-1200.webp" alt="Two boards joined by three dovetails, resting on the bench." width="1200" height="800" loading="lazy" decoding="async"></picture></a><figcaption>The sixth attempt, unglued, on the bench.</figcaption></figure>
+<h2 id="what-i-would-change">What I Would Change</h2>
+<p>Next time I will practise on cheap pine first, and I will buy a sharper chisel
+before I start rather than halfway through.</p>
+<div class="coffer-map" data-map role="group" aria-label="Map">
+<div class="map-frame">
+<div class="map-static"><svg class="map-drawing" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" role="img" aria-label="Map of the route and the photos (a drawing without a background map)" preserveAspectRatio="xMidYMid meet"><a href="/img/82528cbc4404a3ee/dovetail-joint-full.jpg" aria-label="Two boards joined by three dovetails, resting on the bench."><circle class="map-point" cx="400" cy="400" r="9"><title>Two boards joined by three dovetails, resting on the bench.</title></circle></a></svg></div>
+</div>
+<script type="application/json" class="map-data">{"tiles":{"url":"https://tile.openstreetmap.org/{z}/{x}/{y}.png","attribution":"&copy; \u003ca href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap\u003c/a> contributors","maxZoom":19},"labels":{"zoomIn":"Zoom in","zoomOut":"Zoom out","label":"Map","photo":"Photo {n}"},"bounds":[[52.39,9.73],[52.39,9.73]],"tracks":[],"markers":[{"latitude":52.39,"longitude":9.73,"precision":"coarse","indexes":[1],"label":"Two boards joined by three dovetails, resting on the bench."}]}</script>
+</div>
+</div>
+</div>
+<nav class="series-nav series-nav-bottom" aria-label="Series: Boxes by hand">
+<p class="series-title"><a href="/journal/series/boxes-by-hand/">Boxes by hand</a> <span class="series-part">Part 1 of 2</span></p>
+<ul class="series-links">
+<li class="series-next"><a rel="next" href="/journal/walnut-box/"><span class="series-label">Next part</span> A walnut keepsake box</a></li>
+</ul>
+</nav>
+
+
+<section class="project-block" aria-labelledby="project-block-tenon-tumble">
+<p class="project-block-kicker">About this project</p>
+<h2 id="project-block-tenon-tumble" class="project-block-title"><a href="/made/tenon-tumble/">Tenon Tumble</a></h2>
+<p class="project-pitch">A relaxed puzzle game about fitting wooden joints together before the glue dries.</p>
+<ul class="project-block-links">
+<li><a class="project-block-page" href="/made/tenon-tumble/">Tenon Tumble: project page</a></li>
+</ul>
+<div class="project-block-posts">
+<h3>More posts about Tenon Tumble</h3>
+<ul>
+<li><a href="/journal/photo-notes/">Three photos from the bench and the hills</a> <time datetime="2025-01-12">Jan 12, 2025</time></li>
+</ul>
+</div>
+</section>
+
+
+<details class="share" data-pagefind-ignore>
+<summary>Share summary</summary>
+<p class="share-hint">The text below is ready to copy into a post on a social network.</p>
+<pre class="share-text" lang="en">My first hand-cut dovetail
+
+Six attempts, one tidy joint, and what the saw taught me about patience.
+
+https://tove-marlowe.example/journal/first-dovetail/
+
+#Dovetails #TenonTumble
+</pre>
+<p class="share-actions">
+<button type="button" class="share-copy" hidden data-copied="Copied" data-failed="Copying did not work. Select the text and copy it by hand.">Copy</button>
+<a class="share-download" href="/journal/first-dovetail/share.txt" download>Download as text file</a>
+<span class="share-status" role="status"></span>
+</p>
+</details>
+</article>
+</main>
+<footer class="site-footer">
+<p class="license">Content: CC BY 4.0</p>
+<p class="credit">Built with coffer</p>
+</footer>
+<script type="application/json" id="coffer-viewer">{"labels":{"close":"Close (Esc)","zoom":"Zoom in or out","previous":"Previous image","next":"Next image","error":"The image could not be loaded.","showOnMap":"Show on map"},"images":[{"src":"/img/9d92cc8b6e28f361/marking-gauge-full.jpg","width":1200,"height":800,"alt":"A marking gauge and a knife line scribed across a pale board.","caption":""},{"src":"/img/82528cbc4404a3ee/dovetail-joint-full.jpg","width":1200,"height":800,"alt":"Two boards joined by three dovetails, resting on the bench.","caption":"The sixth attempt, unglued, on the bench.","latitude":52.39,"longitude":9.73,"precision":"coarse"}]}</script>
+<script src="/assets/video.js" defer></script>
+<script src="/assets/hang-lines.js" defer></script>
+<script src="/assets/vendor/photoswipe/photoswipe.umd.min.js" defer></script>
+<script src="/assets/vendor/photoswipe/photoswipe-lightbox.umd.min.js" defer></script>
+<script src="/assets/viewer.js" defer></script>
+<script src="/assets/vendor/leaflet/leaflet.js" defer></script>
+<script src="/assets/map.js" defer></script>
+<script src="/assets/share.js" defer></script>
+</body>
+</html>

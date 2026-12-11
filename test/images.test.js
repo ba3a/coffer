@@ -614,7 +614,7 @@ test('the example site publishes resized WebP variants and never the originals',
   assert.ok(files.some((name) => /^img\/[0-9a-f]{16}\/dovetail-joint-full\.jpg$/.test(name)));
   for (const name of files) {
     assert.ok(!/(^|\/)(dovetail-joint|marking-gauge|ridge)\.jpe?g$/.test(name), `${name} is an original`);
-    if (name.startsWith('img/')) assert.match(name, /^img\/[0-9a-f]{16}\/[a-z0-9-]+-(\d+\.webp|full\.jpg)$/);
+    if (name.startsWith('img/')) assert.match(name, /^img\/[0-9a-f]{16}\/[a-z0-9-]+-(\d+\.webp|full\.jpg|full\.webp|still\.webp)$/);
   }
   assert.ok(!files.some((name) => name.startsWith('covers/')));
 
@@ -711,6 +711,7 @@ test('the manifest records every image with its original, its page and its outpu
       ['content/journal/first-dovetail/marking-gauge.jpg', '/journal/photo-notes/', 'body'],
       ['content/journal/photos/ridge.jpg', '/journal/photo-notes/', 'body'],
       ['content/journal/photos/ridge.jpg', '/journal/ridge-walk/', 'body'],
+      ['content/journal/lid-click.webp', '/journal/walnut-box/', 'body'],
       ['content/projects/kerfcalc/card.jpg', '/made/kerfcalc/', 'card'],
       ['sample-tool/docs/board.png', '/made/kerfcalc/docs/getting-started/', 'body'],
       ['content/projects/tenon-tumble/card.jpg', '/made/tenon-tumble/', 'card'],
@@ -743,16 +744,16 @@ test('a second build reuses the cached images', async () => {
     // Three originals, each in the post that owns it and again in the carousel post, which has other settings,
     // the poster of the example video, the two card pictures of the example projects and the two screenshots
     // of the example game; then the press kit of the game: thumbnails of its PNG logo and its photograph, and
-    // four full-resolution downloads; and the picture in the guides of the example tool.
-    assert.deepEqual(first.images, { generated: 18, reused: 0 });
+    // four full-resolution downloads; and the picture in the guides of the example tool; and the animation in the walnut box post.
+    assert.deepEqual(first.images, { generated: 19, reused: 0 });
     const cacheDir = join(root, '.cache', 'images');
     const cached = readdirSync(cacheDir).sort();
-    assert.equal(cached.length, 18);
+    assert.equal(cached.length, 19);
     const times = new Map(cached.map((name) => [name, statSync(join(cacheDir, name, 'info.json')).mtimeMs]));
     const published = listFiles(first.outDir).filter((name) => name.startsWith('img/'));
 
     const second = await build(root);
-    assert.deepEqual(second.images, { generated: 0, reused: 18 });
+    assert.deepEqual(second.images, { generated: 0, reused: 19 });
     assert.deepEqual(readdirSync(cacheDir).sort(), cached);
     for (const [name, time] of times) assert.equal(statSync(join(cacheDir, name, 'info.json')).mtimeMs, time, name);
     assert.deepEqual(listFiles(second.outDir).filter((name) => name.startsWith('img/')), published, 'the output is the same');
@@ -761,7 +762,7 @@ test('a second build reuses the cached images', async () => {
     // A replaced photo is processed again, once for each way it is published; the others stay cached.
     addFiles(root, { 'content/journal/first-dovetail/marking-gauge.jpg': await solidImage(1000, 600) });
     const third = await build(root);
-    assert.deepEqual(third.images, { generated: 2, reused: 16 });
+    assert.deepEqual(third.images, { generated: 2, reused: 17 });
   });
 });
 

@@ -233,6 +233,7 @@ test('the manifest is written and lists the pages and the posts', async () => {
         ['content/journal/first-dovetail/marking-gauge.jpg', '/journal/photo-notes/', 'body'],
         ['content/journal/photos/ridge.jpg', '/journal/photo-notes/', 'body'],
         ['content/journal/photos/ridge.jpg', '/journal/ridge-walk/', 'body'],
+        ['content/journal/lid-click.webp', '/journal/walnut-box/', 'body'],
         ['content/projects/kerfcalc/card.jpg', '/made/kerfcalc/', 'card'],
         ['sample-tool/docs/board.png', '/made/kerfcalc/docs/getting-started/', 'body'],
         ['content/projects/tenon-tumble/card.jpg', '/made/tenon-tumble/', 'card'],

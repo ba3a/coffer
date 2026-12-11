@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+(function () {
+  var root = document.documentElement;
+  var key = 'coffer-theme';
+  var modes = ['system', 'light', 'dark'];
+  function read() {
+    try {
+      var stored = window.localStorage.getItem(key);
+      return modes.indexOf(stored) < 0 ? 'system' : stored;
+    } catch (e) {
+      return 'system';
+    }
+  }
+  function write(mode) {
+    try {
+      if (mode === 'system') window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, mode);
+    } catch (e) {}
+  }
+  function apply(mode) {
+    if (mode === 'system') root.removeAttribute('data-theme');
+    else root.setAttribute('data-theme', mode);
+  }
+  function label(button, mode) {
+    button.textContent = button.getAttribute('data-label-' + mode);
+    button.setAttribute('data-mode', mode);
+  }
+  var mode = read();
+  root.classList.add('js');
+  apply(mode);
+  document.addEventListener('DOMContentLoaded', function () {
+    var buttons = document.querySelectorAll('[data-theme-toggle]');
+    for (var i = 0; i < buttons.length; i++) label(buttons[i], mode);
+  });
+  document.addEventListener('click', function (event) {
+    var button = event.target && event.target.closest && event.target.closest('[data-theme-toggle]');
+    if (!button) return;
+    mode = modes[(modes.indexOf(mode) + 1) % modes.length];
+    apply(mode);
+    write(mode);
+    label(button, mode);
+  });
+})();
+</script>
+<link rel="stylesheet" href="/assets/coffer.css">
+<title>Tove Marlowe</title>
+<meta name="description" content="Small wooden things, and notes on making them.">
+<link rel="canonical" href="https://tove-marlowe.example/">
+<meta property="og:site_name" content="Tove Marlowe">
+<meta property="og:title" content="Tove Marlowe">
+<meta property="og:description" content="Small wooden things, and notes on making them.">
+<meta property="og:url" content="https://tove-marlowe.example/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://tove-marlowe.example/assets/social-default.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Tove Marlowe">
+<meta name="twitter:description" content="Small wooden things, and notes on making them.">
+<meta name="twitter:image" content="https://tove-marlowe.example/assets/social-default.png">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Person","name":"Tove Marlowe","jobTitle":"Joiner and tool maker","description":"I make small wooden things and the tools that help to make them.","url":"https://tove-marlowe.example/","email":"mailto:tove@tove-marlowe.example","address":{"@type":"PostalAddress","addressLocality":"Bremen","addressCountry":"DE"},"sameAs":["https://github.example/tove-marlowe"],"worksFor":[{"@type":"Organization","name":"Marlowe Workshop"}],"alumniOf":[{"@type":"EducationalOrganization","name":"Bremen Craft School"}],"knowsAbout":["Dovetails","Veneer","Finishing","JavaScript","Git"],"knowsLanguage":["German","English"]}</script>
+<link rel="alternate" type="application/atom+xml" title="Feed of Workshop journal" href="/journal/feed.xml">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+<a class="site-title" href="/">Tove Marlowe</a>
+<nav aria-label="Main navigation">
+<ul>
+<li><a href="/">Home</a></li>
+<li><a href="/made/">Projects</a></li>
+<li><a href="/journal/">Workshop journal</a></li>
+<li><a href="/cv/">CV</a></li>
+<li><a href="/journal/search/">Search</a></li>
+</ul>
+</nav>
+<button type="button" class="theme-switch" data-theme-toggle data-mode="system" data-label-system="Theme: System" data-label-light="Theme: Light" data-label-dark="Theme: Dark">Theme: System</button>
+</header>
+<main id="main">
+<article class="home">
+
+<section class="profile">
+<div class="profile-text">
+<h1 class="profile-name">Tove Marlowe</h1>
+<p class="profile-label">Joiner and tool maker</p>
+<p class="profile-meta">Bremen, Germany · Takes on small commissions</p>
+<ul class="profile-links">
+<li><a href="mailto:tove@tove-marlowe.example">tove@tove-marlowe.example</a></li>
+<li><a href="https://github.example/tove-marlowe" rel="me">GitHub</a></li>
+</ul>
+<div class="profile-summary"><p>I make <strong>small wooden things</strong> and the tools that help to make them.</p></div>
+<p class="cv-actions">
+<a href="/cv/">Read the CV</a>
+<a href="/cv/tove-marlowe-cv.docx" download>Download DOCX</a>
+</p>
+</div>
+</section>
+<div class="about">
+<p>I am Tove, a woodworker in a small shed behind a bakery. I make boxes, stools
+and the occasional crooked spoon, and I write down what went wrong so that the
+next attempt goes better.</p>
+<p>This site is the example that ships with coffer: every word here is made up.</p>
+</div>
+<nav class="home-links" aria-label="Find me elsewhere">
+<ul>
+<li><a href="https://www.linkedin.example/in/tove-marlowe">LinkedIn</a></li>
+<li><a href="https://github.example/tove-marlowe">GitHub</a></li>
+<li><a href="mailto:tove@tove-marlowe.example">Email</a></li>
+</ul>
+</nav>
+
+<section class="showcase">
+<h2>Projects</h2>
+<ul class="project-cards">
+<li>
+
+<article class="project-card">
+<div class="project-card-picture">
+<picture>
+<source type="image/webp" srcset="/img/ecbd30a862d23010/card-480.webp 480w, /img/ecbd30a862d23010/card-800.webp 800w, /img/ecbd30a862d23010/card-1200.webp 1200w" sizes="(min-width: 48rem) 22rem, calc(100vw - 2rem)">
+<img src="/img/ecbd30a862d23010/card-1200.webp" alt="Three wooden blocks in different colours, stacked in a staircase." width="1200" height="675" loading="lazy" decoding="async">
+</picture>
+
+</div>
+<div class="project-card-text">
+<p class="project-meta"><span class="project-kind">Game</span> <span aria-hidden="true">&middot;</span> <span class="project-status">In development</span></p>
+<h3 class="project-card-title"><a href="/made/tenon-tumble/">Tenon Tumble</a></h3>
+<p class="project-pitch">A relaxed puzzle game about fitting wooden joints together before the glue dries.</p>
+</div>
+</article>
+</li>
+<li>
+
+<article class="project-card">
+<div class="project-card-picture">
+<picture>
+<source type="image/webp" srcset="/img/1d01156a2b2a88c9/card-480.webp 480w, /img/1d01156a2b2a88c9/card-800.webp 800w, /img/1d01156a2b2a88c9/card-1200.webp 1200w" sizes="(min-width: 48rem) 22rem, calc(100vw - 2rem)">
+<img src="/img/1d01156a2b2a88c9/card-1200.webp" alt="A long board and a shorter one, with a thin cut between them." width="1200" height="675" loading="lazy" decoding="async">
+</picture>
+
+</div>
+<div class="project-card-text">
+<p class="project-meta"><span class="project-kind">Tool</span> <span aria-hidden="true">&middot;</span> <span class="project-status">Released</span></p>
+<h3 class="project-card-title"><a href="/made/kerfcalc/">Kerfcalc</a></h3>
+<p class="project-pitch">A small command-line calculator for saw kerf, joint spacing and board waste.</p>
+</div>
+</article>
+</li>
+</ul>
+<p class="all-projects"><a href="/made/">All projects</a></p>
+</section>
+<section class="latest-posts">
+<h2>Latest posts</h2>
+<ol class="post-list">
+<li class="post-item">
+<h3><a href="/journal/walnut-box/">A walnut keepsake box</a></h3>
+<p class="post-meta">
+<time datetime="2025-04-10">Apr 10, 2025</time>
+</p>
+<p class="post-summary">A small lidded box from offcuts, and why the lid is the hard part.</p>
+
+</li>
+<li class="post-item">
+<h3><a href="/journal/first-dovetail/">My first hand-cut dovetail</a></h3>
+<p class="post-meta">
+<time datetime="2025-03-14">Mar 14, 2025</time>
+</p>
+<p class="post-summary">Six attempts, one tidy joint, and what the saw taught me about patience.</p>
+
+</li>
+<li class="post-item">
+<h3><a href="/journal/ridge-walk/">A short loop along the ridge</a></h3>
+<p class="post-meta">
+<time datetime="2025-03-02">Mar 2, 2025</time>
+</p>
+<p class="post-summary">A morning loop up to the ridge and back, with the recorded track to download.</p>
+
+</li>
+</ol>
+<p class="all-posts"><a href="/journal/">All posts: Workshop journal</a></p>
+</section>
+<nav class="secondary-links" aria-label="Also">
+<ul>
+<li><a href="https://sketchbook.example/tove">Sketchbook (drawings, in Swedish)</a></li>
+</ul>
+</nav>
+</article>
+</main>
+<footer class="site-footer">
+<p class="license">Content: CC BY 4.0</p>
+<p class="credit">Built with coffer</p>
+</footer>
+<script src="/assets/hang-lines.js" defer></script>
+</body>
+</html>

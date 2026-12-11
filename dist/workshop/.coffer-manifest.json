@@ -1,0 +1,2149 @@
+{
+  "manifestVersion": 1,
+  "generator": {
+    "name": "coffer",
+    "version": "0.5.2"
+  },
+  "site": {
+    "id": "workshop",
+    "baseUrl": "https://tove-marlowe.example",
+    "lang": "en",
+    "timezone": "Europe/Berlin"
+  },
+  "now": "2026-12-11T19:04:13.915Z",
+  "drafts": false,
+  "buildInfo": {
+    "builtAt": "2026-12-11T19:04:16.302Z",
+    "engineVersion": "0.5.2",
+    "sources": {},
+    "nextScheduledAt": "2099-04-30T22:00:00.000Z",
+    "typographyRulesVersion": 1
+  },
+  "pages": [
+    {
+      "url": "/",
+      "file": "index.html",
+      "type": "home",
+      "title": "Tove Marlowe"
+    },
+    {
+      "url": "/404.html",
+      "file": "404.html",
+      "type": "not-found",
+      "title": "Page not found"
+    },
+    {
+      "url": "/cv/",
+      "file": "cv/index.html",
+      "type": "cv",
+      "title": "CV"
+    },
+    {
+      "url": "/journal/",
+      "file": "journal/index.html",
+      "type": "blog-index",
+      "title": "Workshop journal"
+    },
+    {
+      "url": "/journal/first-dovetail/",
+      "file": "journal/first-dovetail/index.html",
+      "type": "post",
+      "title": "My first hand-cut dovetail"
+    },
+    {
+      "url": "/journal/mountain-weekend/",
+      "file": "journal/mountain-weekend/index.html",
+      "type": "post",
+      "title": "A long weekend in the hills"
+    },
+    {
+      "url": "/journal/photo-notes/",
+      "file": "journal/photo-notes/index.html",
+      "type": "post",
+      "title": "Three photos from the bench and the hills"
+    },
+    {
+      "url": "/journal/ridge-walk/",
+      "file": "journal/ridge-walk/index.html",
+      "type": "post",
+      "title": "A short loop along the ridge"
+    },
+    {
+      "url": "/journal/search/",
+      "file": "journal/search/index.html",
+      "type": "search",
+      "title": "Search"
+    },
+    {
+      "url": "/journal/series/boxes-by-hand/",
+      "file": "journal/series/boxes-by-hand/index.html",
+      "type": "series",
+      "title": "Boxes by hand"
+    },
+    {
+      "url": "/journal/stanok-dlya-rubanka/",
+      "file": "journal/stanok-dlya-rubanka/index.html",
+      "type": "post",
+      "title": "Заметки о рубанке"
+    },
+    {
+      "url": "/journal/tags/",
+      "file": "journal/tags/index.html",
+      "type": "tag-index",
+      "title": "Tags"
+    },
+    {
+      "url": "/journal/tags/projects/",
+      "file": "journal/tags/projects/index.html",
+      "type": "tag",
+      "title": "Projects"
+    },
+    {
+      "url": "/journal/tags/projects/kerfcalc/",
+      "file": "journal/tags/projects/kerfcalc/index.html",
+      "type": "tag",
+      "title": "Kerfcalc"
+    },
+    {
+      "url": "/journal/tags/projects/tenon-tumble/",
+      "file": "journal/tags/projects/tenon-tumble/index.html",
+      "type": "tag",
+      "title": "Tenon Tumble"
+    },
+    {
+      "url": "/journal/tags/trips/",
+      "file": "journal/tags/trips/index.html",
+      "type": "tag",
+      "title": "trips"
+    },
+    {
+      "url": "/journal/tags/trips/mountains/",
+      "file": "journal/tags/trips/mountains/index.html",
+      "type": "tag",
+      "title": "Mountains"
+    },
+    {
+      "url": "/journal/tags/workshop/",
+      "file": "journal/tags/workshop/index.html",
+      "type": "tag",
+      "title": "Workshop"
+    },
+    {
+      "url": "/journal/tags/workshop/boxes/",
+      "file": "journal/tags/workshop/boxes/index.html",
+      "type": "tag",
+      "title": "Boxes"
+    },
+    {
+      "url": "/journal/tags/workshop/boxes/dovetails/",
+      "file": "journal/tags/workshop/boxes/dovetails/index.html",
+      "type": "tag",
+      "title": "dovetails"
+    },
+    {
+      "url": "/journal/walnut-box/",
+      "file": "journal/walnut-box/index.html",
+      "type": "post",
+      "title": "A walnut keepsake box"
+    },
+    {
+      "url": "/made/",
+      "file": "made/index.html",
+      "type": "project-index",
+      "title": "Projects"
+    },
+    {
+      "url": "/made/kerfcalc/",
+      "file": "made/kerfcalc/index.html",
+      "type": "project",
+      "title": "Kerfcalc"
+    },
+    {
+      "url": "/made/kerfcalc/docs/",
+      "file": "made/kerfcalc/docs/index.html",
+      "type": "docs",
+      "title": "Documentation"
+    },
+    {
+      "url": "/made/kerfcalc/docs/getting-started/",
+      "file": "made/kerfcalc/docs/getting-started/index.html",
+      "type": "docs",
+      "title": "Getting Started"
+    },
+    {
+      "url": "/made/kerfcalc/docs/internals/",
+      "file": "made/kerfcalc/docs/internals/index.html",
+      "type": "docs",
+      "title": "Internals"
+    },
+    {
+      "url": "/made/kerfcalc/docs/usage/",
+      "file": "made/kerfcalc/docs/usage/index.html",
+      "type": "docs",
+      "title": "Usage"
+    },
+    {
+      "url": "/made/tenon-tumble/",
+      "file": "made/tenon-tumble/index.html",
+      "type": "project",
+      "title": "Tenon Tumble"
+    }
+  ],
+  "posts": [
+    {
+      "blog": "journal",
+      "slug": "first-dovetail",
+      "url": "/journal/first-dovetail/",
+      "file": "journal/first-dovetail/index.html",
+      "source": "content/journal/first-dovetail/index.md",
+      "title": "My first hand-cut dovetail",
+      "date": "2025-03-13T23:00:00.000Z",
+      "tags": [
+        "workshop/boxes/dovetails",
+        "projects/tenon-tumble"
+      ],
+      "draft": false,
+      "published": true,
+      "readingMinutes": 2,
+      "index": "summary",
+      "share": {
+        "url": "/journal/first-dovetail/share.txt",
+        "file": "journal/first-dovetail/share.txt"
+      },
+      "series": {
+        "slug": "boxes-by-hand",
+        "number": 1,
+        "count": 2
+      },
+      "tracks": [],
+      "maps": [
+        {
+          "tracks": [],
+          "photos": 1,
+          "markers": [
+            {
+              "latitude": 52.39,
+              "longitude": 9.73,
+              "precision": "coarse",
+              "photos": [
+                1
+              ]
+            }
+          ]
+        }
+      ],
+      "videos": [
+        {
+          "index": 0,
+          "id": "sixth",
+          "provider": "youtube",
+          "src": "https://youtu.be/Dovetail-01",
+          "title": "Cutting the sixth dovetail",
+          "start": null,
+          "end": null,
+          "load": "click",
+          "preview": "/img/5aa02ae53d8d06e4/dry-fit-1200.webp",
+          "file": null,
+          "chapters": [
+            0,
+            100,
+            195,
+            302
+          ]
+        }
+      ]
+    },
+    {
+      "blog": "journal",
+      "slug": "mountain-weekend",
+      "url": "/journal/mountain-weekend/",
+      "file": "journal/mountain-weekend/index.html",
+      "source": "content/journal/mountain-weekend.md",
+      "title": "A long weekend in the hills",
+      "date": "2025-02-19T23:00:00.000Z",
+      "tags": [
+        "trips/mountains"
+      ],
+      "draft": false,
+      "published": true,
+      "readingMinutes": 1,
+      "index": "summary",
+      "share": {
+        "url": "/journal/mountain-weekend/share.txt",
+        "file": "journal/mountain-weekend/share.txt"
+      },
+      "series": null,
+      "tracks": [],
+      "maps": [
+        {
+          "tracks": [],
+          "photos": 1,
+          "markers": [
+            {
+              "latitude": 47.01230555555556,
+              "longitude": 11.04561111111111,
+              "precision": "exact",
+              "photos": [
+                0
+              ]
+            }
+          ]
+        }
+      ],
+      "videos": []
+    },
+    {
+      "blog": "journal",
+      "slug": "photo-notes",
+      "url": "/journal/photo-notes/",
+      "file": "journal/photo-notes/index.html",
+      "source": "content/journal/photo-notes/index.md",
+      "title": "Three photos from the bench and the hills",
+      "date": "2025-01-11T23:00:00.000Z",
+      "tags": [
+        "workshop",
+        "projects/kerfcalc",
+        "projects/tenon-tumble"
+      ],
+      "draft": false,
+      "published": true,
+      "readingMinutes": 1,
+      "index": "summary",
+      "share": {
+        "url": "/journal/photo-notes/share.txt",
+        "file": "journal/photo-notes/share.txt"
+      },
+      "series": null,
+      "tracks": [],
+      "maps": [],
+      "videos": []
+    },
+    {
+      "blog": "journal",
+      "slug": "ridge-walk",
+      "url": "/journal/ridge-walk/",
+      "file": "journal/ridge-walk/index.html",
+      "source": "content/journal/ridge-walk/index.md",
+      "title": "A short loop along the ridge",
+      "date": "2025-03-01T23:00:00.000Z",
+      "tags": [
+        "trips/mountains"
+      ],
+      "draft": false,
+      "published": true,
+      "readingMinutes": 1,
+      "index": "summary",
+      "share": {
+        "url": "/journal/ridge-walk/share.txt",
+        "file": "journal/ridge-walk/share.txt"
+      },
+      "series": null,
+      "tracks": [
+        {
+          "title": "Ridge loop",
+          "source": "content/journal/ridge-walk/ridge-loop.gpx",
+          "gpx": "/journal/ridge-walk/ridge-loop.gpx",
+          "geojson": "/journal/ridge-walk/ridge-loop.geojson",
+          "distanceMeters": 5749,
+          "elevationGainMeters": 419,
+          "highest": {
+            "elevationMeters": 1770,
+            "latitude": 47.01123,
+            "longitude": 11.05434
+          },
+          "points": 91,
+          "simplifiedPoints": 28,
+          "bounds": [
+            11.0294,
+            47.00241,
+            11.0544,
+            47.01859
+          ]
+        }
+      ],
+      "maps": [
+        {
+          "tracks": [
+            "/journal/ridge-walk/ridge-loop.gpx"
+          ],
+          "photos": 1,
+          "markers": [
+            {
+              "latitude": 47.01230555555556,
+              "longitude": 11.04561111111111,
+              "precision": "exact",
+              "photos": [
+                0
+              ]
+            }
+          ]
+        }
+      ],
+      "videos": []
+    },
+    {
+      "blog": "journal",
+      "slug": "stanok-dlya-rubanka",
+      "url": "/journal/stanok-dlya-rubanka/",
+      "file": "journal/stanok-dlya-rubanka/index.html",
+      "source": "content/journal/stanok-dlya-rubanka.md",
+      "title": "Заметки о рубанке",
+      "date": "2025-01-04T23:00:00.000Z",
+      "tags": [],
+      "draft": false,
+      "published": true,
+      "readingMinutes": 1,
+      "index": "summary",
+      "share": {
+        "url": "/journal/stanok-dlya-rubanka/share.txt",
+        "file": "journal/stanok-dlya-rubanka/share.txt"
+      },
+      "series": null,
+      "tracks": [],
+      "maps": [],
+      "videos": []
+    },
+    {
+      "blog": "journal",
+      "slug": "walnut-box",
+      "url": "/journal/walnut-box/",
+      "file": "journal/walnut-box/index.html",
+      "source": "content/journal/walnut-box.md",
+      "title": "A walnut keepsake box",
+      "date": "2025-04-09T22:00:00.000Z",
+      "tags": [
+        "workshop/boxes",
+        "projects/kerfcalc"
+      ],
+      "draft": false,
+      "published": true,
+      "readingMinutes": 1,
+      "index": "summary",
+      "share": {
+        "url": "/journal/walnut-box/share.txt",
+        "file": "journal/walnut-box/share.txt"
+      },
+      "series": {
+        "slug": "boxes-by-hand",
+        "number": 2,
+        "count": 2
+      },
+      "tracks": [],
+      "maps": [],
+      "videos": []
+    }
+  ],
+  "tags": [
+    {
+      "blog": "journal",
+      "path": "projects",
+      "url": "/journal/tags/projects/",
+      "file": "journal/tags/projects/index.html",
+      "name": "Projects",
+      "count": 3,
+      "posts": [
+        "/journal/walnut-box/",
+        "/journal/first-dovetail/",
+        "/journal/photo-notes/"
+      ]
+    },
+    {
+      "blog": "journal",
+      "path": "projects/kerfcalc",
+      "url": "/journal/tags/projects/kerfcalc/",
+      "file": "journal/tags/projects/kerfcalc/index.html",
+      "name": "Kerfcalc",
+      "count": 2,
+      "posts": [
+        "/journal/walnut-box/",
+        "/journal/photo-notes/"
+      ]
+    },
+    {
+      "blog": "journal",
+      "path": "projects/tenon-tumble",
+      "url": "/journal/tags/projects/tenon-tumble/",
+      "file": "journal/tags/projects/tenon-tumble/index.html",
+      "name": "Tenon Tumble",
+      "count": 2,
+      "posts": [
+        "/journal/first-dovetail/",
+        "/journal/photo-notes/"
+      ]
+    },
+    {
+      "blog": "journal",
+      "path": "trips",
+      "url": "/journal/tags/trips/",
+      "file": "journal/tags/trips/index.html",
+      "name": "trips",
+      "count": 2,
+      "posts": [
+        "/journal/ridge-walk/",
+        "/journal/mountain-weekend/"
+      ]
+    },
+    {
+      "blog": "journal",
+      "path": "trips/mountains",
+      "url": "/journal/tags/trips/mountains/",
+      "file": "journal/tags/trips/mountains/index.html",
+      "name": "Mountains",
+      "count": 2,
+      "posts": [
+        "/journal/ridge-walk/",
+        "/journal/mountain-weekend/"
+      ]
+    },
+    {
+      "blog": "journal",
+      "path": "workshop",
+      "url": "/journal/tags/workshop/",
+      "file": "journal/tags/workshop/index.html",
+      "name": "Workshop",
+      "count": 3,
+      "posts": [
+        "/journal/walnut-box/",
+        "/journal/first-dovetail/",
+        "/journal/photo-notes/"
+      ]
+    },
+    {
+      "blog": "journal",
+      "path": "workshop/boxes",
+      "url": "/journal/tags/workshop/boxes/",
+      "file": "journal/tags/workshop/boxes/index.html",
+      "name": "Boxes",
+      "count": 2,
+      "posts": [
+        "/journal/walnut-box/",
+        "/journal/first-dovetail/"
+      ]
+    },
+    {
+      "blog": "journal",
+      "path": "workshop/boxes/dovetails",
+      "url": "/journal/tags/workshop/boxes/dovetails/",
+      "file": "journal/tags/workshop/boxes/dovetails/index.html",
+      "name": "dovetails",
+      "count": 1,
+      "posts": [
+        "/journal/first-dovetail/"
+      ]
+    }
+  ],
+  "series": [
+    {
+      "blog": "journal",
+      "slug": "boxes-by-hand",
+      "url": "/journal/series/boxes-by-hand/",
+      "file": "journal/series/boxes-by-hand/index.html",
+      "name": "Boxes by hand",
+      "count": 2,
+      "posts": [
+        "/journal/first-dovetail/",
+        "/journal/walnut-box/"
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "slug": "tenon-tumble",
+      "url": "/made/tenon-tumble/",
+      "file": "made/tenon-tumble/index.html",
+      "source": "content/projects/tenon-tumble/project.yaml",
+      "name": "Tenon Tumble",
+      "pitch": "A relaxed puzzle game about fitting wooden joints together before the glue dries.",
+      "kind": "game",
+      "status": "in-development",
+      "featured": true,
+      "order": 1,
+      "tag": "projects/tenon-tumble",
+      "posts": [
+        "/journal/first-dovetail/",
+        "/journal/photo-notes/"
+      ],
+      "feed": "/made/tenon-tumble/feed.xml",
+      "card": "content/projects/tenon-tumble/card.jpg",
+      "files": [],
+      "docs": null,
+      "downloads": [
+        {
+          "field": "logos",
+          "source": "content/projects/tenon-tumble/press-kit/logo.png",
+          "sha256": "ac8621e3f6e5013ce6146966906da18de8f055d375d2d1a62d5f3a6ad4165aaa",
+          "url": "/made/tenon-tumble/press-kit/tenon-tumble-logo-01.png",
+          "file": "made/tenon-tumble/press-kit/tenon-tumble-logo-01.png",
+          "fileName": "tenon-tumble-logo-01.png",
+          "type": "image/png",
+          "width": 512,
+          "height": 512,
+          "frames": 1,
+          "durationMs": 0,
+          "bytes": 9144,
+          "policy": {
+            "location": {
+              "value": "strip",
+              "source": {
+                "level": "site",
+                "origin": null
+              }
+            },
+            "camera": {
+              "value": "strip",
+              "source": {
+                "level": "site",
+                "origin": null
+              }
+            }
+          },
+          "gps": null,
+          "camera": null
+        },
+        {
+          "field": "logos",
+          "source": "content/projects/tenon-tumble/press-kit/logo.svg",
+          "sha256": "96e57ed53cb06560caff51b0092c85a0bd3dbea46f226ffd1ddb52b3cd59887d",
+          "url": "/made/tenon-tumble/press-kit/tenon-tumble-logo-02.svg",
+          "file": "made/tenon-tumble/press-kit/tenon-tumble-logo-02.svg",
+          "fileName": "tenon-tumble-logo-02.svg",
+          "type": "image/svg+xml",
+          "width": 512,
+          "height": 512,
+          "frames": 1,
+          "durationMs": 0,
+          "bytes": 699,
+          "policy": null,
+          "gps": null,
+          "camera": null
+        },
+        {
+          "field": "screenshots",
+          "source": "content/projects/tenon-tumble/screenshot-1.jpg",
+          "sha256": "6794352a4a86f378ed4c1a9f899f90b8ec42414c0b82e85e51bd8f83965aa8bf",
+          "url": "/made/tenon-tumble/press-kit/tenon-tumble-screenshot-01.jpg",
+          "file": "made/tenon-tumble/press-kit/tenon-tumble-screenshot-01.jpg",
+          "fileName": "tenon-tumble-screenshot-01.jpg",
+          "type": "image/jpeg",
+          "width": 1280,
+          "height": 720,
+          "frames": 1,
+          "durationMs": 0,
+          "bytes": 75652,
+          "policy": {
+            "location": {
+              "value": "strip",
+              "source": {
+                "level": "site",
+                "origin": null
+              }
+            },
+            "camera": {
+              "value": "strip",
+              "source": {
+                "level": "site",
+                "origin": null
+              }
+            }
+          },
+          "gps": null,
+          "camera": null
+        },
+        {
+          "field": "screenshots",
+          "source": "content/projects/tenon-tumble/screenshot-2.jpg",
+          "sha256": "d90a89dd7f46fd0abefbd7430c307282c9d4115e5195c0b3ab453698e13e13cf",
+          "url": "/made/tenon-tumble/press-kit/tenon-tumble-screenshot-02.jpg",
+          "file": "made/tenon-tumble/press-kit/tenon-tumble-screenshot-02.jpg",
+          "fileName": "tenon-tumble-screenshot-02.jpg",
+          "type": "image/jpeg",
+          "width": 1280,
+          "height": 720,
+          "frames": 1,
+          "durationMs": 0,
+          "bytes": 77524,
+          "policy": {
+            "location": {
+              "value": "strip",
+              "source": {
+                "level": "site",
+                "origin": null
+              }
+            },
+            "camera": {
+              "value": "strip",
+              "source": {
+                "level": "site",
+                "origin": null
+              }
+            }
+          },
+          "gps": null,
+          "camera": null
+        },
+        {
+          "field": "screenshots",
+          "source": "content/projects/tenon-tumble/press-kit/on-the-bench.jpg",
+          "sha256": "54efbb7962222c53b7130fa36ed947d6abe94e596a45e465b29362953a4e4241",
+          "url": "/made/tenon-tumble/press-kit/tenon-tumble-screenshot-03.jpg",
+          "file": "made/tenon-tumble/press-kit/tenon-tumble-screenshot-03.jpg",
+          "fileName": "tenon-tumble-screenshot-03.jpg",
+          "type": "image/jpeg",
+          "width": 1200,
+          "height": 800,
+          "frames": 1,
+          "durationMs": 0,
+          "bytes": 93648,
+          "policy": {
+            "location": {
+              "value": "strip",
+              "source": {
+                "level": "site",
+                "origin": null
+              }
+            },
+            "camera": {
+              "value": "strip",
+              "source": {
+                "level": "site",
+                "origin": null
+              }
+            }
+          },
+          "gps": null,
+          "camera": null
+        }
+      ]
+    },
+    {
+      "slug": "kerfcalc",
+      "url": "/made/kerfcalc/",
+      "file": "made/kerfcalc/index.html",
+      "source": "content/projects/kerfcalc/project.yaml",
+      "name": "Kerfcalc",
+      "pitch": "A small command-line calculator for saw kerf, joint spacing and board waste.",
+      "kind": "tool",
+      "status": "released",
+      "featured": true,
+      "order": 2,
+      "tag": "projects/kerfcalc",
+      "posts": [
+        "/journal/walnut-box/",
+        "/journal/photo-notes/"
+      ],
+      "feed": "/made/kerfcalc/feed.xml",
+      "card": "content/projects/kerfcalc/card.jpg",
+      "files": [],
+      "docs": {
+        "source": {
+          "type": "path",
+          "path": "sample-tool",
+          "sha": "1cda2644234189b782befceaaea4125eaa3ef888",
+          "dirty": false
+        },
+        "github": "tove-marlowe/kerfcalc",
+        "guides": [
+          {
+            "dir": "docs",
+            "order": [
+              "getting-started.md",
+              "usage.md"
+            ],
+            "include": [
+              "**/*.md"
+            ],
+            "exclude": []
+          }
+        ],
+        "landing": null,
+        "pages": [
+          {
+            "url": "/made/kerfcalc/docs/",
+            "file": "made/kerfcalc/docs/index.html",
+            "source": null,
+            "title": "Documentation"
+          },
+          {
+            "url": "/made/kerfcalc/docs/getting-started/",
+            "file": "made/kerfcalc/docs/getting-started/index.html",
+            "source": "docs/getting-started.md",
+            "title": "Getting Started"
+          },
+          {
+            "url": "/made/kerfcalc/docs/usage/",
+            "file": "made/kerfcalc/docs/usage/index.html",
+            "source": "docs/usage.md",
+            "title": "Usage"
+          },
+          {
+            "url": "/made/kerfcalc/docs/internals/",
+            "file": "made/kerfcalc/docs/internals/index.html",
+            "source": "docs/internals.md",
+            "title": "Internals"
+          }
+        ],
+        "reference": {
+          "url": "/made/kerfcalc/docs/reference/",
+          "file": "made/kerfcalc/docs/reference/index.html",
+          "format": "json",
+          "title": "Kerfcalc reference",
+          "files": 1,
+          "items": 3,
+          "undocumented": [
+            "Kerf.spacing"
+          ],
+          "cached": true
+        }
+      },
+      "downloads": []
+    }
+  ],
+  "cv": {
+    "url": "/cv/",
+    "file": "cv/index.html",
+    "source": "content/cv.yaml",
+    "downloads": [
+      {
+        "format": "docx",
+        "url": "/cv/tove-marlowe-cv.docx",
+        "file": "cv/tove-marlowe-cv.docx"
+      }
+    ]
+  },
+  "redirects": [
+    {
+      "from": "/journal/dovetail-diary/",
+      "to": "/journal/first-dovetail/",
+      "status": 301
+    }
+  ],
+  "feeds": [
+    {
+      "type": "blog",
+      "blog": "journal",
+      "url": "/journal/feed.xml",
+      "selfUrl": "https://tove-marlowe.example/journal/feed.xml",
+      "file": "journal/feed.xml",
+      "page": "/journal/",
+      "title": "Workshop journal | Tove Marlowe",
+      "entries": 6,
+      "tag": null,
+      "series": null,
+      "project": null
+    },
+    {
+      "type": "series",
+      "blog": "journal",
+      "url": "/journal/series/boxes-by-hand/feed.xml",
+      "selfUrl": "https://tove-marlowe.example/journal/series/boxes-by-hand/feed.xml",
+      "file": "journal/series/boxes-by-hand/feed.xml",
+      "page": "/journal/series/boxes-by-hand/",
+      "title": "Boxes by hand | Workshop journal | Tove Marlowe",
+      "entries": 2,
+      "tag": null,
+      "series": "boxes-by-hand",
+      "project": null
+    },
+    {
+      "type": "tag",
+      "blog": "journal",
+      "url": "/journal/tags/projects/feed.xml",
+      "selfUrl": "https://tove-marlowe.example/journal/tags/projects/feed.xml",
+      "file": "journal/tags/projects/feed.xml",
+      "page": "/journal/tags/projects/",
+      "title": "Projects | Workshop journal | Tove Marlowe",
+      "entries": 3,
+      "tag": "projects",
+      "series": null,
+      "project": null
+    },
+    {
+      "type": "tag",
+      "blog": "journal",
+      "url": "/journal/tags/projects/kerfcalc/feed.xml",
+      "selfUrl": "https://tove-marlowe.example/journal/tags/projects/kerfcalc/feed.xml",
+      "file": "journal/tags/projects/kerfcalc/feed.xml",
+      "page": "/journal/tags/projects/kerfcalc/",
+      "title": "Kerfcalc | Workshop journal | Tove Marlowe",
+      "entries": 2,
+      "tag": "projects/kerfcalc",
+      "series": null,
+      "project": null
+    },
+    {
+      "type": "tag",
+      "blog": "journal",
+      "url": "/journal/tags/projects/tenon-tumble/feed.xml",
+      "selfUrl": "https://tove-marlowe.example/journal/tags/projects/tenon-tumble/feed.xml",
+      "file": "journal/tags/projects/tenon-tumble/feed.xml",
+      "page": "/journal/tags/projects/tenon-tumble/",
+      "title": "Tenon Tumble | Workshop journal | Tove Marlowe",
+      "entries": 2,
+      "tag": "projects/tenon-tumble",
+      "series": null,
+      "project": null
+    },
+    {
+      "type": "tag",
+      "blog": "journal",
+      "url": "/journal/tags/trips/feed.xml",
+      "selfUrl": "https://tove-marlowe.example/journal/tags/trips/feed.xml",
+      "file": "journal/tags/trips/feed.xml",
+      "page": "/journal/tags/trips/",
+      "title": "trips | Workshop journal | Tove Marlowe",
+      "entries": 2,
+      "tag": "trips",
+      "series": null,
+      "project": null
+    },
+    {
+      "type": "tag",
+      "blog": "journal",
+      "url": "/journal/tags/trips/mountains/feed.xml",
+      "selfUrl": "https://tove-marlowe.example/journal/tags/trips/mountains/feed.xml",
+      "file": "journal/tags/trips/mountains/feed.xml",
+      "page": "/journal/tags/trips/mountains/",
+      "title": "Mountains | Workshop journal | Tove Marlowe",
+      "entries": 2,
+      "tag": "trips/mountains",
+      "series": null,
+      "project": null
+    },
+    {
+      "type": "tag",
+      "blog": "journal",
+      "url": "/journal/tags/workshop/boxes/dovetails/feed.xml",
+      "selfUrl": "https://tove-marlowe.example/journal/tags/workshop/boxes/dovetails/feed.xml",
+      "file": "journal/tags/workshop/boxes/dovetails/feed.xml",
+      "page": "/journal/tags/workshop/boxes/dovetails/",
+      "title": "dovetails | Workshop journal | Tove Marlowe",
+      "entries": 1,
+      "tag": "workshop/boxes/dovetails",
+      "series": null,
+      "project": null
+    },
+    {
+      "type": "tag",
+      "blog": "journal",
+      "url": "/journal/tags/workshop/boxes/feed.xml",
+      "selfUrl": "https://tove-marlowe.example/journal/tags/workshop/boxes/feed.xml",
+      "file": "journal/tags/workshop/boxes/feed.xml",
+      "page": "/journal/tags/workshop/boxes/",
+      "title": "Boxes | Workshop journal | Tove Marlowe",
+      "entries": 2,
+      "tag": "workshop/boxes",
+      "series": null,
+      "project": null
+    },
+    {
+      "type": "tag",
+      "blog": "journal",
+      "url": "/journal/tags/workshop/feed.xml",
+      "selfUrl": "https://tove-marlowe.example/journal/tags/workshop/feed.xml",
+      "file": "journal/tags/workshop/feed.xml",
+      "page": "/journal/tags/workshop/",
+      "title": "Workshop | Workshop journal | Tove Marlowe",
+      "entries": 3,
+      "tag": "workshop",
+      "series": null,
+      "project": null
+    },
+    {
+      "type": "project",
+      "blog": null,
+      "url": "/made/kerfcalc/feed.xml",
+      "selfUrl": "https://tove-marlowe.example/made/kerfcalc/feed.xml",
+      "file": "made/kerfcalc/feed.xml",
+      "page": "/made/kerfcalc/",
+      "title": "Kerfcalc | Tove Marlowe",
+      "entries": 2,
+      "tag": null,
+      "series": null,
+      "project": "kerfcalc"
+    },
+    {
+      "type": "project",
+      "blog": null,
+      "url": "/made/tenon-tumble/feed.xml",
+      "selfUrl": "https://tove-marlowe.example/made/tenon-tumble/feed.xml",
+      "file": "made/tenon-tumble/feed.xml",
+      "page": "/made/tenon-tumble/",
+      "title": "Tenon Tumble | Tove Marlowe",
+      "entries": 2,
+      "tag": null,
+      "series": null,
+      "project": "tenon-tumble"
+    }
+  ],
+  "sitemap": [
+    "/",
+    "/cv/",
+    "/journal/",
+    "/journal/first-dovetail/",
+    "/journal/mountain-weekend/",
+    "/journal/photo-notes/",
+    "/journal/ridge-walk/",
+    "/journal/series/boxes-by-hand/",
+    "/journal/stanok-dlya-rubanka/",
+    "/journal/tags/",
+    "/journal/tags/projects/",
+    "/journal/tags/projects/kerfcalc/",
+    "/journal/tags/projects/tenon-tumble/",
+    "/journal/tags/trips/",
+    "/journal/tags/trips/mountains/",
+    "/journal/tags/workshop/",
+    "/journal/tags/workshop/boxes/",
+    "/journal/tags/workshop/boxes/dovetails/",
+    "/journal/walnut-box/",
+    "/made/",
+    "/made/kerfcalc/",
+    "/made/kerfcalc/docs/",
+    "/made/kerfcalc/docs/getting-started/",
+    "/made/kerfcalc/docs/internals/",
+    "/made/kerfcalc/docs/usage/",
+    "/made/tenon-tumble/"
+  ],
+  "videos": [
+    {
+      "page": "/journal/first-dovetail/",
+      "index": 0,
+      "id": "sixth",
+      "provider": "youtube",
+      "src": "https://youtu.be/Dovetail-01",
+      "title": "Cutting the sixth dovetail",
+      "start": null,
+      "end": null,
+      "load": "click",
+      "preview": "/img/5aa02ae53d8d06e4/dry-fit-1200.webp",
+      "file": null,
+      "chapters": [
+        0,
+        100,
+        195,
+        302
+      ]
+    }
+  ],
+  "videoFiles": [],
+  "images": [
+    {
+      "source": "content/journal/first-dovetail/dovetail-joint.jpg",
+      "post": "/journal/first-dovetail/",
+      "use": "body",
+      "sha256": "cf61c29a25a21ffc8d2488df3a93220efdb2d73bfbb147bb638d0a8ffb38019b",
+      "width": 1200,
+      "height": 800,
+      "frames": 1,
+      "durationMs": 0,
+      "policy": {
+        "location": {
+          "value": "coarse",
+          "source": {
+            "level": "post",
+            "origin": "content/journal/first-dovetail/index.md"
+          }
+        },
+        "camera": {
+          "value": "strip",
+          "source": {
+            "level": "site",
+            "origin": null
+          }
+        }
+      },
+      "gps": {
+        "latitude": 52.39,
+        "longitude": 9.73,
+        "precision": "coarse"
+      },
+      "camera": null,
+      "outputs": [
+        {
+          "role": "variant",
+          "url": "/img/82528cbc4404a3ee/dovetail-joint-480.webp",
+          "file": "img/82528cbc4404a3ee/dovetail-joint-480.webp",
+          "type": "image/webp",
+          "width": 480,
+          "height": 320
+        },
+        {
+          "role": "variant",
+          "url": "/img/82528cbc4404a3ee/dovetail-joint-800.webp",
+          "file": "img/82528cbc4404a3ee/dovetail-joint-800.webp",
+          "type": "image/webp",
+          "width": 800,
+          "height": 533
+        },
+        {
+          "role": "variant",
+          "url": "/img/82528cbc4404a3ee/dovetail-joint-1200.webp",
+          "file": "img/82528cbc4404a3ee/dovetail-joint-1200.webp",
+          "type": "image/webp",
+          "width": 1200,
+          "height": 800
+        },
+        {
+          "role": "viewer",
+          "url": "/img/82528cbc4404a3ee/dovetail-joint-full.jpg",
+          "file": "img/82528cbc4404a3ee/dovetail-joint-full.jpg",
+          "type": "image/jpeg",
+          "width": 1200,
+          "height": 800
+        }
+      ]
+    },
+    {
+      "source": "content/journal/first-dovetail/dry-fit.jpg",
+      "post": "/journal/first-dovetail/",
+      "use": "body",
+      "sha256": "7d664089795ff229826510604597ffcd376d677d4620f7939abfa2399698e91f",
+      "width": 1280,
+      "height": 720,
+      "frames": 1,
+      "durationMs": 0,
+      "policy": {
+        "location": {
+          "value": "coarse",
+          "source": {
+            "level": "post",
+            "origin": "content/journal/first-dovetail/index.md"
+          }
+        },
+        "camera": {
+          "value": "strip",
+          "source": {
+            "level": "site",
+            "origin": null
+          }
+        }
+      },
+      "gps": null,
+      "camera": null,
+      "outputs": [
+        {
+          "role": "variant",
+          "url": "/img/5aa02ae53d8d06e4/dry-fit-480.webp",
+          "file": "img/5aa02ae53d8d06e4/dry-fit-480.webp",
+          "type": "image/webp",
+          "width": 480,
+          "height": 270
+        },
+        {
+          "role": "variant",
+          "url": "/img/5aa02ae53d8d06e4/dry-fit-800.webp",
+          "file": "img/5aa02ae53d8d06e4/dry-fit-800.webp",
+          "type": "image/webp",
+          "width": 800,
+          "height": 450
+        },
+        {
+          "role": "variant",
+          "url": "/img/5aa02ae53d8d06e4/dry-fit-1200.webp",
+          "file": "img/5aa02ae53d8d06e4/dry-fit-1200.webp",
+          "type": "image/webp",
+          "width": 1200,
+          "height": 675
+        },
+        {
+          "role": "variant",
+          "url": "/img/5aa02ae53d8d06e4/dry-fit-1280.webp",
+          "file": "img/5aa02ae53d8d06e4/dry-fit-1280.webp",
+          "type": "image/webp",
+          "width": 1280,
+          "height": 720
+        },
+        {
+          "role": "viewer",
+          "url": "/img/5aa02ae53d8d06e4/dry-fit-full.jpg",
+          "file": "img/5aa02ae53d8d06e4/dry-fit-full.jpg",
+          "type": "image/jpeg",
+          "width": 1280,
+          "height": 720
+        }
+      ]
+    },
+    {
+      "source": "content/journal/first-dovetail/marking-gauge.jpg",
+      "post": "/journal/first-dovetail/",
+      "use": "body",
+      "sha256": "d93a79e9028125188a4bcc7fe6d27bbb7b858f5802f8b731398cc6b805243c10",
+      "width": 1200,
+      "height": 800,
+      "frames": 1,
+      "durationMs": 0,
+      "policy": {
+        "location": {
+          "value": "coarse",
+          "source": {
+            "level": "post",
+            "origin": "content/journal/first-dovetail/index.md"
+          }
+        },
+        "camera": {
+          "value": "strip",
+          "source": {
+            "level": "site",
+            "origin": null
+          }
+        }
+      },
+      "gps": null,
+      "camera": null,
+      "outputs": [
+        {
+          "role": "variant",
+          "url": "/img/9d92cc8b6e28f361/marking-gauge-480.webp",
+          "file": "img/9d92cc8b6e28f361/marking-gauge-480.webp",
+          "type": "image/webp",
+          "width": 480,
+          "height": 320
+        },
+        {
+          "role": "variant",
+          "url": "/img/9d92cc8b6e28f361/marking-gauge-800.webp",
+          "file": "img/9d92cc8b6e28f361/marking-gauge-800.webp",
+          "type": "image/webp",
+          "width": 800,
+          "height": 533
+        },
+        {
+          "role": "variant",
+          "url": "/img/9d92cc8b6e28f361/marking-gauge-1200.webp",
+          "file": "img/9d92cc8b6e28f361/marking-gauge-1200.webp",
+          "type": "image/webp",
+          "width": 1200,
+          "height": 800
+        },
+        {
+          "role": "viewer",
+          "url": "/img/9d92cc8b6e28f361/marking-gauge-full.jpg",
+          "file": "img/9d92cc8b6e28f361/marking-gauge-full.jpg",
+          "type": "image/jpeg",
+          "width": 1200,
+          "height": 800
+        }
+      ]
+    },
+    {
+      "source": "content/journal/photos/ridge.jpg",
+      "post": "/journal/mountain-weekend/",
+      "use": "body",
+      "sha256": "3deda723f66f85e3aea362ab003915965a93451ba5682d5910a67812b7524fc4",
+      "width": 800,
+      "height": 1200,
+      "frames": 1,
+      "durationMs": 0,
+      "policy": {
+        "location": {
+          "value": "keep",
+          "source": {
+            "level": "tag",
+            "origin": "trips/mountains"
+          }
+        },
+        "camera": {
+          "value": "keep",
+          "source": {
+            "level": "tag",
+            "origin": "trips/mountains"
+          }
+        }
+      },
+      "gps": {
+        "latitude": 47.01230555555556,
+        "longitude": 11.04561111111111,
+        "precision": "exact"
+      },
+      "camera": {
+        "make": "Examplecam",
+        "model": "Made-up 1"
+      },
+      "outputs": [
+        {
+          "role": "variant",
+          "url": "/img/534ba87126ea017d/ridge-480.webp",
+          "file": "img/534ba87126ea017d/ridge-480.webp",
+          "type": "image/webp",
+          "width": 480,
+          "height": 720
+        },
+        {
+          "role": "variant",
+          "url": "/img/534ba87126ea017d/ridge-800.webp",
+          "file": "img/534ba87126ea017d/ridge-800.webp",
+          "type": "image/webp",
+          "width": 800,
+          "height": 1200
+        },
+        {
+          "role": "viewer",
+          "url": "/img/534ba87126ea017d/ridge-full.jpg",
+          "file": "img/534ba87126ea017d/ridge-full.jpg",
+          "type": "image/jpeg",
+          "width": 800,
+          "height": 1200
+        }
+      ]
+    },
+    {
+      "source": "content/journal/first-dovetail/dovetail-joint.jpg",
+      "post": "/journal/photo-notes/",
+      "use": "body",
+      "sha256": "cf61c29a25a21ffc8d2488df3a93220efdb2d73bfbb147bb638d0a8ffb38019b",
+      "width": 1200,
+      "height": 800,
+      "frames": 1,
+      "durationMs": 0,
+      "policy": {
+        "location": {
+          "value": "strip",
+          "source": {
+            "level": "site",
+            "origin": null
+          }
+        },
+        "camera": {
+          "value": "strip",
+          "source": {
+            "level": "site",
+            "origin": null
+          }
+        }
+      },
+      "gps": null,
+      "camera": null,
+      "outputs": [
+        {
+          "role": "variant",
+          "url": "/img/c8c27d168c850784/dovetail-joint-480.webp",
+          "file": "img/c8c27d168c850784/dovetail-joint-480.webp",
+          "type": "image/webp",
+          "width": 480,
+          "height": 320
+        },
+        {
+          "role": "variant",
+          "url": "/img/c8c27d168c850784/dovetail-joint-800.webp",
+          "file": "img/c8c27d168c850784/dovetail-joint-800.webp",
+          "type": "image/webp",
+          "width": 800,
+          "height": 533
+        },
+        {
+          "role": "variant",
+          "url": "/img/c8c27d168c850784/dovetail-joint-1200.webp",
+          "file": "img/c8c27d168c850784/dovetail-joint-1200.webp",
+          "type": "image/webp",
+          "width": 1200,
+          "height": 800
+        },
+        {
+          "role": "viewer",
+          "url": "/img/c8c27d168c850784/dovetail-joint-full.jpg",
+          "file": "img/c8c27d168c850784/dovetail-joint-full.jpg",
+          "type": "image/jpeg",
+          "width": 1200,
+          "height": 800
+        }
+      ]
+    },
+    {
+      "source": "content/journal/first-dovetail/marking-gauge.jpg",
+      "post": "/journal/photo-notes/",
+      "use": "body",
+      "sha256": "d93a79e9028125188a4bcc7fe6d27bbb7b858f5802f8b731398cc6b805243c10",
+      "width": 1200,
+      "height": 800,
+      "frames": 1,
+      "durationMs": 0,
+      "policy": {
+        "location": {
+          "value": "strip",
+          "source": {
+            "level": "site",
+            "origin": null
+          }
+        },
+        "camera": {
+          "value": "strip",
+          "source": {
+            "level": "site",
+            "origin": null
+          }
+        }
+      },
+      "gps": null,
+      "camera": null,
+      "outputs": [
+        {
+          "role": "variant",
+          "url": "/img/c4353fb461ae9699/marking-gauge-480.webp",
+          "file": "img/c4353fb461ae9699/marking-gauge-480.webp",
+          "type": "image/webp",
+          "width": 480,
+          "height": 320
+        },
+        {
+          "role": "variant",
+          "url": "/img/c4353fb461ae9699/marking-gauge-800.webp",
+          "file": "img/c4353fb461ae9699/marking-gauge-800.webp",
+          "type": "image/webp",
+          "width": 800,
+          "height": 533
+        },
+        {
+          "role": "variant",
+          "url": "/img/c4353fb461ae9699/marking-gauge-1200.webp",
+          "file": "img/c4353fb461ae9699/marking-gauge-1200.webp",
+          "type": "image/webp",
+          "width": 1200,
+          "height": 800
+        },
+        {
+          "role": "viewer",
+          "url": "/img/c4353fb461ae9699/marking-gauge-full.jpg",
+          "file": "img/c4353fb461ae9699/marking-gauge-full.jpg",
+          "type": "image/jpeg",
+          "width": 1200,
+          "height": 800
+        }
+      ]
+    },
+    {
+      "source": "content/journal/photos/ridge.jpg",
+      "post": "/journal/photo-notes/",
+      "use": "body",
+      "sha256": "3deda723f66f85e3aea362ab003915965a93451ba5682d5910a67812b7524fc4",
+      "width": 800,
+      "height": 1200,
+      "frames": 1,
+      "durationMs": 0,
+      "policy": {
+        "location": {
+          "value": "strip",
+          "source": {
+            "level": "site",
+            "origin": null
+          }
+        },
+        "camera": {
+          "value": "strip",
+          "source": {
+            "level": "site",
+            "origin": null
+          }
+        }
+      },
+      "gps": null,
+      "camera": null,
+      "outputs": [
+        {
+          "role": "variant",
+          "url": "/img/4b6613ad52051197/ridge-480.webp",
+          "file": "img/4b6613ad52051197/ridge-480.webp",
+          "type": "image/webp",
+          "width": 480,
+          "height": 720
+        },
+        {
+          "role": "variant",
+          "url": "/img/4b6613ad52051197/ridge-800.webp",
+          "file": "img/4b6613ad52051197/ridge-800.webp",
+          "type": "image/webp",
+          "width": 800,
+          "height": 1200
+        },
+        {
+          "role": "viewer",
+          "url": "/img/4b6613ad52051197/ridge-full.jpg",
+          "file": "img/4b6613ad52051197/ridge-full.jpg",
+          "type": "image/jpeg",
+          "width": 800,
+          "height": 1200
+        }
+      ]
+    },
+    {
+      "source": "content/journal/photos/ridge.jpg",
+      "post": "/journal/ridge-walk/",
+      "use": "body",
+      "sha256": "3deda723f66f85e3aea362ab003915965a93451ba5682d5910a67812b7524fc4",
+      "width": 800,
+      "height": 1200,
+      "frames": 1,
+      "durationMs": 0,
+      "policy": {
+        "location": {
+          "value": "keep",
+          "source": {
+            "level": "tag",
+            "origin": "trips/mountains"
+          }
+        },
+        "camera": {
+          "value": "keep",
+          "source": {
+            "level": "tag",
+            "origin": "trips/mountains"
+          }
+        }
+      },
+      "gps": {
+        "latitude": 47.01230555555556,
+        "longitude": 11.04561111111111,
+        "precision": "exact"
+      },
+      "camera": {
+        "make": "Examplecam",
+        "model": "Made-up 1"
+      },
+      "outputs": [
+        {
+          "role": "variant",
+          "url": "/img/534ba87126ea017d/ridge-480.webp",
+          "file": "img/534ba87126ea017d/ridge-480.webp",
+          "type": "image/webp",
+          "width": 480,
+          "height": 720
+        },
+        {
+          "role": "variant",
+          "url": "/img/534ba87126ea017d/ridge-800.webp",
+          "file": "img/534ba87126ea017d/ridge-800.webp",
+          "type": "image/webp",
+          "width": 800,
+          "height": 1200
+        },
+        {
+          "role": "viewer",
+          "url": "/img/534ba87126ea017d/ridge-full.jpg",
+          "file": "img/534ba87126ea017d/ridge-full.jpg",
+          "type": "image/jpeg",
+          "width": 800,
+          "height": 1200
+        }
+      ]
+    },
+    {
+      "source": "content/journal/lid-click.webp",
+      "post": "/journal/walnut-box/",
+      "use": "body",
+      "sha256": "f7f1a248ec404b42493ec74588df005d28c765e169063f75f70f4e9cda580043",
+      "width": 160,
+      "height": 100,
+      "frames": 4,
+      "durationMs": 1200,
+      "policy": {
+        "location": {
+          "value": "strip",
+          "source": {
+            "level": "site",
+            "origin": null
+          }
+        },
+        "camera": {
+          "value": "strip",
+          "source": {
+            "level": "site",
+            "origin": null
+          }
+        }
+      },
+      "gps": null,
+      "camera": null,
+      "outputs": [
+        {
+          "role": "variant",
+          "url": "/img/d1e51c422e63a449/lid-click-160.webp",
+          "file": "img/d1e51c422e63a449/lid-click-160.webp",
+          "type": "image/webp",
+          "width": 160,
+          "height": 100
+        },
+        {
+          "role": "viewer",
+          "url": "/img/d1e51c422e63a449/lid-click-full.webp",
+          "file": "img/d1e51c422e63a449/lid-click-full.webp",
+          "type": "image/webp",
+          "width": 160,
+          "height": 100
+        },
+        {
+          "role": "still",
+          "url": "/img/d1e51c422e63a449/lid-click-still.webp",
+          "file": "img/d1e51c422e63a449/lid-click-still.webp",
+          "type": "image/webp",
+          "width": 160,
+          "height": 100
+        }
+      ]
+    },
+    {
+      "source": "content/projects/kerfcalc/card.jpg",
+      "post": "/made/kerfcalc/",
+      "use": "card",
+      "sha256": "a6db8b3c4ccbe2eff6cfdc42574ffb543aa79377aa7254a63f2c6b88a9daa384",
+      "width": 1200,
+      "height": 675,
+      "frames": 1,
+      "durationMs": 0,
+      "policy": {
+        "location": {
+          "value": "strip",
+          "source": {
+            "level": "site",
+            "origin": null
+          }
+        },
+        "camera": {
+          "value": "strip",
+          "source": {
+            "level": "site",
+            "origin": null
+          }
+        }
+      },
+      "gps": null,
+      "camera": null,
+      "outputs": [
+        {
+          "role": "variant",
+          "url": "/img/1d01156a2b2a88c9/card-480.webp",
+          "file": "img/1d01156a2b2a88c9/card-480.webp",
+          "type": "image/webp",
+          "width": 480,
+          "height": 270
+        },
+        {
+          "role": "variant",
+          "url": "/img/1d01156a2b2a88c9/card-800.webp",
+          "file": "img/1d01156a2b2a88c9/card-800.webp",
+          "type": "image/webp",
+          "width": 800,
+          "height": 450
+        },
+        {
+          "role": "variant",
+          "url": "/img/1d01156a2b2a88c9/card-1200.webp",
+          "file": "img/1d01156a2b2a88c9/card-1200.webp",
+          "type": "image/webp",
+          "width": 1200,
+          "height": 675
+        },
+        {
+          "role": "viewer",
+          "url": "/img/1d01156a2b2a88c9/card-full.jpg",
+          "file": "img/1d01156a2b2a88c9/card-full.jpg",
+          "type": "image/jpeg",
+          "width": 1200,
+          "height": 675
+        }
+      ]
+    },
+    {
+      "source": "sample-tool/docs/board.png",
+      "post": "/made/kerfcalc/docs/getting-started/",
+      "use": "body",
+      "sha256": "b99c605b3c289ad0f54944d6fc5d00cd7bacd63402fd0aea0b85d4525de079bb",
+      "width": 160,
+      "height": 64,
+      "frames": 1,
+      "durationMs": 0,
+      "policy": {
+        "location": {
+          "value": "strip",
+          "source": {
+            "level": "site",
+            "origin": null
+          }
+        },
+        "camera": {
+          "value": "strip",
+          "source": {
+            "level": "site",
+            "origin": null
+          }
+        }
+      },
+      "gps": null,
+      "camera": null,
+      "outputs": [
+        {
+          "role": "variant",
+          "url": "/img/830316dcec0363de/board-160.webp",
+          "file": "img/830316dcec0363de/board-160.webp",
+          "type": "image/webp",
+          "width": 160,
+          "height": 64
+        },
+        {
+          "role": "viewer",
+          "url": "/img/830316dcec0363de/board-full.jpg",
+          "file": "img/830316dcec0363de/board-full.jpg",
+          "type": "image/jpeg",
+          "width": 160,
+          "height": 64
+        }
+      ]
+    },
+    {
+      "source": "content/projects/tenon-tumble/card.jpg",
+      "post": "/made/tenon-tumble/",
+      "use": "card",
+      "sha256": "8090df7d0e6ae6532a0042977a2095a3763f71f3e1f3d99391b5191e58e5faa0",
+      "width": 1200,
+      "height": 675,
+      "frames": 1,
+      "durationMs": 0,
+      "policy": {
+        "location": {
+          "value": "strip",
+          "source": {
+            "level": "site",
+            "origin": null
+          }
+        },
+        "camera": {
+          "value": "strip",
+          "source": {
+            "level": "site",
+            "origin": null
+          }
+        }
+      },
+      "gps": null,
+      "camera": null,
+      "outputs": [
+        {
+          "role": "variant",
+          "url": "/img/ecbd30a862d23010/card-480.webp",
+          "file": "img/ecbd30a862d23010/card-480.webp",
+          "type": "image/webp",
+          "width": 480,
+          "height": 270
+        },
+        {
+          "role": "variant",
+          "url": "/img/ecbd30a862d23010/card-800.webp",
+          "file": "img/ecbd30a862d23010/card-800.webp",
+          "type": "image/webp",
+          "width": 800,
+          "height": 450
+        },
+        {
+          "role": "variant",
+          "url": "/img/ecbd30a862d23010/card-1200.webp",
+          "file": "img/ecbd30a862d23010/card-1200.webp",
+          "type": "image/webp",
+          "width": 1200,
+          "height": 675
+        },
+        {
+          "role": "viewer",
+          "url": "/img/ecbd30a862d23010/card-full.jpg",
+          "file": "img/ecbd30a862d23010/card-full.jpg",
+          "type": "image/jpeg",
+          "width": 1200,
+          "height": 675
+        }
+      ]
+    },
+    {
+      "source": "content/projects/tenon-tumble/press-kit/logo.png",
+      "post": "/made/tenon-tumble/",
+      "use": "press-kit",
+      "sha256": "ac8621e3f6e5013ce6146966906da18de8f055d375d2d1a62d5f3a6ad4165aaa",
+      "width": 512,
+      "height": 512,
+      "frames": 1,
+      "durationMs": 0,
+      "policy": {
+        "location": {
+          "value": "strip",
+          "source": {
+            "level": "site",
+            "origin": null
+          }
+        },
+        "camera": {
+          "value": "strip",
+          "source": {
+            "level": "site",
+            "origin": null
+          }
+        }
+      },
+      "gps": null,
+      "camera": null,
+      "outputs": [
+        {
+          "role": "variant",
+          "url": "/img/f5573de0ce3d9e35/logo-480.webp",
+          "file": "img/f5573de0ce3d9e35/logo-480.webp",
+          "type": "image/webp",
+          "width": 480,
+          "height": 480
+        },
+        {
+          "role": "variant",
+          "url": "/img/f5573de0ce3d9e35/logo-512.webp",
+          "file": "img/f5573de0ce3d9e35/logo-512.webp",
+          "type": "image/webp",
+          "width": 512,
+          "height": 512
+        },
+        {
+          "role": "viewer",
+          "url": "/img/f5573de0ce3d9e35/logo-full.jpg",
+          "file": "img/f5573de0ce3d9e35/logo-full.jpg",
+          "type": "image/jpeg",
+          "width": 512,
+          "height": 512
+        }
+      ]
+    },
+    {
+      "source": "content/projects/tenon-tumble/press-kit/on-the-bench.jpg",
+      "post": "/made/tenon-tumble/",
+      "use": "press-kit",
+      "sha256": "54efbb7962222c53b7130fa36ed947d6abe94e596a45e465b29362953a4e4241",
+      "width": 1200,
+      "height": 800,
+      "frames": 1,
+      "durationMs": 0,
+      "policy": {
+        "location": {
+          "value": "strip",
+          "source": {
+            "level": "site",
+            "origin": null
+          }
+        },
+        "camera": {
+          "value": "strip",
+          "source": {
+            "level": "site",
+            "origin": null
+          }
+        }
+      },
+      "gps": null,
+      "camera": null,
+      "outputs": [
+        {
+          "role": "variant",
+          "url": "/img/84b949e74a3d9529/on-the-bench-480.webp",
+          "file": "img/84b949e74a3d9529/on-the-bench-480.webp",
+          "type": "image/webp",
+          "width": 480,
+          "height": 320
+        },
+        {
+          "role": "variant",
+          "url": "/img/84b949e74a3d9529/on-the-bench-800.webp",
+          "file": "img/84b949e74a3d9529/on-the-bench-800.webp",
+          "type": "image/webp",
+          "width": 800,
+          "height": 533
+        },
+        {
+          "role": "variant",
+          "url": "/img/84b949e74a3d9529/on-the-bench-1200.webp",
+          "file": "img/84b949e74a3d9529/on-the-bench-1200.webp",
+          "type": "image/webp",
+          "width": 1200,
+          "height": 800
+        },
+        {
+          "role": "viewer",
+          "url": "/img/84b949e74a3d9529/on-the-bench-full.jpg",
+          "file": "img/84b949e74a3d9529/on-the-bench-full.jpg",
+          "type": "image/jpeg",
+          "width": 1200,
+          "height": 800
+        }
+      ]
+    },
+    {
+      "source": "content/projects/tenon-tumble/screenshot-1.jpg",
+      "post": "/made/tenon-tumble/",
+      "use": "body",
+      "sha256": "6794352a4a86f378ed4c1a9f899f90b8ec42414c0b82e85e51bd8f83965aa8bf",
+      "width": 1280,
+      "height": 720,
+      "frames": 1,
+      "durationMs": 0,
+      "policy": {
+        "location": {
+          "value": "strip",
+          "source": {
+            "level": "site",
+            "origin": null
+          }
+        },
+        "camera": {
+          "value": "strip",
+          "source": {
+            "level": "site",
+            "origin": null
+          }
+        }
+      },
+      "gps": null,
+      "camera": null,
+      "outputs": [
+        {
+          "role": "variant",
+          "url": "/img/1e07c32e7a3ed00d/screenshot-1-480.webp",
+          "file": "img/1e07c32e7a3ed00d/screenshot-1-480.webp",
+          "type": "image/webp",
+          "width": 480,
+          "height": 270
+        },
+        {
+          "role": "variant",
+          "url": "/img/1e07c32e7a3ed00d/screenshot-1-800.webp",
+          "file": "img/1e07c32e7a3ed00d/screenshot-1-800.webp",
+          "type": "image/webp",
+          "width": 800,
+          "height": 450
+        },
+        {
+          "role": "variant",
+          "url": "/img/1e07c32e7a3ed00d/screenshot-1-1200.webp",
+          "file": "img/1e07c32e7a3ed00d/screenshot-1-1200.webp",
+          "type": "image/webp",
+          "width": 1200,
+          "height": 675
+        },
+        {
+          "role": "variant",
+          "url": "/img/1e07c32e7a3ed00d/screenshot-1-1280.webp",
+          "file": "img/1e07c32e7a3ed00d/screenshot-1-1280.webp",
+          "type": "image/webp",
+          "width": 1280,
+          "height": 720
+        },
+        {
+          "role": "viewer",
+          "url": "/img/1e07c32e7a3ed00d/screenshot-1-full.jpg",
+          "file": "img/1e07c32e7a3ed00d/screenshot-1-full.jpg",
+          "type": "image/jpeg",
+          "width": 1280,
+          "height": 720
+        }
+      ]
+    },
+    {
+      "source": "content/projects/tenon-tumble/screenshot-1.jpg",
+      "post": "/made/tenon-tumble/",
+      "use": "press-kit",
+      "sha256": "6794352a4a86f378ed4c1a9f899f90b8ec42414c0b82e85e51bd8f83965aa8bf",
+      "width": 1280,
+      "height": 720,
+      "frames": 1,
+      "durationMs": 0,
+      "policy": {
+        "location": {
+          "value": "strip",
+          "source": {
+            "level": "site",
+            "origin": null
+          }
+        },
+        "camera": {
+          "value": "strip",
+          "source": {
+            "level": "site",
+            "origin": null
+          }
+        }
+      },
+      "gps": null,
+      "camera": null,
+      "outputs": [
+        {
+          "role": "variant",
+          "url": "/img/1e07c32e7a3ed00d/screenshot-1-480.webp",
+          "file": "img/1e07c32e7a3ed00d/screenshot-1-480.webp",
+          "type": "image/webp",
+          "width": 480,
+          "height": 270
+        },
+        {
+          "role": "variant",
+          "url": "/img/1e07c32e7a3ed00d/screenshot-1-800.webp",
+          "file": "img/1e07c32e7a3ed00d/screenshot-1-800.webp",
+          "type": "image/webp",
+          "width": 800,
+          "height": 450
+        },
+        {
+          "role": "variant",
+          "url": "/img/1e07c32e7a3ed00d/screenshot-1-1200.webp",
+          "file": "img/1e07c32e7a3ed00d/screenshot-1-1200.webp",
+          "type": "image/webp",
+          "width": 1200,
+          "height": 675
+        },
+        {
+          "role": "variant",
+          "url": "/img/1e07c32e7a3ed00d/screenshot-1-1280.webp",
+          "file": "img/1e07c32e7a3ed00d/screenshot-1-1280.webp",
+          "type": "image/webp",
+          "width": 1280,
+          "height": 720
+        },
+        {
+          "role": "viewer",
+          "url": "/img/1e07c32e7a3ed00d/screenshot-1-full.jpg",
+          "file": "img/1e07c32e7a3ed00d/screenshot-1-full.jpg",
+          "type": "image/jpeg",
+          "width": 1280,
+          "height": 720
+        }
+      ]
+    },
+    {
+      "source": "content/projects/tenon-tumble/screenshot-2.jpg",
+      "post": "/made/tenon-tumble/",
+      "use": "body",
+      "sha256": "d90a89dd7f46fd0abefbd7430c307282c9d4115e5195c0b3ab453698e13e13cf",
+      "width": 1280,
+      "height": 720,
+      "frames": 1,
+      "durationMs": 0,
+      "policy": {
+        "location": {
+          "value": "strip",
+          "source": {
+            "level": "site",
+            "origin": null
+          }
+        },
+        "camera": {
+          "value": "strip",
+          "source": {
+            "level": "site",
+            "origin": null
+          }
+        }
+      },
+      "gps": null,
+      "camera": null,
+      "outputs": [
+        {
+          "role": "variant",
+          "url": "/img/1353472682cf1e22/screenshot-2-480.webp",
+          "file": "img/1353472682cf1e22/screenshot-2-480.webp",
+          "type": "image/webp",
+          "width": 480,
+          "height": 270
+        },
+        {
+          "role": "variant",
+          "url": "/img/1353472682cf1e22/screenshot-2-800.webp",
+          "file": "img/1353472682cf1e22/screenshot-2-800.webp",
+          "type": "image/webp",
+          "width": 800,
+          "height": 450
+        },
+        {
+          "role": "variant",
+          "url": "/img/1353472682cf1e22/screenshot-2-1200.webp",
+          "file": "img/1353472682cf1e22/screenshot-2-1200.webp",
+          "type": "image/webp",
+          "width": 1200,
+          "height": 675
+        },
+        {
+          "role": "variant",
+          "url": "/img/1353472682cf1e22/screenshot-2-1280.webp",
+          "file": "img/1353472682cf1e22/screenshot-2-1280.webp",
+          "type": "image/webp",
+          "width": 1280,
+          "height": 720
+        },
+        {
+          "role": "viewer",
+          "url": "/img/1353472682cf1e22/screenshot-2-full.jpg",
+          "file": "img/1353472682cf1e22/screenshot-2-full.jpg",
+          "type": "image/jpeg",
+          "width": 1280,
+          "height": 720
+        }
+      ]
+    },
+    {
+      "source": "content/projects/tenon-tumble/screenshot-2.jpg",
+      "post": "/made/tenon-tumble/",
+      "use": "press-kit",
+      "sha256": "d90a89dd7f46fd0abefbd7430c307282c9d4115e5195c0b3ab453698e13e13cf",
+      "width": 1280,
+      "height": 720,
+      "frames": 1,
+      "durationMs": 0,
+      "policy": {
+        "location": {
+          "value": "strip",
+          "source": {
+            "level": "site",
+            "origin": null
+          }
+        },
+        "camera": {
+          "value": "strip",
+          "source": {
+            "level": "site",
+            "origin": null
+          }
+        }
+      },
+      "gps": null,
+      "camera": null,
+      "outputs": [
+        {
+          "role": "variant",
+          "url": "/img/1353472682cf1e22/screenshot-2-480.webp",
+          "file": "img/1353472682cf1e22/screenshot-2-480.webp",
+          "type": "image/webp",
+          "width": 480,
+          "height": 270
+        },
+        {
+          "role": "variant",
+          "url": "/img/1353472682cf1e22/screenshot-2-800.webp",
+          "file": "img/1353472682cf1e22/screenshot-2-800.webp",
+          "type": "image/webp",
+          "width": 800,
+          "height": 450
+        },
+        {
+          "role": "variant",
+          "url": "/img/1353472682cf1e22/screenshot-2-1200.webp",
+          "file": "img/1353472682cf1e22/screenshot-2-1200.webp",
+          "type": "image/webp",
+          "width": 1200,
+          "height": 675
+        },
+        {
+          "role": "variant",
+          "url": "/img/1353472682cf1e22/screenshot-2-1280.webp",
+          "file": "img/1353472682cf1e22/screenshot-2-1280.webp",
+          "type": "image/webp",
+          "width": 1280,
+          "height": 720
+        },
+        {
+          "role": "viewer",
+          "url": "/img/1353472682cf1e22/screenshot-2-full.jpg",
+          "file": "img/1353472682cf1e22/screenshot-2-full.jpg",
+          "type": "image/jpeg",
+          "width": 1280,
+          "height": 720
+        }
+      ]
+    }
+  ],
+  "files": []
+}

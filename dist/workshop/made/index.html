@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+(function () {
+  var root = document.documentElement;
+  var key = 'coffer-theme';
+  var modes = ['system', 'light', 'dark'];
+  function read() {
+    try {
+      var stored = window.localStorage.getItem(key);
+      return modes.indexOf(stored) < 0 ? 'system' : stored;
+    } catch (e) {
+      return 'system';
+    }
+  }
+  function write(mode) {
+    try {
+      if (mode === 'system') window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, mode);
+    } catch (e) {}
+  }
+  function apply(mode) {
+    if (mode === 'system') root.removeAttribute('data-theme');
+    else root.setAttribute('data-theme', mode);
+  }
+  function label(button, mode) {
+    button.textContent = button.getAttribute('data-label-' + mode);
+    button.setAttribute('data-mode', mode);
+  }
+  var mode = read();
+  root.classList.add('js');
+  apply(mode);
+  document.addEventListener('DOMContentLoaded', function () {
+    var buttons = document.querySelectorAll('[data-theme-toggle]');
+    for (var i = 0; i < buttons.length; i++) label(buttons[i], mode);
+  });
+  document.addEventListener('click', function (event) {
+    var button = event.target && event.target.closest && event.target.closest('[data-theme-toggle]');
+    if (!button) return;
+    mode = modes[(modes.indexOf(mode) + 1) % modes.length];
+    apply(mode);
+    write(mode);
+    label(button, mode);
+  });
+})();
+</script>
+<link rel="stylesheet" href="/assets/coffer.css">
+<title>Projects | Tove Marlowe</title>
+<meta name="description" content="Small wooden things, and notes on making them.">
+<link rel="canonical" href="https://tove-marlowe.example/made/">
+<meta property="og:site_name" content="Tove Marlowe">
+<meta property="og:title" content="Projects | Tove Marlowe">
+<meta property="og:description" content="Small wooden things, and notes on making them.">
+<meta property="og:url" content="https://tove-marlowe.example/made/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://tove-marlowe.example/cards/a164a5e3078279db.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Projects | Tove Marlowe">
+<meta name="twitter:description" content="Small wooden things, and notes on making them.">
+<meta name="twitter:image" content="https://tove-marlowe.example/cards/a164a5e3078279db.png">
+<link rel="alternate" type="application/atom+xml" title="Feed of Workshop journal" href="/journal/feed.xml">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+<a class="site-title" href="/">Tove Marlowe</a>
+<nav aria-label="Main navigation">
+<ul>
+<li><a href="/">Home</a></li>
+<li><a href="/made/">Projects</a></li>
+<li><a href="/journal/">Workshop journal</a></li>
+<li><a href="/cv/">CV</a></li>
+<li><a href="/journal/search/">Search</a></li>
+</ul>
+</nav>
+<button type="button" class="theme-switch" data-theme-toggle data-mode="system" data-label-system="Theme: System" data-label-light="Theme: Light" data-label-dark="Theme: Dark">Theme: System</button>
+</header>
+<main id="main">
+<h1>Projects</h1>
+<ul class="project-cards">
+<li>
+
+<article class="project-card">
+<div class="project-card-picture">
+<picture>
+<source type="image/webp" srcset="/img/ecbd30a862d23010/card-480.webp 480w, /img/ecbd30a862d23010/card-800.webp 800w, /img/ecbd30a862d23010/card-1200.webp 1200w" sizes="(min-width: 48rem) 22rem, calc(100vw - 2rem)">
+<img src="/img/ecbd30a862d23010/card-1200.webp" alt="Three wooden blocks in different colours, stacked in a staircase." width="1200" height="675" loading="lazy" decoding="async">
+</picture>
+
+</div>
+<div class="project-card-text">
+<p class="project-meta"><span class="project-kind">Game</span> <span aria-hidden="true">&middot;</span> <span class="project-status">In development</span></p>
+<h2 class="project-card-title"><a href="/made/tenon-tumble/">Tenon Tumble</a></h2>
+<p class="project-pitch">A relaxed puzzle game about fitting wooden joints together before the glue dries.</p>
+</div>
+</article>
+</li>
+<li>
+
+<article class="project-card">
+<div class="project-card-picture">
+<picture>
+<source type="image/webp" srcset="/img/1d01156a2b2a88c9/card-480.webp 480w, /img/1d01156a2b2a88c9/card-800.webp 800w, /img/1d01156a2b2a88c9/card-1200.webp 1200w" sizes="(min-width: 48rem) 22rem, calc(100vw - 2rem)">
+<img src="/img/1d01156a2b2a88c9/card-1200.webp" alt="A long board and a shorter one, with a thin cut between them." width="1200" height="675" loading="lazy" decoding="async">
+</picture>
+
+</div>
+<div class="project-card-text">
+<p class="project-meta"><span class="project-kind">Tool</span> <span aria-hidden="true">&middot;</span> <span class="project-status">Released</span></p>
+<h2 class="project-card-title"><a href="/made/kerfcalc/">Kerfcalc</a></h2>
+<p class="project-pitch">A small command-line calculator for saw kerf, joint spacing and board waste.</p>
+</div>
+</article>
+</li>
+</ul>
+</main>
+<footer class="site-footer">
+<p class="license">Content: CC BY 4.0</p>
+<p class="credit">Built with coffer</p>
+</footer>
+</body>
+</html>

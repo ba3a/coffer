@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="en">
+  <id>https://tove-marlowe.example/journal/feed.xml</id>
+  <title>Workshop journal | Tove Marlowe</title>
+  <subtitle>Small wooden things, and notes on making them.</subtitle>
+  <updated>2025-04-09T22:00:00Z</updated>
+  <link rel="self" type="application/atom+xml" href="https://tove-marlowe.example/journal/feed.xml"/>
+  <link rel="alternate" type="text/html" href="https://tove-marlowe.example/journal/"/>
+  <author>
+    <name>Tove Marlowe</name>
+  </author>
+  <generator version="0.5.2">coffer</generator>
+  <icon>https://tove-marlowe.example/assets/icon.png</icon>
+  <entry>
+    <id>https://tove-marlowe.example/journal/walnut-box/</id>
+    <title>A walnut keepsake box</title>
+    <link rel="alternate" type="text/html" href="https://tove-marlowe.example/journal/walnut-box/"/>
+    <published>2025-04-09T22:00:00Z</published>
+    <updated>2025-04-09T22:00:00Z</updated>
+    <author>
+      <name>Tove Marlowe</name>
+    </author>
+    <category term="workshop/boxes" scheme="https://tove-marlowe.example/journal/tags/" label="Boxes"/>
+    <category term="projects/kerfcalc" scheme="https://tove-marlowe.example/journal/tags/" label="Kerfcalc"/>
+    <summary>A small lidded box from offcuts, and why the lid is the hard part.</summary>
+    <content type="html">&lt;p&gt;A friend asked for a box to keep her grandmother’s buttons in. I had a pile of
+walnut offcuts, so I made one from those.&lt;/p&gt;
+&lt;p&gt;The sides are mitred and held with a spline. The lid is the hard part: it has
+to close with a quiet click, and wood moves with the seasons, so I left a gap
+about as thick as a sheet of paper all the way round.&lt;/p&gt;
+&lt;figure&gt;&lt;a href="https://tove-marlowe.example/img/d1e51c422e63a449/lid-click-full.webp"&gt;&lt;img src="https://tove-marlowe.example/img/d1e51c422e63a449/lid-click-160.webp" alt="The lid of the box closes onto the walnut sides." width="160" height="100"&gt;&lt;/a&gt;&lt;/figure&gt;
+&lt;p&gt;I finished it with oil, which smells wonderful and takes a weekend to cure.&lt;/p&gt;</content>
+  </entry>
+  <entry>
+    <id>https://tove-marlowe.example/journal/first-dovetail/</id>
+    <title>My first hand-cut dovetail</title>
+    <link rel="alternate" type="text/html" href="https://tove-marlowe.example/journal/first-dovetail/"/>
+    <published>2025-03-13T23:00:00Z</published>
+    <updated>2025-03-13T23:00:00Z</updated>
+    <author>
+      <name>Tove Marlowe</name>
+    </author>
+    <category term="workshop/boxes/dovetails" scheme="https://tove-marlowe.example/journal/tags/" label="dovetails"/>
+    <category term="projects/tenon-tumble" scheme="https://tove-marlowe.example/journal/tags/" label="Tenon Tumble"/>
+    <summary>Six attempts, one tidy joint, and what the saw taught me about patience.</summary>
+    <content type="html">&lt;p&gt;I have glued up plenty of boxes with screws and pocket holes. This month I
+wanted a joint that holds a drawer together for fifty years without hardware,
+so I cut a dovetail by hand.&lt;/p&gt;
+&lt;h2 id="the-plan"&gt;The Plan&lt;/h2&gt;
+&lt;p&gt;A dovetail is a row of wedge-shaped pins and tails that lock two boards
+together. The wedge shape means the joint cannot be pulled apart, even before
+any glue goes in.&lt;/p&gt;
+&lt;figure&gt;&lt;a href="https://tove-marlowe.example/img/9d92cc8b6e28f361/marking-gauge-full.jpg"&gt;&lt;img src="https://tove-marlowe.example/img/9d92cc8b6e28f361/marking-gauge-1200.webp" alt="A marking gauge and a knife line scribed across a pale board." width="1200" height="800"&gt;&lt;/a&gt;&lt;/figure&gt;
+&lt;p&gt;I picked a board of soft maple, because it forgives a wandering saw, and set
+a few rules for myself:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;mark every line with a knife, never a pencil;&lt;/li&gt;
+&lt;li&gt;saw on the waste side of the line;&lt;/li&gt;
+&lt;li&gt;stop and look after every cut.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="marking-out"&gt;Marking Out&lt;/h2&gt;
+&lt;p&gt;The tails go first. I set a marking gauge to the thickness of the board and
+scribed a line around both ends. Then I drew the slope with a bevel gauge set
+to about one in seven, which is the classic ratio for softwood and works well
+for maple too.&lt;/p&gt;
+&lt;h3 id="spacing-the-tails"&gt;Spacing the Tails&lt;/h3&gt;
+&lt;p&gt;Evenly spaced tails look machine-made. I spaced mine by eye and made the pins
+between them narrow, which is what makes a hand-cut joint recognisable.&lt;/p&gt;
+&lt;h2 id="sawing-and-chopping"&gt;Sawing and Chopping&lt;/h2&gt;
+&lt;p&gt;Sawing is the easy part once the lines are right. This is the rhythm that
+finally worked, written as a small checklist in code form:&lt;/p&gt;
+&lt;pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"&gt;&lt;code&gt;&lt;span class="line"&gt;&lt;span style="--shiki-light:#D73A49;--shiki-dark:#F97583"&gt;const&lt;/span&gt;&lt;span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"&gt; steps&lt;/span&gt;&lt;span style="--shiki-light:#D73A49;--shiki-dark:#F97583"&gt; =&lt;/span&gt;&lt;span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"&gt; [&lt;/span&gt;&lt;span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"&gt;'saw the tails'&lt;/span&gt;&lt;span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"&gt;, &lt;/span&gt;&lt;span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"&gt;'chop the waste'&lt;/span&gt;&lt;span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"&gt;, &lt;/span&gt;&lt;span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"&gt;'transfer to the pin board'&lt;/span&gt;&lt;span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"&gt;];&lt;/span&gt;&lt;/span&gt;
+&lt;span class="line"&gt;&lt;span style="--shiki-light:#D73A49;--shiki-dark:#F97583"&gt;for&lt;/span&gt;&lt;span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"&gt; (&lt;/span&gt;&lt;span style="--shiki-light:#D73A49;--shiki-dark:#F97583"&gt;const&lt;/span&gt;&lt;span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"&gt; step&lt;/span&gt;&lt;span style="--shiki-light:#D73A49;--shiki-dark:#F97583"&gt; of&lt;/span&gt;&lt;span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"&gt; steps) {&lt;/span&gt;&lt;/span&gt;
+&lt;span class="line"&gt;&lt;span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"&gt;  console.&lt;/span&gt;&lt;span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0"&gt;log&lt;/span&gt;&lt;span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"&gt;(&lt;/span&gt;&lt;span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"&gt;`Do: ${&lt;/span&gt;&lt;span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"&gt;step&lt;/span&gt;&lt;span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"&gt;}`&lt;/span&gt;&lt;span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"&gt;);&lt;/span&gt;&lt;/span&gt;
+&lt;span class="line"&gt;&lt;span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"&gt;}&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;Chopping the waste is slower. I worked from both faces of the board toward the
+middle, so the edge never blew out.&lt;/p&gt;
+&lt;h2 id="fitting-the-joint"&gt;Fitting the Joint&lt;/h2&gt;
+&lt;p&gt;The first four joints were loose. The fifth was tight on one side. For the
+sixth I set up a camera on the bench and filmed the whole joint, from the
+first saw cut to the dry fit:&lt;/p&gt;
+&lt;figure class="video" id="video-sixth"&gt;
+&lt;a class="video-preview" href="https://www.youtube.com/watch?v=Dovetail-01"&gt;&lt;img src="https://tove-marlowe.example/img/5aa02ae53d8d06e4/dry-fit-1200.webp" srcset="https://tove-marlowe.example/img/5aa02ae53d8d06e4/dry-fit-480.webp 480w, https://tove-marlowe.example/img/5aa02ae53d8d06e4/dry-fit-800.webp 800w, https://tove-marlowe.example/img/5aa02ae53d8d06e4/dry-fit-1200.webp 1200w, https://tove-marlowe.example/img/5aa02ae53d8d06e4/dry-fit-1280.webp 1280w" sizes="(min-width: 44rem) 41rem, calc(100vw - 2rem)" width="1200" height="675" alt="" loading="lazy" decoding="async"&gt;&lt;span class="video-play"&gt;Play: Cutting the sixth dovetail&lt;/span&gt;&lt;/a&gt;
+&lt;figcaption&gt;&lt;span class="video-title"&gt;Cutting the sixth dovetail&lt;/span&gt; &lt;a class="video-source" href="https://www.youtube.com/watch?v=Dovetail-01"&gt;Watch on YouTube&lt;/a&gt;&lt;/figcaption&gt;
+&lt;ol class="video-chapters" aria-label="Chapters"&gt;&lt;li&gt;&lt;a href="https://www.youtube.com/watch?v=Dovetail-01"&gt;&lt;time datetime="PT0S"&gt;0:00&lt;/time&gt;&lt;/a&gt; Sawing the tails&lt;/li&gt;&lt;li&gt;&lt;a href="https://www.youtube.com/watch?v=Dovetail-01&amp;amp;t=100s"&gt;&lt;time datetime="PT1M40S"&gt;1:40&lt;/time&gt;&lt;/a&gt; Chopping the waste&lt;/li&gt;&lt;li&gt;&lt;a href="https://www.youtube.com/watch?v=Dovetail-01&amp;amp;t=195s"&gt;&lt;time datetime="PT3M15S"&gt;3:15&lt;/time&gt;&lt;/a&gt; Marking the pins from the tails&lt;/li&gt;&lt;li&gt;&lt;a href="https://www.youtube.com/watch?v=Dovetail-01&amp;amp;t=302s"&gt;&lt;time datetime="PT5M2S"&gt;5:02&lt;/time&gt;&lt;/a&gt; The dry fit&lt;/li&gt;&lt;/ol&gt;
+&lt;/figure&gt;
+&lt;p&gt;It slid together with a soft knock, at &lt;a class="video-seek" href="https://www.youtube.com/watch?v=Dovetail-01&amp;#x26;t=310s" data-video-seek="310" data-video-target="video-sixth" data-video-play="https://www.youtube-nocookie.com/embed/Dovetail-01?start=310&amp;#x26;autoplay=1"&gt;&lt;time datetime="PT5M10S"&gt;5:10&lt;/time&gt;&lt;/a&gt;, and stayed there. I did not
+glue it; it is sitting on the bench so I can look at it.&lt;/p&gt;
+&lt;figure&gt;&lt;a href="https://tove-marlowe.example/img/82528cbc4404a3ee/dovetail-joint-full.jpg"&gt;&lt;img src="https://tove-marlowe.example/img/82528cbc4404a3ee/dovetail-joint-1200.webp" alt="Two boards joined by three dovetails, resting on the bench." width="1200" height="800"&gt;&lt;/a&gt;&lt;figcaption&gt;The sixth attempt, unglued, on the bench.&lt;/figcaption&gt;&lt;/figure&gt;
+&lt;h2 id="what-i-would-change"&gt;What I Would Change&lt;/h2&gt;
+&lt;p&gt;Next time I will practise on cheap pine first, and I will buy a sharper chisel
+before I start rather than halfway through.&lt;/p&gt;</content>
+  </entry>
+  <entry>
+    <id>https://tove-marlowe.example/journal/ridge-walk/</id>
+    <title>A short loop along the ridge</title>
+    <link rel="alternate" type="text/html" href="https://tove-marlowe.example/journal/ridge-walk/"/>
+    <published>2025-03-01T23:00:00Z</published>
+    <updated>2025-03-01T23:00:00Z</updated>
+    <author>
+      <name>Tove Marlowe</name>
+    </author>
+    <category term="trips/mountains" scheme="https://tove-marlowe.example/journal/tags/" label="Mountains"/>
+    <summary>A morning loop up to the ridge and back, with the recorded track to download.</summary>
+    <content type="html">&lt;p&gt;I walked this loop on a clear morning before the workshop opened. It climbs
+steadily to the ridge, follows it for a while and comes down another way.&lt;/p&gt;
+&lt;p&gt;The recording is published as a GPX file next to this post. A GPX file holds the
+exact positions of the walk, so the build lists this post among those that
+publish exact locations.&lt;/p&gt;
+&lt;figure&gt;&lt;a href="https://tove-marlowe.example/img/534ba87126ea017d/ridge-full.jpg"&gt;&lt;img src="https://tove-marlowe.example/img/534ba87126ea017d/ridge-800.webp" alt="A dark ridge against an orange evening sky." width="800" height="1200"&gt;&lt;/a&gt;&lt;figcaption&gt;The ridge from the last bend of the path.&lt;/figcaption&gt;&lt;/figure&gt;
+&lt;p&gt;Below the text the post has a map. It shows the track, the download link and
+the summary of the walk, and the place where the photo above was taken: this
+post publishes the exact position of its photo, because the tag
+&lt;code&gt;trips/mountains&lt;/code&gt; says so. Click the marker to see the photo in full size.&lt;/p&gt;</content>
+  </entry>
+  <entry>
+    <id>https://tove-marlowe.example/journal/mountain-weekend/</id>
+    <title>A long weekend in the hills</title>
+    <link rel="alternate" type="text/html" href="https://tove-marlowe.example/journal/mountain-weekend/"/>
+    <published>2025-02-19T23:00:00Z</published>
+    <updated>2025-02-19T23:00:00Z</updated>
+    <author>
+      <name>Tove Marlowe</name>
+    </author>
+    <category term="trips/mountains" scheme="https://tove-marlowe.example/journal/tags/" label="Mountains"/>
+    <summary>Three days of walking, one wet tent, and a notebook full of sketches of benches.</summary>
+    <content type="html">&lt;p&gt;The workshop was too cold to work in, so I took the train north and walked.&lt;/p&gt;
+&lt;p&gt;It rained on the second day. I spent the evening in a tent drawing the
+benches I had passed, and working out how I would build them better.&lt;/p&gt;
+&lt;figure&gt;&lt;a href="https://tove-marlowe.example/img/534ba87126ea017d/ridge-full.jpg"&gt;&lt;img src="https://tove-marlowe.example/img/534ba87126ea017d/ridge-800.webp" alt="A dark ridge against an orange evening sky." width="800" height="1200"&gt;&lt;/a&gt;&lt;figcaption&gt;Day two, just before the rain.&lt;/figcaption&gt;&lt;/figure&gt;</content>
+  </entry>
+  <entry>
+    <id>https://tove-marlowe.example/journal/photo-notes/</id>
+    <title>Three photos from the bench and the hills</title>
+    <link rel="alternate" type="text/html" href="https://tove-marlowe.example/journal/photo-notes/"/>
+    <published>2025-01-11T23:00:00Z</published>
+    <updated>2025-01-11T23:00:00Z</updated>
+    <author>
+      <name>Tove Marlowe</name>
+    </author>
+    <category term="workshop" scheme="https://tove-marlowe.example/journal/tags/" label="Workshop"/>
+    <category term="projects/kerfcalc" scheme="https://tove-marlowe.example/journal/tags/" label="Kerfcalc"/>
+    <category term="projects/tenon-tumble" scheme="https://tove-marlowe.example/journal/tags/" label="Tenon Tumble"/>
+    <summary>A sample of a photo carousel, with captions and no script needed to browse it.</summary>
+    <content type="html">&lt;p&gt;This post shows the &lt;code&gt;carousel&lt;/code&gt; block. The photos are borrowed from other posts
+of this journal; the carousel keeps them in one place, one slide at a time.&lt;/p&gt;
+&lt;section class="carousel" aria-label="Photos from the bench and the hills" data-carousel="" data-label-previous="Previous image" data-label-next="Next image"&gt;&lt;ul class="carousel-track" tabindex="0"&gt;&lt;li class="carousel-slide"&gt;&lt;figure&gt;&lt;a href="https://tove-marlowe.example/img/c4353fb461ae9699/marking-gauge-full.jpg"&gt;&lt;img src="https://tove-marlowe.example/img/c4353fb461ae9699/marking-gauge-1200.webp" alt="A marking gauge and a knife line scribed across a pale board." width="1200" height="800"&gt;&lt;/a&gt;&lt;figcaption&gt;The marking gauge, set to the thickness of the board.&lt;/figcaption&gt;&lt;/figure&gt;&lt;/li&gt;&lt;li class="carousel-slide"&gt;&lt;figure&gt;&lt;a href="https://tove-marlowe.example/img/c8c27d168c850784/dovetail-joint-full.jpg"&gt;&lt;img src="https://tove-marlowe.example/img/c8c27d168c850784/dovetail-joint-1200.webp" alt="Two boards joined by three dovetails, resting on the bench." width="1200" height="800"&gt;&lt;/a&gt;&lt;figcaption&gt;The sixth attempt, unglued, on the bench.&lt;/figcaption&gt;&lt;/figure&gt;&lt;/li&gt;&lt;li class="carousel-slide"&gt;&lt;figure&gt;&lt;a href="https://tove-marlowe.example/img/4b6613ad52051197/ridge-full.jpg"&gt;&lt;img src="https://tove-marlowe.example/img/4b6613ad52051197/ridge-800.webp" alt="A dark ridge against an orange evening sky." width="800" height="1200"&gt;&lt;/a&gt;&lt;figcaption&gt;Day two of the walk, just before the rain.&lt;/figcaption&gt;&lt;/figure&gt;&lt;/li&gt;&lt;/ul&gt;&lt;/section&gt;
+&lt;p&gt;Swipe the photos on a phone, or scroll them with the keyboard or the mouse
+wheel. With a script, the buttons under the carousel and the arrow keys do the
+same.&lt;/p&gt;
+&lt;p&gt;A carousel can also be written as a list, which some editors preview better:&lt;/p&gt;
+&lt;section class="carousel" aria-label="Image carousel" data-carousel="" data-label-previous="Previous image" data-label-next="Next image"&gt;&lt;ul class="carousel-track" tabindex="0"&gt;&lt;li class="carousel-slide"&gt;&lt;figure&gt;&lt;a href="https://tove-marlowe.example/img/c8c27d168c850784/dovetail-joint-full.jpg"&gt;&lt;img src="https://tove-marlowe.example/img/c8c27d168c850784/dovetail-joint-1200.webp" alt="Two boards joined by three dovetails, resting on the bench." width="1200" height="800"&gt;&lt;/a&gt;&lt;/figure&gt;&lt;/li&gt;&lt;li class="carousel-slide"&gt;&lt;figure&gt;&lt;a href="https://tove-marlowe.example/img/4b6613ad52051197/ridge-full.jpg"&gt;&lt;img src="https://tove-marlowe.example/img/4b6613ad52051197/ridge-800.webp" alt="A dark ridge against an orange evening sky." width="800" height="1200"&gt;&lt;/a&gt;&lt;figcaption&gt;A caption is optional.&lt;/figcaption&gt;&lt;/figure&gt;&lt;/li&gt;&lt;/ul&gt;&lt;/section&gt;</content>
+  </entry>
+  <entry>
+    <id>https://tove-marlowe.example/journal/stanok-dlya-rubanka/</id>
+    <title>Заметки о рубанке</title>
+    <link rel="alternate" type="text/html" href="https://tove-marlowe.example/journal/stanok-dlya-rubanka/"/>
+    <published>2025-01-04T23:00:00Z</published>
+    <updated>2025-01-04T23:00:00Z</updated>
+    <author>
+      <name>Tove Marlowe</name>
+    </author>
+    <summary>Как я настраиваю рубанок перед работой и почему не спешу.</summary>
+    <content type="html">&lt;h2 id="настройка-ножа"&gt;Настройка ножа&lt;/h2&gt;
+&lt;p&gt;«Не спеши» — так говорил мой дед, А. И. Громов… и был прав. Нож рубанка
+нужно выставить так, чтобы стружка выходила тонкой, как папиросная бумага.&lt;/p&gt;
+&lt;p&gt;Я проверяю подошву линейкой, т. е. смотрю на просвет. Если просвет есть, то
+плоскость нужно подправить на камне. Дерево любит терпение.&lt;/p&gt;</content>
+  </entry>
+</feed>

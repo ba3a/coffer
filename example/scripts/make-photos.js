@@ -27,6 +27,8 @@
 //   is tagged `trips/mountains`, which says `location: keep` and
 //   `camera: keep`, so the viewer JPEG carries both. The places are invented;
 //   they point at no real location of interest.
+// - lid-click.webp: a small animated WebP (a lid closing on a box, four frames),
+//   shown in the walnut box post, so the example build shows an animation.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -279,5 +281,32 @@ save(
         GPSLongitude: '11/1 2/1 442/10',
       },
     })
+    .toBuffer(),
+);
+
+// A lid that closes: four frames of 160 x 100 pixels, stacked for one animated
+// WebP. Lossless, so every frame stays exact; the last frame lasts longer; it
+// loops for ever.
+const lidFrames = await Promise.all(
+  [0, 1, 2, 3].map((step) => {
+    const lift = (3 - step) * 18;
+    return sharp(
+      Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100">
+        <rect width="160" height="100" fill="#7a5230"/>
+        <rect x="30" y="50" width="100" height="36" rx="4" fill="#e6c590" stroke="#6e4a22" stroke-width="3"/>
+        <rect x="26" y="${40 - lift}" width="108" height="12" rx="4" fill="#d8b27a" stroke="#6e4a22" stroke-width="3"/>
+      </svg>`),
+    )
+      .raw()
+      .ensureAlpha()
+      .toBuffer({ resolveWithObject: true });
+  }),
+);
+save(
+  'journal/lid-click.webp',
+  await sharp(Buffer.concat(lidFrames.map((frame) => frame.data)), {
+    raw: { width: 160, height: 400, channels: 4, pageHeight: 100 },
+  })
+    .webp({ lossless: true, delay: [200, 200, 200, 600], loop: 0 })
     .toBuffer(),
 );

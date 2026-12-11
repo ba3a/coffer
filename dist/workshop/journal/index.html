@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+(function () {
+  var root = document.documentElement;
+  var key = 'coffer-theme';
+  var modes = ['system', 'light', 'dark'];
+  function read() {
+    try {
+      var stored = window.localStorage.getItem(key);
+      return modes.indexOf(stored) < 0 ? 'system' : stored;
+    } catch (e) {
+      return 'system';
+    }
+  }
+  function write(mode) {
+    try {
+      if (mode === 'system') window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, mode);
+    } catch (e) {}
+  }
+  function apply(mode) {
+    if (mode === 'system') root.removeAttribute('data-theme');
+    else root.setAttribute('data-theme', mode);
+  }
+  function label(button, mode) {
+    button.textContent = button.getAttribute('data-label-' + mode);
+    button.setAttribute('data-mode', mode);
+  }
+  var mode = read();
+  root.classList.add('js');
+  apply(mode);
+  document.addEventListener('DOMContentLoaded', function () {
+    var buttons = document.querySelectorAll('[data-theme-toggle]');
+    for (var i = 0; i < buttons.length; i++) label(buttons[i], mode);
+  });
+  document.addEventListener('click', function (event) {
+    var button = event.target && event.target.closest && event.target.closest('[data-theme-toggle]');
+    if (!button) return;
+    mode = modes[(modes.indexOf(mode) + 1) % modes.length];
+    apply(mode);
+    write(mode);
+    label(button, mode);
+  });
+})();
+</script>
+<link rel="stylesheet" href="/assets/coffer.css">
+<title>Workshop journal | Tove Marlowe</title>
+<meta name="description" content="Small wooden things, and notes on making them.">
+<link rel="canonical" href="https://tove-marlowe.example/journal/">
+<meta property="og:site_name" content="Tove Marlowe">
+<meta property="og:title" content="Workshop journal | Tove Marlowe">
+<meta property="og:description" content="Small wooden things, and notes on making them.">
+<meta property="og:url" content="https://tove-marlowe.example/journal/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://tove-marlowe.example/cards/8e8ffe14c863bd78.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Workshop journal | Tove Marlowe">
+<meta name="twitter:description" content="Small wooden things, and notes on making them.">
+<meta name="twitter:image" content="https://tove-marlowe.example/cards/8e8ffe14c863bd78.png">
+<link rel="alternate" type="application/atom+xml" title="Feed of Workshop journal" href="/journal/feed.xml">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+<a class="site-title" href="/">Tove Marlowe</a>
+<nav aria-label="Main navigation">
+<ul>
+<li><a href="/">Home</a></li>
+<li><a href="/made/">Projects</a></li>
+<li><a href="/journal/">Workshop journal</a></li>
+<li><a href="/cv/">CV</a></li>
+<li><a href="/journal/search/">Search</a></li>
+</ul>
+</nav>
+<button type="button" class="theme-switch" data-theme-toggle data-mode="system" data-label-system="Theme: System" data-label-light="Theme: Light" data-label-dark="Theme: Dark">Theme: System</button>
+</header>
+<main id="main">
+<h1>Workshop Journal</h1>
+<p class="tags-link"><a href="/journal/tags/">Tags</a></p>
+<p class="feed-link"><a rel="alternate" type="application/atom+xml" href="/journal/feed.xml">Feed of Workshop journal</a></p>
+<ol class="post-list">
+<li class="post-item">
+<h2><a href="/journal/walnut-box/">A walnut keepsake box</a></h2>
+<p class="post-meta">
+<time datetime="2025-04-10">Apr 10, 2025</time>
+<span aria-hidden="true">&middot;</span>
+<span class="reading-time">1 minute</span>
+</p>
+<p class="post-summary">A small lidded box from offcuts, and why the lid is the hard part.</p>
+
+</li>
+<li class="post-item">
+<h2><a href="/journal/first-dovetail/">My first hand-cut dovetail</a></h2>
+<p class="post-meta">
+<time datetime="2025-03-14">Mar 14, 2025</time>
+<span aria-hidden="true">&middot;</span>
+<span class="reading-time">2 minutes</span>
+</p>
+<p class="post-summary">Six attempts, one tidy joint, and what the saw taught me about patience.</p>
+
+</li>
+<li class="post-item">
+<h2><a href="/journal/ridge-walk/">A short loop along the ridge</a></h2>
+<p class="post-meta">
+<time datetime="2025-03-02">Mar 2, 2025</time>
+<span aria-hidden="true">&middot;</span>
+<span class="reading-time">1 minute</span>
+</p>
+<p class="post-summary">A morning loop up to the ridge and back, with the recorded track to download.</p>
+
+</li>
+<li class="post-item">
+<h2><a href="/journal/mountain-weekend/">A long weekend in the hills</a></h2>
+<p class="post-meta">
+<time datetime="2025-02-20">Feb 20, 2025</time>
+<span aria-hidden="true">&middot;</span>
+<span class="reading-time">1 minute</span>
+</p>
+<p class="post-summary">Three days of walking, one wet tent, and a notebook full of sketches of benches.</p>
+
+</li>
+<li class="post-item">
+<h2><a href="/journal/photo-notes/">Three photos from the bench and the hills</a></h2>
+<p class="post-meta">
+<time datetime="2025-01-12">Jan 12, 2025</time>
+<span aria-hidden="true">&middot;</span>
+<span class="reading-time">1 minute</span>
+</p>
+<p class="post-summary">A sample of a photo carousel, with captions and no script needed to browse it.</p>
+
+</li>
+<li class="post-item">
+<h2><a href="/journal/stanok-dlya-rubanka/">Заметки о рубанке</a></h2>
+<p class="post-meta">
+<time datetime="2025-01-05">Jan 5, 2025</time>
+<span aria-hidden="true">&middot;</span>
+<span class="reading-time">1 minute</span>
+</p>
+<p class="post-summary">Как я настраиваю рубанок перед работой и почему не спешу.</p>
+
+</li>
+</ol>
+</main>
+<footer class="site-footer">
+<p class="license">Content: CC BY 4.0</p>
+<p class="credit">Built with coffer</p>
+</footer>
+</body>
+</html>

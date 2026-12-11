@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="en">
+  <id>https://tove-marlowe.example/made/kerfcalc/feed.xml</id>
+  <title>Kerfcalc | Tove Marlowe</title>
+  <subtitle>A small command-line calculator for saw kerf, joint spacing and board waste.</subtitle>
+  <updated>2025-04-09T22:00:00Z</updated>
+  <link rel="self" type="application/atom+xml" href="https://tove-marlowe.example/made/kerfcalc/feed.xml"/>
+  <link rel="alternate" type="text/html" href="https://tove-marlowe.example/made/kerfcalc/"/>
+  <author>
+    <name>Tove Marlowe</name>
+  </author>
+  <generator version="0.5.2">coffer</generator>
+  <icon>https://tove-marlowe.example/assets/icon.png</icon>
+  <entry>
+    <id>https://tove-marlowe.example/journal/walnut-box/</id>
+    <title>A walnut keepsake box</title>
+    <link rel="alternate" type="text/html" href="https://tove-marlowe.example/journal/walnut-box/"/>
+    <published>2025-04-09T22:00:00Z</published>
+    <updated>2025-04-09T22:00:00Z</updated>
+    <author>
+      <name>Tove Marlowe</name>
+    </author>
+    <category term="workshop/boxes" scheme="https://tove-marlowe.example/journal/tags/" label="Boxes"/>
+    <category term="projects/kerfcalc" scheme="https://tove-marlowe.example/journal/tags/" label="Kerfcalc"/>
+    <summary>A small lidded box from offcuts, and why the lid is the hard part.</summary>
+    <content type="html">&lt;p&gt;A friend asked for a box to keep her grandmother’s buttons in. I had a pile of
+walnut offcuts, so I made one from those.&lt;/p&gt;
+&lt;p&gt;The sides are mitred and held with a spline. The lid is the hard part: it has
+to close with a quiet click, and wood moves with the seasons, so I left a gap
+about as thick as a sheet of paper all the way round.&lt;/p&gt;
+&lt;figure&gt;&lt;a href="https://tove-marlowe.example/img/d1e51c422e63a449/lid-click-full.webp"&gt;&lt;img src="https://tove-marlowe.example/img/d1e51c422e63a449/lid-click-160.webp" alt="The lid of the box closes onto the walnut sides." width="160" height="100"&gt;&lt;/a&gt;&lt;/figure&gt;
+&lt;p&gt;I finished it with oil, which smells wonderful and takes a weekend to cure.&lt;/p&gt;</content>
+  </entry>
+  <entry>
+    <id>https://tove-marlowe.example/journal/photo-notes/</id>
+    <title>Three photos from the bench and the hills</title>
+    <link rel="alternate" type="text/html" href="https://tove-marlowe.example/journal/photo-notes/"/>
+    <published>2025-01-11T23:00:00Z</published>
+    <updated>2025-01-11T23:00:00Z</updated>
+    <author>
+      <name>Tove Marlowe</name>
+    </author>
+    <category term="workshop" scheme="https://tove-marlowe.example/journal/tags/" label="Workshop"/>
+    <category term="projects/kerfcalc" scheme="https://tove-marlowe.example/journal/tags/" label="Kerfcalc"/>
+    <category term="projects/tenon-tumble" scheme="https://tove-marlowe.example/journal/tags/" label="Tenon Tumble"/>
+    <summary>A sample of a photo carousel, with captions and no script needed to browse it.</summary>
+    <content type="html">&lt;p&gt;This post shows the &lt;code&gt;carousel&lt;/code&gt; block. The photos are borrowed from other posts
+of this journal; the carousel keeps them in one place, one slide at a time.&lt;/p&gt;
+&lt;section class="carousel" aria-label="Photos from the bench and the hills" data-carousel="" data-label-previous="Previous image" data-label-next="Next image"&gt;&lt;ul class="carousel-track" tabindex="0"&gt;&lt;li class="carousel-slide"&gt;&lt;figure&gt;&lt;a href="https://tove-marlowe.example/img/c4353fb461ae9699/marking-gauge-full.jpg"&gt;&lt;img src="https://tove-marlowe.example/img/c4353fb461ae9699/marking-gauge-1200.webp" alt="A marking gauge and a knife line scribed across a pale board." width="1200" height="800"&gt;&lt;/a&gt;&lt;figcaption&gt;The marking gauge, set to the thickness of the board.&lt;/figcaption&gt;&lt;/figure&gt;&lt;/li&gt;&lt;li class="carousel-slide"&gt;&lt;figure&gt;&lt;a href="https://tove-marlowe.example/img/c8c27d168c850784/dovetail-joint-full.jpg"&gt;&lt;img src="https://tove-marlowe.example/img/c8c27d168c850784/dovetail-joint-1200.webp" alt="Two boards joined by three dovetails, resting on the bench." width="1200" height="800"&gt;&lt;/a&gt;&lt;figcaption&gt;The sixth attempt, unglued, on the bench.&lt;/figcaption&gt;&lt;/figure&gt;&lt;/li&gt;&lt;li class="carousel-slide"&gt;&lt;figure&gt;&lt;a href="https://tove-marlowe.example/img/4b6613ad52051197/ridge-full.jpg"&gt;&lt;img src="https://tove-marlowe.example/img/4b6613ad52051197/ridge-800.webp" alt="A dark ridge against an orange evening sky." width="800" height="1200"&gt;&lt;/a&gt;&lt;figcaption&gt;Day two of the walk, just before the rain.&lt;/figcaption&gt;&lt;/figure&gt;&lt;/li&gt;&lt;/ul&gt;&lt;/section&gt;
+&lt;p&gt;Swipe the photos on a phone, or scroll them with the keyboard or the mouse
+wheel. With a script, the buttons under the carousel and the arrow keys do the
+same.&lt;/p&gt;
+&lt;p&gt;A carousel can also be written as a list, which some editors preview better:&lt;/p&gt;
+&lt;section class="carousel" aria-label="Image carousel" data-carousel="" data-label-previous="Previous image" data-label-next="Next image"&gt;&lt;ul class="carousel-track" tabindex="0"&gt;&lt;li class="carousel-slide"&gt;&lt;figure&gt;&lt;a href="https://tove-marlowe.example/img/c8c27d168c850784/dovetail-joint-full.jpg"&gt;&lt;img src="https://tove-marlowe.example/img/c8c27d168c850784/dovetail-joint-1200.webp" alt="Two boards joined by three dovetails, resting on the bench." width="1200" height="800"&gt;&lt;/a&gt;&lt;/figure&gt;&lt;/li&gt;&lt;li class="carousel-slide"&gt;&lt;figure&gt;&lt;a href="https://tove-marlowe.example/img/4b6613ad52051197/ridge-full.jpg"&gt;&lt;img src="https://tove-marlowe.example/img/4b6613ad52051197/ridge-800.webp" alt="A dark ridge against an orange evening sky." width="800" height="1200"&gt;&lt;/a&gt;&lt;figcaption&gt;A caption is optional.&lt;/figcaption&gt;&lt;/figure&gt;&lt;/li&gt;&lt;/ul&gt;&lt;/section&gt;</content>
+  </entry>
+</feed>

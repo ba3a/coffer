@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kerfcalc reference: Kerfcalc</title>
+<style>
+:root { color-scheme: light dark; --fg: #1f2328; --bg: #ffffff; --muted: #59636e; --line: #d1d9e0; --code-bg: #f6f8fa; --link: #0969da; --warn: #9a6700; }
+@media (prefers-color-scheme: dark) { :root { --fg: #e6edf3; --bg: #0d1117; --muted: #9198a1; --line: #3d444d; --code-bg: #151b23; --link: #4493f8; --warn: #d29922; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+a { color: var(--link); }
+.ref { max-width: 56rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+.ref h1 { margin: 0 0 1rem; font-size: 1.8rem; line-height: 1.2; }
+.ref h2 { margin: 2.5rem 0 1rem; padding-bottom: .3rem; border-bottom: 1px solid var(--line); font-size: 1.35rem; }
+.ref h3 { margin: 0 0 .4rem; font-size: 1.05rem; overflow-wrap: anywhere; }
+.ref-index ul { margin: 0; padding-left: 1.25rem; }
+.ref-count { color: var(--muted); font-size: .9rem; }
+.ref-item { margin: 0 0 1.25rem; padding: .75rem 1rem; border: 1px solid var(--line); border-radius: 6px; }
+.ref-item:target { outline: 2px solid var(--link); }
+.ref-name { color: inherit; text-decoration: none; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.ref-name:hover { text-decoration: underline; }
+.ref-kind { margin-left: .5rem; color: var(--muted); font-size: .85rem; font-weight: normal; }
+.ref-signature { margin: .4rem 0; padding: .5rem .75rem; overflow-x: auto; background: var(--code-bg); border-radius: 4px; font: .9rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.ref-item p { margin: .4rem 0 0; }
+.ref-note { color: var(--warn); font-size: .9rem; }
+</style>
+</head>
+<body>
+<div class="coffer-reference-bar" style="all:initial;display:block;box-sizing:border-box;margin:0;padding:6px 12px;background:#1f2328;color:#ffffff;font:14px/1.4 system-ui,-apple-system,sans-serif"><a href="/made/kerfcalc/" style="all:initial;color:#ffffff;font:inherit;cursor:pointer;text-decoration:underline">&#8592; back to Kerfcalc on Tove Marlowe</a></div>
+<main class="ref">
+<h1>Kerfcalc reference</h1>
+<nav class="ref-index" aria-label="Sections">
+<ul>
+<li><a href="#section-objects">Objects</a> <span class="ref-count">(1)</span></li>
+<li><a href="#section-functions">Functions</a> <span class="ref-count">(2)</span></li>
+</ul>
+</nav>
+<section class="ref-section" aria-labelledby="section-objects">
+<h2 id="section-objects">Objects</h2>
+<article class="ref-item" id="kerf">
+<h3><a class="ref-name" href="#kerf">Kerf</a><span class="ref-kind">object</span></h3>
+<pre class="ref-signature"><code>object Kerf</code></pre>
+<p>Calculates the wood a saw blade removes.</p>
+<p>This file belongs to a fixture and exists so that the generated reference of the example site has something to document.</p>
+</article>
+</section>
+<section class="ref-section" aria-labelledby="section-functions">
+<h2 id="section-functions">Functions</h2>
+<article class="ref-item" id="kerf-waste">
+<h3><a class="ref-name" href="#kerf-waste">Kerf.waste</a><span class="ref-kind">function</span></h3>
+<pre class="ref-signature"><code>fun waste(kerf: Double, pieces: Int): Double</code></pre>
+<p>Returns the length of wood lost to the blade when a board is cut into [pieces] pieces.</p>
+<p>kerf: the width of the saw cut, in millimetres</p>
+<p>pieces: how many pieces the board is cut into</p>
+</article>
+<article class="ref-item ref-undocumented" id="kerf-spacing">
+<h3><a class="ref-name" href="#kerf-spacing">Kerf.spacing</a><span class="ref-kind">function</span></h3>
+<pre class="ref-signature"><code>fun spacing(width: Double, pins: Int): Double</code></pre>
+<p class="ref-note">Not documented</p>
+</article>
+</section>
+</main>
+</body>
+</html>

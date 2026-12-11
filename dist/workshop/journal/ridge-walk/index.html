@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+(function () {
+  var root = document.documentElement;
+  var key = 'coffer-theme';
+  var modes = ['system', 'light', 'dark'];
+  function read() {
+    try {
+      var stored = window.localStorage.getItem(key);
+      return modes.indexOf(stored) < 0 ? 'system' : stored;
+    } catch (e) {
+      return 'system';
+    }
+  }
+  function write(mode) {
+    try {
+      if (mode === 'system') window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, mode);
+    } catch (e) {}
+  }
+  function apply(mode) {
+    if (mode === 'system') root.removeAttribute('data-theme');
+    else root.setAttribute('data-theme', mode);
+  }
+  function label(button, mode) {
+    button.textContent = button.getAttribute('data-label-' + mode);
+    button.setAttribute('data-mode', mode);
+  }
+  var mode = read();
+  root.classList.add('js');
+  apply(mode);
+  document.addEventListener('DOMContentLoaded', function () {
+    var buttons = document.querySelectorAll('[data-theme-toggle]');
+    for (var i = 0; i < buttons.length; i++) label(buttons[i], mode);
+  });
+  document.addEventListener('click', function (event) {
+    var button = event.target && event.target.closest && event.target.closest('[data-theme-toggle]');
+    if (!button) return;
+    mode = modes[(modes.indexOf(mode) + 1) % modes.length];
+    apply(mode);
+    write(mode);
+    label(button, mode);
+  });
+})();
+</script>
+<link rel="stylesheet" href="/assets/coffer.css">
+<link rel="stylesheet" href="/assets/vendor/photoswipe/photoswipe.css">
+<link rel="stylesheet" href="/assets/viewer.css">
+<link rel="stylesheet" href="/assets/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="/assets/map.css">
+<title>A short loop along the ridge | Tove Marlowe</title>
+<meta name="description" content="A morning loop up to the ridge and back, with the recorded track to download.">
+<link rel="canonical" href="https://tove-marlowe.example/journal/ridge-walk/">
+<meta property="og:site_name" content="Tove Marlowe">
+<meta property="og:title" content="A short loop along the ridge | Tove Marlowe">
+<meta property="og:description" content="A morning loop up to the ridge and back, with the recorded track to download.">
+<meta property="og:url" content="https://tove-marlowe.example/journal/ridge-walk/">
+<meta property="og:type" content="article">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://tove-marlowe.example/cards/e3cb4539b5eabd29.png">
+<meta property="article:published_time" content="2025-03-01T23:00:00.000Z">
+<meta property="article:tag" content="Mountains">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="A short loop along the ridge | Tove Marlowe">
+<meta name="twitter:description" content="A morning loop up to the ridge and back, with the recorded track to download.">
+<meta name="twitter:image" content="https://tove-marlowe.example/cards/e3cb4539b5eabd29.png">
+<link rel="alternate" type="application/atom+xml" title="Feed of Workshop journal" href="/journal/feed.xml">
+<link rel="alternate" type="application/atom+xml" title="Feed of the tag Mountains" href="/journal/tags/trips/mountains/feed.xml">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+<a class="site-title" href="/">Tove Marlowe</a>
+<nav aria-label="Main navigation">
+<ul>
+<li><a href="/">Home</a></li>
+<li><a href="/made/">Projects</a></li>
+<li><a href="/journal/">Workshop journal</a></li>
+<li><a href="/cv/">CV</a></li>
+<li><a href="/journal/search/">Search</a></li>
+</ul>
+</nav>
+<button type="button" class="theme-switch" data-theme-toggle data-mode="system" data-label-system="Theme: System" data-label-light="Theme: Light" data-label-dark="Theme: Dark">Theme: System</button>
+</header>
+<main id="main">
+<article class="post">
+<header class="post-header">
+<h1>A Short Loop Along the Ridge</h1>
+<p class="post-meta">
+<time datetime="2025-03-02">Published Mar 2, 2025</time>
+<span aria-hidden="true">&middot;</span>
+<span class="reading-time">1 minute</span>
+</p>
+<ul class="post-tags" aria-label="Tags">
+<li><a href="/journal/tags/trips/mountains/">Mountains</a></li>
+</ul>
+
+</header>
+<div class="post-layout">
+<div class="post-body" data-pagefind-body data-pagefind-filter="blog:journal">
+<p>I walked this loop on a clear morning before the workshop opened. It climbs
+steadily to the ridge, follows it for a while and comes down another way.</p>
+<p>The recording is published as a GPX file next to this post. A GPX file holds the
+exact positions of the walk, so the build lists this post among those that
+publish exact locations.</p>
+<figure><a href="/img/534ba87126ea017d/ridge-full.jpg" class="viewer-link" data-viewer="0"><picture><source type="image/webp" srcset="/img/534ba87126ea017d/ridge-480.webp 480w, /img/534ba87126ea017d/ridge-800.webp 800w" sizes="(min-width: 44rem) 41rem, calc(100vw - 2rem)"><img src="/img/534ba87126ea017d/ridge-800.webp" alt="A dark ridge against an orange evening sky." width="800" height="1200"></picture></a><figcaption>The ridge from the last bend of the path.</figcaption></figure>
+<p>Below the text the post has a map. It shows the track, the download link and
+the summary of the walk, and the place where the photo above was taken: this
+post publishes the exact position of its photo, because the tag
+<code>trips/mountains</code> says so. Click the marker to see the photo in full size.</p>
+<div class="coffer-map" data-map role="group" aria-label="Map">
+<div class="map-frame">
+<div class="map-static"><svg class="map-drawing" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 759" role="img" aria-label="Map of the route and the photos (a drawing without a background map)" preserveAspectRatio="xMidYMid meet"><polyline class="map-track-line map-track-0" points="38.1,379.5 43.3,245.3 60.4,202 83.6,183.3 274.1,76.8 332.5,49.6 387.3,36 412.4,36 458.2,49.6 497.9,76.8 584.7,153.6 674.2,202 708.3,227.9 747.4,291.2 761.9,379.5 747.4,467.8 708.3,531.1 674.2,557 584.7,605.4 478.7,697.1 436.2,718.3 412.4,723 360.3,718.3 303.6,697.1 70.5,566.7 52.6,545.5 43.3,513.7 38.1,379.5"/><a href="/img/534ba87126ea017d/ridge-full.jpg" aria-label="A dark ridge against an orange evening sky."><circle class="map-point" cx="507.4" cy="302.8" r="9"><title>A dark ridge against an orange evening sky.</title></circle></a></svg></div>
+</div>
+<ul class="map-tracks" aria-label="Tracks">
+<li class="map-track map-color-0">
+<span class="map-track-title">Ridge loop</span>
+<dl class="map-stats">
+<div><dt>Distance</dt><dd>5.7 km</dd></div>
+<div><dt>Climb</dt><dd>419 m</dd></div>
+<div><dt>Highest point</dt><dd>1,770 m</dd></div>
+</dl>
+<a class="map-download" href="/journal/ridge-walk/ridge-loop.gpx" download aria-label="Download GPX: Ridge loop">Download GPX</a>
+</li>
+</ul>
+<script type="application/json" class="map-data">{"tiles":{"url":"https://tile.openstreetmap.org/{z}/{x}/{y}.png","attribution":"&copy; \u003ca href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap\u003c/a> contributors","maxZoom":19},"labels":{"zoomIn":"Zoom in","zoomOut":"Zoom out","label":"Map","photo":"Photo {n}"},"bounds":[[47.00241,11.0294],[47.01859,11.0544]],"tracks":[{"title":"Ridge loop","geojson":"/journal/ridge-walk/ridge-loop.geojson","color":0}],"markers":[{"latitude":47.01230555555556,"longitude":11.04561111111111,"precision":"exact","indexes":[0],"label":"A dark ridge against an orange evening sky."}]}</script>
+</div>
+</div>
+</div>
+
+
+
+<details class="share" data-pagefind-ignore>
+<summary>Share summary</summary>
+<p class="share-hint">The text below is ready to copy into a post on a social network.</p>
+<pre class="share-text" lang="en">A short loop along the ridge
+
+A morning loop up to the ridge and back, with the recorded track to download.
+
+https://tove-marlowe.example/journal/ridge-walk/
+
+#Mountains
+</pre>
+<p class="share-actions">
+<button type="button" class="share-copy" hidden data-copied="Copied" data-failed="Copying did not work. Select the text and copy it by hand.">Copy</button>
+<a class="share-download" href="/journal/ridge-walk/share.txt" download>Download as text file</a>
+<span class="share-status" role="status"></span>
+</p>
+</details>
+</article>
+</main>
+<footer class="site-footer">
+<p class="license">Content: CC BY 4.0</p>
+<p class="credit">Built with coffer</p>
+</footer>
+<script type="application/json" id="coffer-viewer">{"labels":{"close":"Close (Esc)","zoom":"Zoom in or out","previous":"Previous image","next":"Next image","error":"The image could not be loaded.","showOnMap":"Show on map"},"images":[{"src":"/img/534ba87126ea017d/ridge-full.jpg","width":800,"height":1200,"alt":"A dark ridge against an orange evening sky.","caption":"The ridge from the last bend of the path.","latitude":47.01230555555556,"longitude":11.04561111111111,"precision":"exact"}]}</script>
+<script src="/assets/hang-lines.js" defer></script>
+<script src="/assets/vendor/photoswipe/photoswipe.umd.min.js" defer></script>
+<script src="/assets/vendor/photoswipe/photoswipe-lightbox.umd.min.js" defer></script>
+<script src="/assets/viewer.js" defer></script>
+<script src="/assets/vendor/leaflet/leaflet.js" defer></script>
+<script src="/assets/map.js" defer></script>
+<script src="/assets/share.js" defer></script>
+</body>
+</html>

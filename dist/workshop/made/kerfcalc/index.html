@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+(function () {
+  var root = document.documentElement;
+  var key = 'coffer-theme';
+  var modes = ['system', 'light', 'dark'];
+  function read() {
+    try {
+      var stored = window.localStorage.getItem(key);
+      return modes.indexOf(stored) < 0 ? 'system' : stored;
+    } catch (e) {
+      return 'system';
+    }
+  }
+  function write(mode) {
+    try {
+      if (mode === 'system') window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, mode);
+    } catch (e) {}
+  }
+  function apply(mode) {
+    if (mode === 'system') root.removeAttribute('data-theme');
+    else root.setAttribute('data-theme', mode);
+  }
+  function label(button, mode) {
+    button.textContent = button.getAttribute('data-label-' + mode);
+    button.setAttribute('data-mode', mode);
+  }
+  var mode = read();
+  root.classList.add('js');
+  apply(mode);
+  document.addEventListener('DOMContentLoaded', function () {
+    var buttons = document.querySelectorAll('[data-theme-toggle]');
+    for (var i = 0; i < buttons.length; i++) label(buttons[i], mode);
+  });
+  document.addEventListener('click', function (event) {
+    var button = event.target && event.target.closest && event.target.closest('[data-theme-toggle]');
+    if (!button) return;
+    mode = modes[(modes.indexOf(mode) + 1) % modes.length];
+    apply(mode);
+    write(mode);
+    label(button, mode);
+  });
+})();
+</script>
+<link rel="stylesheet" href="/assets/coffer.css">
+<title>Kerfcalc | Tove Marlowe</title>
+<meta name="description" content="A small command-line calculator for saw kerf, joint spacing and board waste.">
+<link rel="canonical" href="https://tove-marlowe.example/made/kerfcalc/">
+<meta property="og:site_name" content="Tove Marlowe">
+<meta property="og:title" content="Kerfcalc | Tove Marlowe">
+<meta property="og:description" content="A small command-line calculator for saw kerf, joint spacing and board waste.">
+<meta property="og:url" content="https://tove-marlowe.example/made/kerfcalc/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://tove-marlowe.example/img/1d01156a2b2a88c9/card-1200.webp">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Kerfcalc | Tove Marlowe">
+<meta name="twitter:description" content="A small command-line calculator for saw kerf, joint spacing and board waste.">
+<meta name="twitter:image" content="https://tove-marlowe.example/img/1d01156a2b2a88c9/card-1200.webp">
+<link rel="alternate" type="application/atom+xml" title="Feed of Kerfcalc" href="/made/kerfcalc/feed.xml">
+<link rel="alternate" type="application/atom+xml" title="Feed of Workshop journal" href="/journal/feed.xml">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+<a class="site-title" href="/">Tove Marlowe</a>
+<nav aria-label="Main navigation">
+<ul>
+<li><a href="/">Home</a></li>
+<li><a href="/made/">Projects</a></li>
+<li><a href="/journal/">Workshop journal</a></li>
+<li><a href="/cv/">CV</a></li>
+<li><a href="/journal/search/">Search</a></li>
+</ul>
+</nav>
+<button type="button" class="theme-switch" data-theme-toggle data-mode="system" data-label-system="Theme: System" data-label-light="Theme: Light" data-label-dark="Theme: Dark">Theme: System</button>
+</header>
+<main id="main">
+<article class="project">
+<header class="project-header">
+<p class="project-meta"><span class="project-kind">Tool</span> <span aria-hidden="true">&middot;</span> <span class="project-status">Released</span></p>
+<h1>Kerfcalc</h1>
+<p class="project-pitch">A small command-line calculator for saw kerf, joint spacing and board waste.</p>
+</header>
+<section class="project-facts" aria-labelledby="project-facts-title">
+<h2 id="project-facts-title">Project details</h2>
+<dl>
+<div class="project-fact project-fact-repo">
+<dt>Source code</dt>
+<dd><a href="https://github.example/tove-marlowe/kerfcalc" rel="noopener">github.example/tove-marlowe/kerfcalc</a></dd>
+</div>
+<div class="project-fact project-fact-docs">
+<dt>Documentation</dt>
+<dd><a href="/made/kerfcalc/docs/">Read the documentation</a></dd>
+</div>
+<div class="project-fact project-fact-license">
+<dt>License</dt>
+<dd>MIT</dd>
+</div>
+</dl>
+</section>
+<div class="project-body">
+<p>Kerfcalc answers the questions I used to scribble on offcuts: how much wood
+does the blade turn into dust, how far apart do the pins go, and will the cut
+list fit on the board I have.</p>
+<h2 id="quick-start">Quick Start</h2>
+<div class="readme-section"><p>Work out how much of a board the blade turns into dust:</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">kerfcalc</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> waste</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --board</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> 2400</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --kerf</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> 2.4</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --pieces</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> 600,450,450,300</span></span></code></pre>
+<p>Every option is described in the <a href="/made/kerfcalc/docs/usage/#options">usage guide</a>, and the
+<a href="https://github.com/tove-marlowe/kerfcalc/blob/main/CHANGELOG.md">changelog</a> lists what changed between versions.</p></div>
+<h2 id="why">Why</h2>
+<p>I wrote it while building the <a href="/journal/walnut-box/">walnut keepsake box</a>.
+It shares a workshop with the game <a href="/made/tenon-tumble/">Tenon Tumble</a>.</p>
+</div>
+
+
+<section class="project-latest" aria-labelledby="project-latest-title">
+<h2 id="project-latest-title">Latest posts</h2>
+<ul class="project-latest-list">
+<li class="project-latest-item">
+<a href="/journal/walnut-box/">A walnut keepsake box</a>
+<time datetime="2025-04-10">Apr 10, 2025</time>
+<p class="post-summary">A small lidded box from offcuts, and why the lid is the hard part.</p>
+</li>
+<li class="project-latest-item">
+<a href="/journal/photo-notes/">Three photos from the bench and the hills</a>
+<time datetime="2025-01-12">Jan 12, 2025</time>
+<p class="post-summary">A sample of a photo carousel, with captions and no script needed to browse it.</p>
+</li>
+</ul>
+</section>
+<p class="feed-link"><a rel="alternate" type="application/atom+xml" href="/made/kerfcalc/feed.xml">Feed of Kerfcalc</a></p>
+<p class="all-projects"><a href="/made/">All projects</a></p>
+</article>
+</main>
+<footer class="site-footer">
+<p class="license">Content: CC BY 4.0</p>
+<p class="credit">Built with coffer</p>
+</footer>
+<script src="/assets/hang-lines.js" defer></script>
+</body>
+</html>

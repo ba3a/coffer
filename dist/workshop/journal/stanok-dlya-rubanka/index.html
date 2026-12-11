@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+(function () {
+  var root = document.documentElement;
+  var key = 'coffer-theme';
+  var modes = ['system', 'light', 'dark'];
+  function read() {
+    try {
+      var stored = window.localStorage.getItem(key);
+      return modes.indexOf(stored) < 0 ? 'system' : stored;
+    } catch (e) {
+      return 'system';
+    }
+  }
+  function write(mode) {
+    try {
+      if (mode === 'system') window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, mode);
+    } catch (e) {}
+  }
+  function apply(mode) {
+    if (mode === 'system') root.removeAttribute('data-theme');
+    else root.setAttribute('data-theme', mode);
+  }
+  function label(button, mode) {
+    button.textContent = button.getAttribute('data-label-' + mode);
+    button.setAttribute('data-mode', mode);
+  }
+  var mode = read();
+  root.classList.add('js');
+  apply(mode);
+  document.addEventListener('DOMContentLoaded', function () {
+    var buttons = document.querySelectorAll('[data-theme-toggle]');
+    for (var i = 0; i < buttons.length; i++) label(buttons[i], mode);
+  });
+  document.addEventListener('click', function (event) {
+    var button = event.target && event.target.closest && event.target.closest('[data-theme-toggle]');
+    if (!button) return;
+    mode = modes[(modes.indexOf(mode) + 1) % modes.length];
+    apply(mode);
+    write(mode);
+    label(button, mode);
+  });
+})();
+</script>
+<link rel="stylesheet" href="/assets/coffer.css">
+<title>Заметки о рубанке | Tove Marlowe</title>
+<meta name="description" content="Как я настраиваю рубанок перед работой и почему не спешу.">
+<link rel="canonical" href="https://tove-marlowe.example/journal/stanok-dlya-rubanka/">
+<meta property="og:site_name" content="Tove Marlowe">
+<meta property="og:title" content="Заметки о рубанке | Tove Marlowe">
+<meta property="og:description" content="Как я настраиваю рубанок перед работой и почему не спешу.">
+<meta property="og:url" content="https://tove-marlowe.example/journal/stanok-dlya-rubanka/">
+<meta property="og:type" content="article">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://tove-marlowe.example/cards/4950b48c49901064.png">
+<meta property="article:published_time" content="2025-01-04T23:00:00.000Z">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Заметки о рубанке | Tove Marlowe">
+<meta name="twitter:description" content="Как я настраиваю рубанок перед работой и почему не спешу.">
+<meta name="twitter:image" content="https://tove-marlowe.example/cards/4950b48c49901064.png">
+<link rel="alternate" type="application/atom+xml" title="Feed of Workshop journal" href="/journal/feed.xml">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+<a class="site-title" href="/">Tove Marlowe</a>
+<nav aria-label="Main navigation">
+<ul>
+<li><a href="/">Home</a></li>
+<li><a href="/made/">Projects</a></li>
+<li><a href="/journal/">Workshop journal</a></li>
+<li><a href="/cv/">CV</a></li>
+<li><a href="/journal/search/">Search</a></li>
+</ul>
+</nav>
+<button type="button" class="theme-switch" data-theme-toggle data-mode="system" data-label-system="Theme: System" data-label-light="Theme: Light" data-label-dark="Theme: Dark">Theme: System</button>
+</header>
+<main id="main">
+<article class="post" lang="ru">
+<header class="post-header">
+<h1>Заметки о рубанке</h1>
+<p class="post-meta">
+<time datetime="2025-01-05">Published Jan 5, 2025</time>
+<span aria-hidden="true">&middot;</span>
+<span class="reading-time">1 minute</span>
+</p>
+
+</header>
+<div class="post-layout">
+<div class="post-body" data-pagefind-body data-pagefind-filter="blog:journal">
+<h2 id="настройка-ножа">Настройка ножа</h2>
+<p><span class="hang" data-m="quote">«</span>Не спеши» — так говорил мой дед, А. И. Громов… и был прав. Нож рубанка
+нужно выставить так, чтобы стружка выходила тонкой, как папиросная бумага.</p>
+<p>Я проверяю подошву линейкой, т. е. смотрю на просвет. Если просвет есть, то
+плоскость нужно подправить на камне. Дерево любит терпение.</p></div>
+</div>
+
+
+
+<details class="share" data-pagefind-ignore>
+<summary>Share summary</summary>
+<p class="share-hint">The text below is ready to copy into a post on a social network.</p>
+<pre class="share-text" lang="en">Заметки о рубанке
+
+Как я настраиваю рубанок перед работой и почему не спешу.
+
+https://tove-marlowe.example/journal/stanok-dlya-rubanka/
+</pre>
+<p class="share-actions">
+<button type="button" class="share-copy" hidden data-copied="Copied" data-failed="Copying did not work. Select the text and copy it by hand.">Copy</button>
+<a class="share-download" href="/journal/stanok-dlya-rubanka/share.txt" download>Download as text file</a>
+<span class="share-status" role="status"></span>
+</p>
+</details>
+</article>
+</main>
+<footer class="site-footer">
+<p class="license">Content: CC BY 4.0</p>
+<p class="credit">Built with coffer</p>
+</footer>
+<script src="/assets/hang-lines.js" defer></script>
+<script src="/assets/share.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+(function () {
+  var root = document.documentElement;
+  var key = 'coffer-theme';
+  var modes = ['system', 'light', 'dark'];
+  function read() {
+    try {
+      var stored = window.localStorage.getItem(key);
+      return modes.indexOf(stored) < 0 ? 'system' : stored;
+    } catch (e) {
+      return 'system';
+    }
+  }
+  function write(mode) {
+    try {
+      if (mode === 'system') window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, mode);
+    } catch (e) {}
+  }
+  function apply(mode) {
+    if (mode === 'system') root.removeAttribute('data-theme');
+    else root.setAttribute('data-theme', mode);
+  }
+  function label(button, mode) {
+    button.textContent = button.getAttribute('data-label-' + mode);
+    button.setAttribute('data-mode', mode);
+  }
+  var mode = read();
+  root.classList.add('js');
+  apply(mode);
+  document.addEventListener('DOMContentLoaded', function () {
+    var buttons = document.querySelectorAll('[data-theme-toggle]');
+    for (var i = 0; i < buttons.length; i++) label(buttons[i], mode);
+  });
+  document.addEventListener('click', function (event) {
+    var button = event.target && event.target.closest && event.target.closest('[data-theme-toggle]');
+    if (!button) return;
+    mode = modes[(modes.indexOf(mode) + 1) % modes.length];
+    apply(mode);
+    write(mode);
+    label(button, mode);
+  });
+})();
+</script>
+<link rel="stylesheet" href="/assets/coffer.css">
+<title>Usage: Kerfcalc | Tove Marlowe</title>
+<meta name="description" content="Back to Getting started. Commands kerfcalc waste prints the wood that the blade turns into dust. kerfcalc joints prints the spacing of pins and tails. Options Option Meaning –board Length of the…">
+<link rel="canonical" href="https://tove-marlowe.example/made/kerfcalc/docs/usage/">
+<meta property="og:site_name" content="Tove Marlowe">
+<meta property="og:title" content="Usage: Kerfcalc | Tove Marlowe">
+<meta property="og:description" content="Back to Getting started. Commands kerfcalc waste prints the wood that the blade turns into dust. kerfcalc joints prints the spacing of pins and tails. Options Option Meaning –board Length of the…">
+<meta property="og:url" content="https://tove-marlowe.example/made/kerfcalc/docs/usage/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://tove-marlowe.example/img/1d01156a2b2a88c9/card-1200.webp">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Usage: Kerfcalc | Tove Marlowe">
+<meta name="twitter:description" content="Back to Getting started. Commands kerfcalc waste prints the wood that the blade turns into dust. kerfcalc joints prints the spacing of pins and tails. Options Option Meaning –board Length of the…">
+<meta name="twitter:image" content="https://tove-marlowe.example/img/1d01156a2b2a88c9/card-1200.webp">
+<link rel="alternate" type="application/atom+xml" title="Feed of Kerfcalc" href="/made/kerfcalc/feed.xml">
+<link rel="alternate" type="application/atom+xml" title="Feed of Workshop journal" href="/journal/feed.xml">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+<a class="site-title" href="/">Tove Marlowe</a>
+<nav aria-label="Main navigation">
+<ul>
+<li><a href="/">Home</a></li>
+<li><a href="/made/">Projects</a></li>
+<li><a href="/journal/">Workshop journal</a></li>
+<li><a href="/cv/">CV</a></li>
+<li><a href="/journal/search/">Search</a></li>
+</ul>
+</nav>
+<button type="button" class="theme-switch" data-theme-toggle data-mode="system" data-label-system="Theme: System" data-label-light="Theme: Light" data-label-dark="Theme: Dark">Theme: System</button>
+</header>
+<main id="main">
+<div class="docs">
+<nav class="docs-breadcrumbs" aria-label="Breadcrumbs">
+<ol>
+<li><a href="/made/">Projects</a></li>
+<li><a href="/made/kerfcalc/">Kerfcalc</a></li>
+<li><a href="/made/kerfcalc/docs/">Documentation</a></li>
+<li><a href="/made/kerfcalc/docs/usage/" aria-current="page">Usage</a></li>
+</ol>
+</nav>
+<div class="docs-layout">
+<nav class="docs-sidebar" aria-label="Kerfcalc: documentation pages">
+<p class="docs-sidebar-title">Kerfcalc</p>
+<ul>
+<li><a href="/made/kerfcalc/docs/">Documentation</a></li>
+<li><a href="/made/kerfcalc/docs/getting-started/">Getting Started</a></li>
+<li><a href="/made/kerfcalc/docs/usage/" aria-current="page">Usage</a></li>
+<li><a href="/made/kerfcalc/docs/internals/">Internals</a></li>
+<li><a href="/made/kerfcalc/docs/reference/">Kerfcalc reference</a></li>
+</ul>
+</nav>
+<article class="docs-page">
+<h1 id="usage">Usage</h1>
+<div class="post-body docs-body" data-pagefind-body data-pagefind-filter="guides:kerfcalc">
+<p>Back to <a href="/made/kerfcalc/docs/getting-started/">Getting started</a>.</p>
+<h2 id="commands">Commands</h2>
+<ul>
+<li><code>kerfcalc waste</code> prints the wood that the blade turns into dust.</li>
+<li><code>kerfcalc joints</code> prints the spacing of pins and tails.</li>
+</ul>
+<h2 id="options">Options</h2>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--board</code></td>
+<td>Length of the board, in mm.</td>
+</tr>
+<tr>
+<td><code>--kerf</code></td>
+<td>Width of the saw cut, in mm.</td>
+</tr>
+<tr>
+<td><code>--pieces</code></td>
+<td>Comma-separated piece lengths.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="in-the-code">In the Code</h2>
+<p>The <code>kerfcalc waste</code> command is a thin wrapper around
+<a href="/made/kerfcalc/docs/reference/#kerf-waste">the waste function</a>. Its sibling, <a href="/made/kerfcalc/docs/reference/#kerf-spacing"><code>Kerf.spacing</code></a>, has no link
+written by hand: coffer links inline code that is exactly the name of a symbol
+of the reference, here a function of the <a href="/made/kerfcalc/docs/reference/#kerf"><code>Kerf</code></a> object. A command line such as
+<code>kerfcalc waste</code> is not a symbol, and neither is the code in a block:</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">val</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> lost </span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> Kerf.</span><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">waste</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">(</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">2.4</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">, </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">5</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">)</span></span></code></pre>
+</div>
+<nav class="docs-pager" aria-label="Previous and next page">
+<ul>
+<li class="docs-previous"><a rel="prev" href="/made/kerfcalc/docs/getting-started/"><span class="docs-pager-label">Previous</span> Getting Started</a></li>
+<li class="docs-next"><a rel="next" href="/made/kerfcalc/docs/internals/"><span class="docs-pager-label">Next</span> Internals</a></li>
+</ul>
+</nav>
+<p class="docs-source"><a href="https://github.com/tove-marlowe/kerfcalc/blob/main/docs/usage.md" rel="noopener">View this page on GitHub</a></p>
+</article>
+</div>
+</div>
+</main>
+<footer class="site-footer">
+<p class="license">Content: CC BY 4.0</p>
+<p class="credit">Built with coffer</p>
+</footer>
+<script src="/assets/hang-lines.js" defer></script>
+</body>
+</html>

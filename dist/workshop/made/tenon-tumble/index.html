@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+(function () {
+  var root = document.documentElement;
+  var key = 'coffer-theme';
+  var modes = ['system', 'light', 'dark'];
+  function read() {
+    try {
+      var stored = window.localStorage.getItem(key);
+      return modes.indexOf(stored) < 0 ? 'system' : stored;
+    } catch (e) {
+      return 'system';
+    }
+  }
+  function write(mode) {
+    try {
+      if (mode === 'system') window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, mode);
+    } catch (e) {}
+  }
+  function apply(mode) {
+    if (mode === 'system') root.removeAttribute('data-theme');
+    else root.setAttribute('data-theme', mode);
+  }
+  function label(button, mode) {
+    button.textContent = button.getAttribute('data-label-' + mode);
+    button.setAttribute('data-mode', mode);
+  }
+  var mode = read();
+  root.classList.add('js');
+  apply(mode);
+  document.addEventListener('DOMContentLoaded', function () {
+    var buttons = document.querySelectorAll('[data-theme-toggle]');
+    for (var i = 0; i < buttons.length; i++) label(buttons[i], mode);
+  });
+  document.addEventListener('click', function (event) {
+    var button = event.target && event.target.closest && event.target.closest('[data-theme-toggle]');
+    if (!button) return;
+    mode = modes[(modes.indexOf(mode) + 1) % modes.length];
+    apply(mode);
+    write(mode);
+    label(button, mode);
+  });
+})();
+</script>
+<link rel="stylesheet" href="/assets/coffer.css">
+<link rel="stylesheet" href="/assets/vendor/photoswipe/photoswipe.css">
+<link rel="stylesheet" href="/assets/viewer.css">
+<title>Tenon Tumble | Tove Marlowe</title>
+<meta name="description" content="A relaxed puzzle game about fitting wooden joints together before the glue dries.">
+<link rel="canonical" href="https://tove-marlowe.example/made/tenon-tumble/">
+<meta property="og:site_name" content="Tove Marlowe">
+<meta property="og:title" content="Tenon Tumble | Tove Marlowe">
+<meta property="og:description" content="A relaxed puzzle game about fitting wooden joints together before the glue dries.">
+<meta property="og:url" content="https://tove-marlowe.example/made/tenon-tumble/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://tove-marlowe.example/img/ecbd30a862d23010/card-1200.webp">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Tenon Tumble | Tove Marlowe">
+<meta name="twitter:description" content="A relaxed puzzle game about fitting wooden joints together before the glue dries.">
+<meta name="twitter:image" content="https://tove-marlowe.example/img/ecbd30a862d23010/card-1200.webp">
+
+<link rel="alternate" type="application/atom+xml" title="Feed of Tenon Tumble" href="/made/tenon-tumble/feed.xml">
+<link rel="alternate" type="application/atom+xml" title="Feed of Workshop journal" href="/journal/feed.xml">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+<a class="site-title" href="/">Tove Marlowe</a>
+<nav aria-label="Main navigation">
+<ul>
+<li><a href="/">Home</a></li>
+<li><a href="/made/">Projects</a></li>
+<li><a href="/journal/">Workshop journal</a></li>
+<li><a href="/cv/">CV</a></li>
+<li><a href="/journal/search/">Search</a></li>
+</ul>
+</nav>
+<button type="button" class="theme-switch" data-theme-toggle data-mode="system" data-label-system="Theme: System" data-label-light="Theme: Light" data-label-dark="Theme: Dark">Theme: System</button>
+</header>
+<main id="main">
+<div class="game-page" style="--project-accent:#dd6b4d;--project-on-accent:#000;--project-font:&quot;Fraunces&quot;, var(--coffer-font-heading)">
+<article class="project">
+<header class="project-header game-hero">
+<p class="project-meta"><span class="project-kind">Game</span> <span aria-hidden="true">&middot;</span> <span class="project-status">In development</span></p>
+<h1>Tenon Tumble</h1>
+<p class="project-pitch">A relaxed puzzle game about fitting wooden joints together before the glue dries.</p>
+<div class="game-key-art">
+<picture>
+<source type="image/webp" srcset="/img/ecbd30a862d23010/card-480.webp 480w, /img/ecbd30a862d23010/card-800.webp 800w, /img/ecbd30a862d23010/card-1200.webp 1200w" sizes="(min-width: 48rem) 44rem, calc(100vw - 2rem)">
+<img src="/img/ecbd30a862d23010/card-1200.webp" alt="Three wooden blocks in different colours, stacked in a staircase." width="1200" height="675" loading="eager" decoding="async">
+</picture>
+
+</div>
+</header>
+<div class="game-actions game-follow">
+<p>The game has no store page yet. Follow the devlog to hear when it does.</p>
+<p><a class="game-button game-follow-link" href="/made/tenon-tumble/feed.xml">Follow the devlog</a></p>
+</div>
+<div class="project-body">
+<p>Tenon Tumble is a game for the minutes between jobs: pieces fall, joints have
+to line up, and the glue is always a little faster than you.</p>
+<section class="carousel" aria-label="Screenshots" data-carousel="" data-label-previous="Previous image" data-label-next="Next image"><ul class="carousel-track" tabindex="0"><li class="carousel-slide"><figure><a href="/img/1e07c32e7a3ed00d/screenshot-1-full.jpg" class="viewer-link" data-viewer="0"><picture><source type="image/webp" srcset="/img/1e07c32e7a3ed00d/screenshot-1-480.webp 480w, /img/1e07c32e7a3ed00d/screenshot-1-800.webp 800w, /img/1e07c32e7a3ed00d/screenshot-1-1200.webp 1200w, /img/1e07c32e7a3ed00d/screenshot-1-1280.webp 1280w" sizes="(min-width: 44rem) 41rem, calc(100vw - 2rem)"><img src="/img/1e07c32e7a3ed00d/screenshot-1-1200.webp" alt="Four wooden blocks in a row at the bottom of the board, one more block about to fall." width="1200" height="675" loading="lazy" decoding="async"></picture></a><figcaption>A quiet start.</figcaption></figure></li><li class="carousel-slide"><figure><a href="/img/1353472682cf1e22/screenshot-2-full.jpg" class="viewer-link" data-viewer="1"><picture><source type="image/webp" srcset="/img/1353472682cf1e22/screenshot-2-480.webp 480w, /img/1353472682cf1e22/screenshot-2-800.webp 800w, /img/1353472682cf1e22/screenshot-2-1200.webp 1200w, /img/1353472682cf1e22/screenshot-2-1280.webp 1280w" sizes="(min-width: 44rem) 41rem, calc(100vw - 2rem)"><img src="/img/1353472682cf1e22/screenshot-2-1200.webp" alt="A staircase of wooden blocks growing from the bottom of the board while a yellow block falls." width="1200" height="675" loading="lazy" decoding="async"></picture></a><figcaption>A few minutes later.</figcaption></figure></li></ul></section>
+<p>It is made by one person in the spare hours of a workshop, so it will be ready
+when it is ready. Follow the devlog to see how it goes.</p>
+</div>
+<section class="game-features" aria-labelledby="game-features-title">
+<h2 id="game-features-title">Features</h2>
+<ul>
+<li>Pieces fall, joints have to line up, and the glue is always a little faster than you.</li>
+<li>Short rounds that fit the minutes between jobs.</li>
+<li>Every joint is one you can make by hand in a real workshop.</li>
+</ul>
+</section>
+<section class="project-facts game-details" aria-labelledby="game-details-title">
+<h2 id="game-details-title">Game details</h2>
+<dl>
+<div class="project-fact project-fact-status">
+<dt>Status</dt>
+<dd>In development</dd>
+</div>
+<div class="project-fact project-fact-platforms">
+<dt>Platforms</dt>
+<dd>Linux, Windows, Web</dd>
+</div>
+<div class="project-fact project-fact-price">
+<dt>Price</dt>
+<dd>Free</dd>
+</div>
+<div class="project-fact project-fact-license">
+<dt>License</dt>
+<dd>All rights reserved</dd>
+</div>
+</dl>
+</section>
+
+<section class="project-latest" aria-labelledby="project-latest-title">
+<h2 id="project-latest-title">Latest posts</h2>
+<ul class="project-latest-list">
+<li class="project-latest-item">
+<a href="/journal/first-dovetail/">My first hand-cut dovetail</a>
+<time datetime="2025-03-14">Mar 14, 2025</time>
+<p class="post-summary">Six attempts, one tidy joint, and what the saw taught me about patience.</p>
+</li>
+<li class="project-latest-item">
+<a href="/journal/photo-notes/">Three photos from the bench and the hills</a>
+<time datetime="2025-01-12">Jan 12, 2025</time>
+<p class="post-summary">A sample of a photo carousel, with captions and no script needed to browse it.</p>
+</li>
+</ul>
+</section>
+
+<section class="press-kit" id="press-kit" aria-labelledby="press-kit-title">
+<h2 id="press-kit-title">Press kit</h2>
+<dl class="press-facts">
+<div class="press-fact press-fact-developer">
+<dt>Developer</dt>
+<dd>Tove Marlowe</dd>
+</div>
+<div class="press-fact press-fact-status">
+<dt>Release status</dt>
+<dd>In development, no release date yet</dd>
+</div>
+<div class="press-fact press-fact-platforms">
+<dt>Platforms</dt>
+<dd>Linux, Windows, Web</dd>
+</div>
+<div class="press-fact press-fact-price">
+<dt>Price</dt>
+<dd>Free</dd>
+</div>
+</dl>
+<div class="press-description press-short">
+<h3>Short description</h3>
+<p>A relaxed puzzle game about fitting wooden joints together before the glue dries.</p>
+</div>
+<div class="press-description press-long">
+<h3>Description</h3>
+<p>Pieces fall, joints have to line up, and the glue is always a little faster
+than you. Tenon Tumble is made by one person in the spare hours of a
+workshop.</p>
+<ul>
+<li>Short rounds that fit the minutes between jobs.</li>
+<li>Every joint is one you can make by hand.</li>
+</ul>
+</div>
+<div class="press-assets press-logos">
+<h3>Logos</h3>
+<ul class="press-asset-list">
+<li class="press-asset press-logo">
+<figure>
+<div class="press-thumbnail">
+<picture>
+<source type="image/webp" srcset="/img/f5573de0ce3d9e35/logo-480.webp 480w, /img/f5573de0ce3d9e35/logo-512.webp 512w" sizes="(min-width: 48rem) 14rem, calc(50vw - 1.5rem)">
+<img src="/img/f5573de0ce3d9e35/logo-512.webp" alt="Four wooden blocks in a staircase with a fifth one tipping over the top." width="512" height="512" loading="lazy" decoding="async">
+</picture>
+
+</div>
+<figcaption>
+<span class="press-asset-name">Logo 1</span>
+<a class="press-download" href="/made/tenon-tumble/press-kit/tenon-tumble-logo-01.png" download="tenon-tumble-logo-01.png">Download Logo 1 (PNG, 512 × 512 px, 9 KB)</a>
+</figcaption>
+</figure>
+</li>
+<li class="press-asset press-logo">
+<figure>
+<div class="press-thumbnail">
+<img src="/made/tenon-tumble/press-kit/tenon-tumble-logo-02.svg" alt="" width="512" height="512" loading="lazy" decoding="async">
+</div>
+<figcaption>
+<span class="press-asset-name">Logo 2</span>
+<a class="press-download" href="/made/tenon-tumble/press-kit/tenon-tumble-logo-02.svg" download="tenon-tumble-logo-02.svg">Download Logo 2 (SVG, 512 × 512 px, 1 KB)</a>
+</figcaption>
+</figure>
+</li>
+</ul>
+</div>
+<div class="press-assets press-screenshots">
+<h3>Screenshots</h3>
+<ul class="press-asset-list">
+<li class="press-asset press-screenshot">
+<figure>
+<div class="press-thumbnail">
+<picture>
+<source type="image/webp" srcset="/img/1e07c32e7a3ed00d/screenshot-1-480.webp 480w, /img/1e07c32e7a3ed00d/screenshot-1-800.webp 800w, /img/1e07c32e7a3ed00d/screenshot-1-1200.webp 1200w, /img/1e07c32e7a3ed00d/screenshot-1-1280.webp 1280w" sizes="(min-width: 48rem) 14rem, calc(50vw - 1.5rem)">
+<img src="/img/1e07c32e7a3ed00d/screenshot-1-1200.webp" alt="Four wooden blocks in a row at the bottom of the board, one more block about to fall." width="1200" height="675" loading="lazy" decoding="async">
+</picture>
+
+</div>
+<figcaption>
+<span class="press-asset-name">Screenshot 1</span>
+<a class="press-download" href="/made/tenon-tumble/press-kit/tenon-tumble-screenshot-01.jpg" download="tenon-tumble-screenshot-01.jpg">Download Screenshot 1 (JPEG, 1280 × 720 px, 74 KB)</a>
+</figcaption>
+</figure>
+</li>
+<li class="press-asset press-screenshot">
+<figure>
+<div class="press-thumbnail">
+<picture>
+<source type="image/webp" srcset="/img/1353472682cf1e22/screenshot-2-480.webp 480w, /img/1353472682cf1e22/screenshot-2-800.webp 800w, /img/1353472682cf1e22/screenshot-2-1200.webp 1200w, /img/1353472682cf1e22/screenshot-2-1280.webp 1280w" sizes="(min-width: 48rem) 14rem, calc(50vw - 1.5rem)">
+<img src="/img/1353472682cf1e22/screenshot-2-1200.webp" alt="A staircase of wooden blocks growing from the bottom of the board." width="1200" height="675" loading="lazy" decoding="async">
+</picture>
+
+</div>
+<figcaption>
+<span class="press-asset-name">Screenshot 2</span>
+<a class="press-download" href="/made/tenon-tumble/press-kit/tenon-tumble-screenshot-02.jpg" download="tenon-tumble-screenshot-02.jpg">Download Screenshot 2 (JPEG, 1280 × 720 px, 76 KB)</a>
+</figcaption>
+</figure>
+</li>
+<li class="press-asset press-screenshot">
+<figure>
+<div class="press-thumbnail">
+<picture>
+<source type="image/webp" srcset="/img/84b949e74a3d9529/on-the-bench-480.webp 480w, /img/84b949e74a3d9529/on-the-bench-800.webp 800w, /img/84b949e74a3d9529/on-the-bench-1200.webp 1200w" sizes="(min-width: 48rem) 14rem, calc(50vw - 1.5rem)">
+<img src="/img/84b949e74a3d9529/on-the-bench-1200.webp" alt="The game on a screen, photographed on a workbench." width="1200" height="800" loading="lazy" decoding="async">
+</picture>
+
+</div>
+<figcaption>
+<span class="press-asset-name">Screenshot 3</span>
+<a class="press-download" href="/made/tenon-tumble/press-kit/tenon-tumble-screenshot-03.jpg" download="tenon-tumble-screenshot-03.jpg">Download Screenshot 3 (JPEG, 1200 × 800 px, 91 KB)</a>
+</figcaption>
+</figure>
+</li>
+</ul>
+</div>
+</section>
+<p class="feed-link"><a rel="alternate" type="application/atom+xml" href="/made/tenon-tumble/feed.xml">Feed of Tenon Tumble</a></p>
+<p class="all-projects"><a href="/made/">All projects</a></p>
+</article>
+
+</div>
+</main>
+<footer class="site-footer">
+<p class="license">Content: CC BY 4.0</p>
+<p class="credit">Built with coffer</p>
+</footer>
+<script type="application/json" id="coffer-viewer">{"labels":{"close":"Close (Esc)","zoom":"Zoom in or out","previous":"Previous image","next":"Next image","error":"The image could not be loaded.","showOnMap":"Show on map"},"images":[{"src":"/img/1e07c32e7a3ed00d/screenshot-1-full.jpg","width":1280,"height":720,"alt":"Four wooden blocks in a row at the bottom of the board, one more block about to fall.","caption":"A quiet start."},{"src":"/img/1353472682cf1e22/screenshot-2-full.jpg","width":1280,"height":720,"alt":"A staircase of wooden blocks growing from the bottom of the board while a yellow block falls.","caption":"A few minutes later."}]}</script>
+<script src="/assets/carousel.js" defer></script>
+<script src="/assets/hang-lines.js" defer></script>
+<script src="/assets/vendor/photoswipe/photoswipe.umd.min.js" defer></script>
+<script src="/assets/vendor/photoswipe/photoswipe-lightbox.umd.min.js" defer></script>
+<script src="/assets/viewer.js" defer></script>
+</body>
+</html>

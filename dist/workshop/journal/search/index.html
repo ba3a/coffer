@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+(function () {
+  var root = document.documentElement;
+  var key = 'coffer-theme';
+  var modes = ['system', 'light', 'dark'];
+  function read() {
+    try {
+      var stored = window.localStorage.getItem(key);
+      return modes.indexOf(stored) < 0 ? 'system' : stored;
+    } catch (e) {
+      return 'system';
+    }
+  }
+  function write(mode) {
+    try {
+      if (mode === 'system') window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, mode);
+    } catch (e) {}
+  }
+  function apply(mode) {
+    if (mode === 'system') root.removeAttribute('data-theme');
+    else root.setAttribute('data-theme', mode);
+  }
+  function label(button, mode) {
+    button.textContent = button.getAttribute('data-label-' + mode);
+    button.setAttribute('data-mode', mode);
+  }
+  var mode = read();
+  root.classList.add('js');
+  apply(mode);
+  document.addEventListener('DOMContentLoaded', function () {
+    var buttons = document.querySelectorAll('[data-theme-toggle]');
+    for (var i = 0; i < buttons.length; i++) label(buttons[i], mode);
+  });
+  document.addEventListener('click', function (event) {
+    var button = event.target && event.target.closest && event.target.closest('[data-theme-toggle]');
+    if (!button) return;
+    mode = modes[(modes.indexOf(mode) + 1) % modes.length];
+    apply(mode);
+    write(mode);
+    label(button, mode);
+  });
+})();
+</script>
+<link rel="stylesheet" href="/assets/coffer.css">
+<title>Search: Workshop journal | Tove Marlowe</title>
+<meta name="description" content="Small wooden things, and notes on making them.">
+<link rel="canonical" href="https://tove-marlowe.example/journal/search/">
+<meta property="og:site_name" content="Tove Marlowe">
+<meta property="og:title" content="Search: Workshop journal | Tove Marlowe">
+<meta property="og:description" content="Small wooden things, and notes on making them.">
+<meta property="og:url" content="https://tove-marlowe.example/journal/search/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://tove-marlowe.example/cards/0507848c1adedb06.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Search: Workshop journal | Tove Marlowe">
+<meta name="twitter:description" content="Small wooden things, and notes on making them.">
+<meta name="twitter:image" content="https://tove-marlowe.example/cards/0507848c1adedb06.png">
+<link rel="alternate" type="application/atom+xml" title="Feed of Workshop journal" href="/journal/feed.xml">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+<a class="site-title" href="/">Tove Marlowe</a>
+<nav aria-label="Main navigation">
+<ul>
+<li><a href="/">Home</a></li>
+<li><a href="/made/">Projects</a></li>
+<li><a href="/journal/">Workshop journal</a></li>
+<li><a href="/cv/">CV</a></li>
+<li><a href="/journal/search/">Search</a></li>
+</ul>
+</nav>
+<button type="button" class="theme-switch" data-theme-toggle data-mode="system" data-label-system="Theme: System" data-label-light="Theme: Light" data-label-dark="Theme: Dark">Theme: System</button>
+</header>
+<main id="main">
+<section class="search" data-search="{&quot;bundle&quot;:&quot;/pagefind/&quot;,&quot;filters&quot;:{&quot;blog&quot;:&quot;journal&quot;},&quot;text&quot;:{&quot;searching&quot;:&quot;Searching...&quot;,&quot;found&quot;:&quot;Results: {count}&quot;,&quot;none&quot;:&quot;Nothing found for {query}. Try another word.&quot;,&quot;error&quot;:&quot;Search could not be loaded. Browse the posts by tag instead.&quot;}}">
+<h1>Search</h1>
+<div class="search-nojs">
+<p>Search needs JavaScript, which is switched off or not available in this browser.</p>
+<p><a href="/journal/tags/">Browse the posts by tag instead</a></p>
+</div>
+<form class="search-form" role="search" action="/journal/search/" method="get">
+<label for="search-q">Search Workshop journal</label>
+<input id="search-q" class="search-input" type="search" name="q" autocomplete="off" autocapitalize="none" enterkeyhint="search" spellcheck="false">
+</form>
+<p class="search-status" role="status" aria-live="polite"></p>
+<ol class="search-results"></ol>
+</section>
+</main>
+<footer class="site-footer">
+<p class="license">Content: CC BY 4.0</p>
+<p class="credit">Built with coffer</p>
+</footer>
+<script src="/pagefind/pagefind-modular-ui.js" defer></script>
+<script src="/assets/search.js" defer></script>
+</body>
+</html>
