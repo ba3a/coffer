@@ -60,8 +60,8 @@ const body = (bytes) => Readable.from([bytes]);
 const card = (name) => ({ name, bytes: 1, width: 1, height: 1, used: [], cover: false, gps: false });
 
 test('a GIF and an APNG are saved unchanged, with the extension of their format', async () => {
-  assert.deepEqual(await saveUpload({ folder: folder(), fileName: 'Spin.GIF', body: body(gif) }), { name: 'spin.gif', existing: false });
-  assert.deepEqual(await saveUpload({ folder: folder(), fileName: 'walk.png', body: body(apng) }), { name: 'walk.png', existing: false });
+  assert.deepEqual(await saveUpload({ folder: folder(), fileName: 'Spin.GIF', body: body(gif) }), { name: 'spin.gif', existing: false, kind: 'image', bytes: gif.length });
+  assert.deepEqual(await saveUpload({ folder: folder(), fileName: 'walk.png', body: body(apng) }), { name: 'walk.png', existing: false, kind: 'image', bytes: apng.length });
   assert.ok(readFileSync(join(folder(), 'spin.gif')).equals(gif));
   assert.ok(readFileSync(join(folder(), 'walk.png')).equals(apng));
   // The .apng extension stays; a name without an image extension gets that of the format.
@@ -71,7 +71,7 @@ test('a GIF and an APNG are saved unchanged, with the extension of their format'
   assert.equal((await saveUpload({ folder: folder(), fileName: 'dot', body: body(still) })).name, 'dot.gif');
   assert.match((await saveUpload({ folder: folder(), fileName: '', body: body(gifBytes({ ...ANIMATION, plays: 0 })) })).name, /^pasted-\d{8}-\d{6}\.gif$/);
   // The same bytes write nothing.
-  assert.deepEqual(await saveUpload({ folder: folder(), fileName: 'again.gif', body: body(gif) }), { name: 'spin.gif', existing: true });
+  assert.deepEqual(await saveUpload({ folder: folder(), fileName: 'again.gif', body: body(gif) }), { name: 'spin.gif', existing: true, kind: 'image', bytes: gif.length });
 });
 
 test('a damaged APNG is refused with the problem the build would report, and leaves nothing', async () => {

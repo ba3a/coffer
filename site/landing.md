@@ -94,7 +94,7 @@ After the one-time setup, you start the editor on your computer with one command
 
 ![The post editor showing the example site: the text of a post on the left and the finished page on the right.](editor.png)
 
-The editor uses Markdown: plain text with a few marks, such as `**bold**`. It is not a word processor. It does not add videos, and it does not rename or delete posts.
+The editor uses Markdown: plain text with a few marks, such as `**bold**`. It is not a word processor, and it does not rename or delete posts. In releases after 0.5.2, you can drop a video file into a post too, and the editor puts the video in the text for you.
 
 <div class="section-marker" id="features"></div>
 

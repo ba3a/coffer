@@ -344,6 +344,7 @@ try {
         save: (setting, value) => saveLocation(name, setting, value),
       }),
     onImages: (cards) => source.view.dispatch({ effects: setImages.of(cards) }),
+    onInsertVideo: (markdown) => source.insertBlock(markdown),
     onInsert: (cards) =>
       openInsertDialog({
         cards,

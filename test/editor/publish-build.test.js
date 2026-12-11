@@ -190,3 +190,31 @@ test('the draft state and the future-date state are returned', async () => {
   assert.ok(future.ok);
   assert.equal(future.scheduled, '2026-09-01T00:00:00.000Z');
 });
+
+test('an uploaded video passes the publish checks like other originals, and the build checks its size', async () => {
+  const { saveUpload } = await import('../../src/editor/upload.js');
+  const { videoMarkdown } = await import('../../src/editor/assets/deck.js');
+  const { mp4Bytes } = await import('../helpers/media.js');
+  const { Readable } = await import('node:stream');
+  const mp4 = mp4Bytes('glue');
+  writePost('Text.\n');
+  const saved = await saveUpload({ folder: join(repo, 'notes/glue'), fileName: 'Glue Up.mp4', body: Readable.from([mp4]) });
+  writePost(`${videoMarkdown(saved.name)}\n`);
+  const result = await check();
+  assert.ok(result.ok, JSON.stringify(result));
+  assert.deepEqual(
+    result.files.map((file) => [file.path, file.status]).sort(),
+    [
+      ['notes/glue/glue-up.mp4', 'new'],
+      ['notes/glue/index.md', 'new'],
+    ],
+  );
+  assert.ok(!result.warnings.some((issue) => issue.message.includes('glue-up.mp4')), JSON.stringify(result.warnings));
+
+  // A video over the media size limit of the site blocks publishing and is named.
+  writeFileSync(join(repo, 'coffer.yaml'), CONFIG.replace('    contentDir: notes\n', `    contentDir: notes\n    maxMediaFileBytes: ${mp4.length - 1}\n`));
+  const refused = await check();
+  assert.ok(!refused.ok);
+  assert.equal(refused.code, 'build-errors');
+  assert.ok((refused.errors ?? []).some((issue) => issue.message.includes('glue-up.mp4') && issue.message.includes('maxMediaFileBytes')), JSON.stringify(refused.errors));
+});

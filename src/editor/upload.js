@@ -6,7 +6,8 @@ import { isApng, readApng } from '../images/apng.js';
 import { DEFAULT_MAX_ANIMATION_PIXELS, IMAGE_EXTENSIONS } from '../images/defaults.js';
 import { isHeic } from '../images/decode.js';
 import { ImageError } from '../images/errors.js';
-import { ACCEPTED_FORMATS, VIDEO_EXTENSIONS, freeName, pastedName, sanitizeName, withImageExtension } from './names.js';
+import { VIDEO_HEAD_BYTES, isLfsPointer, startsAsWebm, videoContentProblem } from '../video/content.js';
+import { ACCEPTED_FORMATS, ACCEPTED_VIDEO_FORMATS, VIDEO_EXTENSIONS, freeName, pastedName, sanitizeName, withImageExtension } from './names.js';
 
 /** Largest upload, in bytes: 100 MB. */
 export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
@@ -39,27 +40,38 @@ export function sniff(head) {
   }
   if (isHeic(head)) return { kind: 'image', extension: '.heic' };
   if (/^GIF8[79]a/.test(head.toString('latin1', 0, 6))) return { kind: 'image', extension: '.gif' };
-  if (head.length >= 4 && head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3) return { kind: 'video' };
+  if (startsAsWebm(head)) return { kind: 'video' };
   return { kind: 'other' };
 }
 
 /**
- * @param {string} shown Name as sent.
- * @returns {string}
- */
-function videoReason(shown) {
-  return `${shown}: the editor does not add videos yet; copy the file beside the post and write ::video[What it shows]{src="${shown}"}`;
-}
-
-/**
- * The refusal of a file by its name alone, before any byte is read.
+ * The format of an upload, judged by its first bytes with the checks of the
+ * build. A name with a video extension asks for that video format, because the
+ * build publishes a local video by its extension; any other name gets the image
+ * format of its content.
  *
- * @param {string} shown Name as sent.
- * @returns {UploadError | null}
+ * @param {Buffer} head The first {@link VIDEO_HEAD_BYTES} bytes, or all of a shorter file.
+ * @param {string} shown Name as sent; empty for a paste.
+ * @returns {{ kind: 'image' | 'video', extension: string }}
+ * @throws {UploadError} 415 with the reason for a file that is neither.
  */
-export function refuseByName(shown) {
-  if (VIDEO_EXTENSIONS.includes(posix.extname(shown).toLowerCase())) return new UploadError(415, videoReason(shown));
-  return null;
+export function decideFormat(head, shown) {
+  const label = shown === '' ? 'The file' : shown;
+  if (isLfsPointer(head)) {
+    throw new UploadError(415, `${label}: this is a Git LFS pointer, not the file it stands for; fetch the real file (git lfs pull) and add it again`);
+  }
+  const extension = posix.extname(shown).toLowerCase();
+  if (VIDEO_EXTENSIONS.includes(extension)) {
+    const problem = videoContentProblem(head, extension);
+    if (problem !== null && problem.kind === 'content') throw new UploadError(415, `${label}: this is ${problem.reason}`);
+    return { kind: 'video', extension };
+  }
+  const found = sniff(head);
+  if (found.kind === 'image') return found;
+  if (found.kind === 'video') {
+    throw new UploadError(415, `${label}: this is a video; a video file must have the extension .mp4 or .webm of its format`);
+  }
+  throw new UploadError(415, `${label}: this is not an image or video coffer accepts; coffer accepts ${ACCEPTED_FORMATS} images and ${ACCEPTED_VIDEO_FORMATS} videos`);
 }
 
 /**
@@ -105,12 +117,12 @@ function files(folder, prefix = '') {
 }
 
 /**
- * Saves one uploaded image into a post folder.
+ * Saves one uploaded image or video into a post folder.
  *
  * The body is streamed to a temporary file in the folder and renamed when it
  * is complete, so an interrupted or refused upload leaves nothing. The same
- * bytes as an existing image write nothing. An existing name is never
- * overwritten: a suffix `-2`, `-3`, ... is added.
+ * bytes as an existing image, or video, write nothing. An existing name is
+ * never overwritten: a suffix `-2`, `-3`, ... is added.
  *
  * @param {object} options
  * @param {string} options.folder The post folder.
@@ -120,7 +132,7 @@ function files(folder, prefix = '') {
  * @param {number} [options.maxBytes]
  * @param {number} [options.maxAnimationPixels] Most pixels (width x height x frames) of an APNG, as `images.maxAnimationPixels` of the site.
  * @param {Date} [options.now]
- * @returns {Promise<{ name: string, existing: boolean }>} Path below the folder of the new or the already existing file.
+ * @returns {Promise<{ name: string, existing: boolean, kind: 'image' | 'video', bytes: number }>} Path below the folder of the new or the already existing file.
  * @throws {UploadError} For a refused file.
  */
 export async function saveUpload({
@@ -133,8 +145,6 @@ export async function saveUpload({
   now = new Date(),
 }) {
   const shown = (fileName ?? '').split(/[/\\]/).pop() ?? '';
-  const early = refuseByName(shown);
-  if (early !== null) throw early;
   if (contentLength !== undefined && contentLength > maxBytes) {
     throw new UploadError(413, `${shown || 'The file'}: the file is over the limit of ${Math.round(maxBytes / (1024 * 1024))} MB`);
   }
@@ -146,7 +156,7 @@ export async function saveUpload({
   /** @type {Buffer[]} */
   let pending = [];
   let pendingSize = 0;
-  /** @type {{ kind: 'image', extension: string } | null} */
+  /** @type {{ kind: 'image' | 'video', extension: string } | null} */
   let format = null;
   /** @type {Error | null} */
   let writeError = null;
@@ -168,13 +178,7 @@ export async function saveUpload({
   };
 
   /** @param {Buffer} head */
-  const decide = (head) => {
-    const found = sniff(head);
-    if (found.kind === 'image') return found;
-    const label = shown === '' ? 'The file' : shown;
-    if (found.kind === 'video') throw new UploadError(415, videoReason(label));
-    throw new UploadError(415, `${label}: this is not an image coffer accepts; coffer accepts ${ACCEPTED_FORMATS}`);
-  };
+  const decide = (head) => decideFormat(head.subarray(0, VIDEO_HEAD_BYTES), shown);
 
   try {
     for await (const chunk of body) {
@@ -185,7 +189,7 @@ export async function saveUpload({
       if (format === null) {
         pending.push(chunk);
         pendingSize += chunk.length;
-        if (pendingSize < 32) continue;
+        if (pendingSize < VIDEO_HEAD_BYTES) continue;
         const head = Buffer.concat(pending);
         format = decide(head);
         pending = [];
@@ -206,20 +210,23 @@ export async function saveUpload({
     if (writeError !== null) throw writeError;
     if (format.extension === '.png') await checkApng(temp, shown === '' ? 'The file' : shown, maxAnimationPixels);
 
-    // The same bytes as an existing image: write nothing.
+    // The same bytes as an existing file of the same kind: write nothing.
+    const { kind } = format;
+    const extensions = kind === 'video' ? VIDEO_EXTENSIONS : IMAGE_EXTENSIONS;
     const digest = hash.digest();
     const present = files(folder);
     for (const file of present) {
-      if (file.bytes !== size || !IMAGE_EXTENSIONS.includes(posix.extname(file.name).toLowerCase())) continue;
+      if (file.bytes !== size || !extensions.includes(posix.extname(file.name).toLowerCase())) continue;
       if (createHash('sha256').update(readFileSync(file.path)).digest().equals(digest)) {
         unlinkSync(temp);
-        return { name: file.name, existing: true };
+        return { name: file.name, existing: true, kind, bytes: size };
       }
     }
 
     let wanted = sanitizeName(fileName ?? '');
     if (wanted === '' || wanted === '-' || /^\.*$/.test(wanted)) wanted = pastedName(now, format.extension);
-    wanted = withImageExtension(wanted, format.extension);
+    // A video keeps the extension it was sent with, which the build reads; an image gets one of its format when it has none.
+    wanted = kind === 'video' ? (posix.extname(wanted) === format.extension ? wanted : `${wanted}${format.extension}`) : withImageExtension(wanted, format.extension);
     // A name counts as taken for any file or folder beside the post, videos included, whatever its case.
     const taken = new Set(readdirSync(folder).map((entry) => entry.toLowerCase()));
     for (const file of present) taken.add(file.name.toLowerCase());
@@ -238,11 +245,11 @@ export async function saveUpload({
         }
         // No hard links here: the name was checked above.
         renameSync(temp, join(folder, name));
-        return { name, existing: false };
+        return { name, existing: false, kind, bytes: size };
       }
     }
     unlinkSync(temp);
-    return { name, existing: false };
+    return { name, existing: false, kind, bytes: size };
   } catch (error) {
     if (!out.closed) {
       await new Promise((resolve) => {

@@ -1,3 +1,6 @@
+import { join } from 'node:path';
+
+import { MediaSizeError, assertMediaFileSize } from '../media-limit.js';
 import { listDeck } from './deck.js';
 import { resolvePostFile } from './posts.js';
 import { ImageActionError, deleteImage, setCover } from './image-actions.js';
@@ -6,17 +9,21 @@ import { renameImage } from './rename.js';
 import { saveUpload } from './upload.js';
 
 /**
- * Handles `POST api/posts/{blog}/{slug}/images`: one raw image in the body,
- * its name in `X-File-Name` (percent-encoded when it is not ASCII).
+ * Handles `POST api/posts/{blog}/{slug}/images`: one raw image or video in the
+ * body, its name in `X-File-Name` (percent-encoded when it is not ASCII).
+ *
+ * An image answers with its card. A video answers with its deck entry and
+ * `kind: "video"`; when it is larger than `maxMediaFileBytes` of the site, it
+ * is saved and the entry has a `warning`, because the build will refuse it.
  *
  * @param {object} options
- * @param {import('./list.js').ListSite & { location?: { default: string, camera: string }, images?: { maxAnimationPixels?: number } }} options.site
+ * @param {import('./list.js').ListSite & { location?: { default: string, camera: string }, images?: { maxAnimationPixels?: number }, maxMediaFileBytes?: number | null }} options.site
  * @param {string} options.blogId
  * @param {string} options.slug
  * @param {import('node:http').IncomingMessage} options.request
  * @param {string} options.root Folder of the configuration file.
  * @param {number} [options.maxBytes]
- * @returns {Promise<{ status: number, body: unknown }>} 201 with the new card, 200 with the existing card for the same bytes, or the refusal.
+ * @returns {Promise<{ status: number, body: unknown }>} 201 with the new card or video, 200 with the existing one for the same bytes.
  */
 export async function uploadImage({ site, blogId, slug, request, root, maxBytes }) {
   const found = resolvePostFile({ timezone: site.timezone, blogs: site.blogs ?? [] }, blogId, slug);
@@ -48,9 +55,23 @@ export async function uploadImage({ site, blogId, slug, request, root, maxBytes 
     blogDir: found.blog.dir,
     root,
   });
+  const status = result.existing ? 200 : 201;
+  if (result.kind === 'video') {
+    const video = deck.videos.find((entry) => entry.name === result.name);
+    if (video === undefined) throw new Error(`"${result.name}" is not a video coffer accepts.`);
+    /** @type {string | undefined} */
+    let warning;
+    try {
+      assertMediaFileSize({ file: join(found.dir, result.name), limit: site.maxMediaFileBytes, name: result.name, size: result.bytes });
+    } catch (error) {
+      if (!(error instanceof MediaSizeError)) throw error;
+      warning = `${error.message}. The file is saved, but the build fails while a text uses it.`;
+    }
+    return { status, body: { kind: 'video', ...video, existing: result.existing, ...(warning === undefined ? {} : { warning }) } };
+  }
   const card = deck.images.find((image) => image.name === result.name);
   if (card === undefined) throw new Error(`"${result.name}" is not an image coffer accepts.`);
-  return { status: result.existing ? 200 : 201, body: { ...card, existing: result.existing } };
+  return { status, body: { ...card, existing: result.existing } };
 }
 
 /**

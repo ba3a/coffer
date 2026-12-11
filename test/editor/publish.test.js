@@ -222,3 +222,30 @@ test('a failure of the media push stops before git push and keeps the commit', a
   assert.notEqual(git(remote, 'rev-parse', 'main').trim(), body.commit);
   assert.ok(String(body.output).length > 0);
 });
+
+test('an uploaded video is a media original: locked and stored, not committed', async () => {
+  const { saveUpload } = await import('../../src/editor/upload.js');
+  const { mp4Bytes } = await import('../helpers/media.js');
+  const { Readable } = await import('node:stream');
+  // The default patterns of `media.include` take the videos below the content folders.
+  const { value: media, problems } = normalizeMediaConfig(
+    { store: { type: 'fs', dir: '../store' } },
+    { dir: repo, file: join(repo, 'coffer.yaml'), contentDirs: [join(repo, 'content')] },
+  );
+  assert.deepEqual(problems, []);
+  writeFileSync(join(repo, '.gitignore'), '*.mp4\n*.webm\n');
+  git(repo, 'add', '.gitignore');
+  git(repo, 'commit', '-m', 'ignore videos');
+  git(repo, 'push');
+  const saved = await saveUpload({ folder: source().dir, fileName: 'walk.mp4', body: Readable.from([mp4Bytes('walk')]) });
+  assert.equal(saved.kind, 'video');
+  const { status, body } = await publish({ media: /** @type {import('../../src/media/config.js').MediaConfig} */ (media) });
+  assert.equal(status, 200, JSON.stringify(body));
+  assert.equal(body.pushed, true);
+  assert.deepEqual(git(repo, 'show', '--name-only', '--format=', 'HEAD').trim().split('\n').sort(), [
+    'content/journal/dovetails/index.md',
+    'media.lock.json',
+  ]);
+  assert.match(git(remote, 'show', 'main:media.lock.json'), /content\/journal\/dovetails\/walk\.mp4/);
+  assert.equal(readdirSync(join(base, 'store', 'originals')).length, 1);
+});

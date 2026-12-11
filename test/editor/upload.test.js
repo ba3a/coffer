@@ -68,7 +68,7 @@ test('IMG 4021.HEIC is saved as img-4021.heic', async () => {
   // A HEIC `ftyp` box is enough for the content check.
   const heic = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypheic'), Buffer.alloc(12)]);
   const result = await saveUpload({ folder: folder(), fileName: 'IMG 4021.HEIC', body: body(heic) });
-  assert.deepEqual(result, { name: 'img-4021.heic', existing: false });
+  assert.deepEqual(result, { name: 'img-4021.heic', existing: false, kind: 'image', bytes: heic.length });
   assert.deepEqual(readFileSync(join(folder(), 'img-4021.heic')), heic);
   assert.deepEqual(names(), ['img-4021.heic', 'index.md']);
 });
@@ -100,26 +100,25 @@ test('same bytes write nothing and name the existing file', async () => {
   await saveUpload({ folder: folder(), fileName: 'first.png', body: body(png) });
   const before = names();
   const again = await saveUpload({ folder: folder(), fileName: 'second.png', body: body(png) });
-  assert.deepEqual(again, { name: 'first.png', existing: true });
+  assert.deepEqual(again, { name: 'first.png', existing: true, kind: 'image', bytes: png.length });
   assert.deepEqual(names(), before);
 });
 
-test('video files and other formats are refused with the reasons of the spec', async () => {
-  for (const name of ['walk.mp4', 'walk.webm']) {
-    await assert.rejects(
-      saveUpload({ folder: folder(), fileName: name, body: body(jpeg) }),
-      (error) =>
-        error instanceof UploadError &&
-        error.status === 415 &&
-        error.message === `${name}: the editor does not add videos yet; copy the file beside the post and write ::video[What it shows]{src="${name}"}`,
-    );
-  }
+test('a video name with image content and other formats are refused with the reasons', async () => {
+  await assert.rejects(
+    saveUpload({ folder: folder(), fileName: 'walk.mp4', body: body(jpeg) }),
+    (error) => error instanceof UploadError && error.status === 415 && error.message === 'walk.mp4: this is not an MP4 file: its content does not start with an ftyp box',
+  );
+  await assert.rejects(
+    saveUpload({ folder: folder(), fileName: 'walk.webm', body: body(jpeg) }),
+    (error) => error instanceof UploadError && error.status === 415 && error.message === 'walk.webm: this is not a WebM file: its content does not start with an EBML header',
+  );
   await assert.rejects(
     saveUpload({ folder: folder(), fileName: 'notes.txt', body: body(Buffer.from('hello world, not an image at all, no')) }),
     (error) =>
       error instanceof UploadError &&
       error.status === 415 &&
-      error.message === 'notes.txt: this is not an image coffer accepts; coffer accepts JPEG, PNG, APNG, WebP, GIF and HEIC',
+      error.message === 'notes.txt: this is not an image or video coffer accepts; coffer accepts JPEG, PNG, APNG, WebP, GIF and HEIC images and MP4 and WebM videos',
   );
   assert.deepEqual(names(), ['index.md']);
 });
@@ -185,11 +184,11 @@ test('the route saves an image, returns its card, and the same bytes return the 
   assert.deepEqual(names(), ['img-4021.jpg', 'index.md']);
 });
 
-test('the route refuses a video with 415 and a flat post with 409', async () => {
+test('the route refuses a video name with other content with 415 and a flat post with 409', async () => {
   const session = await start();
   const video = await post(session, 'live', jpeg, { 'X-File-Name': 'walk.mp4' });
   assert.equal(video.status, 415);
-  assert.match(/** @type {any} */ (await video.json()).error, /does not add videos yet/);
+  assert.match(/** @type {any} */ (await video.json()).error, /^walk\.mp4: this is not an MP4 file/);
   assert.equal((await post(session, 'flat', jpeg, { 'X-File-Name': 'a.jpg' })).status, 409);
   assert.equal((await post(session, 'missing', jpeg, { 'X-File-Name': 'a.jpg' })).status, 404);
   assert.deepEqual(names(), ['index.md']);

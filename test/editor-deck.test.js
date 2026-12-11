@@ -114,8 +114,14 @@ test('files are judged by content; unused come first, then by name', async () =>
 test('video files are listed apart and are not cards', async () => {
   writePost('', '![x](a.jpg)\n');
   const deck = await listDeck({ source: source() });
-  assert.deepEqual(deck.videos, [{ name: 'clip.mp4', bytes: 18 }, { name: 'sub/clip2.webm', bytes: 1 }]);
+  assert.deepEqual(deck.videos, [{ name: 'clip.mp4', bytes: 18, used: [] }, { name: 'sub/clip2.webm', bytes: 1, used: [] }]);
   assert.ok(deck.images.every((card) => !/\.(mp4|webm)$/.test(card.name)));
+});
+
+test('a video is used on the lines of its ::video directive', async () => {
+  writePost('', 'Text\n\n::video[A walk]{src="clip.mp4"}\n');
+  const deck = await listDeck({ source: source() });
+  assert.deepEqual(deck.videos, [{ name: 'clip.mp4', bytes: 18, used: [8] }, { name: 'sub/clip2.webm', bytes: 1, used: [] }]);
 });
 
 test('a flat post has no deck', async () => {

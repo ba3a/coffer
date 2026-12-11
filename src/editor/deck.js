@@ -11,6 +11,7 @@ import { readOriginalMetadata } from '../images/metadata.js';
 import { createPolicyResolver, findImageOverride, normalizeImageKey } from '../images/policy.js';
 import { MarkdownError, renderMarkdown } from '../markdown/render.js';
 import { resolveVideoRules } from '../video/rules.js';
+import { VIDEO_EXTENSIONS } from './names.js';
 
 /**
  * The deck of a post: the image files in its folder, with what the engine says
@@ -19,9 +20,6 @@ import { resolveVideoRules } from '../video/rules.js';
 
 /** Formats of sharp that the build accepts. */
 const FORMATS = new Set(SHARP_IMAGE_FORMATS);
-
-/** Video files that are listed but never shown as cards. */
-const VIDEO_EXTENSIONS = Object.freeze(['.mp4', '.webm']);
 
 /**
  * @typedef {object} DeckCard
@@ -39,7 +37,14 @@ const VIDEO_EXTENSIONS = Object.freeze(['.mp4', '.webm']);
 /**
  * @typedef {object} Deck
  * @property {DeckCard[]} images Unused first, then by name.
- * @property {{ name: string, bytes: number }[]} videos `.mp4` and `.webm` files, by name; they are not cards.
+ * @property {DeckVideo[]} videos `.mp4` and `.webm` files, by name; they are not cards.
+ */
+
+/**
+ * @typedef {object} DeckVideo
+ * @property {string} name Path below the post folder, with `/` as separator.
+ * @property {number} bytes
+ * @property {number[]} used 1-based lines of the post file whose `::video` or `:::video` plays the file, ascending; empty when unused.
  */
 
 /**
@@ -191,7 +196,10 @@ async function referencesOf(source, timezone, video) {
       video: { locateFile: (src) => src, ...(video === undefined ? {} : { rules: resolveVideoRules(video) }) },
     });
     for (const link of rendered.links) if (link.kind === 'image') add(link.url, link.line);
-    for (const video of rendered.videos) if (video.poster !== null) add(video.poster, video.line);
+    for (const video of rendered.videos) {
+      if (video.poster !== null) add(video.poster, video.line);
+      if (video.provider === 'file') add(video.src, video.line);
+    }
   } catch (error) {
     if (!(error instanceof MarkdownError)) throw error;
   }
@@ -234,9 +242,14 @@ export async function listDeck({ source, site = {}, blogDir = dirname(source.dir
   const { post, refs } = await referencesOf({ ...source, text }, site.timezone, site.video);
 
   const files = walk(source.dir).filter((file) => file.name !== 'index.md');
+  /** @type {DeckVideo[]} */
   const videos = files
     .filter((file) => VIDEO_EXTENSIONS.includes(posix.extname(file.name).toLowerCase()))
-    .map((file) => ({ name: file.name, bytes: file.bytes }))
+    .map((file) => ({
+      name: file.name,
+      bytes: file.bytes,
+      used: [...new Set(refs.filter((ref) => ref.path === file.name).map((ref) => ref.line))].sort((a, b) => a - b),
+    }))
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 
   /** @type {((post: import('../images/policy.js').PolicyPost, image?: string) => import('../images/policy.js').ImagePolicy) | null} */

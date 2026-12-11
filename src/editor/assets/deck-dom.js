@@ -1,5 +1,5 @@
 import { selectCard } from './insert.js';
-import { bindDrop, bindPaste, bindPicker, createDeck, markersOf, menuItems, runMenuAction, thumbUrl, videoNote } from './deck.js';
+import { bindDrop, bindPaste, bindPicker, createDeck, markersOf, menuItems, runMenuAction, thumbUrl, videoMarkdown } from './deck.js';
 
 /**
  * The deck on the editor page. The browser code only; the logic is in `deck.js`.
@@ -64,10 +64,11 @@ function element(tag, className, text) {
  * @param {() => Promise<void>} [options.onConvert] Converts the flat post to a folder post; rejects with the reason.
  * @param {(name: string) => Promise<void>} [options.onDelete] Deletes the image file; rejects with the reason.
  * @param {(cards: import('./deck.js').Card[]) => void} [options.onInsert] Called when Insert is pressed, with the selected cards in the order they were chosen.
+ * @param {(markdown: string) => void} [options.onInsertVideo] Inserts the `::video` line of a video: after its upload, or when its Insert is pressed.
  */
-export function mountDeck({ api, root, frame = null, onImages = () => {}, onInsert = () => {}, onCover = async () => {}, onDelete = async () => {}, onLocation = () => {}, onConvert = async () => {} }) {
+export function mountDeck({ api, root, frame = null, onImages = () => {}, onInsert = () => {}, onInsertVideo = () => {}, onCover = async () => {}, onDelete = async () => {}, onLocation = () => {}, onConvert = async () => {} }) {
   const strip = /** @type {HTMLElement} */ (root.querySelector('[data-deck-cards]'));
-  const note = /** @type {HTMLElement} */ (root.querySelector('[data-deck-videos]'));
+  const videoList = /** @type {HTMLElement} */ (root.querySelector('[data-deck-videos]'));
   const refusals = /** @type {HTMLElement} */ (root.querySelector('[data-deck-refusals]'));
   const picker = /** @type {HTMLInputElement} */ (root.querySelector('[data-deck-input]'));
   const add = /** @type {HTMLButtonElement} */ (root.querySelector('[data-deck-add]'));
@@ -87,6 +88,7 @@ export function mountDeck({ api, root, frame = null, onImages = () => {}, onInse
       return /** @type {Promise<any>} */ (response.json());
     },
     onChange: render,
+    onVideo: (name) => onInsertVideo(videoMarkdown(name)),
     convert: onConvert,
     confirmConvert: () =>
       window.confirm('This post is a single file, so it has no folder for images. Convert to a folder post?\n\nThe slug and the address stay the same, and the images the post uses now stay where they are.'),
@@ -202,9 +204,28 @@ export function mountDeck({ api, root, frame = null, onImages = () => {}, onInse
       const again = nodes.find((node) => node.dataset.name === focused);
       if (again) again.focus();
     }
-    const text = videoNote(state.videos);
-    note.textContent = text ?? '';
-    note.hidden = text === null;
+    videoList.replaceChildren(
+      ...state.videos.map((video) => {
+        const item = element('li', 'deck-video');
+        item.dataset.name = video.name;
+        if (state.highlight === video.name) item.classList.add('deck-highlight');
+        const name = element('span', 'deck-name', video.name);
+        name.title = video.name;
+        item.append(element('span', 'deck-mark', 'video'), name);
+        if ((video.used ?? []).length > 0) {
+          const mark = element('span', 'deck-mark', 'used');
+          mark.dataset.marker = 'used';
+          item.append(mark);
+        }
+        const add = element('button', 'deck-video-insert', 'Insert');
+        add.setAttribute('type', 'button');
+        add.setAttribute('aria-label', `Insert ${video.name}`);
+        add.addEventListener('click', () => onInsertVideo(videoMarkdown(video.name)));
+        item.append(add);
+        return item;
+      }),
+    );
+    videoList.hidden = state.videos.length === 0;
     refusals.replaceChildren(
       ...state.refusals.map((refusal) => {
         const item = element('li', 'deck-refusal', refusal.message);
@@ -217,7 +238,7 @@ export function mountDeck({ api, root, frame = null, onImages = () => {}, onInse
     );
     refusals.hidden = state.refusals.length === 0;
     if (state.highlight !== null) {
-      strip.querySelector('.deck-highlight')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      root.querySelector('.deck-highlight')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       clearTimeout(timer);
       timer = setTimeout(() => deck.clearHighlight(), 2500);
     }

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { bindDrop, bindPaste, bindPicker, createDeck, filesOf, hasFiles, markersOf, menuItems, pastedFiles, runMenuAction, sortCards, uploadName, videoNote } from '../../src/editor/assets/deck.js';
+import { bindDrop, bindPaste, bindPicker, createDeck, filesOf, hasFiles, markersOf, menuItems, pastedFiles, runMenuAction, sortCards, uploadName, videoMarkdown } from '../../src/editor/assets/deck.js';
 import { startDev } from '../../src/dev.js';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -27,12 +27,14 @@ const file = (name) => /** @type {File} */ (/** @type {unknown} */ ({ name }));
 /** A deck whose server is a function of the file name. */
 /**
  * @param {(f: File, name: string | undefined) => Promise<{ status: number, body: any }>} answer
- * @param {{ name: string, bytes: number }[]} [videos]
+ * @param {{ name: string, bytes: number, used?: number[] }[]} [videos]
+ * @param {(name: string) => void} [onVideo]
  */
-function setup(answer, videos = []) {
+function setup(answer, videos = [], onVideo = () => {}) {
   /** @type {any[]} */
   const states = [];
   const deck = createDeck({
+    onVideo,
     send: async (f, name, onProgress) => {
       onProgress(0.5);
       return answer(f, name);
@@ -76,11 +78,11 @@ test('a pasted image with the browser name is sent without a name', () => {
 });
 
 test('a refused file shows its reason and the rest continue', async () => {
-  const reason = 'photo.gif: GIF is not accepted; coffer accepts JPEG, PNG, WebP and HEIC';
+  const reason = 'notes.txt: this is not an image or video coffer accepts; coffer accepts JPEG, PNG, APNG, WebP, GIF and HEIC images and MP4 and WebM videos';
   const { deck } = setup(async (/** @type {File} */ f) =>
-    f.name === 'photo.gif' ? { status: 415, body: { error: reason } } : { status: 201, body: card(f.name) },
+    f.name === 'notes.txt' ? { status: 415, body: { error: reason } } : { status: 201, body: card(f.name) },
   );
-  await deck.add([file('a.jpg'), file('photo.gif'), file('b.jpg')]);
+  await deck.add([file('a.jpg'), file('notes.txt'), file('b.jpg')]);
   assert.deepEqual(deck.state.cards.map((c) => c.name), ['a.jpg', 'b.jpg']);
   assert.deepEqual(deck.state.refusals.map((r) => r.message), [reason]);
   deck.dismiss(deck.state.refusals[0].id);
@@ -107,20 +109,56 @@ test('a duplicate upload highlights the existing card without a second one', asy
   assert.equal(deck.state.highlight, null);
 });
 
-test('videos appear only as the note at the end', async () => {
-  const { deck } = setup(async () => ({ status: 201, body: card('a.jpg') }), [{ name: 'walk.mp4', bytes: 9 }, { name: 'tour.webm', bytes: 9 }]);
+test('videos are listed by name, not as cards', async () => {
+  const { deck } = setup(async () => ({ status: 201, body: card('a.jpg') }), [{ name: 'walk.mp4', bytes: 9, used: [3] }, { name: 'tour.webm', bytes: 9 }]);
   await deck.refresh();
   assert.deepEqual(deck.state.cards, []);
-  assert.equal(videoNote(deck.state.videos), '2 videos beside this post are not shown: walk.mp4, tour.webm');
-  assert.equal(videoNote([{ name: 'walk.mp4' }]), '1 video beside this post is not shown: walk.mp4');
-  assert.equal(videoNote([]), null);
+  assert.deepEqual(deck.state.videos.map((video) => video.name), ['tour.webm', 'walk.mp4']);
+  assert.equal(videoMarkdown('walk.mp4'), '::video{src="walk.mp4"}');
+  assert.equal(videoMarkdown('a"b.mp4'), `::video{src='a"b.mp4'}`);
 });
 
-test('a refused video is a refusal, not a card', async () => {
-  const reason = 'walk.mp4: the editor does not add videos yet; copy the file beside the post and write ::video[What it shows]{src="walk.mp4"}';
-  const { deck } = setup(async () => ({ status: 415, body: { error: reason } }));
+test('an uploaded video is listed and its ::video line is inserted, also for the same bytes', async () => {
+  /** @type {string[]} */
+  const inserted = [];
+  const { deck } = setup(
+    async (/** @type {File} */ f) =>
+      f.name === 'copy.mp4'
+        ? { status: 200, body: { kind: 'video', name: 'walk.mp4', bytes: 9, used: [], existing: true } }
+        : { status: 201, body: { kind: 'video', name: f.name, bytes: 9, used: [], existing: false } },
+    [],
+    (name) => inserted.push(name),
+  );
+  await deck.add([file('walk.mp4'), file('a.webm'), file('copy.mp4')]);
+  assert.deepEqual(inserted, ['walk.mp4', 'a.webm', 'walk.mp4']);
+  assert.deepEqual(deck.state.videos, [
+    { name: 'a.webm', bytes: 9, used: [] },
+    { name: 'walk.mp4', bytes: 9, used: [] },
+  ]);
+  assert.deepEqual(deck.state.cards, []);
+  assert.equal(deck.state.highlight, 'walk.mp4');
+  assert.deepEqual(deck.state.refusals, []);
+});
+
+test('a video over the size limit is listed, inserted and its warning is shown', async () => {
+  /** @type {string[]} */
+  const inserted = [];
+  const warning = 'big.mp4 is 30 bytes, over the limit of 20 bytes (site setting maxMediaFileBytes; raise it, set it to null, or make the file smaller). The file is saved, but the build fails while a text uses it.';
+  const { deck } = setup(async () => ({ status: 201, body: { kind: 'video', name: 'big.mp4', bytes: 30, used: [], existing: false, warning } }), [], (name) => inserted.push(name));
+  await deck.add([file('big.mp4')]);
+  assert.deepEqual(inserted, ['big.mp4']);
+  assert.deepEqual(deck.state.refusals.map((r) => r.message), [warning]);
+});
+
+test('a refused video is a refusal, not an entry, and inserts nothing', async () => {
+  const reason = 'walk.mp4: this is not an MP4 file: its content does not start with an ftyp box';
+  /** @type {string[]} */
+  const inserted = [];
+  const { deck } = setup(async () => ({ status: 415, body: { error: reason } }), [], (name) => inserted.push(name));
   await deck.add([file('walk.mp4')]);
   assert.deepEqual(deck.state.cards, []);
+  assert.deepEqual(deck.state.videos, []);
+  assert.deepEqual(inserted, []);
   assert.equal(deck.state.refusals[0].message, reason);
 });
 

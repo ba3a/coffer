@@ -741,7 +741,7 @@ ${badge ? `<span class="badge">${escapeHtml(badge)}</span>` : ''}
 <div class="deck-head"><strong>Deck</strong> <button type="button" data-deck-add>+ Add images</button> <button type="button" data-deck-insert disabled>Insert</button><input type="file" data-deck-input multiple hidden accept="${ACCEPT_ATTRIBUTE}"></div>
 <ul data-deck-refusals class="deck-refusals" role="alert" hidden></ul>
 <ul data-deck-cards class="deck-cards"></ul>
-<p data-deck-videos class="deck-videos" hidden></p>
+<ul data-deck-videos class="deck-videos" aria-label="Videos" hidden></ul>
 </section>
 </div>
 <script type="module" src="${EDIT_PATH}/assets/editor.js"></script>

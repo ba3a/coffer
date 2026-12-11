@@ -5,14 +5,17 @@ import { IMAGE_EXTENSIONS } from '../images/defaults.js';
 /** Image formats the editor accepts, as the build does. */
 export const ACCEPTED_FORMATS = 'JPEG, PNG, APNG, WebP, GIF and HEIC';
 
+/** Video formats the editor accepts, as the build does for a local video. */
+export const ACCEPTED_VIDEO_FORMATS = 'MP4 and WebM';
+
+/** Extensions of the local videos of the build. A video file is never renamed, deleted or a cover. */
+export const VIDEO_EXTENSIONS = Object.freeze(['.mp4', '.webm']);
+
 /** Media types of the accepted formats, for the `accept` attribute of a file picker. */
-const ACCEPTED_TYPES = Object.freeze(['image/jpeg', 'image/png', 'image/apng', 'image/webp', 'image/gif', 'image/heic', 'image/heif']);
+const ACCEPTED_TYPES = Object.freeze(['image/jpeg', 'image/png', 'image/apng', 'image/webp', 'image/gif', 'image/heic', 'image/heif', 'video/mp4', 'video/webm']);
 
 /** The `accept` attribute of the file picker of the deck: the media types and the extensions of the build. */
-export const ACCEPT_ATTRIBUTE = [...ACCEPTED_TYPES, ...IMAGE_EXTENSIONS].join(',');
-
-/** Video extensions that the editor refuses with their own reason. */
-export const VIDEO_EXTENSIONS = Object.freeze(['.mp4', '.webm']);
+export const ACCEPT_ATTRIBUTE = [...ACCEPTED_TYPES, ...IMAGE_EXTENSIONS, ...VIDEO_EXTENSIONS].join(',');
 
 /**
  * Makes a file name safe: only the last path segment, lower case, anything but

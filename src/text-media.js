@@ -10,6 +10,7 @@ import { isAbsoluteUrl, mapHtmlUrls } from './html-urls.js';
 import { MarkdownError, renderMarkdown } from './markdown/render.js';
 import { resolveVideoRules } from './video/rules.js';
 import { applyVideoLocationPolicy, isVideoLocationError } from './video/location.js';
+import { VIDEO_HEAD_BYTES, videoContentProblem } from './video/content.js';
 
 /**
  * The media of every Markdown text: its images, posters and videos come from
@@ -428,7 +429,7 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
    * @returns {string | null}
    */
   const refusedVideo = (file) => {
-    const head = Buffer.alloc(64);
+    const head = Buffer.alloc(VIDEO_HEAD_BYTES);
     let length = 0;
     const descriptor = openSync(file, 'r');
     try {
@@ -437,14 +438,10 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
       closeSync(descriptor);
     }
     const shownFile = shownPath(file);
-    if (head.subarray(0, length).toString('latin1').startsWith('version https://git-lfs.github.com/spec/')) {
-      return `the local video "${shownFile}" is a Git LFS pointer, not the video; fetch the real file (git lfs pull) before the build`;
-    }
-    const extension = extname(file).toLowerCase();
-    if (extension === '.webm') {
-      return length >= 4 && head.readUInt32BE(0) === 0x1a45dfa3 ? null : `the local video "${shownFile}" is not a WebM file: its content does not start with an EBML header`;
-    }
-    return length >= 8 && head.toString('latin1', 4, 8) === 'ftyp' ? null : `the local video "${shownFile}" is not an MP4 file: its content does not start with an ftyp box`;
+    const problem = videoContentProblem(head.subarray(0, length), extname(file));
+    if (problem === null) return null;
+    if (problem.kind === 'lfs') return `the local video "${shownFile}" is a Git LFS pointer, not the video; fetch the real file (git lfs pull) before the build`;
+    return `the local video "${shownFile}" is ${problem.reason}`;
   };
 
   /**

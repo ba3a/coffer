@@ -23,7 +23,7 @@ Open a post in the editor. Under the text is the deck, which shows the images in
 - Paste an image.
 - Press **+ Add images**.
 
-The editor takes JPEG, PNG, WebP and HEIC files of up to 100 MB each. It saves them in the folder of the post under safe names: `IMG 4021.HEIC` becomes `img-4021.heic`. It does not overwrite a file. It does not add videos.
+The editor takes JPEG, PNG, APNG, WebP, GIF and HEIC files of up to 100 MB each. It saves them in the folder of the post under safe names: `IMG 4021.HEIC` becomes `img-4021.heic`. It does not overwrite a file. It also takes MP4 and WebM videos, and puts a `::video` line for each one in your text.
 
 ## Insert
 

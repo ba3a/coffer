@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { isCoarse, samePosition } from '../images/metadata.js';
 import { LOCATION_POLICIES } from '../images/policy.js';
+import { startsAsMp4, startsAsWebm } from '../video/content.js';
 import { applyVideoLocationPolicy, isVideoLocationError } from '../video/location.js';
 
 /**
@@ -14,9 +15,7 @@ import { applyVideoLocationPolicy, isVideoLocationError } from '../video/locatio
  * @returns {boolean}
  */
 function startsAsVideo(bytes) {
-  const mp4 = bytes.length >= 8 && bytes.toString('latin1', 4, 8) === 'ftyp';
-  const webm = bytes.length >= 4 && bytes.readUInt32BE(0) === 0x1a45dfa3;
-  return mp4 || webm;
+  return startsAsMp4(bytes) || startsAsWebm(bytes);
 }
 
 /**

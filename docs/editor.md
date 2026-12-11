@@ -1,6 +1,6 @@
 # The editor
 
-`coffer dev --edit` serves an editor for blog posts in your browser. You write Markdown on the left and see the real page, built by coffer in your theme, on the right. You can drop photos on it, put them in the post, and publish the post with one button.
+`coffer dev --edit` serves an editor for blog posts in your browser. You write Markdown on the left and see the real page, built by coffer in your theme, on the right. You can drop photos and videos on it, put them in the post, and publish the post with one button.
 
 The editor is part of [`coffer dev`](authoring.md#the-live-preview-coffer-dev). It runs on your machine and is never part of a build. It changes only posts: not projects, the home page, `tags.yaml` or `coffer.yaml`.
 
@@ -50,11 +50,11 @@ The deck under the text shows the image files in the post's folder: JPEG, PNG, A
 
 ### Adding images
 
-Drop files on the editor, paste an image, or press **+ Add images** (on a phone this opens the photo library). Files are saved beside the post with a safe name: lower case, with other characters changed to `-`, so `IMG 4021.HEIC` becomes `img-4021.heic`. An existing file is never overwritten; a new file gets `-2`, `-3` and so on. A file with the same content as one that exists is not saved again.
+Drop files on the editor, paste an image, or press **+ Add images** (on a phone this opens the photo library). The button also takes videos, see [Videos](#videos). Files are saved beside the post with a safe name: lower case, with other characters changed to `-`, so `IMG 4021.HEIC` becomes `img-4021.heic`. An existing file is never overwritten; a new file gets `-2`, `-3` and so on. A file with the same content as one that exists is not saved again.
 
 Animated GIF, APNG and WebP files are saved unchanged. An APNG keeps its name, `.png` or `.apng`. An APNG that the build cannot read, because it is damaged or over [`images.maxAnimationPixels`](configuration.md), is refused with the problem.
 
-Other formats are refused with the reason. Videos are not added by the editor yet. A post can still use them: write the `::video` line yourself, see [Videos](videos.md).
+Other formats are refused with the reason.
 
 A post that is a single file (`lathe.md`) has no folder. The editor offers to convert it to `lathe/index.md`. The address of the post does not change.
 
@@ -77,6 +77,22 @@ Each card has a menu:
 - **Delete** removes the file after a confirmation. It is refused while the post uses the image.
 - **Location** shows the position in the original, the [policy](location-policy.md) that applies and what the published image will carry. You can set `strip`, `coarse` or `keep` for this image.
 
+## Videos
+
+The editor also takes `.mp4` and `.webm` files, by drop or with **+ Add images**. It checks the content as the build does: an `.mp4` file must start with an `ftyp` box and a `.webm` file with an EBML header. A file with a video name and other content is refused with the reason, and so is a Git LFS pointer file. A video file with another extension, such as `.mkv`, is refused too. The rules of images apply: a safe name, no overwrite, nothing new for the same bytes, and at most 100 MB.
+
+After the upload, the editor inserts this line at the cursor, also when the same file was beside the post already:
+
+```
+::video{src="walk.mp4"}
+```
+
+Add a title in square brackets, `::video[Walking to the shop]{src="walk.mp4"}`, and the other attributes of [Videos](videos.md) as you need them.
+
+The deck lists the video files beside the post under the cards, with a mark when the post plays them. **Insert** beside a video inserts its line again. The editor never renames, deletes or uses a video as a cover.
+
+The build refuses a video over [`maxMediaFileBytes`](configuration.md#size-limit-of-media-files). The editor saves such a file, but shows a warning with its size and the limit.
+
 ## Publish
 
 **Publish** commits the open post and pushes it with `git`, using your own git configuration, credentials and hooks. The editor stores no credentials. It does these steps:
@@ -84,7 +100,7 @@ Each card has a menu:
 1. Saves the post.
 2. Builds the site as `coffer build` does and shows errors and warnings. Errors stop the process.
 3. For a draft, asks whether to remove `draft` or push it as a draft.
-4. Shows the files that will be committed: the post and the files in its folder. Nothing outside the folder is included, and other staged work stays as it is.
+4. Shows the files that will be committed: the post and the files in its folder, images and videos included. Nothing outside the folder is included, and other staged work stays as it is.
 5. Asks for a commit message. The default is `Publish: {title}` or `Update: {title}`.
 6. Commits, then pushes the current branch to its upstream. Hooks run. With [media originals](media.md) and no installed hooks, the editor locks and uploads the originals first.
 

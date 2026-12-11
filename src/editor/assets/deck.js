@@ -1,6 +1,6 @@
 /**
- * The deck under the panes: the image files beside the post, and the upload of
- * new ones by drop, paste or the file picker. `createDeck` holds the logic and
+ * The deck under the panes: the image and video files beside the post, and the
+ * upload of new ones by drop, paste or the file picker. `createDeck` holds the logic and
  * has no DOM; `mountDeck` binds it to the page.
  */
 
@@ -17,6 +17,13 @@
  */
 
 /**
+ * @typedef {object} Video
+ * @property {string} name Path below the post folder.
+ * @property {number} bytes
+ * @property {number[]} [used] Lines of the post file whose video plays the file.
+ */
+
+/**
  * @typedef {object} Upload
  * @property {number} id
  * @property {string} name Name shown on the card.
@@ -27,10 +34,10 @@
 /**
  * @typedef {object} DeckState
  * @property {Card[]} cards
- * @property {{ name: string, bytes: number }[]} videos
+ * @property {Video[]} videos By name.
  * @property {Upload[]} uploads
- * @property {{ id: number, message: string }[]} refusals
- * @property {string | null} highlight Name of the card to show, after a duplicate upload.
+ * @property {{ id: number, message: string }[]} refusals Refused files and other notices, such as a video over the size limit of the site.
+ * @property {string | null} highlight Name of the card or video to show, after a duplicate upload.
  * @property {boolean} flat Whether the post is a flat file, which has no folder for images yet.
  */
 
@@ -87,17 +94,23 @@ export function markersOf(card) {
 }
 
 /**
- * The note at the end of the deck about video files beside the post.
+ * The line that plays a video file beside the post: `::video{src="name"}`.
  *
- * @param {{ name: string }[]} videos
- * @returns {string | null}
+ * @param {string} name Path below the post folder.
+ * @returns {string}
  */
-export function videoNote(videos) {
-  if (videos.length === 0) return null;
-  const names = videos.map((video) => video.name).join(', ');
-  return videos.length === 1
-    ? `1 video beside this post is not shown: ${names}`
-    : `${videos.length} videos beside this post are not shown: ${names}`;
+export function videoMarkdown(name) {
+  return name.includes('"') ? `::video{src='${name}'}` : `::video{src="${name}"}`;
+}
+
+/**
+ * Video entries by name.
+ *
+ * @param {Video[]} videos
+ * @returns {Video[]}
+ */
+function sortVideos(videos) {
+  return [...videos].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
 /**
@@ -149,13 +162,14 @@ export function uploadName(file, pasted) {
 /**
  * @param {object} options
  * @param {SendFile} options.send Uploads one file.
- * @param {() => Promise<{ images: Card[], videos: { name: string, bytes: number }[], flat?: boolean }>} options.load Reads the deck.
+ * @param {() => Promise<{ images: Card[], videos: Video[], flat?: boolean }>} options.load Reads the deck.
  * @param {() => boolean | Promise<boolean>} [options.confirmConvert] Offers **Convert to a folder post** when files are added to a flat post; false cancels the add.
  * @param {() => Promise<void>} [options.convert] Converts the post to a folder post; rejects with the reason.
  * @param {(state: DeckState) => void} options.onChange Called after every change of the state.
  * @param {(error: Error) => void} [options.onError]
+ * @param {(name: string) => void} [options.onVideo] Called after each accepted video upload, also for the same bytes as a video that exists, with its name.
  */
-export function createDeck({ send, load, onChange, onError = () => {}, confirmConvert = () => true, convert = async () => {} }) {
+export function createDeck({ send, load, onChange, onError = () => {}, confirmConvert = () => true, convert = async () => {}, onVideo = () => {} }) {
   /** @type {DeckState} */
   const state = { cards: [], videos: [], uploads: [], refusals: [], highlight: null, flat: false };
   let nextId = 1;
@@ -170,7 +184,7 @@ export function createDeck({ send, load, onChange, onError = () => {}, confirmCo
     try {
       const deck = await load();
       state.cards = sortCards(deck.images);
-      state.videos = deck.videos;
+      state.videos = sortVideos(deck.videos);
       state.flat = deck.flat === true;
       changed();
     } catch (error) {
@@ -248,7 +262,14 @@ export function createDeck({ send, load, onChange, onError = () => {}, confirmCo
       }
       state.uploads = state.uploads.filter((candidate) => candidate.id !== item.id);
       const shown = item.name ?? item.file.name ?? 'pasted image';
-      if (result.status === 200 || result.status === 201) {
+      if ((result.status === 200 || result.status === 201) && result.body?.kind === 'video') {
+        /** @type {Video} */
+        const video = { name: result.body.name, bytes: result.body.bytes, used: result.body.used ?? [] };
+        state.videos = sortVideos([...state.videos.filter((other) => other.name !== video.name), video]);
+        if (result.status === 200) state.highlight = video.name;
+        if (typeof result.body.warning === 'string') state.refusals.push({ id: nextId++, message: result.body.warning });
+        onVideo(video.name);
+      } else if (result.status === 200 || result.status === 201) {
         const card = /** @type {Card} */ (result.body);
         state.cards = sortCards([...state.cards.filter((existing) => existing.name !== card.name), card]);
         if (result.status === 200) state.highlight = card.name;
