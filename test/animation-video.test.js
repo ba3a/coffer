@@ -7,10 +7,11 @@ import sharp from 'sharp';
 
 import { readWebpInfo } from '../src/images/animation.js';
 import { createImagePipeline } from '../src/images/pipeline.js';
-import { encodeArguments, frameName, LIST, OUTPUT } from '../src/video/ffmpeg.js';
+import { encodeArguments, frameName, LIST } from '../src/video/ffmpeg.js';
 import { readWebm } from '../src/video/webm.js';
 import { geotaggedTiff } from './helpers/images.js';
-import { animatedWebpBytes, apngBytes, gifBytes, vp9WebmBytes, webpWithChunks } from './helpers/media.js';
+import { fakeFfmpeg } from './helpers/ffmpeg.js';
+import { animatedWebpBytes, apngBytes, gifBytes, webpWithChunks } from './helpers/media.js';
 
 // A large animation becomes a VP9 WebM video in the image pipeline (specs/media-parity.md, section 4.7).
 
@@ -50,37 +51,6 @@ const FORMATS = /** @type {const} */ ([
   ['GIF', 'spin.gif', async () => gifBytes(animationOf())],
   ['APNG', 'spin.png', async () => apngBytes(animationOf())],
 ]);
-
-/**
- * A fake ffmpeg. It answers the probe and writes a WebM file with the size of
- * the frames and the delays of the list it is given.
- *
- * @param {{ version?: string, vp9?: boolean, absent?: boolean, fail?: boolean }} [options]
- */
-function fakeFfmpeg({ version = '7.1.1', vp9 = true, absent = false, fail = false } = {}) {
-  /** @type {{ args: string[], files: string[], delays: number[] }[]} */
-  const encodes = [];
-  const calls = { probes: 0, encodes };
-  /** @type {import('../src/video/ffmpeg.js').FfmpegRunner} */
-  const runner = async (args, { cwd }) => {
-    if (absent) return { code: -1, stdout: '', stderr: '', error: 'ffmpeg was not found on the PATH' };
-    if (args.includes('-version')) {
-      calls.probes += 1;
-      return { code: 0, stdout: `ffmpeg version ${version} Copyright (c) 2000-2025\n`, stderr: '' };
-    }
-    if (args.includes('-encoders')) {
-      return { code: 0, stdout: `Encoders:\n${vp9 ? ' V....D libvpx-vp9           libvpx VP9 (codec vp9)\n' : ''}`, stderr: '' };
-    }
-    const list = readFileSync(join(cwd, LIST), 'utf8');
-    const delays = [...list.matchAll(/^duration (\d+)\.(\d{3})$/gm)].map((match) => Number(match[1]) * 1000 + Number(match[2]));
-    calls.encodes.push({ args, files: readdirSync(cwd).sort(), delays });
-    if (fail) return { code: 1, stdout: '', stderr: 'Conversion failed!\n' };
-    const { width = 0, height = 0 } = await sharp(join(cwd, frameName(0))).metadata();
-    writeFileSync(join(cwd, OUTPUT), vp9WebmBytes({ width, height, delays }));
-    return { code: 0, stdout: '', stderr: '' };
-  };
-  return { runner, calls };
-}
 
 /**
  * @template T
@@ -395,4 +365,23 @@ test('animationToVideoBytes must be a whole number of bytes or null', () => {
   assert.throws(() => createImagePipeline({ cacheDir: tmpdir(), animationToVideoBytes: -1 }), TypeError);
   assert.throws(() => createImagePipeline({ cacheDir: tmpdir(), animationToVideoBytes: 1.5 }), TypeError);
   assert.equal(createImagePipeline({ cacheDir: tmpdir() }).options.animationToVideoBytes, null);
+});
+
+test('a reason that cannot change the files does not process an image twice', async () => {
+  await inTemp(async (root) => {
+    const source = join(root, 'still.png');
+    await sharp({ create: { width: 20, height: 10, channels: 3, background: '#336699' } }).png().toFile(source);
+    const animated = join(root, 'spin.webp');
+    writeFileSync(animated, await animatedWebpBytes(animationOf()));
+    const pipeline = createImagePipeline({ cacheDir: join(root, 'cache'), animationToVideoBytes: 1, ffmpeg: fakeFfmpeg().runner });
+    const [plain, refused] = await Promise.all([pipeline.process(source), pipeline.process(source, {}, { notConvertible: 'it is inside a link' })]);
+    assert.equal(plain.key, refused.key);
+    assert.deepEqual(pipeline.stats, { generated: 1, reused: 0 }, 'a still image is processed once');
+    // For a large animation the reason decides the files: two results.
+    const [video, kept] = await Promise.all([pipeline.process(animated), pipeline.process(animated, {}, { notConvertible: 'it is inside a link' })]);
+    assert.notEqual(video.key, kept.key);
+    assert.equal(video.conversion?.reason, null);
+    assert.equal(kept.conversion?.reason, 'it is inside a link');
+    assert.deepEqual(pipeline.stats, { generated: 3, reused: 0 });
+  });
 });

@@ -3,6 +3,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { LineCounter } from 'yaml';
 
 import {
+  DEFAULT_ANIMATION_TO_VIDEO_BYTES,
   DEFAULT_CAROUSEL_SIZES,
   DEFAULT_JPEG_QUALITY,
   DEFAULT_MAX_ANIMATION_PIXELS,
@@ -88,6 +89,7 @@ export const CONFIG_FILE_NAME = 'coffer.yaml';
  * @property {number} webpQuality WebP quality, 1 to 100.
  * @property {number} jpegQuality JPEG quality of the full-size image, 1 to 100.
  * @property {number} maxAnimationPixels Most pixels (width x height x frames) of an animation.
+ * @property {number | null} animationToVideoBytes An animation whose animated WebP variant is larger than this many bytes becomes a VP9 WebM video when ffmpeg is usable; null never converts.
  * @property {string} sizes The `sizes` attribute of the pictures: how wide the image is shown at each screen width.
  * @property {string} carouselSizes The `sizes` attribute of the pictures in carousels.
  */
@@ -249,7 +251,7 @@ export const DEFAULT_PROJECT_LATEST_POSTS = 5;
 /** The most posts `projects.latestPosts` may ask for. */
 export const MAX_PROJECT_LATEST_POSTS = 50;
 
-const IMAGE_KEYS = ['widths', 'viewerMaxEdge', 'webpQuality', 'jpegQuality', 'maxAnimationPixels', 'sizes', 'carouselSizes'];
+const IMAGE_KEYS = ['widths', 'viewerMaxEdge', 'webpQuality', 'jpegQuality', 'maxAnimationPixels', 'animationToVideoBytes', 'sizes', 'carouselSizes'];
 const SITE_KEYS = [
   'id',
   'baseUrl',
@@ -918,6 +920,7 @@ function normalizeImages(raw, path, problems) {
     webpQuality: DEFAULT_WEBP_QUALITY,
     jpegQuality: DEFAULT_JPEG_QUALITY,
     maxAnimationPixels: DEFAULT_MAX_ANIMATION_PIXELS,
+    animationToVideoBytes: DEFAULT_ANIMATION_TO_VIDEO_BYTES,
     sizes: DEFAULT_SIZES,
     carouselSizes: DEFAULT_CAROUSEL_SIZES,
   };
@@ -939,6 +942,12 @@ function normalizeImages(raw, path, problems) {
   images.webpQuality = readBoundedInteger(raw, 'webpQuality', path, problems, 1, 100, images.webpQuality);
   images.jpegQuality = readBoundedInteger(raw, 'jpegQuality', path, problems, 1, 100, images.jpegQuality);
   images.maxAnimationPixels = readBoundedInteger(raw, 'maxAnimationPixels', path, problems, 1, Number.MAX_SAFE_INTEGER, images.maxAnimationPixels);
+  const toVideo = raw.animationToVideoBytes;
+  if (toVideo === null) images.animationToVideoBytes = null;
+  else if (toVideo !== undefined) {
+    if (typeof toVideo === 'number' && Number.isSafeInteger(toVideo) && toVideo > 0) images.animationToVideoBytes = toVideo;
+    else problems.add(`${path}.animationToVideoBytes`, 'must be a positive integer (bytes), or null to never convert an animation to video');
+  }
   const sizes = readString(raw, 'sizes', path, problems);
   if (sizes !== undefined) images.sizes = sizes;
   const carouselSizes = readString(raw, 'carouselSizes', path, problems);

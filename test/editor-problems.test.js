@@ -21,6 +21,7 @@ const REPORT = {
     { site: 'pro', message: 'no location at all' },
   ],
   exactLocations: [],
+  largeAnimations: [],
   headingChanges: [
     { site: 'pro', file: 'content/devlog/a/index.md', line: 11, before: 'a heading', after: 'A Heading' },
     { site: 'pro', file: 'content/devlog/b/index.md', line: 1, before: 'x', after: 'X' },

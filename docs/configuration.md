@@ -162,6 +162,7 @@ images:
   webpQuality: 80
   jpegQuality: 85
   maxAnimationPixels: 200000000
+  animationToVideoBytes: 5242880
   sizes: "(min-width: 44rem) 41rem, calc(100vw - 2rem)"
   carouselSizes: "(min-width: 44rem) 41rem, calc(100vw - 2rem)"
 ```
@@ -173,6 +174,7 @@ images:
 | `webpQuality`   | `80`                                            | WebP quality of the variants, 1 to 100.                                                                                           |
 | `jpegQuality`   | `85`                                            | JPEG quality of the full-size image, 1 to 100.                                                                                    |
 | `maxAnimationPixels` | `200000000`                                | Most pixels of an [animation](images.md#animations): width x height x number of frames, a positive integer. A larger original fails the build. |
+| `animationToVideoBytes` | `5242880` (5 MiB)                       | An animation in a Markdown text whose animated WebP variant is larger than this many bytes becomes a VP9 WebM [video](images.md#large-animations-become-videos) when ffmpeg is installed. A positive integer, or `null` to never convert. |
 | `sizes`         | `(min-width: 44rem) 41rem, calc(100vw - 2rem)`  | The `sizes` attribute of the pictures: how wide the image is shown at each screen width. Match it to the text column of your theme. |
 | `carouselSizes` | `(min-width: 44rem) 41rem, calc(100vw - 2rem)`  | The `sizes` attribute of the pictures in [carousels](carousels.md): how wide a slide is shown at each screen width. Match it to the width of the carousel in your theme. |
 

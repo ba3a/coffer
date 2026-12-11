@@ -24,6 +24,7 @@ import { applyVideoLocationPolicy, isVideoLocationError } from './video/location
  * @property {boolean} viewer Whether the images of the text open in the viewer of the page.
  * @property {boolean} followsPageImage Whether the page always shows a picture before the text, so that every image of the text is lazy.
  * @property {boolean} plain Whether the loader of the file accepts plain Markdown only, with no raw HTML, image or video in the text. Its own error then says so.
+ * @property {string | null} notConvertible Why no image of the text can be shown as a video, such as a picture of the page template; null when a large animation may become one.
  */
 
 /**
@@ -31,7 +32,7 @@ import { applyVideoLocationPolicy, isVideoLocationError } from './video/location
  * @returns {Readonly<TextSurface>}
  */
 const textSurface = (differences = {}) =>
-  Object.freeze({ text: true, images: true, viewer: true, followsPageImage: false, plain: false, ...differences });
+  Object.freeze({ text: true, images: true, viewer: true, followsPageImage: false, plain: false, notConvertible: null, ...differences });
 
 /** A description of a press kit is on the project's page, after its picture, and has no viewer, like a README section. */
 const pressKitDescription = textSurface({ viewer: false, followsPageImage: true });
@@ -43,7 +44,7 @@ export const SURFACES = Object.freeze({
   'post-cover': Object.freeze({ text: /** @type {const} */ (false) }),
   'home-page': textSurface(),
   /** The fields of cv.yaml. Its loader refuses images, videos and raw HTML in them; only the photo of `basics.image` is a picture, and it has no viewer. */
-  'cv-page': textSurface({ viewer: false, plain: true }),
+  'cv-page': textSurface({ viewer: false, plain: true, notConvertible: 'it is the photo of the CV, a picture of the page template' }),
   'project-page': textSurface(),
   'landing-file': textSurface(),
   guide: textSurface(),
@@ -315,9 +316,10 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
    * @param {number} image.column
    * @param {string} pageUrl Site-relative URL of the page the text appears on.
    * @param {PageImages} page Decides the metadata policy of the image.
+   * @param {string | null} notConvertible Why this use cannot show a video; null when a large animation becomes one.
    * @returns {Promise<{ processed: import('./images/pipeline.js').ProcessedImage, standIn: import('./images/pipeline.js').ImageFile } | null>} The image and the variant that stands in for it; null when the image cannot be made, and the problem is reported.
    */
-  const processBodyImage = async ({ file, src, shown, line, column }, pageUrl, page) => {
+  const processBodyImage = async ({ file, src, shown, line, column }, pageUrl, page, notConvertible) => {
     if (!IMAGE_EXTENSIONS.includes(extname(file).toLowerCase())) {
       report.addError({
         site: site.id,
@@ -330,7 +332,7 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
     }
     try {
       const policy = page.policyFor(addressPath(src));
-      const processed = await images.process(file, { location: policy.location.value, camera: policy.camera.value });
+      const processed = await images.process(file, { location: policy.location.value, camera: policy.camera.value }, notConvertible === null ? {} : { notConvertible });
       return { processed, standIn: publishImage(processed, pageUrl, 'body', page, policy) };
     } catch (error) {
       if (!(error instanceof ImageError)) throw error;
@@ -344,6 +346,7 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
    * @returns {import('./markdown/render.js').ResponsiveImage} The picture of a text.
    */
   const responsiveImage = ({ processed, standIn }) => ({
+    ...(processed.video && { video: { src: imageFileUrl(processed, processed.video), loop: processed.animation?.loop === 0 } }),
     src: imageFileUrl(processed, standIn),
     width: standIn.width,
     height: standIn.height,
@@ -369,7 +372,7 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
    */
   const imageOptions = (surface, { shown, locate }, pageUrl, page) => {
     /** @param {import('./markdown/render.js').ImageRequest} request */
-    const make = async ({ src, alt, line, column }) => {
+    const make = async ({ src, alt, line, column, convertible }) => {
       if (alt.trim() === '') warnings.push(`${shown}:${line}:${column}: the image "${src}" has no alt text`);
       const located = locate(src);
       if (located === null) return null;
@@ -377,7 +380,8 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
         report.addError({ site: site.id, file: shown, line, column, message: located.error });
         return null;
       }
-      const done = await processBodyImage({ file: located.file, src, shown, line, column }, pageUrl, page);
+      const refused = surface.notConvertible ?? (convertible ? null : 'it is inside a link');
+      const done = await processBodyImage({ file: located.file, src, shown, line, column }, pageUrl, page, refused);
       if (done === null) return null;
       const image = responsiveImage(done);
       return surface.viewer ? image : { ...image, viewer: undefined };
@@ -558,7 +562,7 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
         } else if ('error' in located) {
           report.addError({ site: site.id, file: shown, line, column, message: `poster: ${located.error}` });
         } else {
-          const done = await processBodyImage({ file: located.file, src: poster, shown, line, column }, pageUrl, page);
+          const done = await processBodyImage({ file: located.file, src: poster, shown, line, column }, pageUrl, page, 'it is the poster of a video');
           if (done?.processed.animation) report.addError({ site: site.id, file: shown, line, column, message: `poster "${poster}" ${ANIMATED_POSTER}` });
           else if (done !== null) preview = stillStandIn(done.processed);
         }

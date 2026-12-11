@@ -11,6 +11,7 @@ import { loadConfig } from '../src/config.js';
 import { MarkdownError } from '../src/markdown/render.js';
 import { ReportError } from '../src/report.js';
 import { SURFACES as TEXT_MEDIA_SURFACES } from '../src/text-media.js';
+import { fakeFfmpeg } from './helpers/ffmpeg.js';
 import { TINY_PNG } from './helpers/images.js';
 import {
   ANIMATION,
@@ -269,6 +270,8 @@ async function buildCells(cells) {
     cacheDir: (cacheDir ??= temporaryDirectory()),
     now: new Date('2026-06-01T12:00:00Z'),
     videoFetch: { fetch: async () => assert.fail('the matrix uses no network') },
+    // No cell may depend on the ffmpeg of the machine.
+    ffmpeg: fakeFfmpeg().runner,
   });
   assert.ok(result);
   return { root, result };

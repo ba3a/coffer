@@ -21,7 +21,7 @@ import { runMedia } from './media/command.js';
 import { createPost, NewPostError, splitTags } from './new-post.js';
 import { formatRebuildAnswer, rebuildNeeded, RebuildUsageError } from './rebuild-needed.js';
 import { I18nError } from './render/i18n.js';
-import { ReportError, formatExactLocations } from './report.js';
+import { ReportError, formatExactLocations, formatLargeAnimations } from './report.js';
 import { SearchError } from './search.js';
 import { DEFAULT_PORT, servedBasePath, startServer } from './serve.js';
 import { readVersion } from './version.js';
@@ -551,6 +551,9 @@ const commands = {
       // Every build says which posts publish exact locations, so that a mistake
       // in a policy is seen before the site is pushed.
       io.out(formatExactLocations(results.flatMap((result) => result.exactLocations)));
+      // Machines with and without ffmpeg build large animations differently, so each build lists them.
+      const large = results.flatMap((result) => result.largeAnimations);
+      if (large.length > 0) io.out(formatLargeAnimations(large));
       return 0;
     } catch (error) {
       if (

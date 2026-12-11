@@ -11,6 +11,7 @@ import { ConfigError, loadConfig } from '../src/config.js';
 import { readWebpInfo } from '../src/images/animation.js';
 import { readPublishedMetadata } from '../src/images/metadata.js';
 import { createImagePipeline } from '../src/images/pipeline.js';
+import { fakeFfmpeg } from './helpers/ffmpeg.js';
 import { PHOTO_POSITION, TINY_PNG, geotaggedTiff } from './helpers/images.js';
 import { ANIMATION, animatedWebpBytes, gifBytes, mp4Bytes, readWebpContainer, webpWithChunks } from './helpers/media.js';
 
@@ -225,6 +226,8 @@ async function build(root) {
     cacheDir: join(root, 'cache'),
     now: new Date('2026-06-01T12:00:00Z'),
     videoFetch: { fetch: async () => assert.fail('no network') },
+    // The roto hero must stay an animated WebP whatever its size: no ffmpeg.
+    ffmpeg: fakeFfmpeg({ absent: true }).runner,
   });
   return /** @type {import('../src/build.js').SiteResult} */ (result);
 }

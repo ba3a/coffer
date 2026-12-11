@@ -658,6 +658,13 @@ export function createImagePipeline(options) {
   const stats = { generated: 0, reused: 0 };
   /** @type {Map<string, Promise<ProcessedImage>>} */
   const processing = new Map();
+  /**
+   * The files being made or made, by cache key. Two uses that differ only in a
+   * reason that cannot change the files (a still image, or an animation that is
+   * not converted) share one result.
+   * @type {Map<string, Promise<ProcessedImage>>}
+   */
+  const producing = new Map();
   /** @type {Set<string>} */
   const published = new Set();
   /** @type {Map<string, Promise<DownloadImage>>} */
@@ -1050,7 +1057,12 @@ export function createImagePipeline(options) {
             )
             .digest('hex')
             .slice(0, 16);
-          const image = await produce(source, bytes, sha256, name, key, heic, effective, video);
+          let made = producing.get(key);
+          if (!made) {
+            made = produce(source, bytes, sha256, name, key, heic, effective, video);
+            producing.set(key, made);
+          }
+          const image = await made;
           // A cached reason may come from another use with another wording.
           return refused !== null && image.conversion && image.conversion.reason !== null
             ? { ...image, conversion: { ...image.conversion, reason: refused } }

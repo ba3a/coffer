@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { Report, ReportError, formatExactLocations, formatIssue, writeReport } from '../src/report.js';
+import { Report, ReportError, formatExactLocations, formatIssue, formatLargeAnimations, writeReport } from '../src/report.js';
 
 test('formatIssue puts file, line and column in front of the message', () => {
   assert.equal(
@@ -29,6 +29,7 @@ test('a report keeps errors, warnings and info apart', () => {
     errors: [{ file: 'a.md', line: 1, column: 2, message: 'bad' }, { message: 'worse' }],
     warnings: [{ message: 'careful' }],
     exactLocations: [],
+    largeAnimations: [],
     headingChanges: [],
     info: [{ site: 'demo', message: 'FYI' }],
   });
@@ -126,4 +127,30 @@ test('the report lists headings changed by typography, and has no section withou
   ]);
   assert.equal(report.format(), 'Headings changed by typography (1)\n  a.md:3: "using npm" -> "Using Npm"\n');
   assert.ok(!new Report().addWarning('x').format().includes('Headings changed'));
+});
+
+test('the report lists each converted and each unconverted large animation, and has no section without them', () => {
+  const report = new Report();
+  assert.ok(!report.format().includes('Large animations'));
+  report
+    .addLargeAnimation({ site: 'demo', file: 'content/home.md', source: 'content/spin.gif', bytes: 6291456, threshold: 5242880, video: true, reason: null })
+    .addLargeAnimation({ site: 'demo', file: 'content/home.md', source: 'content/fade.webp', bytes: 7340032, threshold: 5242880, video: false, reason: 'ffmpeg does not run: ffmpeg was not found on the PATH' });
+  assert.deepEqual(report.toJSON().largeAnimations.map((entry) => [entry.source, entry.video, entry.reason]), [
+    ['content/spin.gif', true, null],
+    ['content/fade.webp', false, 'ffmpeg does not run: ffmpeg was not found on the PATH'],
+  ]);
+  assert.equal(
+    report.format(),
+    'Large animations (2)\n' +
+      '  content/home.md: content/spin.gif: converted to video (6.0 MiB (6291456 bytes) over 5.0 MiB (5242880 bytes))\n' +
+      '  content/home.md: content/fade.webp: not converted (7.0 MiB (7340032 bytes) over 5.0 MiB (5242880 bytes)): ffmpeg does not run: ffmpeg was not found on the PATH\n',
+  );
+  assert.equal(report.ok, true, 'a large animation is information, not an error');
+  assert.match(
+    formatLargeAnimations([
+      { site: 'a', file: 'x.md', source: 'x.gif', bytes: 2, threshold: 1, video: true, reason: null },
+      { site: 'b', file: 'x.md', source: 'x.gif', bytes: 2, threshold: 1, video: true, reason: null },
+    ]),
+    /^Large animations \(2\)\n  a: x\.md: x\.gif: converted to video \(2 bytes over 1 bytes\)\n  b: /,
+  );
 });

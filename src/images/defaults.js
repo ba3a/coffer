@@ -34,6 +34,9 @@ export const DEFAULT_IMAGE_WIDTH = 1200;
 /** Most pixels (width x height x frames) an animation may have unless the site says otherwise. */
 export const DEFAULT_MAX_ANIMATION_PIXELS = 200_000_000;
 
+/** An animation whose animated WebP variant is larger than this many bytes becomes a video, unless the site says otherwise: 5 MiB. */
+export const DEFAULT_ANIMATION_TO_VIDEO_BYTES = 5 * 1024 * 1024;
+
 /** File extensions of the images the pipeline reads, lower case. */
 export const IMAGE_EXTENSIONS = Object.freeze(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.apng', '.heic', '.heif']);
 

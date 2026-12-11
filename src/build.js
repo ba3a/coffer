@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 
 import { htmlWithBasePath, withBasePath } from './base-path.js';
 import { BUILD_INFO_FILE_NAME, createBuildInfo, renderBuildInfo } from './build-info.js';
-import { assertMediaFileSize } from './media-limit.js';
+import { assertMediaFileSize, describeSize } from './media-limit.js';
 import { CARDS_CACHE_DIR, createCardMaker } from './cards.js';
 import { RESERVED_OUTPUT_NAMES } from './config.js';
 import { CV_SECTIONS, loadCv } from './content/cv.js';
@@ -147,6 +147,7 @@ export class BuildError extends Error {
  * @property {{ fetch?: typeof fetch, timeoutMs?: number }} [videoFetch] How the previews of remote videos are fetched: the `fetch` that makes the requests (default the global one) and the time one request can take, in milliseconds (default 10000). Used by tests.
  * @property {boolean} [sourceLines] Internal, set only by `coffer dev --edit`: the page of each post marks its top-level blocks with `data-source-line` (default false).
  * @property {(report: import('./report.js').ReportData) => void} [onReport] Internal, set only by `coffer dev --edit`: receives the report of the build (also of a failed one) and `report.json` is not written.
+ * @property {import('./video/ffmpeg.js').FfmpegRunner} [ffmpeg] Runs ffmpeg, which converts large animations to video (default the ffmpeg of the `PATH`). Used by tests, so that none depends on the ffmpeg of the machine.
  * @property {string} [reportDir] Directory that receives `report.json`, the errors, warnings and notes of the build (default `.coffer` beside the configuration file; an absolute path, or relative to the working directory). It is never inside the output.
  */
 
@@ -276,7 +277,7 @@ export class BuildError extends Error {
  * One file made from an image.
  *
  * @typedef {object} ManifestImageOutput
- * @property {'variant' | 'viewer' | 'still'} role A WebP variant for `srcset`, the full-size file for the viewer, or the still WebP of the first frame of an animation.
+ * @property {'variant' | 'viewer' | 'still'} role A WebP variant for `srcset`, the full-size file for the viewer, or the still WebP of the first frame of an animation. An animation converted to video has the WebM video (`video/webm`) as its one variant and as its viewer file.
  * @property {string} url Site-relative address.
  * @property {string} file Path of the file, relative to the site's output directory.
  * @property {string} type Media type.
@@ -301,6 +302,17 @@ export class BuildError extends Error {
  * @property {import('./images/metadata.js').PublishedPosition | null} gps The position the viewer JPEG carries, which is what a map may show: the exact one (`precision: "exact"`), a rounded one (`"coarse"`) or none. It is never more precise than the policy allows, and no other file carries a position.
  * @property {import('./images/metadata.js').CameraFields | null} camera The camera fields the viewer JPEG carries, or null.
  * @property {ManifestImageOutput[]} outputs The variants, narrowest first, then the viewer image, then the still of an animation.
+ * @property {ManifestImageConversion} [conversion] Present for an animation whose animated WebP variant is larger than `images.animationToVideoBytes`.
+ */
+
+/**
+ * What became of a large animation (specs/media-parity.md, section 4.7).
+ *
+ * @typedef {object} ManifestImageConversion
+ * @property {boolean} video True when the image became a VP9 WebM video; its outputs then have the type `video/webm`.
+ * @property {number} bytes Size of the animated WebP variant.
+ * @property {number} threshold The setting `images.animationToVideoBytes` it is larger than.
+ * @property {string | null} reason Why the image stays an animated WebP; null when it became a video.
  */
 
 /**
@@ -464,6 +476,7 @@ export class BuildError extends Error {
  * @property {{ generated: number, reused: number }} cards Title cards drawn by this build, and cards found in the cache.
  * @property {{ generated: number, reused: number }} images Images processed by this build, and images found in the cache.
  * @property {import('./report.js').ExactLocation[]} exactLocations The posts (and other pages) whose published images, videos or GPX tracks carry exact positions, by file.
+ * @property {import('./report.js').LargeAnimation[]} largeAnimations Each use of an animation larger than `images.animationToVideoBytes`: converted to video or not, and why not.
  * @property {{ pages: number }} search Pages put in the full-text search index.
  */
 
@@ -976,11 +989,15 @@ async function buildSite(config, site, options, outRoot, version, report) {
     jpegQuality: site.images.jpegQuality,
     maxAnimationPixels: site.images.maxAnimationPixels,
     maxFileBytes: site.maxMediaFileBytes,
+    animationToVideoBytes: site.images.animationToVideoBytes,
+    ...(options.ffmpeg && { ffmpeg: options.ffmpeg }),
   });
   /** @type {ManifestImage[]} */
   const manifestImages = [];
   /** @type {Set<string>} */
   const recordedImages = new Set();
+  /** Each use of an animation over `images.animationToVideoBytes`, for the report. @type {import('./report.js').LargeAnimation[]} */
+  const largeAnimations = [];
 
   /** @typedef {import('./text-media.js').PageImages} PageImages */
 
@@ -1120,10 +1137,21 @@ async function buildSite(config, site, options, outRoot, version, report) {
        */
       const output = (entry, role, type) => {
         const url = imageFileUrl(processed, entry);
-        return { role, url, file: url.slice(1), type, width: entry.width, height: entry.height };
+        return { role, url, file: url.slice(1), type: entry.file.endsWith('.webm') ? 'video/webm' : type, width: entry.width, height: entry.height };
       };
+      const source = posix(relative(config.dir, processed.source));
+      const conversion = processed.conversion;
+      if (conversion) {
+        const video = conversion.reason === null;
+        largeAnimations.push({ site: site.id, file: page.shown, source, bytes: conversion.bytes, threshold: conversion.threshold, video, reason: conversion.reason });
+        if (!video) {
+          warnings.push(
+            `${page.shown}: the animation "${source}" stays an animated WebP of ${describeSize(conversion.bytes)}, over images.animationToVideoBytes (${describeSize(conversion.threshold)}), because ${conversion.reason}`,
+          );
+        }
+      }
       manifestImages.push({
-        source: posix(relative(config.dir, processed.source)),
+        source,
         post: pageUrl,
         use,
         sha256: processed.sha256,
@@ -1139,6 +1167,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
           output(processed.viewer, 'viewer', processed.viewer.file.endsWith('.webp') ? 'image/webp' : 'image/jpeg'),
           ...(processed.still ? [output(processed.still, 'still', 'image/webp')] : []),
         ],
+        ...(conversion && { conversion: { video: conversion.reason === null, bytes: conversion.bytes, threshold: conversion.threshold, reason: conversion.reason } }),
       });
     }
     return pickVariant(processed.variants);
@@ -1170,7 +1199,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
       try {
         const page = /** @type {PageImages} */ (pageImages.get(post.file));
         const policy = page.policyFor(addressPath(cover));
-        const processed = await images.process(source, { location: policy.location.value, camera: policy.camera.value });
+        const processed = await images.process(source, { location: policy.location.value, camera: policy.camera.value }, { notConvertible: 'it is the cover of a post' });
         publishImage(processed, url, 'cover', page, policy);
         return stillStandIn(processed).src;
       } catch (error) {
@@ -1194,7 +1223,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
     userAgent: `coffer/${version}`,
     enabled: site.video.fetchPreviews,
     processImage: (file, match) =>
-      images.process(file, { location: 'strip', camera: 'strip' }, { name: `${match.provider}-preview` }),
+      images.process(file, { location: 'strip', camera: 'strip' }, { name: `${match.provider}-preview`, notConvertible: 'it is the preview of a remote video' }),
   });
 
   /** The media of every text of the site: the only source of its images, posters and videos. */
@@ -1393,10 +1422,12 @@ async function buildSite(config, site, options, outRoot, version, report) {
   const makeProjectPicture = async (project, field, file, alt, url, page, use = 'card', shown = posix(relative(project.dir, file))) => {
     try {
       const policy = page.policyFor(shown);
-      const processed = await images.process(file, {
-        location: policy.location.value,
-        camera: policy.camera.value,
-      });
+      // A picture of the page template cannot be a video with controls.
+      const processed = await images.process(
+        file,
+        { location: policy.location.value, camera: policy.camera.value },
+        { notConvertible: use === 'press-kit' ? 'it is a thumbnail of the press kit' : `it is the ${field} picture of the project` },
+      );
       // Only a local trailer shows its poster; beside an embedded one the field is ignored.
       const trailer = /** @type {{ type?: string } | null | undefined} */ (project.fields.trailer);
       if (field === 'trailerPoster' && trailer?.type === 'file' && processed.animation) {
@@ -3743,6 +3774,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
     cards: { ...cards.stats },
     images: { ...images.stats },
     exactLocations,
+    largeAnimations,
     search,
   };
 }
@@ -3829,6 +3861,7 @@ export async function buildSites(config, options = {}) {
       const result = await buildSite(config, site, options, outRoot, version, report);
       for (const message of result.warnings) report.addWarning({ site: result.id, message });
       for (const entry of result.exactLocations) report.addExactLocation(entry);
+      for (const entry of result.largeAnimations) report.addLargeAnimation(entry);
       report.addInfo({
         site: result.id,
         message: `${result.manifest.posts.length} post(s), ${result.manifest.pages.length} page(s) built`,

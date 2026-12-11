@@ -15,6 +15,7 @@ import {
 import { CAMERA_POLICIES, LOCATION_POLICIES } from '../images/policy.js';
 import { DOWNLOAD_FORMATS } from '../images/pipeline.js';
 import { inspectSvg } from '../images/svg.js';
+import { readWebm } from '../video/webm.js';
 
 /**
  * @typedef {import('../build.js').Manifest} Manifest
@@ -64,6 +65,9 @@ function policyIsUsable(policy) {
  *   have the frame count and the total delay the manifest lists; a still has one
  *   frame. When the original is at hand and unchanged, the manifest and the
  *   delays of each frame are held to the original too;
+ * - an animation converted to video (outputs of the type `video/webm`) is a
+ *   VP9 WebM file of the size the manifest lists, with the frame count and the
+ *   duration of the animation, and the manifest records the conversion;
  * - the downloads of a press kit (listed under `projects[].downloads`) follow
  *   the same rules, have the pixel size of the original, and an SVG logo is
  *   the original file and contains nothing that could run script.
@@ -155,6 +159,13 @@ export async function checkImages(outDir, manifest, options = {}) {
         fail(output.file, `cannot read the image: ${error instanceof Error ? error.message : String(error)}`);
         continue;
       }
+      if (output.type === 'video/webm') {
+        checkVideo(output, bytes, image, originalFacts(options.rootDir, image.source, image.sha256, factsOfOriginals), fail);
+        continue;
+      }
+      if (image.conversion?.video === true && output.role !== 'still') {
+        fail(output.file, `${label}: the manifest says the animation became a video, but this ${output.role} is ${output.type}, not video/webm`);
+      }
       checkFrames(
         output.file,
         bytes,
@@ -177,6 +188,52 @@ export async function checkImages(outDir, manifest, options = {}) {
     await checkDownload(outDir, download, options, originals, factsOfOriginals, fail);
   }
   return { findings, checked: entries.length + downloads.length };
+}
+
+/**
+ * Reads back the video an animation was converted to: a VP9 WebM file with the
+ * size of one frame, the frame count and the duration of the animation. The
+ * still of the animation and its download are checked as images.
+ *
+ * @param {import('../build.js').ManifestImageOutput} output
+ * @param {Buffer} bytes
+ * @param {ManifestImage} image
+ * @param {FrameFacts | null} original The original, when it is at hand and unchanged.
+ * @param {(file: string, message: string) => void} fail
+ */
+function checkVideo(output, bytes, image, original, fail) {
+  const file = output.file;
+  if (image.conversion?.video !== true) {
+    fail(file, `the image ${image.source} on ${image.post}: the manifest lists a video for it, but does not record that it was converted to video`);
+  }
+  if (output.role === 'still') {
+    fail(file, 'is listed as the still of an animation, but a still is a picture, not a video');
+    return;
+  }
+  /** @type {import('../video/webm.js').WebmInfo} */
+  let info;
+  try {
+    info = readWebm(bytes);
+  } catch (error) {
+    fail(file, `is not the WebM video the manifest lists: ${error instanceof Error ? error.message : String(error)}`);
+    return;
+  }
+  const track = info.tracks.find((entry) => entry.type === 1);
+  if (track?.codec !== 'V_VP9') fail(file, `has the codec ${track?.codec || 'none'}, but an animation becomes a VP9 video`);
+  if (info.width !== output.width || info.height !== output.height) {
+    fail(file, `is ${info.width} by ${info.height} pixels, but the manifest says ${output.width} by ${output.height}`);
+  }
+  const plural = (/** @type {number} */ count) => `${count} frame${count === 1 ? '' : 's'}`;
+  if (info.frameCount !== image.frames) {
+    fail(file, `has ${plural(info.frameCount)}, but the animation it was made from must have ${plural(image.frames)} (the manifest lists ${image.frames})`);
+  }
+  // A WebM file counts time in whole ticks; less than half a millisecond is rounding.
+  if (Math.abs(info.durationMs - image.durationMs) >= 0.5) {
+    fail(file, `lasts ${info.durationMs} ms, but the manifest says ${image.durationMs} ms`);
+  }
+  if (original !== null && (original.frames !== image.frames || original.durationMs !== image.durationMs)) {
+    fail(file, `the manifest lists ${plural(image.frames)} and ${image.durationMs} ms, but the original has ${plural(original.frames)} and ${original.durationMs} ms`);
+  }
 }
 
 /**

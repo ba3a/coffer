@@ -152,6 +152,19 @@ It runs every hour and by hand. Its `check` job gets no secrets. It runs `npm ci
 
 The workflows pass only the variables of the `deploy` block. They do not fetch originals that are kept [outside git](media.md).
 
+### ffmpeg in CI
+
+coffer converts a [large animation](images.md#large-animations-become-videos) to a video only when ffmpeg with the `libvpx-vp9` encoder is on the `PATH`. Without it, the build publishes the animated WebP and warns. So a machine with ffmpeg and one without publish different files from the same sources: the page, the files in `img/` and the manifest differ. To publish the same files as your own build, give CI the same ffmpeg, or set [`images.animationToVideoBytes`](configuration.md#images) to `null` to never convert.
+
+The workflows that coffer writes do not install ffmpeg. Whether the runner image has it is up to GitHub and can change. To install it, add this step to the `deploy` job of `.github/workflows/deploy.yml`, before the step that runs `npm run build`:
+
+```yaml
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install --yes ffmpeg
+```
+
+The `ffmpeg` package of Ubuntu has the `libvpx-vp9` encoder. The changed file is then yours: coffer no longer updates it (see [Your changes](#your-changes)). `refresh.yml` does not build, so it needs no ffmpeg. The [build report](images.md#large-animations-become-videos) lists each animation that was converted and each one that was not, with the reason.
+
 ### Your changes
 
 The first line of each file holds a hash of the rest. coffer updates a file only while the hash matches; line endings do not count. A file that you changed, or wrote yourself, stays as it is, and coffer reports it.

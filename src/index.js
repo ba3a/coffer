@@ -177,6 +177,8 @@ export {
   Report,
   ReportError,
   formatExactLocations,
+  formatLargeAnimations,
+  LARGE_ANIMATIONS_TITLE,
   formatIssue,
   writeReport,
 } from './report.js';

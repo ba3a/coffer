@@ -75,6 +75,27 @@ An animated GIF, APNG or WebP is published as an animation. coffer reads every f
 - The picture of a project (card, logo, key art) and a press kit thumbnail use the animated variant.
 - A visitor who asks for [reduced motion](#reduced-motion) sees the still instead.
 - The poster of a video (`poster`, or `trailerPoster` of a local trailer) is a still picture. An animated one fails the build. The preview that coffer fetches from a video host shows its first frame.
+- A large animation in a text becomes a video, see [Large animations become videos](#large-animations-become-videos).
+
+### Large animations become videos
+
+An animated WebP can be many times larger than a video of the same frames. When the animated WebP variant of an animation is larger than [`images.animationToVideoBytes`](configuration.md#images) (default 5 MiB), coffer converts the animation to a VP9 WebM video with [ffmpeg](https://ffmpeg.org/):
+
+| Condition | Result |
+| --- | --- |
+| The variant is not larger than the setting | Animated WebP. |
+| Larger, ffmpeg is usable, the animation is convertible | `{name}.webm`, a VP9 video. |
+| Larger, no usable ffmpeg | Animated WebP and a warning that gives the size, the setting and the reason. |
+| Larger, not convertible | Animated WebP and a warning that gives the reason. |
+
+- **ffmpeg is optional.** It is usable when `ffmpeg` on the `PATH` runs and has the `libvpx-vp9` encoder. coffer runs it without a shell and gives it only the frames that coffer decoded, as PNG files, with the delay of each frame. See [ffmpeg in CI](deploy.md#ffmpeg-in-ci): a build with ffmpeg publishes other files than one without.
+- **Not convertible:** an animation with transparency (transparent VP9 video does not play in every browser), one that plays a number of times other than once or for ever, and one with a frame delay of 0 ms. A picture of the page template cannot be a video with controls, so these stay animated WebP too: a post cover, the picture of a project (card, logo, key art), a press kit thumbnail, the photo of a CV, and an image inside a link. The warning gives the reason.
+- **What stays:** the frame count, the delay of each frame, the size of one frame and the orientation. An animation that plays for ever gets `loop`; one that plays once does not. Colour detail can change, because the video is lossy (4:2:0). This is an exception to the lossless rule above: a site that needs exact pixels raises the setting or sets it to `null`.
+- **The page** shows `<video muted playsinline controls>` with the still of the first frame as `poster` and the alt text as its name (`aria-label`). The video script starts it only when the visitor does not ask for reduced motion; without the script it does not play by itself. The video replaces the variant and the viewer file. The still, the `og:image` and the press kit download are as above. A [feed](#feeds) shows the still, linked to the video.
+- The [media size limit](configuration.md#size-limit-of-media-files) applies to the video.
+- **The build fails** when ffmpeg is usable but fails, or writes a video that does not have the frames and the duration of the animation. The message names the image.
+- **The build report** lists each animation over the setting in `largeAnimations`, converted or not, with the reason; `coffer build` prints them under "Large animations".
+- The setting, whether ffmpeg is usable and its version are part of the cache key.
 
 ### Reduced motion
 
@@ -186,6 +207,8 @@ Each image a page uses is listed in `.coffer-manifest.json` under `images`, so c
 ```
 
 `source` is relative to the configuration file, `post` is the address of the page that uses the image (`/` for the home page) and `use` is `body` for a Markdown image and `cover` for a post's cover. `width` and `height` are the upright size of the original. `frames` is its number of frames and `durationMs` the sum of their delays in milliseconds: 1 and 0 for a still image. The `role` of an output is `variant`, `viewer` or `still`, a still WebP of the first frame of an animation. An image used by two pages has two entries.
+
+An animation over [`images.animationToVideoBytes`](#large-animations-become-videos) has a `conversion` entry: `video` (true when it became a video), `bytes` (the size of the animated WebP variant), `threshold` (the setting) and `reason` (why it stays an animated WebP, or null). The video is then its `variant` and its `viewer` output, with the type `video/webm`. `coffer check` reads the video and fails when it is not a VP9 WebM file of the listed size, frame count and duration.
 
 Each entry also says what was published of the image's metadata, so that maps and checks need not open the files:
 

@@ -1,6 +1,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
+import { describeSize } from './media-limit.js';
+
 /** Version of the format of the report file. */
 export const REPORT_VERSION = 1;
 
@@ -35,6 +37,21 @@ export const REPORT_FILE_NAME = 'report.json';
  */
 
 /**
+ * A use of an animation whose animated WebP variant is larger than
+ * `images.animationToVideoBytes`. Machines with and without ffmpeg build such
+ * an animation differently, so the report lists each one.
+ *
+ * @typedef {object} LargeAnimation
+ * @property {string} site Id of the site.
+ * @property {string} file Path of the page source that uses it, relative to the configuration file, with forward slashes.
+ * @property {string} source Path of the original, relative to the configuration file.
+ * @property {number} bytes Size of the animated WebP variant.
+ * @property {number} threshold The setting it is larger than.
+ * @property {boolean} video True when it became a VP9 WebM video.
+ * @property {string | null} reason Why it stays an animated WebP; null when it became a video.
+ */
+
+/**
  * A heading whose case typography changed.
  *
  * @typedef {object} HeadingCaseChange
@@ -55,6 +72,7 @@ export const REPORT_FILE_NAME = 'report.json';
  * @property {ReportIssue[]} errors
  * @property {ReportIssue[]} warnings
  * @property {ExactLocation[]} exactLocations
+ * @property {LargeAnimation[]} largeAnimations
  * @property {HeadingCaseChange[]} headingChanges
  * @property {ReportIssue[]} info
  */
@@ -83,6 +101,26 @@ export function formatExactLocations(entries) {
     return `  ${several ? `${entry.site}: ` : ''}${entry.file}: ${what.join(', ')}`;
   });
   return `${EXACT_LOCATIONS_TITLE} (${entries.length})\n${lines.join('\n')}\n`;
+}
+
+/** Heading of the section that lists the large animations. */
+export const LARGE_ANIMATIONS_TITLE = 'Large animations';
+
+/**
+ * The section "Large animations" as text: the heading with the number of
+ * uses, then one line per use that says whether it became a video, and why not.
+ *
+ * @param {readonly LargeAnimation[]} entries Not empty.
+ * @returns {string} Lines ending in a newline.
+ */
+export function formatLargeAnimations(entries) {
+  const several = new Set(entries.map((entry) => entry.site)).size > 1;
+  const lines = entries.map((entry) => {
+    const size = `${describeSize(entry.bytes)} over ${describeSize(entry.threshold)}`;
+    const result = entry.video ? `converted to video (${size})` : `not converted (${size}): ${entry.reason}`;
+    return `  ${several ? `${entry.site}: ` : ''}${entry.file}: ${entry.source}: ${result}`;
+  });
+  return `${LARGE_ANIMATIONS_TITLE} (${entries.length})\n${lines.join('\n')}\n`;
 }
 
 /** Heading of the section that lists the headings whose case typography changed. */
@@ -151,6 +189,8 @@ export class Report {
     this.info = [];
     /** @type {ExactLocation[]} */
     this.exactLocations = [];
+    /** @type {LargeAnimation[]} */
+    this.largeAnimations = [];
     /** @type {HeadingCaseChange[]} */
     this.headingChanges = [];
   }
@@ -170,6 +210,15 @@ export class Report {
    */
   addExactLocation(entry) {
     this.exactLocations.push({ ...entry });
+    return this;
+  }
+
+  /**
+   * @param {LargeAnimation} entry A use of an animation over the conversion threshold.
+   * @returns {this}
+   */
+  addLargeAnimation(entry) {
+    this.largeAnimations.push({ ...entry });
     return this;
   }
 
@@ -216,6 +265,7 @@ export class Report {
       errors: this.errors,
       warnings: this.warnings,
       exactLocations: this.exactLocations,
+      largeAnimations: this.largeAnimations,
       headingChanges: this.headingChanges,
       info: this.info,
     };
@@ -241,6 +291,10 @@ export class Report {
     if (this.exactLocations.length > 0) {
       if (lines.length > 0) lines.push('');
       lines.push(...formatExactLocations(this.exactLocations).trimEnd().split('\n'));
+    }
+    if (this.largeAnimations.length > 0) {
+      if (lines.length > 0) lines.push('');
+      lines.push(...formatLargeAnimations(this.largeAnimations).trimEnd().split('\n'));
     }
     if (this.headingChanges.length > 0) {
       if (lines.length > 0) lines.push('');
