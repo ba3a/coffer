@@ -44,12 +44,51 @@ test('a converted animation is a silent video with controls, its still as poster
     result.html,
     '<figure><video class="animated-video" muted playsinline controls loop preload="metadata" poster="/img/k/roto-still.webp" width="774" height="570" aria-label="Roto &#x26; &#x22;co&#x22;" data-video-animation="">' +
       '<source src="/img/k/roto.webm" type="video/webm"><a href="/img/k/roto.webm">Download the video</a></video>' +
+      '<a href="/img/k/roto.webm" class="viewer-open" data-viewer="0">Open in the viewer</a>' +
       '<figcaption>The <em>wheel</em></figcaption></figure>',
   );
   assert.ok(!/autoplay/.test(result.html), 'no autoplay attribute');
   assert.ok(!result.html.includes('<picture'), 'no picture');
   assert.equal(result.animationVideos, 1);
-  assert.deepEqual(result.viewerImages, [], 'the video is not a link to the viewer');
+  assert.deepEqual(result.viewerImages, [
+    { type: 'video', src: '/img/k/roto.webm', width: 774, height: 570, poster: '/img/k/roto-still.webp', loop: true, alt: 'Roto & "co"', caption: 'The wheel' },
+  ]);
+});
+
+test('the video of an animation is a video slide of the viewer, opened from a link below it', async () => {
+  const { resolve } = videoResolver({ loop: (src) => src !== 'once.gif' });
+  const source = '![Still](still.jpg)\n\n![Spin](once.gif "Once")\n\n![Other](other.jpg)';
+  /** @type {import('../src/markdown/render.js').ImageOptions['resolve']} */
+  const mixed = async (request) => {
+    const made = await resolve(request);
+    if (!made || request.src.endsWith('.gif')) return made;
+    return { ...made, video: undefined, viewer: { src: `/img/k/${request.src}-full.jpg`, width: 774, height: 570 } };
+  };
+  const result = await renderMarkdown(source, { images: { resolve: mixed, sizes: '100vw', viewerOpen: 'Открыть в просмотрщике' } });
+  assert.deepEqual(
+    result.viewerImages.map((image) => [image.type ?? 'image', image.src, image.loop]),
+    [
+      ['image', '/img/k/still.jpg-full.jpg', undefined],
+      ['video', '/img/k/once.webm', false],
+      ['image', '/img/k/other.jpg-full.jpg', undefined],
+    ],
+    'the video takes its place in document order',
+  );
+  const links = [...result.html.matchAll(/<a href="([^"]*)" class="(viewer-link|viewer-open)" data-viewer="(\d+)"/g)].map((match) => [match[3], match[2], match[1]]);
+  assert.deepEqual(links, [
+    ['0', 'viewer-link', '/img/k/still.jpg-full.jpg'],
+    ['1', 'viewer-open', '/img/k/once.webm'],
+    ['2', 'viewer-link', '/img/k/other.jpg-full.jpg'],
+  ]);
+  assert.ok(result.html.includes('</video><a href="/img/k/once.webm" class="viewer-open" data-viewer="1">Открыть в просмотрщике</a><figcaption>Once</figcaption>'), result.html);
+});
+
+test('a video without a viewer file, as in a README section, gets no link to the viewer', async () => {
+  const { resolve } = videoResolver();
+  const result = await renderMarkdown('![Spin](a.webp)', { images: { resolve: async (request) => ({ ...(await resolve(request)), viewer: undefined }), sizes: '100vw' } });
+  assert.equal(result.animationVideos, 1);
+  assert.deepEqual(result.viewerImages, []);
+  assert.ok(!result.html.includes('data-viewer'), result.html);
 });
 
 test('an animation that plays once does not loop, and one without alt text is named by its caption', async () => {
@@ -74,9 +113,9 @@ test('inline images, carousel slides and full-text list renders become videos to
   for (const options of [{}, { headingShift: 1, idPrefix: 'post-' }]) {
     const { html, animationVideos } = await renderMarkdown(text, { ...options, images: { resolve, sizes: '100vw', carouselSizes: '50vw' } });
     assert.equal(animationVideos, 3);
-    assert.ok(/<p>Text <video [^>]*aria-label="Inline" title="Tip"[^>]*>.*?<\/video> more\.<\/p>/.test(html), html);
+    assert.ok(/<p>Text <video [^>]*aria-label="Inline" title="Tip"[^>]*>.*?<\/video> <a href="\/img\/k\/a\.webm" class="viewer-open" data-viewer="0">Open in the viewer<\/a> more\.<\/p>/.test(html), html);
     assert.ok(
-      /<li class="carousel-slide"><figure><video [^>]*aria-label="One"[^>]*><source src="\/img\/k\/b\.webm" type="video\/webm">.*?<\/video><figcaption>First<\/figcaption><\/figure><\/li>/.test(html),
+      /<li class="carousel-slide"><figure><video [^>]*aria-label="One"[^>]*><source src="\/img\/k\/b\.webm" type="video\/webm">.*?<\/video><a href="\/img\/k\/b\.webm" class="viewer-open" data-viewer="1">Open in the viewer<\/a><figcaption>First<\/figcaption><\/figure><\/li>/.test(html),
       html,
     );
     assert.ok(/<li class="carousel-slide"><figure><video [^>]*aria-label="Two"/.test(html), html);

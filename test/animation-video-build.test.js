@@ -187,6 +187,20 @@ function entriesOf(result, source) {
   return result.manifest.images.filter((entry) => entry.source === source);
 }
 
+/** The surfaces whose texts have no viewer: their videos get no link to it. */
+const WITHOUT_VIEWER = new Set(['readme-section', 'press-kit-short', 'press-kit-long']);
+
+/**
+ * The list of images a page gives the viewer, or null.
+ *
+ * @param {string} html
+ * @returns {{ images: import('../src/markdown/render.js').ViewerImage[] } | null}
+ */
+function viewerDataOf(html) {
+  const match = /<script type="application\/json" id="coffer-viewer">(.*?)<\/script>/s.exec(html);
+  return match ? JSON.parse(/** @type {string} */ (match[1])) : null;
+}
+
 /** The template pictures and the image in a link, with the reason each one is not convertible. */
 const REFUSED = Object.freeze([
   ['content/journal/walk/cover.webp', 'it is the cover of a post'],
@@ -224,6 +238,20 @@ test('a large animation becomes a video on every Markdown surface, and the manif
     assert.match(tag, /data-video-animation/);
     assert.ok(tag.includes(`poster="${still?.url}"`), 'the still is the poster');
     assert.ok(html.includes(`<source src="${address}" type="video/webm">`), `${url} plays ${address}`);
+    const open = new RegExp(`<a href="${address}" class="viewer-open" data-viewer="(\\d+)">Open in the viewer</a>`).exec(html);
+    const listed = viewerDataOf(html)?.images.filter((item) => item.src === address) ?? [];
+    if (WITHOUT_VIEWER.has(surface)) {
+      assert.equal(open, null, `${surface}: a text without a viewer has no link to it`);
+      assert.deepEqual(listed, [], `${surface}: nor a slide`);
+    } else {
+      assert.ok(open, `${surface}: a link below the video opens it in the viewer`);
+      const slide = viewerDataOf(html)?.images[Number(open[1])];
+      assert.deepEqual(
+        slide && { type: slide.type, src: slide.src, poster: slide.poster, loop: slide.loop, width: slide.width, height: slide.height, alt: slide.alt },
+        { type: 'video', src: address, poster: still?.url, loop: true, width: WIDTH, height: HEIGHT, alt: `Spin ${surface}` },
+        `${surface}: the viewer lists the video as a video slide at the place of its link`,
+      );
+    }
     assert.ok(report.largeAnimations.some((/** @type {any} */ item) => item.source === source && item.video === true), `the report lists ${source}`);
   }
   assert.equal(ffmpeg.calls.encodes.length, TEXTS.length, 'ffmpeg encodes each converted animation once');
@@ -249,6 +277,60 @@ test('a large animation becomes a video on every Markdown surface, and the manif
   // coffer check accepts the build.
   const checked = await checkImages(result.outDir, result.manifest, { rootDir: root });
   assert.deepEqual(checked.findings, []);
+});
+
+test('on a list page of full posts the videos of animations count on in the one viewer of the page', async () => {
+  const root = temporaryDirectory();
+  const spin = await CONVERTIBLE();
+  /** @type {Record<string, string | Buffer>} */
+  const files = {
+    'coffer.yaml': [
+      'sites:',
+      '  - id: demo',
+      '    baseUrl: https://demo.example',
+      '    lang: en',
+      '    title: Demo',
+      '    description: A demo site.',
+      '    images: { animationToVideoBytes: 1 }',
+      '    blogs:',
+      '      - { id: journal, dir: content/journal, prefix: journal, title: Journal, index: full }',
+      '',
+    ].join('\n'),
+    'content/journal/newer/index.md': '---\ntitle: Newer\ndate: 2026-02-11\n---\n\n![Photo newer](photo.png)\n\n![Spin newer](spin.webp)\n',
+    'content/journal/newer/photo.png': TINY_PNG,
+    'content/journal/newer/spin.webp': spin,
+    'content/journal/older/index.md': '---\ntitle: Older\ndate: 2026-02-10\n---\n\n![Spin older](spin.webp)\n\n![Photo older](photo.png)\n',
+    'content/journal/older/photo.png': TINY_PNG,
+    'content/journal/older/spin.webp': spin,
+  };
+  for (const [name, content] of Object.entries(files)) {
+    const target = join(root, ...name.split('/'));
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, content);
+  }
+  const { result } = await build(root, fakeFfmpeg().runner);
+  const html = pageOf(result, '/journal/');
+  const data = viewerDataOf(html);
+  assert.ok(data, 'the list page has a viewer');
+  assert.deepEqual(
+    data.images.map((image) => [image.type ?? 'image', image.alt]),
+    [
+      ['image', 'Photo newer'],
+      ['video', 'Spin newer'],
+      ['video', 'Spin older'],
+      ['image', 'Photo older'],
+    ],
+  );
+  const links = [...html.matchAll(/<a href="([^"]+)" class="viewer-(?:link|open)" data-viewer="(\d+)"/g)];
+  assert.deepEqual(links.map((link) => Number(link[2])), [0, 1, 2, 3], 'the n-th link of the page opens the n-th slide');
+  assert.deepEqual(
+    links.map((link) => link[1]),
+    data.images.map((image) => image.src),
+  );
+  // Each post page keeps its own list, which starts at 0.
+  const older = pageOf(result, '/journal/older/');
+  assert.deepEqual([...older.matchAll(/data-viewer="(\d+)"/g)].map((match) => Number(match[1])), [0, 1]);
+  assert.equal(viewerDataOf(older)?.images[0]?.type, 'video');
 });
 
 test('without a usable ffmpeg a large animation stays an animated WebP, with a warning that gives the size, the threshold and the reason', async () => {

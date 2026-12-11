@@ -142,6 +142,9 @@ function posterLink(attributes, src) {
 
 const VIEWER_LINK_RE = /(<a href="[^"]*")\s+class="viewer-link"\s+data-viewer="\d+"/g;
 
+/** The link below the video of an animation that opens it in the viewer of the site; a feed has the poster linked to the video instead. */
+const VIEWER_OPEN_RE = / ?<a href="[^"]*" class="viewer-open" data-viewer="\d+">[^<]*<\/a>/g;
+
 /**
  * Simplifies the pictures the Markdown renderer writes for feed readers, which
  * understand `<img>` and little else: each `<picture>` becomes its `<img>`,
@@ -150,7 +153,8 @@ const VIEWER_LINK_RE = /(<a href="[^"]*")\s+class="viewer-link"\s+data-viewer="\
  * its still for reduced motion too, so the feed shows the animation. The link
  * to the full-size file that wraps a picture stays a link, without the class
  * and the number that only the viewer script of the site uses. The video of an
- * animation becomes its poster, linked to the video.
+ * animation becomes its poster, linked to the video, and loses the link below
+ * it that opens it in the viewer.
  *
  * @param {string} html
  * @returns {string}
@@ -159,6 +163,7 @@ export function simplifyPictures(html) {
   return html
     .replace(PICTURE_RE, (_whole, img) => String(img).replace(LAZY_ATTRIBUTE_RE, ''))
     .replace(ANIMATION_VIDEO_RE, (_whole, attributes, src) => posterLink(String(attributes), String(src)))
+    .replace(VIEWER_OPEN_RE, '')
     .replace(VIEWER_LINK_RE, '$1');
 }
 

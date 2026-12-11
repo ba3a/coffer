@@ -1,6 +1,6 @@
 # The image viewer
 
-Every image of a post opens in a fullscreen viewer when you click or tap it. The viewer walks through all the images of the post, in the order they appear in the text, carousel slides included. It is [PhotoSwipe](https://photoswipe.com) 5.4.4 (MIT license), kept in the theme and served from your own site: nothing is loaded from another host.
+Every image of a post opens in a fullscreen viewer when you click or tap it. The viewer walks through all the images of the post, in the order they appear in the text, carousel slides included, and the videos of [large animations](images.md#large-animations-become-videos). It is [PhotoSwipe](https://photoswipe.com) 5.4.4 (MIT license), kept in the theme and served from your own site: nothing is loaded from another host.
 
 ## What a reader gets
 
@@ -8,7 +8,7 @@ Every image of a post opens in a fullscreen viewer when you click or tap it. The
 - **Next and previous.** Swipe, press the left and right arrow keys, or use the arrow buttons. The counter in the top bar shows the position, for example `2 / 7`.
 - **Captions.** The caption of an image (the quoted text after its address, see [Images](images.md#using-images)) is shown at the bottom of the viewer.
 - **Close.** Press Esc, use the close button, or tap outside the picture. On a phone the browser's **back gesture** (and the back button) closes the viewer instead of leaving the page: opening the viewer pushes an entry on the browser's history, and going back removes it. Closing the viewer in any other way takes that entry off again, so the history is the same as before.
-- Nothing moves by itself: the viewer opens without a zoom animation and has no slideshow.
+- Nothing moves by itself: the viewer opens without a zoom animation and has no slideshow. Only the video slide of an animation plays, and only without a reduced-motion preference.
 
 ## Without JavaScript
 
@@ -44,10 +44,29 @@ A page that has at least one such image loads the viewer; a page without images 
 ```
 
 - `src`, `width` and `height` are those of the full-size JPEG, so the viewer can lay the picture out before it has loaded.
+- `type`, `poster` and `loop` are present only for the video of an animation (see [Videos of animations](#videos-of-animations)): `type` is `video`, `src` is the video file, `poster` the still of its first frame, and `loop` whether it plays for ever.
 - `latitude`, `longitude` and `precision` (`exact` or `coarse`) are present only for an image whose published file carries a position, which is decided by the [location policy](location-policy.md); they are never more precise than that file. The viewer needs nothing else to know what to show.
 - The `labels` come from the UI strings of the site (`viewer.*` in `i18n/en.yaml` and `i18n/ru.yaml`), so the viewer speaks the language of the site. In the data they are escaped so that nothing in a caption can close the `<script>` element, and the caption is put on the page as text, never as markup.
 
 `renderMarkdown` returns the same list as `viewerImages` (see [Markdown](markdown.md#result)); `coffer build` adds the labels and writes the JSON.
+
+## Videos of animations
+
+An animation that coffer converts to video (see [Large animations become videos](images.md#large-animations-become-videos)) keeps its own controls on the page, so the video is not a link. A small link below it opens it in the viewer instead:
+
+```html
+<figure>
+  <video class="animated-video" muted playsinline controls loop poster="/img/9b0c4e1d2a7f6e38/spin-still.webp" ...>...</video>
+  <a href="/img/9b0c4e1d2a7f6e38/spin.webm" class="viewer-open" data-viewer="1">Open in the viewer</a>
+  <figcaption>The wheel at full speed.</figcaption>
+</figure>
+```
+
+- The link counts in the same list as the image links, at the place of the video in the text. Without JavaScript it opens the video file.
+- Its text is the UI string `viewer.open` (`i18n/en.yaml`, `i18n/ru.yaml`).
+- In the viewer the slide is a `<video>` that is muted, has `playsinline` and controls, the still as poster and the alt text (else the caption) as its name. It plays when the slide is shown, unless the visitor asks for reduced motion; then it waits for its play button. It pauses when the visitor moves to another slide or closes the viewer. A press on the lower part of the video, where the controls are, does not start a swipe.
+- A README section and a press kit description have no viewer (see [Projects](projects.md)): their videos get no link and no slide.
+- Feeds show the poster linked to the video, without this link (see [Feeds](feeds.md)).
 
 ## Show on map
 
@@ -62,7 +81,7 @@ document.addEventListener('coffer:show-on-map', (event) => {
 
 ## On list pages of full blogs
 
-A blog index, tag page or series page that shows whole posts (see [Posts](posts.md) and [Configuration](configuration.md), setting `index`) has one viewer for the whole page. The list in `#coffer-viewer` holds the images of every post shown in full, in the order of the page: the posts one after the other, each in document order. The n-th link of the page has `data-viewer="n"` and the viewer walks from the last image of one post on to the first of the next. A post shown as a summary adds nothing. PhotoSwipe, the script and the styles are included once, however many posts the page shows, and the post page itself keeps its own list that starts at 0.
+A blog index, tag page or series page that shows whole posts (see [Posts](posts.md) and [Configuration](configuration.md), setting `index`) has one viewer for the whole page. The list in `#coffer-viewer` holds the images of every post shown in full, videos of animations included, in the order of the page: the posts one after the other, each in document order. The n-th link of the page (`viewer-link` or `viewer-open`) has `data-viewer="n"` and the viewer walks from the last image of one post on to the first of the next. A post shown as a summary adds nothing. PhotoSwipe, the script and the styles are included once, however many posts the page shows, and the post page itself keeps its own list that starts at 0.
 
 ## Files
 
@@ -73,8 +92,8 @@ A blog index, tag page or series page that shows whole posts (see [Posts](posts.
 | `theme/assets/vendor/photoswipe/photoswipe.css`               | PhotoSwipe's styles                                                               |
 | `theme/assets/vendor/photoswipe/LICENSE`                      | PhotoSwipe's MIT license, which must stay with the files                          |
 | `theme/assets/vendor/photoswipe/README.md`                    | Where the files come from and how to update them                                  |
-| `theme/assets/viewer.js`                                      | The glue: reads the list, opens the viewer on a click, captions, history, map button |
-| `theme/assets/viewer.css`                                     | Additions to PhotoSwipe's styles: always dark, caption band, map button           |
+| `theme/assets/viewer.js`                                      | The glue: reads the list, opens the viewer on a click, captions, history, map button, video slides |
+| `theme/assets/viewer.css`                                     | Additions to PhotoSwipe's styles: always dark, caption band, map button, video slide, the `viewer-open` link |
 
 All of them are copied to `assets/` of the published site like the rest of the theme's assets (see [Themes](themes.md)). A site theme can replace `viewer.js` and `viewer.css` by putting files with the same names in its `assets/` folder.
 

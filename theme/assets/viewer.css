@@ -48,3 +48,23 @@
   line-height: 1.4;
   text-align: center;
 }
+
+/* A video slide (the video of an animation): PhotoSwipe gives it the size of
+   the slide; the video keeps its own proportions inside it. */
+.pswp__coffer-video {
+  display: block;
+  background: #000;
+  object-fit: contain;
+}
+
+/* The small link below the video of an animation on the page, which opens it
+   in the viewer (without the script, the video file itself). */
+.viewer-open {
+  display: inline-block;
+  margin-block-start: 0.25rem;
+  font-size: 0.875rem;
+}
+
+.js .viewer-open {
+  cursor: zoom-in;
+}

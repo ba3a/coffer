@@ -79,7 +79,7 @@ export const DEFAULT_CAROUSEL_LABELS = Object.freeze({
  * @property {string} [still] For an animation, the address of the still WebP of its first frame, which visitors who ask for reduced motion see; left out for a still image.
  * @property {ViewerFile} [viewer] The full-size file for the viewer. When given, the picture is a link to it, and the image joins the list of images of the text; without it the picture is not linked.
  * @property {{ latitude: number, longitude: number, precision: 'exact' | 'coarse' } | null} [location] The position the full-size file publishes, which the viewer offers on a map; null or left out for none.
- * @property {AnimationVideo} [video] For an animation converted to video: the video, shown in place of the picture. `still` is then its poster and is required; `srcset`, `type` and `viewer` are not used. Only for a request that is `convertible`.
+ * @property {AnimationVideo} [video] For an animation converted to video: the video, shown in place of the picture. `still` is then its poster and is required; `srcset` and `type` are not used. With a `viewer` (the video file), the video is also a slide of the viewer, opened from a link below it. Only for a request that is `convertible`.
  */
 
 /**
@@ -119,10 +119,14 @@ export const DEFAULT_CAROUSEL_LABELS = Object.freeze({
  * @property {string} [carouselSizes] The `sizes` attribute of the pictures in carousels, where a slide is as wide as the carousel (default: `sizes`).
  * @property {boolean} [leadingImage] Whether the page shows an image of its own before the text (a project's logo or key art); that one is the eager image of the page, so every image of the text is lazy.
  * @property {string} [videoDownload] The text of the link to the file inside the video of an animation, for browsers that cannot play it (default `Download the video`).
+ * @property {string} [viewerOpen] The text of the link below the video of an animation that opens it in the viewer (default `Open in the viewer`).
  */
 
 /** The text of the link inside the video of an animation when the site gives none. */
 export const DEFAULT_VIDEO_DOWNLOAD = 'Download the video';
+
+/** The text of the link that opens the video of an animation in the viewer when the site gives none. */
+export const DEFAULT_VIEWER_OPEN = 'Open in the viewer';
 
 /**
  * One entry of the table of contents.
@@ -159,9 +163,12 @@ export const DEFAULT_VIDEO_DOWNLOAD = 'Download the video';
  * is what a page gives the viewer script.
  *
  * @typedef {object} ViewerImage
- * @property {string} src Address of the full-size file.
+ * @property {'video'} [type] `video` for the video of an animation, which the viewer plays; left out for a picture.
+ * @property {string} src Address of the full-size file, or of the video.
  * @property {number} width
  * @property {number} height
+ * @property {string} [poster] For a video: the still of its first frame.
+ * @property {boolean} [loop] For a video: whether it plays for ever.
  * @property {string} alt Alternative text; empty when none was given.
  * @property {string} caption The caption (the title of the image); empty when none was given.
  * @property {number} [latitude] Published latitude, left out when the image publishes no position.
@@ -179,7 +186,7 @@ export const DEFAULT_VIDEO_DOWNLOAD = 'Download the video';
  * @property {TextImage[]} images Every Markdown image of the text, carousel slides included, in document order.
  * @property {number} carousels Number of carousels in the text; a page with any needs the carousel script.
  * @property {number} animationVideos Number of images of the text shown as the video of an animation; a page with any needs the video script, which starts them.
- * @property {ViewerImage[]} viewerImages The images the viewer opens, in document order: every image that has a full-size file and is not already a link to something else. Each one is wrapped in a link with `data-viewer` set to its index in this list. Empty without an image resolver.
+ * @property {ViewerImage[]} viewerImages The images the viewer opens, in document order: every image that has a full-size file and is not already a link to something else. Each picture is wrapped in a link with `data-viewer` set to its index in this list; the video of an animation is followed by such a link. Empty without an image resolver.
  * @property {string[]} viewerSources The address of each image of `viewerImages` as written in the text, in the same order.
  * @property {import('./directives/map.js').MapDirective[]} maps The `::map` directives of the text, in document order. Each one is an empty `<div data-coffer-map="n"></div>` in `html`, n being its `index`, for the caller to fill in.
  * @property {import('./directives/readme.js').ReadmeDirective[]} readmes The `::readme` directives of the text, in document order. Each one is an empty `<div data-coffer-readme="n"></div>` in `html`, n being its `index`, for the caller to fill in.
@@ -767,8 +774,10 @@ function plainCaption(title) {
  * (else its caption) its name, and a link to the file is inside it for
  * browsers that cannot play it. It loops only when the animation plays for
  * ever. It has no `autoplay`: the video script starts it, and only when the
- * visitor does not ask for reduced motion. It is not a link and not in the
- * list of the viewer. An image inside a link is asked for as not convertible.
+ * visitor does not ask for reduced motion. It is not a link itself: when it
+ * has a `viewer` file, a small link to that file with `data-viewer` follows
+ * it, and the viewer lists it as a video slide. An image inside a link is
+ * asked for as not convertible.
  *
  * @param {{ images: ImageOptions | null, lineOffset: number, onViewerImages: (list: ViewerImage[], sources: string[]) => void, onAnimationVideos: (count: number) => void }} options
  * @returns {(tree: import('hast').Root) => Promise<void>}
@@ -831,16 +840,18 @@ function responsiveImages({ images, lineOffset, onViewerImages, onAnimationVideo
     const viewerIndex = new Map();
     for (const node of found) {
       const image = resolved.get(node);
-      // The video of an animation has its own controls and is not opened in the viewer.
-      if (!image?.viewer || image.video || linked.has(node)) continue;
+      if (!image?.viewer || linked.has(node)) continue;
       const alt = typeof node.properties.alt === 'string' ? node.properties.alt : '';
       const caption = plainCaption(node.properties.title);
       viewerIndex.set(node, viewerImages.length);
       viewerSources.push(String(node.properties.src));
       viewerImages.push({
+        // The video of an animation keeps its own controls on the page and is a video slide in the viewer.
+        ...(image.video ? { type: /** @type {const} */ ('video') } : {}),
         src: image.viewer.src,
         width: image.viewer.width,
         height: image.viewer.height,
+        ...(image.video ? { poster: image.still, loop: image.video.loop } : {}),
         alt,
         caption,
         ...(image.location
@@ -862,12 +873,22 @@ function responsiveImages({ images, lineOffset, onViewerImages, onAnimationVideo
     /**
      * @param {import('hast').Element} node
      * @param {boolean} keepTitle
-     * @returns {import('hast').Element | null}
+     * @returns {import('hast').ElementContent[] | null} The picture, or the video of an animation and its link to the viewer.
      */
     const picture = (node, keepTitle) => {
       const image = resolved.get(node);
       if (!image) return null;
-      if (image.video) return animationVideo(node, image, image.video, keepTitle);
+      if (image.video) {
+        const video = animationVideo(node, image, image.video, keepTitle);
+        const index = viewerIndex.get(node);
+        if (index === undefined || !image.viewer) return [video];
+        // Without the viewer script the link opens the video file itself.
+        const open = element('a', { href: image.viewer.src, className: 'viewer-open', dataViewer: String(index) }, [
+          { type: 'text', value: images.viewerOpen ?? DEFAULT_VIEWER_OPEN },
+        ]);
+        // Inside a sentence a space keeps the link apart from the video.
+        return keepTitle ? [video, { type: 'text', value: ' ' }, open] : [video, open];
+      }
       const lazy = node !== first;
       const source = element('source', {
         type: image.type ?? 'image/webp',
@@ -888,20 +909,22 @@ function responsiveImages({ images, lineOffset, onViewerImages, onAnimationVideo
       });
       const inner = element('picture', {}, [...still, source, img]);
       const index = viewerIndex.get(node);
-      if (index === undefined || !image.viewer) return inner;
+      if (index === undefined || !image.viewer) return [inner];
       const caption = plainCaption(node.properties.title);
       const alt = typeof node.properties.alt === 'string' ? node.properties.alt : '';
-      return element(
-        'a',
-        {
-          href: image.viewer.src,
-          className: 'viewer-link',
-          dataViewer: String(index),
-          // A link with a picture without alt text still needs a name.
-          ariaLabel: alt.trim() === '' && caption !== '' ? caption : undefined,
-        },
-        [inner],
-      );
+      return [
+        element(
+          'a',
+          {
+            href: image.viewer.src,
+            className: 'viewer-link',
+            dataViewer: String(index),
+            // A link with a picture without alt text still needs a name.
+            ariaLabel: alt.trim() === '' && caption !== '' ? caption : undefined,
+          },
+          [inner],
+        ),
+      ];
     };
 
     /**
@@ -952,7 +975,7 @@ function responsiveImages({ images, lineOffset, onViewerImages, onAnimationVideo
       if (!inner) return null;
       const caption = typeof node.properties.title === 'string' ? node.properties.title.trim() : '';
       return element('figure', {}, [
-        inner,
+        ...inner,
         ...(caption === '' ? [] : [element('figcaption', {}, captionNodes(caption))]),
       ]);
     };
@@ -984,8 +1007,9 @@ function responsiveImages({ images, lineOffset, onViewerImages, onAnimationVideo
       }
       if (node.tagName === 'img') {
         const inline = picture(node, true);
-        if (inline) parent.children[index] = inline;
-        return SKIP;
+        if (!inline) return SKIP;
+        parent.children.splice(index, 1, ...inline);
+        return [SKIP, index + inline.length];
       }
       return undefined;
     });

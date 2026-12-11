@@ -163,6 +163,7 @@ viewer:
   next: Next image
   error: The image could not be loaded.
   show_on_map: Show on map
+  open: Open in the viewer
 map:
   label: Map
   zoom_in: Zoom in

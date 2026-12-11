@@ -1238,6 +1238,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
     videoPreviews,
     untitledVideo: videoLabels.untitled,
     videoDownload: videoLabels.download,
+    viewerOpen: templates.translator.t('viewer.open'),
     fail: (message) => {
       throw new BuildError(message);
     },

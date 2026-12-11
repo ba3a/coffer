@@ -121,6 +121,7 @@ export const SURFACES = Object.freeze({
  * @property {ReturnType<typeof import('./video/previews.js').createVideoPreviews<import('./images/pipeline.js').ProcessedImage>>} videoPreviews
  * @property {string} untitledVideo The title of a video that has none.
  * @property {string} [videoDownload] The text of the link to the file inside the video of an animation (default the renderer's English one).
+ * @property {string} [viewerOpen] The text of the link below the video of an animation that opens it in the viewer (default the renderer's English one).
  * @property {(message: string) => never} fail Stops the build.
  */
 
@@ -241,7 +242,7 @@ export function renderText(surface, source, media, { leadingImage = false, ...op
  *
  * @param {TextMediaContext} context
  */
-export function createTextMedia({ site, configDir, outDir, report, warnings, images, publishImage, videoPreviews, untitledVideo, videoDownload, fail }) {
+export function createTextMedia({ site, configDir, outDir, report, warnings, images, publishImage, videoPreviews, untitledVideo, videoDownload, viewerOpen, fail }) {
   /** The rules that recognise the remote videos of the site, in the order they are tried. */
   const videoRules = resolveVideoRules(site.video);
 
@@ -392,6 +393,7 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
       sizes: site.images.sizes,
       carouselSizes: site.images.carouselSizes,
       ...(videoDownload === undefined ? {} : { videoDownload }),
+      ...(viewerOpen === undefined || !surface.viewer ? {} : { viewerOpen }),
       ...(surface.followsPageImage ? { leadingImage: true } : {}),
       resolve: (request) => {
         const key = `${request.line}:${request.column}:${request.src}`;

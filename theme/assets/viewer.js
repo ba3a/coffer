@@ -7,8 +7,12 @@
 
    The page lists its images in a JSON element (id "coffer-viewer"):
    { labels: { close, zoom, previous, next, error, showOnMap },
-     images: [{ src, width, height, alt, caption, latitude?, longitude?, precision? }] }
-   and the link of the n-th image has data-viewer="n".
+     images: [{ type?, src, width, height, poster?, loop?, alt, caption, latitude?, longitude?, precision? }] }
+   and the link of the n-th image has data-viewer="n". An entry with type
+   "video" is the video of an animation: its slide is a silent video with
+   controls (muted, playsinline) and the still as poster. It plays when the
+   slide is shown, unless the visitor asks for reduced motion, and pauses when
+   the slide is left or the viewer closes.
 
    What the viewer does, besides what PhotoSwipe does by itself (pinch, double
    tap and click to zoom, swipe and arrow keys to move, Esc to close):
@@ -22,13 +26,15 @@
      viewer and then fires the event "coffer:show-on-map" on the document, with
      { index, latitude, longitude, src } as detail, for the map script.
 
-   Nothing is animated. Modified clicks (new tab, new window) are left alone. */
+   Nothing else moves by itself. Modified clicks (new tab, new window) are left alone. */
 (function () {
   'use strict';
 
   var DATA_ID = 'coffer-viewer';
   var LINK_SELECTOR = 'a[data-viewer]';
   var STATE_KEY = 'cofferViewer';
+  /** Height in CSS pixels of the band at the bottom of a video where browsers put its controls. */
+  var CONTROLS_HEIGHT = 64;
 
   /** The data the page gives the viewer, or null. */
   function readData() {
@@ -40,6 +46,48 @@
     } catch (error) {
       return null;
     }
+  }
+
+  function isVideo(image) {
+    return !!image && image.type === 'video';
+  }
+
+  /** Whether the visitor asks for reduced motion; then a video slide waits for its play button. */
+  function reducedMotion() {
+    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  /** The video element of a video slide, made once per load of the slide. */
+  function makeVideo(image) {
+    var video = document.createElement('video');
+    video.className = 'pswp__coffer-video';
+    video.muted = true;
+    video.setAttribute('muted', '');
+    video.playsInline = true;
+    video.setAttribute('playsinline', '');
+    video.controls = true;
+    video.loop = !!image.loop;
+    video.preload = 'metadata';
+    if (image.poster) video.poster = image.poster;
+    var name = image.alt || image.caption;
+    if (name) video.setAttribute('aria-label', String(name));
+    video.src = image.src;
+    return video;
+  }
+
+  function play(video) {
+    if (reducedMotion()) return;
+    try {
+      var started = video.play();
+      // A browser may refuse to play; the controls stay for the visitor.
+      if (started && typeof started.catch === 'function') started.catch(function () {});
+    } catch (error) {
+      // As above.
+    }
+  }
+
+  function pause(video) {
+    if (video && typeof video.pause === 'function') video.pause();
   }
 
   function hasPosition(image) {
@@ -78,6 +126,35 @@
       var slide = pswp.currSlide;
       return (slide && slide.data) || images[pswp.currIndex] || null;
     }
+
+    // A video slide: PhotoSwipe lays it out like a picture of its size, the
+    // video plays only while its slide is the current one.
+    lightbox.on('contentLoad', function (event) {
+      var content = event.content;
+      if (!isVideo(content.data)) return;
+      event.preventDefault();
+      content.element = makeVideo(content.data);
+    });
+    lightbox.on('contentActivate', function (event) {
+      if (isVideo(event.content.data) && event.content.element) play(event.content.element);
+    });
+    lightbox.on('contentDeactivate', function (event) {
+      if (isVideo(event.content.data)) pause(event.content.element);
+    });
+    lightbox.on('contentDestroy', function (event) {
+      if (isVideo(event.content.data)) pause(event.content.element);
+    });
+    // The controls of a video take the pointer: a press on its lower part
+    // (where the controls are) does not start a swipe.
+    lightbox.on('pointerDown', function (event) {
+      var pswp = lightbox.pswp;
+      var slide = pswp && pswp.currSlide;
+      var pointer = event.originalEvent;
+      var video = slide && slide.content && slide.content.element;
+      if (!slide || !isVideo(slide.data) || !video || !pointer || pointer.target !== video) return;
+      var box = video.getBoundingClientRect();
+      if (pointer.clientY >= box.bottom - CONTROLS_HEIGHT) event.preventDefault();
+    });
 
     lightbox.on('uiRegister', function () {
       var pswp = lightbox.pswp;

@@ -350,6 +350,55 @@ class FakeElement {
   }
 }
 
+/** A stand-in for a `<video>` element, enough for the video slides of the viewer. */
+class FakeVideo extends FakeElement {
+  /** @param {string} tagName */
+  constructor(tagName) {
+    super(tagName);
+    this.className = '';
+    this.muted = false;
+    this.playsInline = false;
+    this.controls = false;
+    this.loop = false;
+    this.preload = '';
+    this.poster = '';
+    this.src = '';
+    this.plays = 0;
+    this.pauses = 0;
+    this.box = { top: 0, bottom: 300 };
+  }
+
+  play() {
+    this.plays += 1;
+    // A browser may refuse to play without a gesture.
+    return Promise.reject(new Error('NotAllowedError'));
+  }
+
+  pause() {
+    this.pauses += 1;
+  }
+
+  getBoundingClientRect() {
+    return this.box;
+  }
+}
+
+/**
+ * A PhotoSwipe event with the content of one slide.
+ *
+ * @param {any} data The entry of the slide in the list of images.
+ * @param {any} [element] The element the slide already has.
+ */
+function contentEvent(data, element) {
+  return {
+    content: { data, element },
+    defaultPrevented: false,
+    preventDefault() {
+      this.defaultPrevented = true;
+    },
+  };
+}
+
 /**
  * Runs the viewer script on a page with the given images, with stand-ins for
  * PhotoSwipe, the lightbox, the history and the document.
@@ -359,8 +408,9 @@ class FakeElement {
  * @param {boolean} [options.map] Whether the page has a map.
  * @param {boolean} [options.library] Whether PhotoSwipe is loaded (default true).
  * @param {boolean} [options.data] Whether the page has its list of images (default true).
+ * @param {boolean} [options.reducedMotion] Whether the visitor asks for reduced motion.
  */
-function viewerPage({ images = [], map = false, library = true, data = true } = {}) {
+function viewerPage({ images = [], map = false, library = true, data = true, reducedMotion = false } = {}) {
   /** @type {any[]} */
   const lightboxes = [];
   /** @type {string[]} */
@@ -441,9 +491,9 @@ function viewerPage({ images = [], map = false, library = true, data = true } = 
     /** @type {FakeElement[]} */
     elements = [];
 
-    /** @param {string} name */
-    fire(name) {
-      for (const listener of this.listeners.get(name) ?? []) listener();
+    /** @param {string} name @param {unknown[]} args */
+    fire(name, ...args) {
+      for (const listener of this.listeners.get(name) ?? []) listener(...args);
     }
   }
 
@@ -462,6 +512,7 @@ function viewerPage({ images = [], map = false, library = true, data = true } = 
     },
     addEventListener: (/** @type {string} */ type, /** @type {() => void} */ listener) =>
       windowListeners.set(type, [...(windowListeners.get(type) ?? []), listener]),
+    matchMedia: (/** @type {string} */ query) => ({ matches: reducedMotion && query === '(prefers-reduced-motion: reduce)' }),
     CustomEvent: class {
       /** @param {string} type @param {{ detail: any }} init */
       constructor(type, init) {
@@ -481,6 +532,7 @@ function viewerPage({ images = [], map = false, library = true, data = true } = 
     addEventListener: (/** @type {string} */ type, /** @type {(event: any) => void} */ listener) =>
       documentListeners.set(type, [...(documentListeners.get(type) ?? []), listener]),
     dispatchEvent: (/** @type {any} */ event) => dispatched.push(event),
+    createElement: (/** @type {string} */ tagName) => new FakeVideo(tagName),
   };
   vm.runInNewContext(readFileSync(join(themeAssets, 'viewer.js'), 'utf8'), { window, document });
 
@@ -677,4 +729,93 @@ test('the script starts nothing by itself and animates nothing', () => {
   assert.ok(!/setInterval|setTimeout|requestAnimationFrame|autoplay/i.test(source));
   const css = readFileSync(join(themeAssets, 'viewer.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(css, /(^|[\s{;])(animation|transition)[a-z-]*\s*:/);
+});
+
+const VIDEO = { type: 'video', src: '/img/k/spin.webm', width: 774, height: 570, poster: '/img/k/spin-still.webp', loop: true, alt: 'A wheel', caption: 'Spin' };
+
+test('a video slide is a silent video with controls, its still as poster and its name', () => {
+  const page = viewerPage({ images: [PHOTOS[0], VIDEO] });
+  const lightbox = page.lightboxes[0];
+  const loaded = contentEvent(VIDEO);
+  lightbox.fire('contentLoad', loaded);
+  assert.equal(loaded.defaultPrevented, true, 'PhotoSwipe does not load it as a picture');
+  const video = /** @type {FakeVideo} */ (loaded.content.element);
+  assert.ok(video instanceof FakeVideo);
+  assert.equal(video.tagName, 'video');
+  assert.equal(video.className, 'pswp__coffer-video');
+  assert.equal(video.muted, true);
+  assert.equal(video.getAttribute('muted'), '');
+  assert.equal(video.playsInline, true);
+  assert.equal(video.getAttribute('playsinline'), '');
+  assert.equal(video.controls, true);
+  assert.equal(video.loop, true);
+  assert.equal(video.poster, '/img/k/spin-still.webp');
+  assert.equal(video.src, '/img/k/spin.webm');
+  assert.equal(video.getAttribute('aria-label'), 'A wheel');
+  assert.equal(video.getAttribute('autoplay'), null);
+  assert.equal(video.plays, 0, 'loading a slide does not play it');
+
+  const once = contentEvent({ ...VIDEO, loop: false });
+  lightbox.fire('contentLoad', once);
+  assert.equal(once.content.element.loop, false, 'an animation that plays once does not loop');
+
+  // A picture is left to PhotoSwipe.
+  const picture = contentEvent(PHOTOS[0]);
+  lightbox.fire('contentLoad', picture);
+  assert.equal(picture.defaultPrevented, false);
+  assert.equal(picture.content.element, undefined);
+});
+
+test('a video slide plays while it is shown and pauses when it is left or the viewer closes', async () => {
+  const page = viewerPage({ images: [PHOTOS[0], VIDEO] });
+  const lightbox = page.lightboxes[0];
+  const loaded = contentEvent(VIDEO);
+  lightbox.fire('contentLoad', loaded);
+  const video = /** @type {FakeVideo} */ (loaded.content.element);
+  lightbox.fire('contentActivate', contentEvent(VIDEO, video));
+  assert.equal(video.plays, 1);
+  lightbox.fire('contentDeactivate', contentEvent(VIDEO, video));
+  assert.equal(video.pauses, 1, 'leaving the slide pauses it');
+  lightbox.fire('contentActivate', contentEvent(VIDEO, video));
+  assert.equal(video.plays, 2, 'coming back plays it again');
+  lightbox.fire('contentDestroy', contentEvent(VIDEO, video));
+  assert.equal(video.pauses, 2, 'closing the viewer pauses it');
+  // The refused play (the fake rejects) is caught: nothing is left unhandled.
+  await new Promise((resolve) => setImmediate(resolve));
+
+  // Pictures are not touched.
+  const picture = new FakeVideo('img');
+  lightbox.fire('contentActivate', contentEvent(PHOTOS[0], picture));
+  lightbox.fire('contentDeactivate', contentEvent(PHOTOS[0], picture));
+  assert.deepEqual([picture.plays, picture.pauses], [0, 0]);
+});
+
+test('a video slide does not play by itself when the visitor asks for reduced motion', () => {
+  const page = viewerPage({ images: [VIDEO], reducedMotion: true });
+  const lightbox = page.lightboxes[0];
+  const loaded = contentEvent(VIDEO);
+  lightbox.fire('contentLoad', loaded);
+  const video = /** @type {FakeVideo} */ (loaded.content.element);
+  lightbox.fire('contentActivate', contentEvent(VIDEO, video));
+  assert.equal(video.plays, 0, 'the visitor starts it with its controls');
+  assert.equal(video.controls, true);
+  lightbox.fire('contentDeactivate', contentEvent(VIDEO, video));
+  assert.equal(video.pauses, 1);
+});
+
+test('a press on the controls of a video slide does not start a swipe; a press above them does', () => {
+  const page = viewerPage({ images: [VIDEO] });
+  page.click('0');
+  const lightbox = page.lightboxes[0];
+  const video = new FakeVideo('video');
+  Object.defineProperty(lightbox.pswp, 'currSlide', { value: { data: VIDEO, content: { element: video } } });
+  /** @param {number} clientY @param {any} [target] */
+  const press = (clientY, target = video) => {
+    const event = { originalEvent: { target, clientY }, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+    lightbox.fire('pointerDown', event);
+    return event.defaultPrevented;
+  };
+  assert.equal(press(290), true, 'on the controls');
+  assert.equal(press(100), false, 'on the picture of the video');
+  assert.equal(press(290, {}), false, 'not on the video');
 });
