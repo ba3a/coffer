@@ -172,8 +172,8 @@ test('only the position and the camera fields are ever copied from an original',
   assert.ok(original.gps);
   assert.ok(metres(original.gps, PHOTO_POSITION) < 0.01);
   assert.ok(sameCamera(original.camera, PHOTO_CAMERA));
-  assert.deepEqual(await readOriginalMetadata(TINY_PNG), { gps: null, camera: null });
-  assert.deepEqual(await readOriginalMetadata(Buffer.from('not an image')), { gps: null, camera: null });
+  assert.deepEqual(await readOriginalMetadata(TINY_PNG), { gps: null, camera: null, damagedExif: false });
+  assert.deepEqual(await readOriginalMetadata(Buffer.from('not an image')), { gps: null, camera: null, damagedExif: false });
 });
 
 // ---------------------------------------------------------------------------
@@ -263,7 +263,7 @@ for (const format of FORMATS) {
 }
 
 test('a WebP without Exif data, or a cut-off one, gives no metadata', async () => {
-  const nothing = { gps: null, camera: null };
+  const nothing = { gps: null, camera: null, damagedExif: false };
   assert.deepEqual(await readOriginalMetadata(await solidImage(8, 6, 'webp')), nothing);
   assert.deepEqual(await readOriginalMetadata((await geotaggedCopy('webp')).subarray(0, 40)), nothing);
 });

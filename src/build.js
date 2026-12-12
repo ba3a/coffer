@@ -996,6 +996,8 @@ async function buildSite(config, site, options, outRoot, version, report) {
   const manifestImages = [];
   /** @type {Set<string>} */
   const recordedImages = new Set();
+  /** Originals already warned about for damaged Exif data: one warning for each, however often it is used. */
+  const warnedDamagedExif = new Set();
   /** Each use of an animation over `images.animationToVideoBytes`, for the report. @type {import('./report.js').LargeAnimation[]} */
   const largeAnimations = [];
 
@@ -1140,6 +1142,12 @@ async function buildSite(config, site, options, outRoot, version, report) {
         return { role, url, file: url.slice(1), type: entry.file.endsWith('.webm') ? 'video/webm' : type, width: entry.width, height: entry.height };
       };
       const source = posix(relative(config.dir, processed.source));
+      if (processed.damagedExif && !warnedDamagedExif.has(processed.source)) {
+        warnedDamagedExif.add(processed.source);
+        warnings.push(
+          `${page.shown}: the picture "${source}" has damaged Exif data that cannot be read, so no position or camera field is published for it`,
+        );
+      }
       const conversion = processed.conversion;
       if (conversion) {
         const video = conversion.reason === null;

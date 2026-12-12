@@ -13,6 +13,7 @@
 import exifr from 'exifr';
 
 import { heicForExifr } from './decode.js';
+import { pngExif } from './containers.js';
 import { isWebp, webpExif } from './webp.js';
 
 /**
@@ -51,6 +52,7 @@ import { isWebp, webpExif } from './webp.js';
  * @typedef {object} OriginalMetadata
  * @property {Position | null} gps
  * @property {CameraFields | null} camera
+ * @property {boolean} damagedExif True when the file has Exif data from which no tag could be read, so that a position or camera field it may hold is lost.
  */
 
 /**
@@ -129,16 +131,51 @@ function exifSource(bytes) {
 }
 
 /**
+ * Whether a JPEG file has an Exif block (an APP1 segment that starts with `Exif`).
+ *
+ * @param {Uint8Array} bytes
+ * @returns {boolean}
+ */
+function jpegHasExif(bytes) {
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return false;
+  let at = 2;
+  while (at + 4 <= bytes.length && bytes[at] === 0xff) {
+    const marker = /** @type {number} */ (bytes[at + 1]);
+    // Start of scan, or the end: no segment that follows holds metadata.
+    if (marker === 0xda || marker === 0xd9) return false;
+    const size = (/** @type {number} */ (bytes[at + 2]) << 8) | /** @type {number} */ (bytes[at + 3]);
+    if (marker === 0xe1 && Buffer.from(bytes.subarray(at + 4, at + 10)).toString('latin1') === 'Exif\0\0') return true;
+    if (size < 2) return false;
+    at += 2 + size;
+  }
+  return false;
+}
+
+/**
+ * Whether a file has an Exif block that a reader ought to find tags in.
+ * Only JPEG, PNG and WebP files are looked into: in other formats a damaged
+ * block shows only when the reader fails.
+ *
+ * @param {Uint8Array} bytes
+ * @returns {boolean}
+ */
+function hasExifBlock(bytes) {
+  if (isWebp(bytes)) return webpExif(bytes) !== null;
+  if (bytes[0] === 0x89 && bytes[1] === 0x50) return pngExif(Buffer.from(bytes)) !== null;
+  return jpegHasExif(bytes);
+}
+
+/**
  * Reads the EXIF data of a file with the options that suit both the original
  * and what was published.
  *
  * @param {Uint8Array} bytes
- * @returns {Promise<Record<string, any> | null>} The tags by name, or null when there are none or they cannot be read.
+ * @returns {Promise<{ tags: Record<string, any> | null, damaged: boolean }>} The tags by name, or null when there are none or they cannot be read. `damaged` is true when the file has Exif data that gave no tag, or that the reader failed on.
  */
 async function readTags(bytes) {
   try {
     const source = exifSource(bytes);
-    if (source === null) return null;
+    if (source === null) return { tags: null, damaged: false };
     const tags = await exifr.parse(source, {
       gps: true,
       mergeOutput: true,
@@ -147,9 +184,13 @@ async function readTags(bytes) {
       reviveValues: false,
       sanitize: true,
     });
-    return tags && typeof tags === 'object' ? tags : null;
+    const found = tags && typeof tags === 'object' ? tags : null;
+    // exifr lists what it could not parse under `errors` and goes on; that is not a tag.
+    const empty = found === null || Object.entries(found).every(([name, value]) => name === 'errors' || value === undefined);
+    return { tags: found, damaged: empty && hasExifBlock(bytes) };
   } catch {
-    return null;
+    // A file without any Exif data, such as a GIF, makes the reader fail too.
+    return { tags: null, damaged: hasExifBlock(bytes) };
   }
 }
 
@@ -209,8 +250,8 @@ function cameraOf(tags) {
  * @returns {Promise<OriginalMetadata>}
  */
 export async function readOriginalMetadata(bytes) {
-  const tags = await readTags(bytes);
-  return { gps: positionOf(tags), camera: cameraOf(tags) };
+  const { tags, damaged } = await readTags(bytes);
+  return { gps: positionOf(tags), camera: cameraOf(tags), damagedExif: damaged };
 }
 
 /**
@@ -220,7 +261,7 @@ export async function readOriginalMetadata(bytes) {
  * @returns {Promise<PublishedMetadata>}
  */
 export async function readPublishedMetadata(bytes) {
-  const tags = await readTags(bytes);
+  const { tags } = await readTags(bytes);
   return {
     gps: positionOf(tags),
     camera: cameraOf(tags),

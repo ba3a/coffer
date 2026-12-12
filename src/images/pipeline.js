@@ -60,7 +60,7 @@ const INFO_FILE_NAME = 'info.json';
  * Changes whenever the processing code changes in a way that alters the
  * files, so that images cached by an older engine are not reused.
  */
-const PIPELINE_VERSION = 5;
+const PIPELINE_VERSION = 6;
 
 /** Like {@link PIPELINE_VERSION}, for the full-resolution downloads. */
 const DOWNLOAD_VERSION = 5;
@@ -118,6 +118,7 @@ sharp.cache({ files: 0 });
  * @property {MetadataPolicy} policy The metadata policy the files were made under.
  * @property {import('./metadata.js').PublishedPosition | null} gps The position written into the viewer file (exact, or rounded for `coarse`), or null when it carries none. No other file carries a position. Null for an animation converted to video: the video carries no metadata. Its download (see `download`) is not converted and keeps what the policy allows.
  * @property {import('./metadata.js').CameraFields | null} camera The camera fields written into the viewer file, or null when it carries none. Null for an animation converted to video, as for `gps`.
+ * @property {boolean} damagedExif True when the original has Exif data that could not be read, so that no position or camera field of it is published. False under `strip` for location and camera: the Exif data is not read then.
  * @property {string} dir Absolute path of the folder in the cache that holds the files.
  * @property {string} url Site-relative address of the folder the files are published in, ending in a slash.
  * @property {boolean} cached True when the files were found in the cache.
@@ -164,6 +165,7 @@ sharp.cache({ files: 0 });
  * @property {VideoConversion} [conversion]
  * @property {import('./metadata.js').PublishedPosition | null} gps
  * @property {import('./metadata.js').CameraFields | null} camera
+ * @property {boolean} [damagedExif] True when the original has Exif data that could not be read.
  */
 
 /** @typedef {'jpeg' | 'png' | 'webp' | 'gif'} DownloadFormat */
@@ -713,7 +715,7 @@ export function createImagePipeline(options) {
     // Only what the policy lets through is ever taken from the original.
     const original =
       policy.location === 'strip' && policy.camera === 'strip'
-        ? { gps: null, camera: null }
+        ? { gps: null, camera: null, damagedExif: false }
         : await readOriginalMetadata(bytes);
     const gps = publishedPosition(original.gps, policy.location);
     const camera = policy.camera === 'keep' ? original.camera : null;
@@ -732,7 +734,7 @@ export function createImagePipeline(options) {
       // A video carries no metadata: a converted animation claims no position or camera fields.
       const converted = Boolean(/** @type {Pick<CachedInfo, 'video'>} */ (files).video);
       /** @type {CachedInfo} */
-      const info = { width, height, ...files, gps: converted ? null : gps, camera: converted ? null : camera };
+      const info = { width, height, ...files, gps: converted ? null : gps, camera: converted ? null : camera, damagedExif: original.damagedExif };
       writeFileSync(join(work, INFO_FILE_NAME), `${JSON.stringify(info)}\n`);
       rmSync(folder, { recursive: true, force: true });
       renameSync(work, folder);
@@ -826,7 +828,7 @@ export function createImagePipeline(options) {
     // Only what the policy lets through is ever taken from the original.
     const original =
       policy.location === 'strip' && policy.camera === 'strip'
-        ? { gps: null, camera: null }
+        ? { gps: null, camera: null, damagedExif: false }
         : await readOriginalMetadata(bytes);
     // An animated GIF has no place for Exif data, so its download publishes none.
     const gps = format === 'gif' ? null : publishedPosition(original.gps, policy.location);
@@ -958,6 +960,7 @@ export function createImagePipeline(options) {
       policy: { ...policy },
       gps: info.gps ?? null,
       camera: info.camera ?? null,
+      damagedExif: info.damagedExif === true,
       dir: folder,
       url: `/${IMAGES_OUT_DIR}/${key}/`,
       cached,
