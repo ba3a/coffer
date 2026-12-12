@@ -10,6 +10,8 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 ## Unreleased
 
+## 0.5.3 - 2026-12-12
+
 ### Added
 
 - The build warns about a picture whose Exif data is damaged: the file has an Exif block, but no tag can be read from it. Before, coffer took such a file for one without Exif data and published no position or camera field without a word. The warning names the page and the picture, appears once for each picture, and is repeated when the picture comes from the cache. The picture is still published, without those fields. A picture with `location: strip` and `camera: strip` is not read, so it gets no warning. Pictures made by an older version are processed again once, to find out. Documented in `docs/images.md`.
