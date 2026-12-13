@@ -11,14 +11,17 @@ import {
 } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 
-import { htmlWithBasePath, withBasePath } from './base-path.js';
+import { withBasePath } from './base-path.js';
 import { BUILD_INFO_FILE_NAME, createBuildInfo, renderBuildInfo } from './build-info.js';
 import { assertMediaFileSize, describeSize } from './media-limit.js';
 import { CARDS_CACHE_DIR, createCardMaker } from './cards.js';
 import { RESERVED_OUTPUT_NAMES } from './config.js';
 import { BuildError } from './core/errors.js';
+import { createFindings } from './core/findings.js';
 import { fileForUrl, outputServes, posix, writeOutput } from './core/output.js';
+import { createPageHelpers } from './core/page-helpers.js';
 import { ENGINE_ASSETS_DIR, ROOT_ICON_FILES, checkRootIcon, checkSitePicture, copyAssets } from './core/site-files.js';
+import { fillVideoPlaceholders, manifestVideoOf, needsVideoScript, withoutVideoPlaceholders } from './core/videos.js';
 import { CV_SECTIONS, loadCv } from './content/cv.js';
 import { renderCvDocx } from './cv/docx.js';
 import { cvFileStem, formatCvDate, formatLocation, formatPeriod } from './cv/format.js';
@@ -62,18 +65,14 @@ import {
   unusedSeriesWarnings,
 } from './content/series.js';
 import { loadTracks } from './geo/gpx.js';
-import { MAP_SCRIPTS, MAP_STYLES } from './geo/map.js';
 import { renderPostMaps, withoutMapPlaceholders } from './geo/post-maps.js';
 import { applyLinkRewrites, checkSourceLinks } from './check/source-links.js';
 import { IMAGE_EXTENSIONS } from './images/defaults.js';
 import { DOWNLOAD_FORMATS, IMAGES_CACHE_DIR, ImageError, createImagePipeline, imageFileUrl, pickVariant, stillStandIn } from './images/pipeline.js';
 import { PolicyError, createPolicyResolver, findImageOverride } from './images/policy.js';
 import { inspectSvg } from './images/svg.js';
-import { buildMeta } from './meta.js';
 import { DEPLOY_EXCLUDES, MANIFEST_FILE_NAME } from './output-files.js';
-import { VIDEO_PLACEHOLDER_ATTRIBUTE } from './markdown/directives/video.js';
 import { MarkdownError } from './markdown/render.js';
-import { resolveTypography } from './typography/settings.js';
 import { typesetMeta, typesetTitle } from './typography/title.js';
 import {
   REDIRECTS_FILE_NAME,
@@ -89,10 +88,8 @@ import { BLOG_FILTER, SEARCH_DIR_NAME, SEARCH_URL_NAME, buildSearchIndex, search
 import { SHARE_FILE_NAME, SHARE_SCRIPT, hashtagsFor, renderShareText, shareUrlFor } from './share.js';
 import { ROBOTS_FILE_NAME, SITEMAP_FILE_NAME, renderRobots, renderSitemap } from './sitemap.js';
 import { readVersion } from './version.js';
-import { renderVideoHtml } from './video/html.js';
 import { VIDEO_CACHE_DIR, createVideoPreviews } from './video/previews.js';
 import { ANIMATED_POSTER, addressPath, createTextMedia, renderText } from './text-media.js';
-import { VIEWER_SCRIPTS, VIEWER_STYLES, viewerJson } from './viewer.js';
 
 /** Folder of the cache that holds the checkouts of documentation sources, `{cache}/repos/{slug}`. */
 export const DOCS_REPOS_CACHE_DIR = 'repos';
@@ -103,7 +100,7 @@ export const DOCS_REFERENCE_CACHE_DIR = 'reference';
 /** Output root used when none is given. */
 export const DEFAULT_OUT_DIR = 'dist';
 
-export { BuildError, DEPLOY_EXCLUDES, ENGINE_ASSETS_DIR, MANIFEST_FILE_NAME };
+export { BuildError, DEPLOY_EXCLUDES, ENGINE_ASSETS_DIR, MANIFEST_FILE_NAME, needsVideoScript };
 
 /** Version of the manifest format. */
 export const MANIFEST_VERSION = 1;
@@ -113,6 +110,8 @@ export const MANIFEST_VERSION = 1;
  * @typedef {import('./config.js').SiteConfig} SiteConfig
  * @typedef {import('./config.js').BlogConfig} BlogConfig
  * @typedef {import('./content/posts.js').Post} Post
+ * @typedef {import('./core/page-helpers.js').PageText} PageText
+ * @typedef {import('./text-media.js').ResolvedVideo} ResolvedVideo
  */
 
 /**
@@ -486,76 +485,11 @@ export function postUrl(blog, slug) {
   return `${blogUrl(blog)}${slug}/`;
 }
 
-/**
- * Whether a page needs the video script: it shows a video, or the video of an
- * animation, which only the script starts.
- *
- * @param {readonly { videos: readonly unknown[], animationVideos: number }[]} texts The rendered texts of the page.
- * @returns {boolean}
- */
-export function needsVideoScript(texts) {
-  return texts.some((text) => text.videos.length > 0 || text.animationVideos > 0);
-}
-
 /** Site-relative URL and file of the page that hosts serve for an unknown address. */
 export const NOT_FOUND_URL = '/404.html';
 const NOT_FOUND_FILE = '404.html';
 
 const SOURCE_LINE_RE = / data-source-line="\d+"/g;
-
-const VIDEO_PLACEHOLDER_RE = new RegExp(`<div ${VIDEO_PLACEHOLDER_ATTRIBUTE}="(\\d+)"(?: data-source-line="(\\d+)")?></div>`, 'g');
-
-/**
- * The HTML of a text without the placeholders of its videos, for excerpts:
- * meta descriptions and summaries.
- *
- * @param {string} html
- * @returns {string}
- */
-function withoutVideoPlaceholders(html) {
-  return html.replace(VIDEO_PLACEHOLDER_RE, '');
-}
-
-/** @typedef {import('./text-media.js').ResolvedVideo} ResolvedVideo */
-
-/**
- * The HTML of a text with the placeholder of each video replaced by its figure.
- *
- * @param {string} html
- * @param {readonly ResolvedVideo[]} videos The videos of the text, by index.
- * @param {{ sizes: string, labels: import('./video/html.js').VideoLabels, feed: boolean, basePath?: string }} options `basePath`: the path of the site, which the figures of a page get; a feed adds it with the rest of the address.
- * @returns {string}
- */
-function fillVideoPlaceholders(html, videos, { sizes, labels, feed, basePath = '' }) {
-  return html.replace(VIDEO_PLACEHOLDER_RE, (_whole, index, line) => {
-    const resolved = videos[Number(index)];
-    if (!resolved) return '';
-    const sourceLine = line === undefined || feed ? {} : { sourceLine: Number(line) };
-    return htmlWithBasePath(renderVideoHtml({ ...resolved, sizes, labels, feed, ...sourceLine }), basePath);
-  });
-}
-
-/**
- * A video of a post as the manifest lists it.
- *
- * @param {ResolvedVideo} resolved
- * @returns {ManifestVideo}
- */
-function manifestVideoOf({ video, title, titleShown, preview }) {
-  return {
-    index: video.index,
-    id: video.id,
-    provider: video.provider,
-    src: video.src,
-    title: titleShown ? title : null,
-    start: video.start,
-    end: video.end,
-    load: video.load,
-    preview: preview === null ? null : preview.src,
-    file: video.file === null ? null : video.file.url,
-    chapters: video.chapters.map((chapter) => chapter.seconds),
-  };
-}
 
 /**
  * The place of a post in its series, as templates see it.
@@ -682,74 +616,17 @@ async function buildSite(config, site, options, outRoot, version, report) {
 
   const t = (/** @type {string} */ key, /** @type {Record<string, unknown>} */ params = {}) =>
     templates.translator.t(key, params);
-  /** The words of carousels, in the language of the site. */
-  const carouselLabels = {
-    label: templates.translator.t('carousel.label'),
-    previous: templates.translator.t('carousel.previous'),
-    next: templates.translator.t('carousel.next'),
-  };
-  /**
-   * The words of videos, in the language of the site.
-   * @type {import('./video/html.js').VideoLabels}
-   */
-  const videoLabels = {
-    play: templates.translator.t('video.play'),
-    watchOn: templates.translator.t('video.watch_on'),
-    untitled: templates.translator.t('video.untitled'),
-    chapters: templates.translator.t('video.chapters'),
-    download: templates.translator.t('video.download'),
-  };
-  /** The words of the image viewer, in the language of the site. */
-  const viewerLabels = {
-    close: templates.translator.t('viewer.close'),
-    zoom: templates.translator.t('viewer.zoom'),
-    previous: templates.translator.t('viewer.previous'),
-    next: templates.translator.t('viewer.next'),
-    error: templates.translator.t('viewer.error'),
-    showOnMap: templates.translator.t('viewer.show_on_map'),
-  };
-  /**
-   * The part of a rendered text that decides what its page loads. Only the
-   * number of `videos` matters.
-   *
-   * @typedef {{ carousels: number, animationVideos: number, videos: readonly unknown[], viewerImages: import('./markdown/render.js').ViewerImage[] }} PageText
-   */
-  /**
-   * What a page needs besides its HTML, as template variables: the carousel
-   * script when the page has a carousel, the video script when it has a video
-   * or the video of an animation (the script starts it) and, when it has images the viewer can
-   * open, the viewer (PhotoSwipe, its styles, the engine's script and styles)
-   * and the list of those images as JSON for it. Pages without such images load
-   * nothing of it.
-   *
-   * A page that shows several texts (a list page of full posts) passes them all,
-   * in the order they appear: the images are listed in that order, and each
-   * script and style is included once however many texts use it.
-   *
-   * @param {PageText | PageText[] | null} rendered
-   * @param {boolean} [withMap] Whether the page has a map, which needs Leaflet and the engine's map script (after the viewer's, so that a marker finds the viewer ready).
-   * @returns {{ scripts: string[], styles: string[], viewerData: string }}
-   */
-  const pageAssetsFor = (rendered, withMap = false) => {
-    const texts = rendered === null ? [] : Array.isArray(rendered) ? rendered : [rendered];
-    const viewerImages = texts.flatMap((text) => text.viewerImages);
-    const scripts = texts.some((text) => text.carousels > 0) ? ['/assets/carousel.js'] : [];
-    if (needsVideoScript(texts)) scripts.push('/assets/video.js');
-    if (texts.length > 0 && site.resolvedTypography.enabled && site.resolvedTypography.hangLines) scripts.push('/assets/hang-lines.js');
-    const styles = [];
-    let viewerData = '';
-    if (viewerImages.length > 0) {
-      styles.push(...VIEWER_STYLES);
-      scripts.push(...VIEWER_SCRIPTS);
-      const images = viewerImages.map((image) => ({ ...image, src: withBasePath(image.src, templates.basePath) }));
-      viewerData = viewerJson({ labels: viewerLabels, images });
-    }
-    if (withMap) {
-      styles.push(...MAP_STYLES);
-      scripts.push(...MAP_SCRIPTS);
-    }
-    return { scripts, styles, viewerData };
-  };
+  const {
+    carouselLabels,
+    videoLabels,
+    pageAssetsFor,
+    withVideos,
+    onPage,
+    metaFor,
+    typographyOfPost,
+    articleLangOf,
+  } = createPageHelpers({ site, templates });
+  const { reportVideoWarnings, reportTypographyWarnings } = createFindings({ siteId: site.id, warnings, report });
   /** @type {Map<string, FeedLink>} */
   const blogFeeds = new Map(
     site.blogs.map((blog) => [
@@ -770,25 +647,6 @@ async function buildSite(config, site, options, outRoot, version, report) {
     const others = [...blogFeeds].filter(([id]) => id !== blog?.id).map(([, link]) => link);
     return [...(own ? [own] : []), ...specific, ...others];
   };
-
-  /**
-   * The `meta` object of a page (see `meta.js`).
-   *
-   * Title and description are typeset in plain mode (normal spaces, no hang
-   * spans) with the given settings, by default those of the site.
-   *
-   * @param {import('./meta.js').MetaPage} page
-   * @param {import('./typography/settings.js').TypographySettings} [typography]
-   */
-  const metaFor = (page, typography = site.resolvedTypography) =>
-    buildMeta(
-      { ...site, title: typesetMeta(site.title, typography), description: typesetMeta(site.description, typography) },
-      {
-        ...page,
-        title: typesetMeta(page.title, typography),
-        description: page.description === undefined ? undefined : typesetMeta(page.description, typography),
-      },
-    );
 
   rmSync(outDir, { recursive: true, force: true });
   mkdirSync(outDir, { recursive: true });
@@ -1083,76 +941,6 @@ async function buildSite(config, site, options, outRoot, version, report) {
       throw new BuildError(message);
     },
   });
-
-  /**
-   * Adds the features the providers of a text's videos lack to the build
-   * warnings, as `{file}:{line}:{column}: {message}`.
-   *
-   * @param {string} shown How findings name the text's file.
-   * @param {{ videoWarnings: readonly import('./video/types.js').VideoWarning[] }} rendered
-   */
-  const reportVideoWarnings = (shown, rendered) => {
-    for (const warning of rendered.videoWarnings) warnings.push(`${shown}:${warning.line}:${warning.column}: ${warning.message}`);
-  };
-
-  /**
-   * Adds the unpaired quotes that typography kept as typed to the build
-   * warnings, as `{file}:{line}: {message}`, and lists the headings whose
-   * case it changed in the report.
-   *
-   * @param {string} shown How findings name the text's file.
-   * @param {{ typographyWarnings: readonly import('./typography/rehype.js').TypographyWarning[], typographyHeadingChanges?: readonly import('./typography/rehype.js').HeadingChange[] }} rendered
-   */
-  const reportTypographyWarnings = (shown, rendered) => {
-    for (const change of rendered.typographyHeadingChanges ?? []) {
-      report.addHeadingChange({ site: site.id, file: shown, line: change.line, before: change.before, after: change.after });
-    }
-    for (const warning of rendered.typographyWarnings) {
-      warnings.push(`${shown}${warning.line === undefined ? '' : `:${warning.line}`}: ${warning.message}`);
-    }
-  };
-
-  /**
-   * The typography settings of a post: post over blog over site.
-   *
-   * @param {import('./config.js').BlogConfig} blog
-   * @param {Post} post
-   */
-  const typographyOfPost = (blog, post) =>
-    resolveTypography(
-      { lang: site.lang, typography: site.typography },
-      { lang: blog.lang, typography: blog.typography },
-      { lang: post.lang ?? undefined, typography: post.typography ?? undefined },
-    );
-
-  /**
-   * The `lang` of a post's `<article>`: the language of its content when it
-   * differs from the language of the page (the site's), else null.
-   *
-   * @param {import('./config.js').BlogConfig} blog
-   * @param {Post} post
-   * @returns {string | null}
-   */
-  const articleLangOf = (blog, post) => {
-    const lang = post.lang ?? blog.lang;
-    return lang === site.lang ? null : lang;
-  };
-
-  /**
-   * The HTML of a text for its page, with the placeholder of each video
-   * replaced by its figure.
-   *
-   * @param {string} html
-   * @param {readonly ResolvedVideo[]} videos
-   * @returns {string}
-   */
-  const withVideos = (html, videos) => fillVideoPlaceholders(html, videos, { sizes: site.images.sizes, labels: videoLabels, feed: false, basePath: templates.basePath });
-  /**
-   * A rendered text as a page holds it: its links start with the path of the site. Feeds take the text without this.
-   *
-   * @param {string} html
-   */
-  const onPage = (html) => htmlWithBasePath(html, templates.basePath);
 
   /** @type {ManifestPage[]} */
   const pages = [];
