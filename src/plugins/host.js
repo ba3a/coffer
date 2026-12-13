@@ -3,7 +3,7 @@
  * instances of one site, orders them and runs their phases.
  */
 
-import { ID_PROBLEM, ID_RE } from '../core/ids.js';
+import { BUILT_INS, ID_PROBLEM, ID_RE } from '../core/ids.js';
 import { PluginError } from './api.js';
 import { createContexts, ignoreRejection } from './context.js';
 
@@ -14,8 +14,7 @@ export const PHASES = Object.freeze(/** @type {const} */ (['discover', 'prepare'
 
 /** @typedef {typeof PHASES[number]} Phase */
 
-/** The built-in plugins, in the order of those with no relation between them. */
-export const BUILT_INS = Object.freeze(['blogs', 'collections', 'projects', 'cv', 'home']);
+export { BUILT_INS };
 
 /**
  * @typedef {object} Instance One configured use of a plugin on one site.
@@ -28,7 +27,8 @@ export const BUILT_INS = Object.freeze(['blogs', 'collections', 'projects', 'cv'
  * Makes the instances of a site and returns what runs them.
  *
  * @param {readonly Plugin[]} plugins The loaded plugins; external ones in the order of `plugins`.
- * @param {Record<string, unknown>} site The mapping of the site. A trigger function gets it.
+ * @param {Record<string, unknown>} site The mapping of the site. A trigger function gets it, and a
+ *   plugin that its `disable` names does not run.
  * @param {{ path: string, context?: import('./context.js').ContextSources }} options `path` is the key
  *   path of the site, such as `sites[0]`; `context` is what the contexts of the hooks are made from.
  * @throws {PluginError} For a value that makes no instance, for a cycle and for a
@@ -36,7 +36,9 @@ export const BUILT_INS = Object.freeze(['blogs', 'collections', 'projects', 'cv'
  */
 export function createHost(plugins, site, { path, context = {} }) {
   checkOwners(plugins);
+  const disabled = disabledNames(site, path);
   const enabled = plugins
+    .filter((plugin) => !disabled.includes(plugin.name))
     .map((plugin) => ({ plugin, instances: instancesOf(plugin, site, path) }))
     .filter(({ instances }) => instances.length > 0)
     // A stable sort: external plugins keep the order they were given in.
@@ -63,6 +65,28 @@ export function createHost(plugins, site, { path, context = {} }) {
     instances: Object.freeze(runs.map(({ instance }) => instance)),
 
     /**
+     * The HTML of a slot (section 9.2): what each instance gives for it, in the
+     * order of the instances; nothing without a filler.
+     *
+     * @param {string} name
+     * @param {unknown} data
+     * @returns {string}
+     */
+    slot(name, data) {
+      return runs
+        .map(({ plugin, instance }) => {
+          if (!Object.hasOwn(plugin.slots, name)) return '';
+          const html = /** @type {unknown} */ (plugin.slots[name](data, contexts.contextOf(instance)));
+          if (typeof html !== 'string') {
+            ignoreRejection(html);
+            throw new PluginError(`plugin "${plugin.name}": the slot "${name}" must give a string`);
+          }
+          return html;
+        })
+        .join('');
+    },
+
+    /**
      * Runs one phase for every instance. A phase that fails, also by an error
      * that a hook reports, stays unfinished, so that no later phase can run.
      *
@@ -86,6 +110,19 @@ export function createHost(plugins, site, { path, context = {} }) {
       finished += 1;
     },
   };
+}
+
+/**
+ * @param {Record<string, unknown>} site
+ * @param {string} path
+ * @returns {string[]}
+ */
+function disabledNames(site, path) {
+  const list = Object.hasOwn(site, 'disable') ? (site.disable ?? []) : [];
+  if (!Array.isArray(list) || !Array.from(list).every((name) => typeof name === 'string')) {
+    throw new PluginError(`${path}.disable: must be a list of names of plugins`);
+  }
+  return list.map((name) => name.trim());
 }
 
 /** @param {Plugin} plugin */

@@ -9,6 +9,7 @@
 import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
 
+import { surfaceId } from '../core/surfaces.js';
 import { PluginError } from './api.js';
 
 /** @typedef {import('./api.js').Plugin} Plugin */
@@ -170,13 +171,16 @@ export function createContexts(runs, sources) {
       return Object.freeze(copy);
     };
 
-    const given = sources.members?.(instance, plugin) ?? {};
+    // A copy: what the caller returns may be frozen, or shared between instances.
+    const given = { ...(sources.members?.(instance, plugin) ?? {}) };
     for (const [key, value] of Object.entries(given)) {
       if (!INJECTED.includes(key)) throw new PluginError(`createHost: ctx.${key} is not a member that the caller gives`);
       if (typeof value !== 'function' && !isPlain(value)) {
         throw new PluginError(`createHost: ctx.${key} must be a function or a plain object`);
       }
     }
+
+    if (given.media) given.media = declaredOnly(plugin, /** @type {Record<string, any>} */ (given.media), fail);
 
     /** @param {string} name */
     const readable = (name) => {
@@ -353,6 +357,31 @@ export function createContexts(runs, sources) {
       for (const byInstance of services.values()) for (const api of byInstance.values()) Object.freeze(api);
     },
   };
+}
+
+/**
+ * The media member of one plugin: a surface is named as the plugin declares it,
+ * and the core gets its id in the registry (section 8).
+ *
+ * @param {Plugin} plugin
+ * @param {Record<string, any>} media What the caller of the host gives.
+ * @param {(problem: string) => never} fail
+ */
+function declaredOnly(plugin, media, fail) {
+  /** @param {unknown} surface */
+  const idOf = (surface) => {
+    if (typeof surface !== 'string' || !Object.hasOwn(plugin.surfaces, surface)) {
+      fail(`renders the surface "${String(surface)}", which it did not declare`);
+    }
+    return surfaceId(plugin.name, /** @type {string} */ (surface));
+  };
+  const checked = { ...media };
+  for (const name of ['forText', 'renderText']) {
+    const call = media[name];
+    if (typeof call !== 'function') continue;
+    checked[name] = (/** @type {unknown} */ surface, /** @type {unknown[]} */ ...args) => call.call(media, idOf(surface), ...args);
+  }
+  return checked;
 }
 
 /**

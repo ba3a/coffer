@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
+import { FEATURE_SURFACES } from './core/surfaces.js';
 import { locateGuideFile, locateGuideImage } from './docs/guides.js';
 import { IMAGE_EXTENSIONS, IMAGE_FORMAT_NAMES } from './images/defaults.js';
 import { ImageError, imageFileUrl, stillStandIn } from './images/pipeline.js';
@@ -18,41 +19,14 @@ import { VIDEO_HEAD_BYTES, videoContentProblem } from './video/content.js';
  * page address its files are published under and the metadata policy.
  */
 
-/**
- * @typedef {object} TextSurface
- * @property {true} text A Markdown text.
- * @property {boolean} images Whether the images of the text are published.
- * @property {boolean} viewer Whether the images of the text open in the viewer of the page.
- * @property {boolean} followsPageImage Whether the page always shows a picture before the text, so that every image of the text is lazy.
- * @property {boolean} plain Whether the loader of the file accepts plain Markdown only, with no raw HTML, image or video in the text. Its own error then says so.
- * @property {string | null} notConvertible Why no image of the text can be shown as a video, such as a picture of the page template; null when a large animation may become one.
- */
+/** @typedef {import('./core/surfaces.js').TextSurface} TextSurface */
 
-/**
- * @param {Partial<Omit<TextSurface, 'text'>>} [differences]
- * @returns {Readonly<TextSurface>}
- */
-const textSurface = (differences = {}) =>
-  Object.freeze({ text: true, images: true, viewer: true, followsPageImage: false, plain: false, notConvertible: null, ...differences });
-
-/** A description of a press kit is on the project's page, after its picture, and has no viewer, like a README section. */
-const pressKitDescription = textSurface({ viewer: false, followsPageImage: true });
-
-/** Everything that shows media (specs/media-parity.md, section 3). */
+/** The surfaces of the features that are not plugins yet (specs/media-parity.md, section 3). */
 export const SURFACES = Object.freeze({
-  'post-body': textSurface(),
-  /** A single file that the front matter names, not a Markdown text. */
-  'post-cover': Object.freeze({ text: /** @type {const} */ (false) }),
-  'home-page': textSurface(),
-  /** The fields of cv.yaml. Its loader refuses images, videos and raw HTML in them; only the photo of `basics.image` is a picture, and it has no viewer. */
-  'cv-page': textSurface({ viewer: false, plain: true, notConvertible: 'it is the photo of the CV, a picture of the page template' }),
-  'project-page': textSurface(),
-  'landing-file': textSurface(),
-  guide: textSurface(),
-  // The viewer of the project's page lists the images of the page's own text, and the page's first picture is not among those of a section.
-  'readme-section': textSurface({ viewer: false, followsPageImage: true }),
-  'press-kit-short': pressKitDescription,
-  'press-kit-long': pressKitDescription,
+  ...FEATURE_SURFACES.blogs,
+  ...FEATURE_SURFACES.home,
+  ...FEATURE_SURFACES.cv,
+  ...FEATURE_SURFACES.projects,
 });
 
 /** @typedef {Exclude<keyof typeof SURFACES, 'post-cover'>} TextSurfaceId */
@@ -104,7 +78,7 @@ export const SURFACES = Object.freeze({
  * processed, published and reported once, and each local video is published once.
  *
  * @typedef {object} TextMedia
- * @property {TextSurfaceId} surface
+ * @property {TextSurfaceId | (string & {})} surface An id of the registry.
  * @property {import('./markdown/render.js').ImageOptions | undefined} images Undefined when the surface publishes no images.
  * @property {import('./markdown/directives/video.js').VideoOptions} video
  * @property {(videos: readonly import('./video/types.js').VideoDirective[]) => Promise<ResolvedVideo[]>} resolveVideos The videos of the text with their titles and previews.
@@ -124,6 +98,7 @@ export const SURFACES = Object.freeze({
  * @property {string} [videoDownload] The text of the link to the file inside the video of an animation (default the renderer's English one).
  * @property {string} [viewerOpen] The text of the link below the video of an animation that opens it in the viewer (default the renderer's English one).
  * @property {(message: string) => never} fail Stops the build.
+ * @property {Readonly<Record<string, import('./core/surfaces.js').Surface>>} [surfaces] The surface registry (default {@link SURFACES}).
  */
 
 /** Why an animated picture of the author cannot be the poster of a video: a poster shows one picture, so the rest would be lost. */
@@ -243,7 +218,7 @@ export function renderText(surface, source, media, { leadingImage = false, ...op
  *
  * @param {TextMediaContext} context
  */
-export function createTextMedia({ site, configDir, outDir, report, warnings, images, publishImage, videoPreviews, untitledVideo, videoDownload, viewerOpen, fail }) {
+export function createTextMedia({ site, configDir, outDir, report, warnings, images, publishImage, videoPreviews, untitledVideo, videoDownload, viewerOpen, fail, surfaces = SURFACES }) {
   /** The rules that recognise the remote videos of the site, in the order they are tried. */
   const videoRules = resolveVideoRules(site.video);
 
@@ -586,7 +561,7 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
   /**
    * The media of one text of a surface, from the differences a surface may have.
    *
-   * @param {TextSurfaceId} id
+   * @param {TextSurfaceId | (string & {})} id
    * @param {object} differences
    * @param {Lookup} differences.lookup Where a relative address is looked up.
    * @param {string} differences.pageUrl Site-relative URL of the page the text appears on; its files are published under it.
@@ -594,7 +569,7 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
    * @returns {TextMedia}
    */
   const mediaFor = (id, { lookup, pageUrl, page }) => {
-    const surface = Object.hasOwn(SURFACES, id) ? SURFACES[id] : undefined;
+    const surface = Object.hasOwn(surfaces, id) ? surfaces[id] : undefined;
     if (!surface?.text) throw new TypeError(`"${id}" is not a Markdown text of SURFACES`);
     return {
       surface: id,

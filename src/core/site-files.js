@@ -31,6 +31,25 @@ export function copyAssets(site, outDir) {
 }
 
 /**
+ * Copies the `assets` folder of each plugin to `assets/{name}/` (specs/plugins.md,
+ * section 5.1). It runs after {@link copyAssets}.
+ *
+ * @param {readonly import('./plugin-folders.js').PluginFolders[]} plugins
+ * @param {string} outDir
+ * @throws {BuildError} When the output has that path already, so that no file replaces another.
+ */
+export function copyPluginAssets(plugins, outDir) {
+  for (const { name, assets } of plugins) {
+    if (assets === undefined) continue;
+    const target = join(outDir, 'assets', name);
+    if (existsSync(target)) {
+      throw new BuildError(`plugin "${name}": "assets": assets/${name} is already in the output; rename that file or folder of the theme, or the plugin`);
+    }
+    cpSync(assets, target, { recursive: true });
+  }
+}
+
+/**
  * Reads the file a site setting names from the output.
  *
  * @param {SiteConfig} site

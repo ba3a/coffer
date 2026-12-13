@@ -6,6 +6,7 @@
 import { resolve } from 'node:path';
 
 import { canonicalLang, checkUrlPath, isInsideDir, isValidLinkUrl, readList } from '../core/config-helpers.js';
+import { createSurfaceRegistry } from '../core/surfaces.js';
 import { PluginConfigError, PluginError } from './api.js';
 import { ignoreRejection } from './context.js';
 import { BUILT_INS, checkOwners, entriesOf, keyOf } from './host.js';
@@ -44,6 +45,7 @@ const NOT_IN_CONFIG = ['instance', 'instances', 'mode', 'media', 'images', 'temp
 export function pluginProblems(plugins, coreKeys) {
   try {
     checkOwners(plugins);
+    createSurfaceRegistry(plugins);
   } catch (error) {
     if (!(error instanceof PluginError)) throw error;
     return [error.message];
