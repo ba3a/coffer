@@ -1,0 +1,158 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import { RESERVED_OUTPUT_NAMES } from '../../src/config.js';
+import { BuildError } from '../../src/core/errors.js';
+import { NOT_FOUND_URL, createUrlClaims } from '../../src/core/urls.js';
+
+const setup = () => {
+  /** @type {string[]} */
+  const warnings = [];
+  const claims = createUrlClaims({ warn: (message) => warnings.push(message) });
+  return {
+    warnings,
+    claims,
+    blog: claims.for({ plugin: 'blogs', id: 'journal' }),
+    other: claims.for({ plugin: 'blogs', id: 'notes' }),
+    home: claims.for({ plugin: 'home', id: 'home' }),
+  };
+};
+
+/** @param {() => void} claim @param {string} message */
+const fails = (claim, message) =>
+  assert.throws(claim, (error) => {
+    assert.ok(error instanceof BuildError);
+    assert.equal(error.message, message);
+    return true;
+  });
+
+describe('two strong claims', () => {
+  it('fail with the default message, also from one instance', () => {
+    const { blog, other } = setup();
+    blog.claim('/a/', { source: 'content/a.md', type: 'post' });
+    for (const [urls, source] of /** @type {const} */ ([[other, 'content/b.md'], [blog, 'content/c.md']])) {
+      fails(
+        () => urls.claim('/a/', { source, type: 'post' }),
+        `${source}: the address /a/ is also written by content/a.md (blogs); change one of them`,
+      );
+    }
+  });
+
+  it('use the message of the second claim, with its three names filled in', () => {
+    const { blog, home } = setup();
+    blog.claim('/a/', { source: 'a.md', type: 'post', message: 'not this one' });
+    fails(
+      () => home.claim('/a/', { source: 'home.md', type: 'home', message: '{url}|{otherSource}|{otherPlugin}|{url}' }),
+      '/a/|a.md|blogs|/a/',
+    );
+  });
+});
+
+describe('a strong claim over a fallback claim', () => {
+  const warning = 'content/home.md: not used';
+
+  for (const first of ['fallback', 'strong']) {
+    it(`wins and reports the warning of the fallback when the ${first} claim comes first`, () => {
+      const { blog, home, warnings, claims } = setup();
+      const steps = [
+        () => home.claim('/', { source: 'content/home.md', type: 'home', strength: 'fallback', warning }),
+        () => blog.claim('/', { source: 'blog "journal"', type: 'blog-index' }),
+      ];
+      if (first === 'strong') steps.reverse();
+      for (const step of steps) step();
+      assert.deepEqual(warnings, [warning]);
+      assert.equal(blog.holds('/'), true);
+      assert.equal(home.holds('/'), false);
+      assert.equal(claims.isClaimed('/'), true);
+    });
+  }
+
+  it('leaves a fallback claim alone without a strong one', () => {
+    const { home, warnings } = setup();
+    home.claim('/', { source: 'content/home.md', type: 'home', strength: 'fallback', warning });
+    assert.equal(home.holds('/'), true);
+    assert.deepEqual(warnings, []);
+  });
+
+  it('does not let one fallback replace another', () => {
+    const { home, other } = setup();
+    home.claim('/', { source: 'a', type: 'home', strength: 'fallback' });
+    fails(
+      () => other.claim('/', { source: 'b', type: 'home', strength: 'fallback' }),
+      'b: the address / is also written by a (home); change one of them',
+    );
+  });
+});
+
+describe('a page inside the prefix of another instance', () => {
+  const inside = 'b.md: the address /journal/x/ is also written by blog "journal" (blogs); change one of them';
+
+  it('fails, while the owner claims below its prefix', () => {
+    const { blog, other } = setup();
+    blog.claimPrefix('/journal/', { source: 'blog "journal"' });
+    blog.claim('/journal/', { source: 'blog "journal"', type: 'blog-index' });
+    blog.claim('/journal/y/', { source: 'y.md', type: 'post' });
+    fails(() => other.claim('/journal/x/', { source: 'b.md', type: 'post' }), inside);
+    other.claim('/journalism/', { source: 'c.md', type: 'post' });
+  });
+
+  it('fails when the page was claimed before the prefix', () => {
+    const { blog, other } = setup();
+    other.claim('/journal/x/', { source: 'b.md', type: 'post' });
+    fails(
+      () => blog.claimPrefix('/journal/', { source: 'blog "journal"' }),
+      'blog "journal": the address /journal/x/ is also written by b.md (blogs); change one of them',
+    );
+  });
+
+  it('is allowed below a longer prefix of its own, whatever the order', () => {
+    for (const order of [['/a/', '/a/b/'], ['/a/b/', '/a/']]) {
+      const { blog, other } = setup();
+      const owners = new Map([['/a/', blog], ['/a/b/', other]]);
+      for (const prefix of order) owners.get(prefix)?.claimPrefix(prefix, { source: prefix });
+      other.claim('/a/b/c/', { source: 'c.md', type: 'post' });
+      assert.throws(() => blog.claim('/a/b/d/', { source: 'd.md', type: 'post' }), BuildError);
+    }
+  });
+
+  it('fails for a second owner of one prefix', () => {
+    const { blog, other } = setup();
+    blog.claimPrefix('/journal/', { source: 'one' });
+    fails(
+      () => other.claimPrefix('/journal/', { source: 'two', message: '{otherSource} has {url}' }),
+      'one has /journal/',
+    );
+  });
+});
+
+describe('a reserved name', () => {
+  it('cannot be claimed as a page, below it or as a prefix', () => {
+    const { blog } = setup();
+    for (const name of RESERVED_OUTPUT_NAMES) {
+      const url = name.includes('.') ? `/${name}` : `/${name}/`;
+      if (name !== 'feed.xml') {
+        fails(
+          () => blog.claim(url, { source: 'x.md', type: 'post' }),
+          `x.md: the address ${url} is also written by coffer (core); change one of them`,
+        );
+      }
+      assert.throws(() => blog.claimPrefix(`/${name}/`, { source: 'x' }), BuildError, name);
+    }
+    assert.throws(() => blog.claim('/assets/x/', { source: 'x.md', type: 'post' }), BuildError);
+  });
+
+  it('keeps the feed of a blog at the root and pages deeper down', () => {
+    const { blog } = setup();
+    blog.claim('/feed.xml', { source: 'blog', type: 'feed' });
+    blog.claim('/journal/assets/', { source: 'a.md', type: 'post' });
+  });
+
+  it('includes the 404 page, which the core claims', () => {
+    const { blog, claims } = setup();
+    claims.core.claim(NOT_FOUND_URL, { source: 'coffer', type: 'not-found' });
+    fails(
+      () => blog.claim(NOT_FOUND_URL, { source: 'x.md', type: 'post' }),
+      'x.md: the address /404.html is also written by coffer (core); change one of them',
+    );
+  });
+});
