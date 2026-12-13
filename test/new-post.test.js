@@ -191,6 +191,20 @@ test('new reports a bad blog, date, tag and an unusable title', async () => {
   });
 });
 
+test('new names "disable" when it turns off the blogs', async () => {
+  await withProject(async (dir) => {
+    const config = join(dir, 'coffer.yaml');
+    writeFileSync(config, readFileSync(config, 'utf8').replace('  - id: personal\n', '  - id: personal\n    disable: [blogs]\n'));
+
+    const off = await runNew(['notes', 'Title', '--config', config]);
+    assert.equal(off.code, 1);
+    assert.match(off.err, /no blog "notes" \(known: pro\/devlog\); "disable" turns off "blogs" on the site "personal"/);
+
+    const other = await runNew(['pro/notes', 'Title', '--config', config]);
+    assert.doesNotMatch(other.err, /disable/);
+  });
+});
+
 test('a blog id shared by two sites needs the site in front', async () => {
   await withProject(async (dir) => {
     const config = join(dir, 'coffer.yaml');

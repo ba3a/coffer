@@ -11,10 +11,11 @@ const plain = (node) =>
  * The schema.org `Person` of a CV, as the text of a JSON-LD script element.
  *
  * @param {import('../content/cv.js').Cv} cv
- * @param {{ baseUrl: string, image: string | null }} options `image` is the absolute address of the published photo.
+ * @param {{ baseUrl: string, image: string | null, page?: string }} options `image` is the absolute address of the published photo;
+ *   `page` is the site-relative address of the page about the person (default `/`).
  * @returns {string}
  */
-export function personJsonLd(cv, { baseUrl, image }) {
+export function personJsonLd(cv, { baseUrl, image, page = '/' }) {
   const { basics } = cv;
   const location = basics.location;
   const unique = (/** @type {(string | undefined)[]} */ values) => [...new Set(values.filter(Boolean))];
@@ -25,7 +26,7 @@ export function personJsonLd(cv, { baseUrl, image }) {
     name: basics.name,
     jobTitle: basics.label,
     description: basics.summary ? plain(unified().use(remarkParse).parse(basics.summary)).replace(/\s+/g, ' ').trim() : undefined,
-    url: absoluteUrl(baseUrl, '/'),
+    url: absoluteUrl(baseUrl, page),
     image: image ?? undefined,
     email: basics.email ? `mailto:${basics.email}` : undefined,
     telephone: basics.phone,

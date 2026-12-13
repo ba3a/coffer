@@ -370,7 +370,7 @@ test('another problem of the configuration is reported before any command', () =
       const world = fakeRunner();
       const result = await setup(dir, { runner: world.runner, prompt: script([]).prompt });
       assert.equal(result.code, 1);
-      assert.match(result.err, /sites\[0\]\.colour/);
+      assert.match(result.err, /sites\[0\]: unknown key "colour"/);
       assert.deepEqual(world.calls, []);
     },
     `${SITE}    colour: red\n`,

@@ -1167,6 +1167,18 @@ const SITE_CONFIG = [
   '',
 ].join('\n');
 
+test('coffer docs fetch names "disable" when it turns off the projects', async () => {
+  await inSite({ 'coffer.yaml': `${SITE_CONFIG.trimEnd()}\n    disable: [projects]\n` }, async (dir) => {
+    const config = join(dir, 'coffer.yaml');
+    const off = '"disable" turns off "projects" on the site "demo"';
+    const one = await runCli(['docs', 'fetch', '--config', config, '--project', 'lathe']);
+    assert.equal(one.code, 1);
+    assert.ok(one.err.includes(`no project "lathe" with a docs source (0 project(s) read); ${off}`), one.err);
+    const all = await runCli(['docs', 'fetch', '--config', config]);
+    assert.equal(all.out, `no project has a docs source; ${off}\n`);
+  });
+});
+
 /**
  * @param {string} docsYaml Indented lines of the `docs` block.
  * @returns {Record<string, string | Buffer>}
