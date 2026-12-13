@@ -5,6 +5,7 @@
 
 import { ID_PROBLEM, ID_RE } from '../core/ids.js';
 import { PluginError } from './api.js';
+import { createContexts, ignoreRejection } from './context.js';
 
 /** @typedef {import('./api.js').Plugin} Plugin */
 
@@ -28,10 +29,12 @@ const BUILT_INS = ['blogs', 'collections', 'projects', 'cv', 'home'];
  *
  * @param {readonly Plugin[]} plugins The loaded plugins; external ones in the order of `plugins`.
  * @param {Record<string, unknown>} site The mapping of the site. A trigger function gets it.
- * @param {{ path: string }} options `path` is the key path of the site, such as `sites[0]`.
- * @throws {PluginError} For a value that makes no instance, and for a cycle.
+ * @param {{ path: string, context?: import('./context.js').ContextSources }} options `path` is the key
+ *   path of the site, such as `sites[0]`; `context` is what the contexts of the hooks are made from.
+ * @throws {PluginError} For a value that makes no instance, for a cycle and for a
+ *   required service that no plugin provides.
  */
-export function createHost(plugins, site, { path }) {
+export function createHost(plugins, site, { path, context = {} }) {
   checkOwners(plugins);
   const enabled = plugins
     .map((plugin) => ({ plugin, instances: instancesOf(plugin, site, path) }))
@@ -49,6 +52,7 @@ export function createHost(plugins, site, { path }) {
     });
   const runs = runsOf(order);
   const discoverRuns = runsOf(discoverOrder);
+  const contexts = createContexts(runs, context);
 
   let finished = 0;
   /** @type {Phase | undefined} */
@@ -59,8 +63,8 @@ export function createHost(plugins, site, { path }) {
     instances: Object.freeze(runs.map(({ instance }) => instance)),
 
     /**
-     * Runs one phase for every instance. A phase that fails stays unfinished,
-     * so that no later phase can run.
+     * Runs one phase for every instance. A phase that fails, also by an error
+     * that a hook reports, stays unfinished, so that no later phase can run.
      *
      * @param {Phase} phase The next one of `PHASES`.
      */
@@ -72,9 +76,12 @@ export function createHost(plugins, site, { path }) {
         throw new PluginError(`the phase "${phase}" cannot run now; ${reason}`);
       }
       unfinished = phase;
-      for (const { plugin, instance, instances } of phase === 'discover' ? discoverRuns : runs) {
-        await plugin[phase]?.(Object.freeze({ instance, instances }));
+      contexts.start(phase);
+      for (const run of phase === 'discover' ? discoverRuns : runs) {
+        contexts.enter(run);
+        await run.plugin[phase]?.(contexts.contextOf(run.instance));
       }
+      contexts.end();
       unfinished = undefined;
       finished += 1;
     },
@@ -135,7 +142,10 @@ function instancesOf(plugin, site, path) {
   let triggered = plugin.trigger === 'always' || value !== undefined;
   if (typeof plugin.trigger === 'function') {
     triggered = /** @type {boolean} */ (plugin.trigger(site));
-    if (typeof triggered !== 'boolean') throw new PluginError(`plugin "${plugin.name}": "trigger" must return true or false`);
+    if (typeof triggered !== 'boolean') {
+      ignoreRejection(triggered);
+      throw new PluginError(`plugin "${plugin.name}": "trigger" must return true or false`);
+    }
   }
   if (!triggered) return [];
 
