@@ -22,6 +22,7 @@ import { readTypographyInput, resolveTypography } from './typography/settings.js
 import { PROVIDER_NAMES } from './video/rules.js';
 import { patternGroupNames, templateProblem } from './video/urls.js';
 import { parseAuthorYaml } from './content/author-yaml.js';
+import { ID_PROBLEM, ID_RE } from './core/ids.js';
 import { RESERVED_OUTPUT_NAMES } from './core/urls.js';
 
 /**
@@ -276,7 +277,6 @@ export const ANALYTICS_PROVIDERS = Object.freeze(['none', 'cloudflare', 'custom'
  * out of the attribute the token is written into.
  */
 const ANALYTICS_TOKEN_RE = /^[A-Za-z0-9]{8,64}$/;
-const ID_RE = /^[a-z0-9][a-z0-9._-]*$/i;
 const SEGMENT_RE = /^[a-z0-9][a-z0-9._-]*$/i;
 
 /**
@@ -720,10 +720,7 @@ function normalizeBlogs(list, path, baseDir, siteTitle, siteLang, problems) {
     const id = readString(entry, 'id', here, problems, { required: true });
     if (id !== undefined) {
       if (!ID_RE.test(id)) {
-        problems.add(
-          `${here}.id`,
-          'must be made of letters, digits, ".", "_" and "-"',
-        );
+        problems.add(`${here}.id`, ID_PROBLEM);
       } else if (ids.has(id)) {
         problems.add(`${here}.id`, `duplicates ${path}[${ids.get(id)}].id`);
       } else {
@@ -1366,10 +1363,7 @@ function normalizeSite(raw, index, baseDir, registry, problems) {
 
   const id = readString(raw, 'id', path, problems, { required: true });
   if (id !== undefined && !ID_RE.test(id)) {
-    problems.add(
-      `${path}.id`,
-      'must be made of letters, digits, ".", "_" and "-"',
-    );
+    problems.add(`${path}.id`, ID_PROBLEM);
   }
 
   const baseUrlText = readString(raw, 'baseUrl', path, problems, {
