@@ -12,7 +12,6 @@ import {
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 
 import { withBasePath } from './base-path.js';
-import { BUILD_INFO_FILE_NAME, createBuildInfo, renderBuildInfo } from './build-info.js';
 import { assertMediaFileSize } from './media-limit.js';
 import { CARDS_CACHE_DIR, createCardMaker } from './cards.js';
 import { BuildError } from './core/errors.js';
@@ -22,6 +21,8 @@ import { NAV_RANK, createNav } from './core/nav.js';
 import { fileForUrl, outputServes, posix, writeOutput } from './core/output.js';
 import { createPageImages } from './core/page-images.js';
 import { createPageHelpers } from './core/page-helpers.js';
+import { createSourceLinks } from './core/links.js';
+import { createBuildInfoCollector, createManifest } from './core/manifest.js';
 import { createSitePages } from './core/site-pages.js';
 import { ENGINE_ASSETS_DIR, ROOT_ICON_FILES, checkRootIcon, checkSitePicture, copyAssets } from './core/site-files.js';
 import { NOT_FOUND_URL, RESERVED_OUTPUT_NAMES, createUrlClaims } from './core/urls.js';
@@ -67,7 +68,6 @@ import {
 } from './content/series.js';
 import { loadTracks } from './geo/gpx.js';
 import { renderPostMaps, withoutMapPlaceholders } from './geo/post-maps.js';
-import { applyLinkRewrites, checkSourceLinks } from './check/source-links.js';
 import { IMAGE_EXTENSIONS } from './images/defaults.js';
 import { DOWNLOAD_FORMATS, IMAGES_CACHE_DIR, ImageError, createImagePipeline, imageFileUrl, stillStandIn } from './images/pipeline.js';
 import { inspectSvg } from './images/svg.js';
@@ -732,12 +732,14 @@ async function buildSite(config, site, options, outRoot, version, report) {
     },
   });
 
-  /** @type {ManifestPost[]} */
-  const manifestPosts = [];
-  /** @type {ManifestTag[]} */
-  const manifestTags = [];
-  /** @type {ManifestSeries[]} */
-  const manifestSeries = [];
+  const manifest = createManifest({
+    manifestVersion: MANIFEST_VERSION,
+    generator: { name: 'coffer', version },
+    site: { id: site.id, baseUrl: site.baseUrl, lang: site.lang, timezone: site.timezone },
+    now: now.toISOString(),
+    drafts,
+  });
+  const buildInfo = createBuildInfoCollector({ now });
   /**
    * The posts of the first blog, newest first, for the home page.
    * @type {ReturnType<typeof postView>[]}
@@ -758,16 +760,10 @@ async function buildSite(config, site, options, outRoot, version, report) {
    * @type {Map<Post, import('./text-media.js').TextMedia>}
    */
   const postMedia = new Map();
-  /** @type {import('./check/source-links.js').SourcePost[]} */
-  const sourcePosts = [];
-  /**
-   * Every post of the site, whatever its state, for `build-info.json`.
-   * @type {Post[]}
-   */
-  const everyPost = [];
+  const links = createSourceLinks({ rootDir: config.dir, contentDir: site.contentDir });
   for (const blog of site.blogs) {
     const found = discoverPosts(blog.dir, { timezone: site.timezone });
-    everyPost.push(...found);
+    buildInfo.waiting(found);
     const selected = found.filter((post) => isPublished(post, { now, drafts }));
     // The tags decide the metadata policy of the images, so they are read
     // before the first image is processed.
@@ -814,7 +810,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
     }
     prepared.set(blog.id, { selected, rendered, listRendered, tagMeta });
     for (const post of found) {
-      sourcePosts.push({ post, url: postUrl(blog, post.slug), rendered: rendered.get(post) ?? null });
+      links.add(post, postUrl(blog, post.slug), rendered.get(post) ?? null);
     }
   }
 
@@ -1180,8 +1176,6 @@ async function buildSite(config, site, options, outRoot, version, report) {
   const preparedProjects = [];
   /** @type {Map<string, import('./docs/sources.js').FetchedDocs>} */
   let docsFetched = new Map();
-  /** The `landing.file` of the projects that have one, by slug: the manifest and `build-info.json` record it with the commit it was read at. @type {Map<string, string>} */
-  const landingFiles = new Map();
 
   /**
    * The landing file of a project, rendered, on its way through the guide
@@ -1507,7 +1501,6 @@ async function buildSite(config, site, options, outRoot, version, report) {
   if (site.projects) {
     const projectResolver = pageImages.createResolver(new Map(), null);
     const loadedProjects = loadProjects(site.projects.dir);
-    for (const project of loadedProjects) if (project.landing) landingFiles.set(project.slug, project.landing.file);
     for (const project of loadedProjects) projectPages.set(project.slug, projectUrl(site.urls.projects, project.slug));
     // The documentation sources are fetched before anything is rendered, and a source that cannot be fetched fails the build: there is no fallback to empty documentation.
     docsFetched = await fetchDocsSources(
@@ -1516,6 +1509,10 @@ async function buildSite(config, site, options, outRoot, version, report) {
       ),
       { cacheDir: join(cacheRoot, DOCS_REPOS_CACHE_DIR), ...options.docsFetch },
     );
+    for (const project of loadedProjects) {
+      const fetched = docsFetched.get(project.slug);
+      if (fetched) buildInfo.source(project.slug, fetched, project.landing?.file);
+    }
     await prepareReferences(loadedProjects);
     // The addresses the theme's assets already hold; the brand files of the projects must not take one of them.
     const outputClaims = claimThemeAssets(outDir);
@@ -1648,19 +1645,12 @@ async function buildSite(config, site, options, outRoot, version, report) {
     // The press kit section has the anchor "press-kit", which links may point at.
     // The links of a landing file were resolved from its own folder in the repository (the guide pipeline); the link check only needs its anchors.
     const checked = entry.landing ? { ...entry.rendered, links: [] } : entry.rendered;
-    sourcePosts.push({
-      post: entry.source,
-      url: entry.url,
-      rendered: entry.pressKit ? { ...checked, ids: [...checked.ids, 'press-kit'] } : checked,
-    });
+    links.project(entry.project.slug, entry.url);
+    links.add(entry.source, entry.url, entry.pressKit ? { ...checked, ids: [...checked.ids, 'press-kit'] } : checked);
     for (const description of [entry.pressKit?.shortDescription, entry.pressKit?.longDescription]) {
       // The descriptions are shown inside the press kit section, so `#press-kit` is a valid anchor for them too.
       if (description) {
-        sourcePosts.push({
-          post: description.source,
-          url: description.url,
-          rendered: { ...description.rendered, ids: [...description.rendered.ids, 'press-kit'] },
-        });
+        links.add(description.source, description.url, { ...description.rendered, ids: [...description.rendered.ids, 'press-kit'] });
       }
     }
   }
@@ -1671,6 +1661,8 @@ async function buildSite(config, site, options, outRoot, version, report) {
   const home = loadHome(site.contentDir);
   /** @type {RenderedPost | null} */
   let homeRendered = null;
+  /** @type {import('./check/source-links.js').SourceFile | undefined} */
+  let homeSource;
   /** @type {Awaited<ReturnType<ReturnType<typeof textMedia.mediaFor>['resolveVideos']>>} */
   let homeVideos = [];
   if (rootBlog) {
@@ -1699,13 +1691,9 @@ async function buildSite(config, site, options, outRoot, version, report) {
     for (const directive of homeRendered.maps) {
       warnings.push(`${homeShown}:${directive.line ?? 1}: the ::map directive is only for posts and is left out`);
     }
-    sourcePosts.push({
-      post: { slug: basename(home.file), kind: 'file', file: home.file, dir: dirname(home.file), draft: false },
-      url: '/',
-      rendered: homeRendered,
-    });
+    homeSource = { slug: basename(home.file), kind: 'file', file: home.file, dir: dirname(home.file), draft: false };
+    links.add(homeSource, '/', homeRendered);
   }
-  const homeSource = sourcePosts.find((entry) => entry.url === '/')?.post;
 
   // The CV page: its fields are rendered here, before the link check, so that their links are checked like those of every text. The page is written later, from the same renderings.
   /** @type {(() => Promise<{ view: Record<string, unknown>, jsonLd: string, downloads: { format: 'pdf' | 'docx', url: string, file: string }[] }>) | null} */
@@ -1728,13 +1716,13 @@ async function buildSite(config, site, options, outRoot, version, report) {
       const checked = { ...rendered, ids: [...rendered.ids, ...CV_SECTIONS] };
       const post = /** @type {Post} */ (/** @type {unknown} */ ({ slug: `cv-${field}`, kind: 'file', file: cv.file, dir: dirname(cv.file), draft: false }));
       cvFields.set(field, { post, rendered: checked });
-      sourcePosts.push({ post, url: cvUrl, rendered: checked });
+      links.add(post, cvUrl, checked);
       return onPage(rendered.html);
     };
     // The second pass takes the rendering of the first, with the links as the link check resolved them.
     const finishField = async (/** @type {string} */ _source, /** @type {string} */ field) => {
       const entry = /** @type {{ post: Post, rendered: RenderedPost }} */ (cvFields.get(field));
-      return onPage(applyLinkRewrites(entry.rendered.html, linkCheck.rewrites.get(entry.post)));
+      return onPage(links.rewrite(entry.post, entry.rendered.html));
     };
     const makeCv = async (/** @type {(source: string, field: string) => Promise<string>} */ render) => {
       const optional = async (/** @type {string | undefined} */ source, /** @type {string} */ field) => (source ? render(source, field) : '');
@@ -1792,23 +1780,14 @@ async function buildSite(config, site, options, outRoot, version, report) {
     buildCv = () => makeCv(finishField);
   }
 
-  const linkCheck = checkSourceLinks({
-    posts: sourcePosts,
-    rootDir: config.dir,
-    contentDir: site.contentDir,
-    projects: new Map(preparedProjects.map((entry) => [entry.project.slug, entry.url])),
-  });
-  for (const issue of linkCheck.issues) report.addError({ site: site.id, ...issue });
-  for (const [post, rewrites] of linkCheck.rewrites) {
-    for (const { rendered } of prepared.values()) {
-      const entry = rendered.get(/** @type {Post} */ (post));
-      if (entry) rendered.set(/** @type {Post} */ (post), { ...entry, html: applyLinkRewrites(entry.html, rewrites) });
-    }
+  for (const issue of links.check()) report.addError({ site: site.id, ...issue });
+  for (const { rendered } of prepared.values()) {
+    for (const [post, entry] of rendered) rendered.set(post, { ...entry, html: links.rewrite(post, entry.html) });
   }
   for (const entry of preparedProjects) {
     entry.rendered = {
       ...entry.rendered,
-      html: withVideos(onPage(applyLinkRewrites(entry.rendered.html, linkCheck.rewrites.get(entry.source))), entry.videos),
+      html: withVideos(onPage(links.rewrite(entry.source, entry.rendered.html)), entry.videos),
     };
     if (entry.rendered.readmes.length > 0) {
       // The sections come after the link rewrites of the page: their links were resolved from the file they come from.
@@ -1822,7 +1801,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
     }
     for (const description of [entry.pressKit?.shortDescription, entry.pressKit?.longDescription]) {
       if (description) {
-        description.html = withVideos(onPage(applyLinkRewrites(description.html, linkCheck.rewrites.get(description.source))), description.videos);
+        description.html = withVideos(onPage(links.rewrite(description.source, description.html)), description.videos);
         // The descriptions are part of the project's page, which then loads the video and carousel scripts.
         entry.rendered = {
           ...entry.rendered,
@@ -1880,8 +1859,6 @@ async function buildSite(config, site, options, outRoot, version, report) {
   }
   for (const [slug, list] of publishedAbout) publishedAbout.set(slug, newestFirst(list));
 
-  /** @type {ManifestProject[]} */
-  const manifestProjects = [];
   /** @param {string} kind */
   const kindLabelOf = (kind) => (templates.translator.has(`projects.kind.${kind}`) ? t(`projects.kind.${kind}`) : kind);
   /**
@@ -2328,7 +2305,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
           bounds: summary.bounds,
         });
       }
-      manifestPosts.push({
+      manifest.add('posts', /** @type {ManifestPost} */ ({
         blog: blog.id,
         slug: post.slug,
         url,
@@ -2348,7 +2325,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
         tracks: manifestTracks,
         maps: mapped.maps.map((map) => map.summary),
         videos: videos.map(manifestVideoOf),
-      });
+      }));
     }
 
     const views = entries.map(({ post, url, readingMinutes, unpublished }) =>
@@ -2569,7 +2546,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
           }),
       });
       const file = fileForUrl(view.url);
-      manifestTags.push({
+      manifest.add('tags', /** @type {ManifestTag} */ ({
         blog: blog.id,
         path: node.path,
         url: view.url,
@@ -2577,7 +2554,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
         name: view.name,
         count: node.count,
         posts: tagPostUrls,
-      });
+      }));
     }
 
     for (const entry of seriesList) {
@@ -2615,7 +2592,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
           }),
       });
       const file = fileForUrl(url);
-      manifestSeries.push({
+      manifest.add('series', /** @type {ManifestSeries} */ ({
         blog: blog.id,
         slug: entry.slug,
         url,
@@ -2623,7 +2600,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
         name: entry.name,
         count: entry.count,
         posts: entry.parts.map((part) => postUrl(blog, part.post.slug)),
-      });
+      }));
     }
 
     // Feeds. They list published posts only, so a draft or a future-dated post
@@ -2810,7 +2787,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
           }
         }
       }
-      manifestProjects.push({
+      manifest.add('projects', /** @type {ManifestProject} */ ({
         slug: project.slug,
         url,
         file,
@@ -2830,7 +2807,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
           ? { ...manifestDocs(/** @type {import('./docs/sources.js').FetchedDocs} */ (docsFetched.get(project.slug)), config.dir, project.landing?.file ?? null), pages: docsManifestPages, reference: referenceManifest }
           : null,
         downloads: entry.pressKit?.downloads ?? [],
-      });
+      }));
     }
     const projectsTitle = t('projects.title');
     const indexHtml = templates.render('project-index.njk', {
@@ -2869,6 +2846,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
       writeOutput(outDir, /** @type {{ file: string }} */ (downloads.find((entry) => entry.format === 'docx')).file, docx);
     }
     manifestCv = { url: cvUrl, file: fileForUrl(cvUrl), source: shown, downloads };
+    manifest.set('cv', manifestCv);
   }
 
   if (!rootBlog) {
@@ -2894,7 +2872,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
         title,
         heading: typesetTitle(title, site.resolvedTypography),
         description: site.description,
-        content: withVideos(onPage(withoutMapPlaceholders(applyLinkRewrites(rendered?.html ?? '', homeSource ? linkCheck.rewrites.get(homeSource) : undefined))), homeVideos),
+        content: withVideos(onPage(withoutMapPlaceholders(links.rewrite(homeSource, rendered?.html ?? ''))), homeVideos),
       },
     });
     sitePages.write({ url: '/', type: 'home', title, html: homeHtml });
@@ -2942,8 +2920,6 @@ async function buildSite(config, site, options, outRoot, version, report) {
 
   // The icons for the root of the site. Anything already there (a page, a
   // redirect, a file of a project) would be overwritten or hidden, so it is an error.
-  /** @type {ManifestRootFile[]} */
-  const manifestFiles = [];
   for (const icon of rootIcons) {
     if (existsSync(join(outDir, icon.file))) {
       const url = `/${icon.file}`;
@@ -2955,7 +2931,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
       );
     }
     writeOutput(outDir, icon.file, icon.bytes);
-    manifestFiles.push({ setting: icon.setting, source: icon.source, url: `/${icon.file}`, file: icon.file });
+    manifest.add('files', /** @type {ManifestRootFile} */ ({ setting: icon.setting, source: icon.source, url: `/${icon.file}`, file: icon.file }));
   }
 
   // The sitemap lists the canonical pages a visitor can reach. The 404 page, the
@@ -2964,7 +2940,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
   const sitemapEntries = sitePages.writeSitemap();
 
   // Links that start with "/" can only be checked now that every page is written.
-  for (const issue of linkCheck.verifyOutput((path) => outputServes(outDir, path))) {
+  for (const issue of links.verifyOutput((path) => outputServes(outDir, path))) {
     report.addError({ site: site.id, ...issue });
   }
 
@@ -2975,51 +2951,20 @@ async function buildSite(config, site, options, outRoot, version, report) {
     pages: sitePages.searchPages(),
   });
 
-  pages.sort((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0));
-  manifestPosts.sort((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0));
-  manifestTags.sort((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0));
-  manifestSeries.sort((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0));
-  const manifestFeeds = [...sitePages.feeds];
-  manifestFeeds.sort((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0));
-
   // What the deployed site says about itself, for the scheduled job that decides whether to rebuild (see docs/scheduling.md). The posts waiting
   // for their date are judged against the same "now" that decided which posts this build published.
-  const buildInfo = createBuildInfo({
-    builtAt: (options.clock ?? (() => new Date()))(),
-    engineVersion: version,
-    docs: docsFetched,
-    landings: landingFiles,
-    posts: everyPost,
-    now,
-  });
-  writeOutput(outDir, BUILD_INFO_FILE_NAME, renderBuildInfo(buildInfo));
-
-  /** @type {Manifest} */
-  const manifest = {
-    manifestVersion: MANIFEST_VERSION,
-    generator: { name: 'coffer', version },
-    site: { id: site.id, baseUrl: site.baseUrl, lang: site.lang, timezone: site.timezone },
-    now: now.toISOString(),
-    drafts,
-    buildInfo,
-    pages,
-    posts: manifestPosts,
-    tags: manifestTags,
-    series: manifestSeries,
-    projects: manifestProjects,
-    cv: manifestCv,
-    redirects: redirects.map(({ from, to, status }) => ({ from, to, status })),
-    feeds: manifestFeeds,
-    sitemap: sitemapEntries.map((entry) => entry.url).sort(),
-    videos: textMedia
-      .resolvedVideos()
-      .map(({ page, resolved }) => ({ page, ...manifestVideoOf(resolved) }))
-      .sort((a, b) => (a.page < b.page ? -1 : a.page > b.page ? 1 : 0)),
-    videoFiles: textMedia.videoFiles(),
-    images: pageImages.manifestImages(),
-    files: manifestFiles,
-  };
-  writeFileSync(join(outDir, MANIFEST_FILE_NAME), `${JSON.stringify(manifest, null, 2)}\n`);
+  manifest.set('buildInfo', buildInfo.write(outDir, { builtAt: (options.clock ?? (() => new Date()))(), engineVersion: version }));
+  manifest.set('pages', pages);
+  manifest.set('redirects', redirects.map(({ from, to, status }) => ({ from, to, status })));
+  manifest.set('feeds', sitePages.feeds);
+  manifest.set('sitemap', sitemapEntries.map((entry) => entry.url));
+  manifest.set(
+    'videos',
+    textMedia.resolvedVideos().map(({ page, resolved }) => ({ page, ...manifestVideoOf(resolved) })),
+  );
+  manifest.set('videoFiles', textMedia.videoFiles());
+  manifest.set('images', pageImages.manifestImages());
+  const written = manifest.write(outDir);
 
   // The PDF is a print of the finished page, so it is made last.
   const pdf = manifestCv?.downloads.find((entry) => entry.format === 'pdf');
@@ -3036,7 +2981,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
   return {
     id: site.id,
     outDir,
-    manifest,
+    manifest: written,
     warnings,
     cards: { ...cards.stats },
     images: { ...images.stats },
