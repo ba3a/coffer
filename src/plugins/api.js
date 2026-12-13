@@ -7,6 +7,8 @@
  * module.
  */
 
+import { SLOT_PROBLEM, isSlotName } from '../core/ids.js';
+
 export {
   canonicalLang,
   checkUrlPath,
@@ -272,6 +274,13 @@ export function definePlugin(definition) {
     },
   )(definition, '');
 
+  for (const id of Object.keys(plugin.surfaces)) {
+    // ":" separates the name of an external plugin from the id.
+    if (id === '' || id.includes(':')) fail(`surfaces.${id}`, 'is not a surface id; it must not be empty or have a ":"');
+  }
+  for (const slot of Object.keys(plugin.slots)) {
+    if (!isSlotName(slot)) fail(`slots.${slot}`, SLOT_PROBLEM);
+  }
   if (plugin.shortForm && plugin.instances !== 'many') fail('shortForm', `needs "instances" to be 'many'`);
   for (const service of Object.keys(plugin.extensions)) {
     if (!plugin.provides.includes(service)) fail(`extensions.${service}`, 'is not a service in "provides"');

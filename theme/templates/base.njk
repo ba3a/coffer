@@ -92,6 +92,7 @@
 {% endfor %}
 {% endblock %}
 {% endblock %}
+{% slot "head" %}
 </head>
 <body>
 <a class="skip-link" href="#main">{{ 'nav.skip' | t }}</a>
@@ -125,6 +126,7 @@
 {% endif %}
 <p class="credit">{{ 'footer.credit' | t }}</p>
 {% endblock %}
+{% slot "footer" %}
 </footer>
 {% block scripts %}
 {% if viewerData %}
@@ -137,5 +139,6 @@
 {% block analytics %}
 {% include "partials/analytics.njk" %}
 {% endblock %}
+{% slot "body-end" %}
 </body>
 </html>

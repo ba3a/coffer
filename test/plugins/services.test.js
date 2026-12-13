@@ -305,7 +305,7 @@ describe('the context', () => {
 
   /** Every guarded member, how to use it and the phases that allow it. */
   const members = /** @type {[string, (ctx: any) => unknown, string[]][]} */ ([
-    ['media.forText', (ctx) => ctx.media.forText(), ['prepare', 'pages']],
+    ['media.forText', (ctx) => ctx.media.forText('body'), ['prepare', 'pages']],
     ['images.publish', (ctx) => ctx.images.publish(), ['prepare', 'pages']],
     ['templates.render', (ctx) => ctx.templates.render(), ['pages']],
     ['t', (ctx) => ctx.t('nav.cv'), ['prepare', 'pages']],
@@ -338,7 +338,7 @@ describe('the context', () => {
         // Only the provider of `x` may provide it; another plugin would be too late to extend itself.
         const provides = member === 'services.provide' ? ['x'] : [];
         const built = host(
-          [plugin('a', { provides, uses: [{ name: 'x', optional: true }], [phase]: use })],
+          [plugin('a', { provides, uses: [{ name: 'x', optional: true }], surfaces: { body: {} }, [phase]: use })],
           sources({ members: injected }),
         );
         const run = runAll(built);
@@ -354,11 +354,12 @@ describe('the context', () => {
     const built = host(
       [
         plugin('a', {
+          surfaces: { body: {} },
           prepare: /** @param {any} ctx */ (ctx) => {
             kept = ctx.media.forText;
-            assert.equal(kept(), 'ran');
+            assert.equal(kept('body'), 'ran');
           },
-          finish: () => kept(),
+          finish: () => kept('body'),
         }),
       ],
       sources({ members: injected }),

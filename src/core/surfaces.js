@@ -1,0 +1,96 @@
+/**
+ * The media surfaces (specs/plugins.md, section 8): each kind of text that shows
+ * media. A plugin declares its own; the registry holds them all.
+ */
+
+import { PluginError } from '../plugins/api.js';
+import { BUILT_INS } from './ids.js';
+
+/**
+ * @typedef {object} TextSurface
+ * @property {true} text A Markdown text.
+ * @property {boolean} images Whether the images of the text are published.
+ * @property {boolean} viewer Whether the images of the text open in the viewer of the page.
+ * @property {boolean} followsPageImage Whether the page always shows a picture before the text, so that every image of the text is lazy.
+ * @property {boolean} plain Whether the loader of the file accepts plain Markdown only, with no raw HTML, image or video in the text. Its own error then says so.
+ * @property {string | null} notConvertible Why no image of the text can be shown as a video, such as a picture of the page template; null when a large animation may become one.
+ */
+
+/** @typedef {TextSurface | Readonly<{ text: false }>} Surface `text: false` is a file that is not a text, such as a cover. */
+
+/**
+ * @param {Partial<Omit<TextSurface, 'text'>>} [differences]
+ * @returns {Readonly<TextSurface>}
+ */
+export const textSurface = (differences = {}) =>
+  Object.freeze({ text: true, images: true, viewer: true, followsPageImage: false, plain: false, notConvertible: null, ...differences });
+
+const noText = Object.freeze({ text: /** @type {const} */ (false) });
+
+/** A description of a press kit is on the project's page, after its picture, and has no viewer, like a README section. */
+const pressKitDescription = textSurface({ viewer: false, followsPageImage: true });
+
+/**
+ * The surfaces of the features that are not plugins yet, by the name of the
+ * plugin that each becomes. A loaded plugin of that name replaces the entry.
+ */
+export const FEATURE_SURFACES = Object.freeze({
+  blogs: Object.freeze({
+    'post-body': textSurface(),
+    /** A single file that the front matter names, not a Markdown text. */
+    'post-cover': noText,
+  }),
+  home: Object.freeze({ 'home-page': textSurface() }),
+  cv: Object.freeze({
+    /** The fields of cv.yaml. Its loader refuses images, videos and raw HTML in them; only the photo of `basics.image` is a picture, and it has no viewer. */
+    'cv-page': textSurface({ viewer: false, plain: true, notConvertible: 'it is the photo of the CV, a picture of the page template' }),
+  }),
+  projects: Object.freeze({
+    'project-page': textSurface(),
+    'landing-file': textSurface(),
+    guide: textSurface(),
+    // The viewer of the project's page lists the images of the page's own text, and the page's first picture is not among those of a section.
+    'readme-section': textSurface({ viewer: false, followsPageImage: true }),
+    'press-kit-short': pressKitDescription,
+    'press-kit-long': pressKitDescription,
+  }),
+});
+
+/**
+ * The id in the registry of a surface that a plugin declares as `declared`: a
+ * built-in plugin keeps it, an external one gets `{name}:{id}`.
+ *
+ * @param {string} plugin Name of the plugin.
+ * @param {string} declared
+ */
+export const surfaceId = (plugin, declared) => (BUILT_INS.includes(plugin) ? declared : `${plugin}:${declared}`);
+
+/**
+ * Every surface of the loaded plugins and of the features, by id.
+ *
+ * @param {readonly import('../plugins/api.js').Plugin[]} plugins
+ * @returns {Readonly<Record<string, Surface>>}
+ * @throws {PluginError} For two plugins with one id.
+ */
+export function createSurfaceRegistry(plugins) {
+  /** @type {Map<string, { owner: string, surface: Surface }>} */
+  const found = new Map();
+  /** @param {string} owner @param {string} id @param {Surface} surface */
+  const add = (owner, id, surface) => {
+    const first = found.get(id);
+    if (first !== undefined) throw new PluginError(`the plugins "${first.owner}" and "${owner}" both declare the surface "${id}"`);
+    found.set(id, { owner, surface });
+  };
+  const loaded = new Set(plugins.map((plugin) => plugin.name));
+  for (const [feature, surfaces] of Object.entries(FEATURE_SURFACES)) {
+    if (loaded.has(feature)) continue;
+    for (const [id, surface] of Object.entries(surfaces)) add(feature, id, surface);
+  }
+  for (const plugin of plugins) {
+    for (const [declared, options] of Object.entries(plugin.surfaces)) {
+      const surface = options.text === false ? noText : textSurface(/** @type {Partial<TextSurface>} */ (options));
+      add(plugin.name, surfaceId(plugin.name, declared), surface);
+    }
+  }
+  return Object.freeze(Object.fromEntries([...found].map(([id, { surface }]) => [id, surface])));
+}
