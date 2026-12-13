@@ -22,6 +22,7 @@ import { readTypographyInput, resolveTypography } from './typography/settings.js
 import { PROVIDER_NAMES } from './video/rules.js';
 import { patternGroupNames, templateProblem } from './video/urls.js';
 import { parseAuthorYaml } from './content/author-yaml.js';
+import { RESERVED_OUTPUT_NAMES } from './core/urls.js';
 
 /**
  * The file name coffer looks for when no `--config` path is given.
@@ -221,23 +222,7 @@ export const DEFAULT_URLS = Object.freeze({
   cv: 'cv',
 });
 
-/**
- * Names at the top of a site's output that the build itself writes: the asset,
- * image and title-card folders, and the files at the root. A site's own pages
- * cannot live at one of them, so `urls.projects` cannot start with one.
- */
-export const RESERVED_OUTPUT_NAMES = Object.freeze([
-  'assets',
-  'img',
-  'cards',
-  'pagefind',
-  '404.html',
-  '_redirects',
-  'robots.txt',
-  'sitemap.xml',
-  'feed.xml',
-  'build-info.json',
-]);
+export { RESERVED_OUTPUT_NAMES };
 
 /** Preview image used by pages without one, unless the site says otherwise. It ships with the default theme. */
 export const DEFAULT_IMAGE = '/assets/social-default.png';

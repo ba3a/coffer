@@ -15,13 +15,16 @@ import { withBasePath } from './base-path.js';
 import { BUILD_INFO_FILE_NAME, createBuildInfo, renderBuildInfo } from './build-info.js';
 import { assertMediaFileSize } from './media-limit.js';
 import { CARDS_CACHE_DIR, createCardMaker } from './cards.js';
-import { RESERVED_OUTPUT_NAMES } from './config.js';
 import { BuildError } from './core/errors.js';
+import { createFeedLinks } from './core/feed-links.js';
 import { createFindings } from './core/findings.js';
+import { NAV_RANK, createNav } from './core/nav.js';
 import { fileForUrl, outputServes, posix, writeOutput } from './core/output.js';
 import { createPageImages } from './core/page-images.js';
 import { createPageHelpers } from './core/page-helpers.js';
+import { createSitePages } from './core/site-pages.js';
 import { ENGINE_ASSETS_DIR, ROOT_ICON_FILES, checkRootIcon, checkSitePicture, copyAssets } from './core/site-files.js';
+import { NOT_FOUND_URL, RESERVED_OUTPUT_NAMES, createUrlClaims } from './core/urls.js';
 import { fillVideoPlaceholders, manifestVideoOf, needsVideoScript, withoutVideoPlaceholders } from './core/videos.js';
 import { CV_SECTIONS, loadCv } from './content/cv.js';
 import { renderCvDocx } from './cv/docx.js';
@@ -43,12 +46,9 @@ import { ReferenceFailure, backBarHtml, generateReference, publishReferenceFolde
 import { fetchDocsSources, manifestDocs } from './docs/sources.js';
 import {
   FEED_FILE_NAME,
-  absoluteUri,
   createFeedEntry,
   excerptOf,
   feedUrlFor,
-  renderFeed,
-  selectEntries,
 } from './feeds.js';
 import {
   buildTagTree,
@@ -74,19 +74,11 @@ import { inspectSvg } from './images/svg.js';
 import { DEPLOY_EXCLUDES, MANIFEST_FILE_NAME } from './output-files.js';
 import { MarkdownError } from './markdown/render.js';
 import { typesetMeta, typesetTitle } from './typography/title.js';
-import {
-  REDIRECTS_FILE_NAME,
-  checkRedirects,
-  collectRedirects,
-  renderRedirectPage,
-  renderRedirectsFile,
-} from './redirects.js';
 import { createTemplates, siteUrl } from './render/templates.js';
 import { REPORT_DIR_NAME, REPORT_FILE_NAME, Report, ReportError, writeReport } from './report.js';
 import { PAGE_URL_NAME, firstPageAliases, pageUrl, paginate } from './pagination.js';
 import { BLOG_FILTER, SEARCH_DIR_NAME, SEARCH_URL_NAME, buildSearchIndex, searchPageUrl } from './search.js';
 import { SHARE_FILE_NAME, SHARE_SCRIPT, hashtagsFor, renderShareText, shareUrlFor } from './share.js';
-import { ROBOTS_FILE_NAME, SITEMAP_FILE_NAME, renderRobots, renderSitemap } from './sitemap.js';
 import { readVersion } from './version.js';
 import { VIDEO_CACHE_DIR, createVideoPreviews } from './video/previews.js';
 import { ANIMATED_POSTER, addressPath, createTextMedia, renderText } from './text-media.js';
@@ -100,7 +92,7 @@ export const DOCS_REFERENCE_CACHE_DIR = 'reference';
 /** Output root used when none is given. */
 export const DEFAULT_OUT_DIR = 'dist';
 
-export { BuildError, DEPLOY_EXCLUDES, ENGINE_ASSETS_DIR, MANIFEST_FILE_NAME, needsVideoScript };
+export { BuildError, DEPLOY_EXCLUDES, ENGINE_ASSETS_DIR, MANIFEST_FILE_NAME, NOT_FOUND_URL, needsVideoScript };
 
 /** Version of the manifest format. */
 export const MANIFEST_VERSION = 1;
@@ -485,10 +477,6 @@ export function postUrl(blog, slug) {
   return `${blogUrl(blog)}${slug}/`;
 }
 
-/** Site-relative URL and file of the page that hosts serve for an unknown address. */
-export const NOT_FOUND_URL = '/404.html';
-const NOT_FOUND_FILE = '404.html';
-
 const SOURCE_LINE_RE = / data-source-line="\d+"/g;
 
 /**
@@ -534,13 +522,7 @@ function postView(post, url, readingMinutes, unpublished, tagLinks = [], series 
   };
 }
 
-/**
- * A feed as templates see it: the address and a text for people and readers.
- *
- * @typedef {object} FeedLink
- * @property {string} url Site-relative address of the feed.
- * @property {string} title
- */
+/** @typedef {import('./core/feed-links.js').FeedLink} FeedLink */
 
 /**
  * A post as rendered from Markdown.
@@ -600,19 +582,21 @@ async function buildSite(config, site, options, outRoot, version, report) {
         : null;
     if (taken) throw new BuildError(`${posix(relative(config.dir, cv.file))}: the CV page /${site.urls.cv}/ is at ${taken}; set "urls.cv" of the site "${site.id}"`);
   }
-  const nav = [
-    { key: 'nav.home', url: '/' },
-    ...(projectsIndexUrl ? [{ key: 'nav.projects', url: projectsIndexUrl }] : []),
-    ...site.blogs.map((blog) => ({ label: blog.title, url: blogUrl(blog) })),
-    ...(cvUrl ? [{ key: 'nav.cv', url: cvUrl }] : []),
-    ...site.blogs.map((blog) => ({
+  const navigation = createNav();
+  navigation.add(NAV_RANK.home, { key: 'nav.home', url: '/' });
+  if (projectsIndexUrl) navigation.add(NAV_RANK.projects, { key: 'nav.projects', url: projectsIndexUrl });
+  for (const blog of site.blogs) navigation.add(NAV_RANK.blog, { label: blog.title, url: blogUrl(blog) });
+  if (cvUrl) navigation.add(NAV_RANK.cv, { key: 'nav.cv', url: cvUrl });
+  for (const blog of site.blogs) {
+    navigation.add(NAV_RANK.search, {
       label:
         site.blogs.length > 1
           ? templates.translator.t('nav.search_blog', { title: blog.title })
           : templates.translator.t('nav.search'),
       url: searchPageUrl(blogUrl(blog)),
-    })),
-  ];
+    });
+  }
+  const nav = navigation.entries();
 
   const t = (/** @type {string} */ key, /** @type {Record<string, unknown>} */ params = {}) =>
     templates.translator.t(key, params);
@@ -627,26 +611,17 @@ async function buildSite(config, site, options, outRoot, version, report) {
     articleLangOf,
   } = createPageHelpers({ site, templates });
   const { reportVideoWarnings, reportTypographyWarnings } = createFindings({ siteId: site.id, warnings, report });
-  /** @type {Map<string, FeedLink>} */
-  const blogFeeds = new Map(
-    site.blogs.map((blog) => [
-      blog.id,
-      { url: feedUrlFor(blogUrl(blog)), title: t('feeds.blog', { title: blog.title }) },
-    ]),
-  );
+  const feedLinks = createFeedLinks();
+  for (const blog of site.blogs) {
+    feedLinks.add(blog.id, { url: feedUrlFor(blogUrl(blog)), title: t('feeds.blog', { title: blog.title }) });
+  }
   /**
-   * The feeds a page advertises in its head: those of its own blog first, then
-   * the ones that belong to the page itself, then those of the other blogs.
-   *
    * @param {BlogConfig | null} blog
    * @param {FeedLink[]} [specific]
-   * @returns {FeedLink[]}
    */
-  const feedLinksFor = (blog, specific = []) => {
-    const own = blog ? (blogFeeds.get(blog.id) ?? null) : null;
-    const others = [...blogFeeds].filter(([id]) => id !== blog?.id).map(([, link]) => link);
-    return [...(own ? [own] : []), ...specific, ...others];
-  };
+  const feedLinksFor = (blog, specific) => feedLinks.linksFor(blog?.id ?? null, specific);
+  const urls = createUrlClaims({ warn: (message) => warnings.push(message) });
+  const sitePages = createSitePages({ site, outDir, templates, urls, version, now });
 
   rmSync(outDir, { recursive: true, force: true });
   mkdirSync(outDir, { recursive: true });
@@ -757,18 +732,12 @@ async function buildSite(config, site, options, outRoot, version, report) {
     },
   });
 
-  /** @type {ManifestPage[]} */
-  const pages = [];
   /** @type {ManifestPost[]} */
   const manifestPosts = [];
   /** @type {ManifestTag[]} */
   const manifestTags = [];
   /** @type {ManifestSeries[]} */
   const manifestSeries = [];
-  /** @type {ManifestFeed[]} */
-  const manifestFeeds = [];
-  /** @type {{ url: string, aliasUrls: string[], source: string }[]} */
-  const aliasing = [];
   /**
    * The posts of the first blog, newest first, for the home page.
    * @type {ReturnType<typeof postView>[]}
@@ -2036,9 +2005,6 @@ async function buildSite(config, site, options, outRoot, version, report) {
    */
   const projectFeedEntries = new Map(projectSlugs.map((slug) => [slug, []]));
 
-  /** @type {((searchable: boolean) => void)[]} */
-  const searchPageWriters = [];
-
   // The pictures of the site settings `icon` and `logo` are checked once the
   // theme assets are in the output and before any feed is written.
   if (site.icon !== null) site.iconUrl = checkSitePicture(site, outDir, 'icon', site.icon, true);
@@ -2249,7 +2215,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
         for (const slug of aboutProjects) projectFeedEntries.get(slug)?.push(feedEntry);
       }
       if (!unpublished && post.aliases.length > 0) {
-        aliasing.push({
+        sitePages.addAliases({
           url,
           aliasUrls: post.aliases.map((alias) => postUrl(blog, alias)),
           source: posix(relative(config.dir, post.file)),
@@ -2330,9 +2296,8 @@ async function buildSite(config, site, options, outRoot, version, report) {
           content: withVideos(mapped.html, videos),
         },
       });
-      writeOutput(outDir, file, html);
+      sitePages.write({ url, type: 'post', title: post.title, html, sitemap: !unpublished, search: !unpublished, lastModified: post.date });
       if (share) writeOutput(outDir, share.file, share.text);
-      pages.push({ url, file, type: 'post', title: post.title });
       /** @type {ManifestTrack[]} */
       const manifestTracks = [];
       for (const track of postTracks.get(post) ?? []) {
@@ -2446,7 +2411,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
     };
 
     const indexUrl = blogBase;
-    const blogFeedLink = /** @type {FeedLink} */ (blogFeeds.get(blog.id));
+    const blogFeedLink = /** @type {FeedLink} */ (feedLinks.own(blog.id));
     // A blog with a page size splits its lists (the index, every tag page and
     // every series page) into pages when they have more posts than fit on one.
     // The first page stays at the address of the list and the non-canonical
@@ -2460,20 +2425,19 @@ async function buildSite(config, site, options, outRoot, version, report) {
      * @param {'blog-index' | 'tag' | 'series'} list.type
      * @param {string} list.source What the redirect of the first page is for, in messages.
      * @param {(listPage: import('./pagination.js').ListPage<T>, metaTitle: string) => string} list.render
+     * @param {boolean} [list.sitemap] Whether the sitemap lists the first page.
      */
-    const writeListPages = ({ url, items, title, type, source, render }) => {
+    const writeListPages = ({ url, items, title, type, source, render, sitemap = true }) => {
       const listPages = paginate(items, blog.index.pageSize, url);
       const firstAliases = firstPageAliases(url, listPages);
-      if (firstAliases.length > 0) aliasing.push({ url, aliasUrls: firstAliases, source });
+      if (firstAliases.length > 0) sitePages.addAliases({ url, aliasUrls: firstAliases, source });
       for (const listPage of listPages) {
         const { pagination } = listPage;
         const metaTitle =
           pagination && pagination.page > 1
             ? `${title} (${templates.translator.t('pagination.page', { page: pagination.page, pages: pagination.pages })})`
             : title;
-        const file = fileForUrl(listPage.url);
-        writeOutput(outDir, file, render(listPage, metaTitle));
-        pages.push({ url: listPage.url, file, type, title });
+        sitePages.write({ url: listPage.url, type, title, html: render(listPage, metaTitle), sitemap: sitemap || listPage.url !== url });
       }
     };
 
@@ -2536,13 +2500,11 @@ async function buildSite(config, site, options, outRoot, version, report) {
       tree: tagTree.roots.map(treeView),
       page: { title: tagsTitle, description: '', content: '' },
     });
-    const tagsIndexFile = fileForUrl(tagsIndexUrl);
-    writeOutput(outDir, tagsIndexFile, tagsIndexHtml);
-    pages.push({ url: tagsIndexUrl, file: tagsIndexFile, type: 'tag-index', title: tagsTitle });
+    sitePages.write({ url: tagsIndexUrl, type: 'tag-index', title: tagsTitle, html: tagsIndexHtml });
 
     // The search page is written once every page that goes into the index is known: an index
     // with nothing in it cannot be searched, so then the page says there is nothing yet.
-    searchPageWriters.push((searchable) => {
+    sitePages.defer((searchable) => {
       const searchUrl = searchPageUrl(blogBase);
       const searchTitle = t('search.title');
       const searchHtml = templates.render('search.njk', {
@@ -2572,9 +2534,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
         scripts: searchable ? [`/${SEARCH_DIR_NAME}/pagefind-modular-ui.js`, '/assets/search.js'] : [],
         page: { title: searchTitle, description: '', content: '' },
       });
-      const searchFile = fileForUrl(searchUrl);
-      writeOutput(outDir, searchFile, searchHtml);
-      pages.push({ url: searchUrl, file: searchFile, type: 'search', title: searchTitle });
+      sitePages.write({ url: searchUrl, type: 'search', title: searchTitle, html: searchHtml, sitemap: false });
     });
 
     for (const node of tagTree.all) {
@@ -2583,6 +2543,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
       const tagFeed = tagFeedLink(node.path);
       const tagViews = tagPostUrls.flatMap((address) => viewByUrl.get(address) ?? []);
       writeListPages({
+        sitemap: node.posts.some((post) => isPublished(post, { now })),
         url: view.url,
         items: tagViews,
         title: view.name,
@@ -2627,6 +2588,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
       });
       const seriesFeed = seriesFeedLink(entry.slug);
       writeListPages({
+        sitemap: entry.parts.some((part) => isPublished(part.post, { now })),
         url,
         items: parts,
         title: entry.name,
@@ -2669,54 +2631,9 @@ async function buildSite(config, site, options, outRoot, version, report) {
     const blogTitle =
       blog.title === site.title ? site.title : `${blog.title} | ${site.title}`;
     const subscribed = [...feedEntries.values()];
-    /**
-     * @param {object} feed
-     * @param {'blog' | 'tag' | 'series'} feed.type
-     * @param {string} feed.page Site-relative URL of the page the feed belongs to.
-     * @param {string} feed.title
-     * @param {string} feed.subtitle
-     * @param {import('./feeds.js').FeedEntry[]} feed.entries
-     * @param {number | null} feed.limit
-     * @param {string | null} [feed.tag]
-     * @param {string | null} [feed.series]
-     */
-    const writeFeed = ({ type, page, title, subtitle, entries: candidates, limit, tag = null, series = null }) => {
-      const chosen = selectEntries(candidates, limit);
-      const url = feedUrlFor(page);
-      const selfUrl = absoluteUri(site.baseUrl, url);
-      writeOutput(
-        outDir,
-        url.slice(1),
-        renderFeed({
-          lang: site.lang,
-          selfUrl,
-          alternateUrl: absoluteUri(site.baseUrl, page),
-          title,
-          subtitle,
-          author: site.author,
-          updated: chosen[0]?.updated ?? now,
-          generator: { name: 'coffer', version },
-          icon: site.iconUrl ?? null,
-          logo: site.logoUrl ?? null,
-          entries: chosen,
-        }),
-      );
-      manifestFeeds.push({
-        type,
-        blog: blog.id,
-        url,
-        selfUrl,
-        file: url.slice(1),
-        page,
-        title,
-        entries: chosen.length,
-        tag,
-        series,
-        project: null,
-      });
-    };
-    writeFeed({
+    sitePages.writeFeed({
       type: 'blog',
+      blog: blog.id,
       page: blogBase,
       title: blogTitle,
       subtitle: site.description,
@@ -2724,8 +2641,9 @@ async function buildSite(config, site, options, outRoot, version, report) {
       limit: site.feeds.limit,
     });
     for (const node of tagTree.all) {
-      writeFeed({
+      sitePages.writeFeed({
         type: 'tag',
+        blog: blog.id,
         page: urlOf(node.path),
         title: `${nameOf(node.path)} | ${blogTitle}`,
         subtitle: tagMeta.meta.get(node.path)?.description ?? '',
@@ -2735,8 +2653,9 @@ async function buildSite(config, site, options, outRoot, version, report) {
       });
     }
     for (const entry of seriesList) {
-      writeFeed({
+      sitePages.writeFeed({
         type: 'series',
+        blog: blog.id,
         page: seriesPageUrl(entry.slug),
         title: `${entry.name} | ${blogTitle}`,
         subtitle: entry.description ?? '',
@@ -2759,7 +2678,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
       const feedUrl = feedUrlFor(url);
       const taken = new Set([...files.map((file) => file.url), ...(pressKit?.downloads ?? []).map((file) => file.url)]);
       // A blog whose prefix is the project's address has the same feed, but it has the project page's file too, and that clash is reported below.
-      if (taken.has(feedUrl) || manifestFeeds.some((feed) => feed.type !== 'blog' && feed.url === feedUrl)) {
+      if (taken.has(feedUrl) || sitePages.feeds.some((feed) => feed.type !== 'blog' && feed.url === feedUrl)) {
         report.addError({
           site: site.id,
           file: posix(relative(config.dir, project.file)),
@@ -2767,37 +2686,14 @@ async function buildSite(config, site, options, outRoot, version, report) {
         });
         continue;
       }
-      const chosen = selectEntries(projectFeedEntries.get(project.slug) ?? [], site.feeds.limit);
-      const selfUrl = absoluteUri(site.baseUrl, feedUrl);
-      const title = `${project.name} | ${siteTitle}`;
-      writeOutput(
-        outDir,
-        feedUrl.slice(1),
-        renderFeed({
-          lang: site.lang,
-          selfUrl,
-          alternateUrl: absoluteUri(site.baseUrl, url),
-          title,
-          subtitle: project.pitch,
-          author: site.author,
-          updated: chosen[0]?.updated ?? now,
-          generator: { name: 'coffer', version },
-          icon: site.iconUrl ?? null,
-          logo: site.logoUrl ?? null,
-          entries: chosen,
-        }),
-      );
-      manifestFeeds.push({
+      sitePages.writeFeed({
         type: 'project',
         blog: null,
-        url: feedUrl,
-        selfUrl,
-        file: feedUrl.slice(1),
         page: url,
-        title,
-        entries: chosen.length,
-        tag: null,
-        series: null,
+        title: `${project.name} | ${siteTitle}`,
+        subtitle: project.pitch,
+        entries: projectFeedEntries.get(project.slug) ?? [],
+        limit: site.feeds.limit,
         project: project.slug,
       });
     }
@@ -2829,9 +2725,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
         ...pageAssetsFor(rendered),
         page: { title: project.name, description: project.pitch, content: withoutMapPlaceholders(rendered.html) },
       });
-      const file = fileForUrl(url);
-      writeOutput(outDir, file, html);
-      pages.push({ url, file, type: 'project', title: project.name });
+      const file = sitePages.write({ url, type: 'project', title: project.name, html });
 
       // The pages of the project's documentation.
       const docs = docsPrepared.get(project.slug);
@@ -2877,8 +2771,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
             ...pageAssetsFor(entry.rendered),
             page: { title: entry.title, heading: typesetTitle(entry.title, site.resolvedTypography), description: entry.description, content: entry.html },
           });
-          writeOutput(outDir, entry.file, docsHtml);
-          pages.push({ url: entry.url, file: entry.file, type: 'docs', title: entry.title });
+          sitePages.write({ url: entry.url, file: entry.file, type: 'docs', title: entry.title, html: docsHtml, search: true });
           docsManifestPages.push({
             url: entry.url,
             file: entry.file,
@@ -2948,8 +2841,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
       projects: projectViews,
       page: { title: projectsTitle, description: site.description, content: '' },
     });
-    writeOutput(outDir, fileForUrl(projectsIndexUrl), indexHtml);
-    pages.push({ url: projectsIndexUrl, file: fileForUrl(projectsIndexUrl), type: 'project-index', title: projectsTitle });
+    sitePages.write({ url: projectsIndexUrl, type: 'project-index', title: projectsTitle, html: indexHtml });
   }
 
   // The CV page and its downloads, from `cv.yaml`.
@@ -2971,8 +2863,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
       jsonLd,
       page: { title, heading: title, description: '', content: '' },
     });
-    writeOutput(outDir, fileForUrl(cvUrl), html);
-    pages.push({ url: cvUrl, file: fileForUrl(cvUrl), type: 'cv', title });
+    sitePages.write({ url: cvUrl, type: 'cv', title, html });
     if (cv.downloads.includes('docx')) {
       const docx = await renderCvDocx(cv, { lang: site.lang, baseUrl: site.baseUrl, t });
       writeOutput(outDir, /** @type {{ file: string }} */ (downloads.find((entry) => entry.format === 'docx')).file, docx);
@@ -3006,30 +2897,14 @@ async function buildSite(config, site, options, outRoot, version, report) {
         content: withVideos(onPage(withoutMapPlaceholders(applyLinkRewrites(rendered?.html ?? '', homeSource ? linkCheck.rewrites.get(homeSource) : undefined))), homeVideos),
       },
     });
-    writeOutput(outDir, fileForUrl('/'), homeHtml);
-    pages.push({ url: '/', file: fileForUrl('/'), type: 'home', title });
+    sitePages.write({ url: '/', type: 'home', title, html: homeHtml });
   }
 
-  const notFoundTitle = templates.translator.t('not_found.title');
-  writeOutput(
-    outDir,
-    NOT_FOUND_FILE,
-    templates.render('404.njk', {
-      site,
-      nav,
-      feedLinks: feedLinksFor(null),
-      meta: metaFor({ title: notFoundTitle, description: site.description, url: NOT_FOUND_URL }),
-      page: { title: notFoundTitle, description: '', content: '' },
-    }),
-  );
-  pages.push({ url: NOT_FOUND_URL, file: NOT_FOUND_FILE, type: 'not-found', title: notFoundTitle });
+  sitePages.writeNotFound({ nav, feedLinks: feedLinksFor(null), metaFor });
 
-  // What the full-text index covers: the published posts and the guides.
-  const searchPages = [
-    ...manifestPosts.filter((entry) => entry.published).map((entry) => ({ url: entry.url, file: entry.file })),
-    ...pages.filter((entry) => entry.type === 'docs').map((entry) => ({ url: entry.url, file: entry.file })),
-  ];
-  for (const write of searchPageWriters) write(searchPages.length > 0);
+  // The full-text index covers the published posts and the guides; the search pages say so when it is empty.
+  sitePages.writeDeferred();
+  const { pages } = sitePages;
 
   // Two pages written to the same file overwrite each other without a trace.
   // A project page is the one the author can move, so the error names its
@@ -3063,27 +2938,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
     }
   }
 
-  const redirects = collectRedirects(aliasing);
-  const problems = checkRedirects(
-    redirects,
-    new Set(pages.map((entry) => entry.url)),
-    new Set(manifestPosts.map((entry) => entry.url)),
-  );
-  if (problems.length > 0) throw new BuildError(problems.join('\n'));
-  const baseUrl = site.baseUrl.replace(/\/+$/, '');
-  for (const redirect of redirects) {
-    writeOutput(
-      outDir,
-      fileForUrl(redirect.from),
-      renderRedirectPage({
-        lang: site.lang,
-        target: withBasePath(redirect.to, templates.basePath),
-        canonical: `${baseUrl}${redirect.to}`,
-      }),
-    );
-  }
-  const redirectRules = renderRedirectsFile(redirects, templates.basePath);
-  if (redirectRules !== '') writeOutput(outDir, REDIRECTS_FILE_NAME, redirectRules);
+  const redirects = sitePages.writeRedirects();
 
   // The icons for the root of the site. Anything already there (a page, a
   // redirect, a file of a project) would be overwritten or hidden, so it is an error.
@@ -3104,23 +2959,9 @@ async function buildSite(config, site, options, outRoot, version, report) {
   }
 
   // The sitemap lists the canonical pages a visitor can reach. The 404 page, the
-  // redirect stubs and, in a preview build, posts that are not published yet
+  // redirect stubs, the search pages and, in a preview build, posts that are not published yet
   // (and tag or series pages with nothing else on them) stay out.
-  const publishedUrls = new Set(manifestPosts.filter((entry) => entry.published).map((entry) => entry.url));
-  const hasPublished = (/** @type {string[]} */ urls) => urls.some((url) => publishedUrls.has(url));
-  const hiddenUrls = new Set([
-    NOT_FOUND_URL,
-    ...pages.filter((entry) => entry.type === 'search').map((entry) => entry.url),
-    ...manifestPosts.filter((entry) => !entry.published).map((entry) => entry.url),
-    ...manifestTags.filter((entry) => !hasPublished(entry.posts)).map((entry) => entry.url),
-    ...manifestSeries.filter((entry) => !hasPublished(entry.posts)).map((entry) => entry.url),
-  ]);
-  const postDates = new Map(manifestPosts.map((entry) => [entry.url, new Date(entry.date)]));
-  const sitemapEntries = pages
-    .filter((entry) => !hiddenUrls.has(entry.url))
-    .map((entry) => ({ url: entry.url, lastModified: postDates.get(entry.url) ?? null }));
-  writeOutput(outDir, SITEMAP_FILE_NAME, renderSitemap(site.baseUrl, sitemapEntries));
-  writeOutput(outDir, ROBOTS_FILE_NAME, renderRobots(site.baseUrl));
+  const sitemapEntries = sitePages.writeSitemap();
 
   // Links that start with "/" can only be checked now that every page is written.
   for (const issue of linkCheck.verifyOutput((path) => outputServes(outDir, path))) {
@@ -3131,13 +2972,14 @@ async function buildSite(config, site, options, outRoot, version, report) {
   const search = await buildSearchIndex({
     outDir,
     lang: site.lang,
-    pages: searchPages,
+    pages: sitePages.searchPages(),
   });
 
   pages.sort((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0));
   manifestPosts.sort((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0));
   manifestTags.sort((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0));
   manifestSeries.sort((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0));
+  const manifestFeeds = [...sitePages.feeds];
   manifestFeeds.sort((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0));
 
   // What the deployed site says about itself, for the scheduled job that decides whether to rebuild (see docs/scheduling.md). The posts waiting
