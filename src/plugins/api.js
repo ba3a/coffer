@@ -81,6 +81,8 @@ export class PluginConfigError extends PluginError {
  * @property {'key' | 'always' | ((...args: any[]) => unknown)} [trigger] A function is for built-ins only.
  * @property {readonly string[]} [provides] Services it provides.
  * @property {readonly ServiceUse[]} [uses] Services it needs.
+ * @property {Readonly<Record<string, (ctx: any) => object>>} [extensions] For a provided service, what makes its
+ *   extension points for one instance, before `discover`; `ctx.services.extend` gives them (section 7.3).
  * @property {'*' | readonly string[]} [extendedBy] Plugins whose `discover` runs first.
  * @property {Readonly<Record<string, SurfaceOptions>>} [surfaces]
  * @property {string} [templates] Folder, relative to the module.
@@ -98,7 +100,7 @@ export class PluginConfigError extends PluginError {
  * @property {{ kinds?: Readonly<Record<string, EditorKind>> }} [editor]
  */
 
-/** @typedef {Readonly<PluginDefinition & Required<Pick<PluginDefinition, 'shortForm' | 'keys' | 'urlKeys' | 'trigger' | 'provides' | 'uses' | 'extendedBy' | 'surfaces' | 'slots' | 'commands' | 'dev' | 'editor'>>>} Plugin */
+/** @typedef {Readonly<PluginDefinition & Required<Pick<PluginDefinition, 'shortForm' | 'keys' | 'urlKeys' | 'trigger' | 'provides' | 'uses' | 'extensions' | 'extendedBy' | 'surfaces' | 'slots' | 'commands' | 'dev' | 'editor'>>>} Plugin */
 
 /**
  * Checks the shape of a plugin.
@@ -216,6 +218,7 @@ export function definePlugin(definition) {
       provides: names,
       uses: (value, field) =>
         Array.isArray(value) ? Object.freeze(Array.from(value, (item, i) => use(item, `${field}[${i}]`))) : fail(field, 'must be a list'),
+      extensions: record(fn),
       extendedBy: (value, field) =>
         value === '*' ? value : isNames(value) ? Object.freeze([...value]) : fail(field, "must be '*' or a list of names"),
       surfaces: record(surface),
@@ -242,6 +245,7 @@ export function definePlugin(definition) {
         trigger: 'key',
         provides: [],
         uses: [],
+        extensions: {},
         extendedBy: [],
         surfaces: {},
         slots: {},
@@ -253,6 +257,9 @@ export function definePlugin(definition) {
   )(definition, '');
 
   if (plugin.shortForm && plugin.instances !== 'many') fail('shortForm', `needs "instances" to be 'many'`);
+  for (const service of Object.keys(plugin.extensions)) {
+    if (!plugin.provides.includes(service)) fail(`extensions.${service}`, 'is not a service in "provides"');
+  }
   return plugin;
 }
 
