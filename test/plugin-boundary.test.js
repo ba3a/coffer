@@ -1,0 +1,168 @@
+/**
+ * The boundary of the plugins (specs/plugins.md, section 3): a built-in plugin
+ * imports only src/plugins/api.js, its own folder, `node:` modules and npm
+ * packages. So whatever a built-in plugin needs, an external plugin can have.
+ */
+
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { isBuiltin } from 'node:module';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative, resolve, sep } from 'node:path';
+import { after, describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+
+const PLUGINS_DIR = fileURLToPath(new URL('../src/plugins/', import.meta.url));
+
+/**
+ * @param {string} specifier
+ * @param {string} file The importing file.
+ * @param {string} folder The folder of its plugin.
+ * @param {string} api
+ * @returns {boolean}
+ */
+function allowed(specifier, file, folder, api) {
+  if (specifier.startsWith('node:')) return true;
+  if (/^\.\.?(\/|$)/.test(specifier)) {
+    const target = resolve(dirname(file), specifier);
+    return target === api || target.startsWith(folder + sep);
+  }
+  // `coffer` names this package: only its plugin entry is api.js.
+  if (specifier === 'coffer' || specifier.startsWith('coffer/')) return specifier === 'coffer/plugin';
+  // Not a package: a builtin without `node:`, a subpath import, a path or a URL.
+  return !isBuiltin(specifier) && !/^(#|\/|[a-z]+:)/i.test(specifier);
+}
+
+/**
+ * What a module imports, from its syntax tree: `import`, `export ... from`,
+ * `import()` and `require()`. Comments, so JSDoc types, are not read.
+ *
+ * @param {string} file
+ * @param {string} source
+ * @returns {{ specifier: string, literal: boolean }[]} A specifier that is not
+ *   a string literal is given as its source text.
+ */
+function importsOf(file, source) {
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+  /** @type {{ specifier: string, literal: boolean }[]} */
+  const found = [];
+  /** @param {ts.Node | undefined} node */
+  const add = (node) => {
+    if (!node) return;
+    const literal = ts.isStringLiteralLike(node);
+    found.push({ specifier: literal ? node.text : node.getText(tree), literal });
+  };
+  /** @param {ts.Node} node */
+  const visit = (node) => {
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) add(node.moduleSpecifier);
+    else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) add(node.moduleReference.expression);
+    else if (ts.isCallExpression(node)) {
+      const callee = node.expression;
+      if (callee.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(callee) && callee.text === 'require')) add(node.arguments[0]);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(tree);
+  return found;
+}
+
+/**
+ * The imports that cross the boundary, in every plugin folder of `pluginsDir`.
+ *
+ * @param {string} pluginsDir
+ * @returns {Promise<string[]>} `{file}: {specifier}`, sorted. A specifier that
+ *   is not a string literal cannot be checked, so it is always one of them.
+ */
+async function forbiddenImports(pluginsDir) {
+  const root = resolve(pluginsDir);
+  const api = join(root, 'api.js');
+  const found = [];
+  for (const plugin of await readdir(root, { withFileTypes: true })) {
+    if (!plugin.isDirectory()) continue;
+    const folder = join(root, plugin.name);
+    for (const entry of await readdir(folder, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile() || !/\.[cm]?[jt]s$/.test(entry.name)) continue;
+      const file = join(entry.parentPath, entry.name);
+      for (const { specifier, literal } of importsOf(file, await readFile(file, 'utf8'))) {
+        if (!literal || !allowed(specifier, file, folder, api)) found.push(`${relative(root, file).split(sep).join('/')}: ${specifier}`);
+      }
+    }
+  }
+  return found.sort();
+}
+
+describe('the plugin boundary', () => {
+  /** @type {string[]} */
+  const temporary = [];
+  after(() => Promise.all(temporary.map((dir) => rm(dir, { recursive: true, force: true }))));
+
+  /** @param {Record<string, string>} files */
+  const sample = async (files) => {
+    const root = await mkdtemp(join(tmpdir(), 'coffer-boundary-'));
+    temporary.push(root);
+    for (const [name, source] of Object.entries(files)) {
+      await mkdir(dirname(join(root, name)), { recursive: true });
+      await writeFile(join(root, name), source);
+    }
+    return root;
+  };
+
+  it('holds for every built-in plugin', async () => {
+    assert.ok(existsSync(join(PLUGINS_DIR, 'api.js')));
+    assert.deepEqual(await forbiddenImports(PLUGINS_DIR), []);
+  });
+
+  it('allows the API, the own folder, node: modules and npm packages', async () => {
+    const root = await sample({
+      'books/index.js': [
+        "import { definePlugin } from '../api.js';",
+        "import { pages } from './pages.js';",
+        "import { readFile } from 'node:fs/promises';",
+        "import { parse } from 'yaml';",
+        "import { unified } from '@scope/package/sub';",
+        "import 'coffer/plugin';",
+        "/** @typedef {import('../../build.js').Site} Site */",
+        "// import '../../config.js';",
+      ].join('\n'),
+      'books/editor/kind.js': "import { definePlugin } from '../../api.js';\nimport { books } from '../index.js';\n",
+      // A file beside the folders belongs to the host, not to a plugin.
+      'host.js': "import { build } from '../build.js';\n",
+    });
+    assert.deepEqual(await forbiddenImports(root), []);
+  });
+
+  it('fails on each forbidden import', async () => {
+    const root = await sample({
+      'books/index.js': [
+        "import { build } from '../../build.js';",
+        "import '../host.js';",
+        "export { other } from '../shelf/index.js';",
+        "export * from '../books-extra/index.js';",
+        "const later = await import('../../config.js');",
+        "import { run } from 'coffer';",
+        "import { readFile } from 'fs';",
+        "import '#core';",
+        "export * as other from '../shelf/other.js';",
+        'const named = await import(name);',
+        "const joined = require('../' + name);",
+      ].join('\n'),
+      'books/editor/kind.js': "import { escape } from '../../../editor/guard.js';\n",
+    });
+    assert.deepEqual(await forbiddenImports(root), [
+      'books/editor/kind.js: ../../../editor/guard.js',
+      'books/index.js: #core',
+      "books/index.js: '../' + name",
+      'books/index.js: ../../build.js',
+      'books/index.js: ../../config.js',
+      'books/index.js: ../books-extra/index.js',
+      'books/index.js: ../host.js',
+      'books/index.js: ../shelf/index.js',
+      'books/index.js: ../shelf/other.js',
+      'books/index.js: coffer',
+      'books/index.js: fs',
+      'books/index.js: name',
+    ]);
+  });
+});

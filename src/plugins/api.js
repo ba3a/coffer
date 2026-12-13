@@ -1,0 +1,270 @@
+/**
+ * The plugin API (specs/plugins.md, section 5): everything a plugin may use of
+ * coffer. Built-in plugins import nothing else of it.
+ *
+ * Plugins call `definePlugin` while modules are still loading, so this module
+ * must be safe in an import cycle: no top-level code here may need another
+ * module.
+ */
+
+/** The values of `apiVersion` that this coffer loads. */
+export const PLUGIN_API_VERSIONS = Object.freeze([1]);
+
+/** A plugin that is wrong, or that uses the API in a wrong way. */
+export class PluginError extends Error {
+  /**
+   * @param {string} message
+   */
+  constructor(message) {
+    super(message);
+    this.name = 'PluginError';
+  }
+}
+
+/** Thrown by `config` and `configAll` for a value of the configuration that is not valid. */
+export class PluginConfigError extends PluginError {
+  /**
+   * @param {string} path Key path below the entry of the instance, such as `dir`; empty for the entry itself. The core adds the path of the entry.
+   * @param {string} message
+   */
+  constructor(path, message) {
+    super(message);
+    this.name = 'PluginConfigError';
+    this.path = path;
+  }
+}
+
+/**
+ * @typedef {object} SurfaceOptions How a text of a surface shows media (section 8).
+ * @property {false} [text] `false` for a file that is not a text, such as a cover; it then has no other option.
+ * @property {boolean} [viewer] Whether the images of the text open in the viewer of the page.
+ * @property {boolean} [followsPageImage] Whether the page always shows a picture before the text.
+ * @property {boolean} [plain] Whether the loader of the file accepts plain Markdown only.
+ * @property {string | null} [notConvertible] Why no image of the text can be shown as a video.
+ */
+
+/**
+ * @typedef {object} ServiceUse
+ * @property {string} name
+ * @property {boolean} [optional] Whether the plugin also works when no plugin provides the service.
+ */
+
+/** @typedef {(ctx: any) => unknown} PluginHook A step of the build for one instance; may be async. */
+
+/**
+ * @typedef {object} PluginCommand
+ * @property {string} usage
+ * @property {(args: string[]) => any} parse
+ * @property {(options: any, io: any, ctx: any) => any} run
+ */
+
+/**
+ * @typedef {object} EditorKind One kind of editable document (section 11).
+ * @property {string} label UI string key.
+ * @property {(ectx: any) => unknown} list
+ * @property {(ectx: any, id: string) => unknown} locate
+ * @property {(ectx: any, id: string) => unknown} fields
+ * @property {(ectx: any, input: { title: string, values: Record<string, unknown> }) => unknown} [create]
+ * @property {(ectx: any, id: string) => unknown} [convert]
+ * @property {(ectx: any, id: string) => unknown} [publishChecks]
+ * @property {{ field: string }} [cover]
+ */
+
+/**
+ * @typedef {object} PluginDefinition
+ * @property {string} name `[a-z][a-z0-9-]*`, unique among loaded plugins.
+ * @property {number} apiVersion The version of this API the plugin is written for.
+ * @property {'one' | 'many'} instances
+ * @property {boolean} [shortForm] For `many`: the key may also be one mapping.
+ * @property {readonly string[]} [keys] Site keys the plugin owns.
+ * @property {readonly string[]} [urlKeys] Subkeys of `urls` it owns; built-ins only.
+ * @property {'key' | 'always' | ((...args: any[]) => unknown)} [trigger] A function is for built-ins only.
+ * @property {readonly string[]} [provides] Services it provides.
+ * @property {readonly ServiceUse[]} [uses] Services it needs.
+ * @property {'*' | readonly string[]} [extendedBy] Plugins whose `discover` runs first.
+ * @property {Readonly<Record<string, SurfaceOptions>>} [surfaces]
+ * @property {string} [templates] Folder, relative to the module.
+ * @property {string} [i18n] Folder of `{lang}.yaml`.
+ * @property {string} [assets] Folder copied to `/assets/{name}/` in the output.
+ * @property {Readonly<Record<string, (data: any, ctx: any) => unknown>>} [slots]
+ * @property {(raw: any, ctx: any) => unknown} [config]
+ * @property {(entries: any, ctx: any) => unknown} [configAll]
+ * @property {PluginHook} [discover]
+ * @property {PluginHook} [prepare]
+ * @property {PluginHook} [pages]
+ * @property {PluginHook} [finish]
+ * @property {Readonly<Record<string, PluginCommand>>} [commands]
+ * @property {{ routes?: (router: any, ctx: any) => unknown }} [dev]
+ * @property {{ kinds?: Readonly<Record<string, EditorKind>> }} [editor]
+ */
+
+/** @typedef {Readonly<PluginDefinition & Required<Pick<PluginDefinition, 'shortForm' | 'keys' | 'urlKeys' | 'trigger' | 'provides' | 'uses' | 'extendedBy' | 'surfaces' | 'slots' | 'commands' | 'dev' | 'editor'>>>} Plugin */
+
+/**
+ * Checks the shape of a plugin.
+ *
+ * @param {PluginDefinition} definition
+ * @returns {Plugin} A frozen copy, with the default of every optional field that is not a hook or a folder.
+ * @throws {PluginError}
+ */
+export function definePlugin(definition) {
+  if (!isObject(definition)) throw new PluginError('definePlugin: the definition must be an object');
+  const { name, apiVersion } = /** @type {Record<string, unknown>} */ (definition);
+  if (typeof name !== 'string' || !/^[a-z][a-z0-9-]*$/.test(name)) {
+    throw new PluginError('definePlugin: "name" must match [a-z][a-z0-9-]*');
+  }
+
+  /** @type {(field: string, problem: string) => never} */
+  const fail = (field, problem) => {
+    throw new PluginError(`plugin "${name}": "${field}" ${problem}`);
+  };
+
+  // The version comes first: a plugin of another version may have other fields.
+  if (!Number.isInteger(apiVersion)) fail('apiVersion', 'must be a whole number');
+  if (!PLUGIN_API_VERSIONS.includes(/** @type {number} */ (apiVersion))) {
+    throw new PluginError(
+      `plugin "${name}" is written for plugin API ${apiVersion}; this coffer supports ${PLUGIN_API_VERSIONS.join(', ')}`,
+    );
+  }
+
+  /**
+   * A check takes a value and its field name, and returns what the plugin keeps.
+   *
+   * @typedef {(value: any, field: string) => any} Check
+   */
+
+  /** @type {Check} */
+  const fn = (value, field) => (typeof value === 'function' ? value : fail(field, 'must be a function'));
+  /** @type {Check} */
+  const string = (value, field) => (typeof value === 'string' && value !== '' ? value : fail(field, 'must be a non-empty string'));
+  /** @type {Check} */
+  const boolean = (value, field) => (typeof value === 'boolean' ? value : fail(field, 'must be a boolean'));
+  /** @type {(value: unknown) => boolean} */
+  const isNames = (value) => Array.isArray(value) && Array.from(value).every((item) => typeof item === 'string' && item !== '');
+  /** @type {Check} */
+  const names = (value, field) => (isNames(value) ? Object.freeze([...value]) : fail(field, 'must be a list of names'));
+
+  /**
+   * An object whose keys are names of the plugin's own choice.
+   *
+   * @type {(check: Check) => Check}
+   */
+  const record = (check) => (value, field) => {
+    if (!isObject(value)) fail(field, 'must be an object');
+    return Object.freeze(Object.fromEntries(Object.entries(value).map(([key, item]) => [key, check(item, `${field}.${key}`)])));
+  };
+
+  /**
+   * An object with a fixed set of fields. A field that is absent is checked
+   * only when it is required, or has a default.
+   *
+   * @param {Record<string, Check>} checks
+   * @param {{ required?: string[], defaults?: Record<string, unknown> }} [options]
+   * @returns {Check}
+   */
+  const shape = (checks, { required = [], defaults = {} } = {}) => (value, field) => {
+    if (!isObject(value)) fail(field, 'must be an object');
+    const prefix = field === '' ? '' : `${field}.`;
+    for (const key of Object.keys(value)) {
+      if (!Object.hasOwn(checks, key)) fail(prefix + key, 'is not a field of a plugin');
+    }
+    /** @type {Record<string, unknown>} */
+    const result = {};
+    for (const [key, check] of Object.entries(checks)) {
+      const given = value[key] === undefined ? defaults[key] : value[key];
+      if (given !== undefined || required.includes(key)) result[key] = check(given, prefix + key);
+    }
+    return Object.freeze(result);
+  };
+
+  const textOptions = shape({
+    viewer: boolean,
+    followsPageImage: boolean,
+    plain: boolean,
+    notConvertible: (value, field) => (value === null ? value : typeof value === 'string' && value !== '' ? value : fail(field, 'must be a non-empty string or null')),
+  });
+  const noTextOptions = shape({ text: (value, field) => (value === false ? value : fail(field, 'must be false')) });
+  /** @type {Check} */
+  const surface = (value, field) => (isObject(value) && 'text' in value ? noTextOptions : textOptions)(value, field);
+
+  const command = shape({ usage: string, parse: fn, run: fn }, { required: ['usage', 'parse', 'run'] });
+  const kind = shape(
+    {
+      label: string,
+      list: fn,
+      locate: fn,
+      fields: fn,
+      create: fn,
+      convert: fn,
+      publishChecks: fn,
+      cover: shape({ field: string }, { required: ['field'] }),
+    },
+    { required: ['label', 'list', 'locate', 'fields'] },
+  );
+  const use = shape({ name: string, optional: boolean }, { required: ['name'], defaults: { optional: false } });
+
+  const plugin = shape(
+    {
+      name: string,
+      apiVersion: (value) => value,
+      instances: (value, field) => (value === 'one' || value === 'many' ? value : fail(field, "must be 'one' or 'many'")),
+      shortForm: boolean,
+      keys: names,
+      urlKeys: names,
+      trigger: (value, field) =>
+        value === 'key' || value === 'always' || typeof value === 'function' ? value : fail(field, "must be 'key', 'always' or a function"),
+      provides: names,
+      uses: (value, field) =>
+        Array.isArray(value) ? Object.freeze(Array.from(value, (item, i) => use(item, `${field}[${i}]`))) : fail(field, 'must be a list'),
+      extendedBy: (value, field) =>
+        value === '*' ? value : isNames(value) ? Object.freeze([...value]) : fail(field, "must be '*' or a list of names"),
+      surfaces: record(surface),
+      templates: string,
+      i18n: string,
+      assets: string,
+      slots: record(fn),
+      config: fn,
+      configAll: fn,
+      discover: fn,
+      prepare: fn,
+      pages: fn,
+      finish: fn,
+      commands: record(command),
+      dev: shape({ routes: fn }),
+      editor: shape({ kinds: record(kind) }),
+    },
+    {
+      required: ['instances'],
+      defaults: {
+        shortForm: false,
+        keys: [],
+        urlKeys: [],
+        trigger: 'key',
+        provides: [],
+        uses: [],
+        extendedBy: [],
+        surfaces: {},
+        slots: {},
+        commands: {},
+        dev: {},
+        editor: {},
+      },
+    },
+  )(definition, '');
+
+  if (plugin.shortForm && plugin.instances !== 'many') fail('shortForm', `needs "instances" to be 'many'`);
+  return plugin;
+}
+
+/**
+ * Whether a copy of the value's own entries loses nothing: a plain object whose
+ * keys are all enumerable strings. A Map or a class instance is not one.
+ *
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
+function isObject(value) {
+  if (typeof value !== 'object' || value === null) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return (prototype === Object.prototype || prototype === null) && Object.keys(value).length === Reflect.ownKeys(value).length;
+}
