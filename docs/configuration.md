@@ -50,7 +50,7 @@ A file can list several sites. Each site is built on its own, with its own langu
 | `sites` | yes      | A non-empty list of sites, built in file order. |
 | `media` | no       | Where the original photos and videos are kept when they stay out of git, and which files they are (see [`media`](#media) below and [Media originals](media.md)). Without it nothing changes. |
 
-Unknown keys are errors everywhere in the file, so a misspelled key never passes silently.
+Unknown keys are errors everywhere in the file, so a misspelled key never passes silently. For a key of a site, the message names the features that can own keys: `sites[0]: unknown key "titel" (no loaded plugin owns it; loaded plugins: blogs, projects, cv, home)`.
 
 ## Site keys
 
@@ -85,6 +85,29 @@ Unknown keys are errors everywhere in the file, so a misspelled key never passes
 | `projects`       | no       | none         | Where the site's projects live. Without it the site has no projects.                                                                                         |
 | `maxMediaFileBytes` | no    | 25 MiB (26214400) | The largest media file in bytes that a build publishes: an image variant, viewer or still file, a press kit download or SVG logo, a local video, a trailer or a brand file. A larger file fails the build; the message names the file, its size and the limit. A positive integer, or `null` for no limit. Without it the limit is the one of the deployment strategy in `deploy` (25 MiB for `cloudflare-pages`), or 25 MiB without a `deploy` block. See [Size limit of media files](#size-limit-of-media-files). |
 | `deploy`         | no       | none         | How the site is deployed (see [`deploy`](#deploy) below). Without it nothing deploys.                                                                       |
+| `disable`        | no       | `[]`         | Features to turn off, see [`disable`](#disable). |
+
+## `disable`
+
+A list of features that the site does not build: `blogs`, `home`, `projects` and `cv`. Their settings and files can stay, so you can switch a feature off and on again.
+
+```yaml
+disable: [home, cv]
+```
+
+| Name | What is turned off | Its keys |
+| ---- | ------------------ | -------- |
+| `blogs` | Every blog, with its tag, series and search pages and its feeds. | `blogs`, `urls.tags`, `urls.series` |
+| `home` | The home page, from `home.md`. | none |
+| `projects` | The projects and their documentation. | `projects`, `urls.projects`, `urls.docs` |
+| `cv` | The CV page and its downloads, from `cv.yaml`. | `urls.cv` |
+
+- A disabled feature publishes no page and has no navigation entry. `coffer new`, `coffer docs fetch`, the editor and `coffer rebuild-needed` skip disabled blogs and projects.
+- The build warns once for each key of a disabled feature that the site still has: `sites[0].blogs: not used, because the plugin "blogs" is disabled`. The keys are still checked.
+- A link to a page of a disabled feature is a broken link, and `projects:` in a post names an unknown project when `projects` is disabled. Both fail the build.
+- A name that is none of the four, a name written twice and a value that is not a list fail the configuration.
+- With every feature disabled, the build writes the 404 page, `robots.txt`, `sitemap.xml`, the theme assets, the manifest and `build-info.json`.
+- When nothing is published at `/` (`home` is disabled and no blog has an empty `prefix`), the build warns: `sites[0]: nothing is published at /`. The default theme then links to no page at `/`: the navigation has no home entry, the site title is plain text and the 404 page has no link to the home page. The CV names its own page as the address of the person. [`coffer deploy verify`](deploy.md#coffer-deploy-verify) does not request the home page. A `base.njk` or `404.njk` of your theme that still links to `/` makes `coffer check` and `coffer deploy` fail; put the link inside `{% if rootPublished %}`.
 
 ## Size limit of media files
 

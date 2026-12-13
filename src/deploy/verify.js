@@ -15,18 +15,20 @@ const printable = (text) => stripVTControlCharacters(text).replace(/\p{Cc}/gu, '
 
 /**
  * Fetches the home page and `build-info.json` of a deployed site.
+ * A site with nothing at "/" has no home page to fetch.
  *
  * @param {string} baseUrl The `baseUrl` of the site, without a trailing slash.
  * @param {import('../build-info.js').HttpOptions} [http] Limits and `fetch` (tests).
+ * @param {{ rootPublished?: boolean }} [site] Whether the site has a page at "/" (default true).
  * @returns {Promise<Verification>}
  */
-export async function verifyDeployment(baseUrl, http) {
+export async function verifyDeployment(baseUrl, http, { rootPublished = true } = {}) {
   const home = `${baseUrl}/`;
   const address = `${home}${BUILD_INFO_FILE_NAME}`;
-  const [page, info] = await Promise.all([fetchPage(home, http), fetchBuildInfo(address, http)]);
+  const [page, info] = await Promise.all([rootPublished ? fetchPage(home, http) : null, fetchBuildInfo(address, http)]);
   /** @type {Verification} */
   const result = { failures: [], warnings: [] };
-  if (!page.ok) result.failures.push(`${home}: ${printable(page.reason)}`);
+  if (page !== null && !page.ok) result.failures.push(`${home}: ${printable(page.reason)}`);
   if (!info.ok) {
     result.failures.push(`${address}: ${printable(info.reason)}`);
     return result;

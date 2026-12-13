@@ -97,11 +97,15 @@
 <a class="skip-link" href="#main">{{ 'nav.skip' | t }}</a>
 <header class="site-header">
 {% block header %}
+{% if rootPublished %}
 <a class="site-title" href="{{ '/' | url }}">{{ site.title }}</a>
+{% else %}
+<span class="site-title">{{ site.title }}</span>
+{% endif %}
 {% block nav %}
 <nav aria-label="{{ 'nav.label' | t }}">
 <ul>
-{% for item in nav or [{ key: 'nav.home', url: '/' }] %}
+{% for item in nav or ([{ key: 'nav.home', url: '/' }] if rootPublished else []) %}
 <li><a href="{{ item.url | url }}">{{ item.label or (item.key | t) }}</a></li>
 {% endfor %}
 </ul>

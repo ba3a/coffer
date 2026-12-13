@@ -59,6 +59,11 @@ test('the default theme renders a page with the base layout', () => {
   assert.match(html, /<nav aria-label="Main navigation">[\s\S]*<a href="\/">Home<\/a>/);
 });
 
+test('a site with nothing at "/" has no link to it, with or without a navigation', () => {
+  const templates = createTemplates({ lang: 'en', rootPublished: false });
+  for (const name of ['page.njk', '404.njk']) assert.doesNotMatch(templates.render(name, { site, page }), /href="\/"/, name);
+});
+
 test('the footer shows the content license and a credit line', () => {
   const html = createTemplates({ lang: 'en' }).render('page.njk', { site, page });
   assert.match(html, /<footer[^>]*>[\s\S]*Content: CC BY 4\.0[\s\S]*Built with coffer[\s\S]*<\/footer>/);

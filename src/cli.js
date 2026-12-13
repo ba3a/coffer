@@ -233,6 +233,20 @@ export function parseCheckArgs(args) {
 }
 
 /**
+ * What a command adds to "not found" when `disable` turned the feature off.
+ *
+ * @param {import('./config.js').SiteConfig[]} sites The sites the command looked in.
+ * @param {string} name A name that `disable` accepts.
+ * @returns {string}
+ */
+function disabledNote(sites, name) {
+  return sites
+    .filter((site) => site.disable?.includes(name))
+    .map((site) => `; "disable" turns off "${name}" on the site "${site.id}"`)
+    .join('');
+}
+
+/**
  * Reads the options of `coffer docs fetch`.
  *
  * @param {string[]} args
@@ -471,8 +485,9 @@ const commands = {
       );
       if (matches.length !== 1) {
         const known = config.sites.flatMap((site) => site.blogs.map((blog) => `${site.id}/${blog.id}`));
+        const off = matches.length === 0 ? disabledNote(config.sites.filter((site) => site.id === (siteId ?? site.id)), 'blogs') : '';
         io.err(
-          `coffer: ${matches.length === 0 ? `no blog "${parsed.blog}"` : `"${parsed.blog}" names several blogs; write site/blog`} (known: ${known.join(', ') || 'none'})\n`,
+          `coffer: ${matches.length === 0 ? `no blog "${parsed.blog}"` : `"${parsed.blog}" names several blogs; write site/blog`} (known: ${known.join(', ') || 'none'})${off}\n`,
         );
         return 1;
       }
@@ -655,7 +670,7 @@ const commands = {
         return 1;
       }
       if (parsed.project !== undefined && entries.length === 0) {
-        io.err(`coffer: no project "${parsed.project}" with a docs source (${projectCount} project(s) read)\n`);
+        io.err(`coffer: no project "${parsed.project}" with a docs source (${projectCount} project(s) read)${disabledNote(config.sites, 'projects')}\n`);
         return 1;
       }
       /** @type {import('./docs/sources.js').FetchedDocs[]} */
@@ -676,7 +691,7 @@ const commands = {
       }
       if (failures.length > 0) throw new DocsSourceError(failures);
       for (const entry of fetched) io.out(`${describeFetched(entry)}\n`);
-      if (fetched.length === 0) io.out('no project has a docs source\n');
+      if (fetched.length === 0) io.out(`no project has a docs source${disabledNote(config.sites, 'projects')}\n`);
       return 0;
     } catch (error) {
       if (error instanceof ConfigError || error instanceof ProjectError || error instanceof DocsSourceError) {

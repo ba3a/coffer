@@ -13,6 +13,7 @@ export const ENGINE_PREFIX = 'coffer:';
 /**
  * @typedef {object} TemplateOptions
  * @property {string} lang Language of the site (`en`, `ru`, ...); selects the UI strings and the date format.
+ * @property {boolean} [rootPublished] Whether a page is at "/" (default true). Without one, the default theme links to no such address.
  * @property {string | null} [theme] Absolute path of the theme directory; its `templates/` folder is searched first.
  * @property {string} [baseUrl] Absolute URL of the site; its path (if any) prefixes every URL made by the `url` filter.
  * @property {string} [timezone] IANA time zone in which the `date` filter shows moments (default `UTC`).
@@ -110,6 +111,7 @@ export class TemplateEngine {
     const translator = this.translator;
     this.env.addGlobal('lang', options.lang);
     this.env.addGlobal('basePath', basePath);
+    this.env.addGlobal('rootPublished', options.rootPublished ?? true);
     const analytics = options.analytics;
     this.env.addGlobal('analytics', analytics && analytics.provider !== 'none' ? analytics : null);
     this.env.addFilter('t', (/** @type {unknown} */ key, /** @type {Record<string, unknown> | undefined} */ params) => {

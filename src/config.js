@@ -24,6 +24,22 @@ import { patternGroupNames, templateProblem } from './video/urls.js';
 import { parseAuthorYaml } from './content/author-yaml.js';
 import { ID_PROBLEM, ID_RE } from './core/ids.js';
 import { RESERVED_OUTPUT_NAMES } from './core/urls.js';
+import {
+  canonicalLang,
+  checkUrlPath,
+  isInsideDir,
+  isMapping,
+  isValidLinkUrl,
+  readFlag,
+  readList,
+  readMapping,
+  readPath,
+  readString,
+  readText,
+  rejectUnknownKeys,
+} from './core/config-helpers.js';
+import { configurePlugins, loadedNames, pluginProblems, readDisable } from './plugins/configure.js';
+import { keyOf } from './plugins/host.js';
 
 /**
  * The file name coffer looks for when no `--config` path is given.
@@ -180,6 +196,9 @@ export const CONFIG_FILE_NAME = 'coffer.yaml';
  * @property {SiteVideoConfig} video How the videos of the site load and which addresses are recognised as videos.
  * @property {number | null} maxMediaFileBytes The largest media file in bytes that a build publishes; null for no limit.
  * @property {import('./deploy/strategy.js').DeployConfig} [deploy] How the site is deployed; absent without a `deploy` block.
+ * @property {string[]} [disable] Names of the disabled plugins; absent when none is. The `blogs` and `projects` of a disabled plugin are not in the site.
+ * @property {import('./plugins/host.js').Instance[]} [instances] The instances of the loaded plugins, with their options; absent without one.
+ * @property {string[]} [configWarnings] What the build warns about the configuration; absent without a warning.
  */
 
 /** @typedef {import('./video/rules.js').SiteVideoConfig} SiteVideoConfig */
@@ -223,7 +242,7 @@ export const DEFAULT_URLS = Object.freeze({
   cv: 'cv',
 });
 
-export { RESERVED_OUTPUT_NAMES };
+export { RESERVED_OUTPUT_NAMES, isValidLinkUrl };
 
 /** Preview image used by pages without one, unless the site says otherwise. It ships with the default theme. */
 export const DEFAULT_IMAGE = '/assets/social-default.png';
@@ -268,6 +287,7 @@ const SITE_KEYS = [
   'typography',
   'deploy',
   'maxMediaFileBytes',
+  'disable',
 ];
 /** The values of `analytics.provider`. */
 export const ANALYTICS_PROVIDERS = Object.freeze(['none', 'cloudflare', 'custom']);
@@ -277,15 +297,6 @@ export const ANALYTICS_PROVIDERS = Object.freeze(['none', 'cloudflare', 'custom'
  * out of the attribute the token is written into.
  */
 const ANALYTICS_TOKEN_RE = /^[A-Za-z0-9]{8,64}$/;
-const SEGMENT_RE = /^[a-z0-9][a-z0-9._-]*$/i;
-
-/**
- * @param {unknown} value
- * @returns {value is Record<string, unknown>}
- */
-function isMapping(value) {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 /**
  * @param {string} value
@@ -319,53 +330,6 @@ class Problems {
         : `${this.fileLabel}: ${path}: ${message}`,
     );
   }
-}
-
-/**
- * Reports keys of `mapping` that are not in `allowed`.
- *
- * @param {Record<string, unknown>} mapping
- * @param {readonly string[]} allowed
- * @param {string} path
- * @param {Problems} problems
- */
-function rejectUnknownKeys(mapping, allowed, path, problems) {
-  for (const key of Object.keys(mapping)) {
-    if (!allowed.includes(key)) {
-      problems.add(
-        path === '' ? key : `${path}.${key}`,
-        `unknown key (expected one of: ${allowed.join(', ')})`,
-      );
-    }
-  }
-}
-
-/**
- * Reads a non-empty string. Returns `undefined` after reporting a problem, and
- * `fallback` when the key is absent and not required.
- *
- * @param {Record<string, unknown>} mapping
- * @param {string} key
- * @param {string} path Path of `mapping`.
- * @param {Problems} problems
- * @param {{ required?: boolean, fallback?: string }} [options]
- * @returns {string | undefined}
- */
-function readString(mapping, key, path, problems, options = {}) {
-  const here = path === '' ? key : `${path}.${key}`;
-  const value = mapping[key];
-  if (value === undefined || value === null) {
-    if (options.required) {
-      problems.add(here, 'is required');
-      return undefined;
-    }
-    return options.fallback;
-  }
-  if (typeof value !== 'string' || value.trim() === '') {
-    problems.add(here, 'must be a non-empty string');
-    return undefined;
-  }
-  return value.trim();
 }
 
 /**
@@ -420,83 +384,6 @@ function outputPathProblem(text) {
 }
 
 /**
- * Reads a yes/no switch. An absent key is `false`; a value that is not a
- * boolean is reported and counts as `false`.
- *
- * @param {Record<string, unknown>} mapping
- * @param {string} key
- * @param {string} path Path of `mapping`.
- * @param {Problems} problems
- * @returns {boolean}
- */
-function readFlag(mapping, key, path, problems) {
-  const value = mapping[key];
-  if (value === undefined || value === null) return false;
-  if (typeof value !== 'boolean') {
-    problems.add(path === '' ? key : `${path}.${key}`, 'must be true or false');
-    return false;
-  }
-  return value;
-}
-
-/**
- * Reads a string that may be empty (descriptions, license text).
- *
- * @param {Record<string, unknown>} mapping
- * @param {string} key
- * @param {string} path
- * @param {Problems} problems
- * @returns {string}
- */
-function readText(mapping, key, path, problems) {
-  const value = mapping[key];
-  if (value === undefined || value === null) return '';
-  if (typeof value !== 'string') {
-    problems.add(path === '' ? key : `${path}.${key}`, 'must be a string');
-    return '';
-  }
-  return value.trim();
-}
-
-/**
- * Reads a mapping, or `undefined` when the key is absent.
- *
- * @param {Record<string, unknown>} mapping
- * @param {string} key
- * @param {string} path
- * @param {Problems} problems
- * @returns {Record<string, unknown> | undefined}
- */
-function readMapping(mapping, key, path, problems) {
-  const value = mapping[key];
-  if (value === undefined || value === null) return undefined;
-  if (!isMapping(value)) {
-    problems.add(`${path}.${key}`, 'must be a mapping');
-    return undefined;
-  }
-  return value;
-}
-
-/**
- * Reads a list, or an empty list when the key is absent.
- *
- * @param {Record<string, unknown>} mapping
- * @param {string} key
- * @param {string} path
- * @param {Problems} problems
- * @returns {unknown[]}
- */
-function readList(mapping, key, path, problems) {
-  const value = mapping[key];
-  if (value === undefined || value === null) return [];
-  if (!Array.isArray(value)) {
-    problems.add(`${path}.${key}`, 'must be a list');
-    return [];
-  }
-  return value;
-}
-
-/**
  * Checks and normalizes an absolute https URL: no credentials, query or
  * fragment, no trailing slash.
  *
@@ -523,26 +410,6 @@ export function parseBaseUrl(value) {
 }
 
 /**
- * Checks a URL path made of segments such as `made` or `notes/2024`.
- *
- * @param {string} value
- * @param {boolean} allowEmpty
- * @returns {string | undefined} A problem description, or undefined when valid.
- */
-function checkUrlPath(value, allowEmpty) {
-  if (value === '') {
-    return allowEmpty ? undefined : 'must not be empty';
-  }
-  if (value.startsWith('/') || value.endsWith('/')) {
-    return 'must not start or end with a slash';
-  }
-  if (!value.split('/').every((segment) => SEGMENT_RE.test(segment))) {
-    return 'must be made of letters, digits, ".", "_" and "-", separated by single slashes';
-  }
-  return undefined;
-}
-
-/**
  * Checks an IANA time zone name.
  *
  * @param {string} value
@@ -556,41 +423,6 @@ function canonicalTimeZone(value) {
   } catch {
     return undefined;
   }
-}
-
-/**
- * Checks a language tag.
- *
- * @param {string} value
- * @returns {string | undefined} The canonical tag, or undefined when invalid.
- */
-function canonicalLang(value) {
-  try {
-    return Intl.getCanonicalLocales(value)[0];
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * @param {Record<string, unknown>} mapping
- * @param {string} key
- * @param {string} path
- * @param {string} baseDir
- * @param {Problems} problems
- * @param {{ required?: boolean, fallback?: string | null }} [options]
- * @returns {string | null | undefined} Absolute path.
- */
-function readPath(mapping, key, path, baseDir, problems, options = {}) {
-  const value = readString(mapping, key, path, problems, {
-    required: options.required,
-  });
-  if (value !== undefined) return resolve(baseDir, value);
-  // Absent, or invalid (already reported): the fallback keeps later checks quiet.
-  const { fallback } = options;
-  return fallback === undefined || fallback === null
-    ? fallback
-    : resolve(baseDir, fallback);
 }
 
 /**
@@ -622,27 +454,6 @@ function normalizeLinks(raw, path, problems) {
     if (label !== undefined && url !== undefined) links.push({ label, url });
   });
   return links;
-}
-
-/**
- * Whether a link target is an http(s) or `mailto:` URL, or a site-relative
- * path starting with a single `/`.
- *
- * @param {string} value
- * @returns {boolean}
- */
-export function isValidLinkUrl(value) {
-  if (value.startsWith('/')) return !value.startsWith('//');
-  try {
-    const parsed = new URL(value);
-    if (parsed.protocol === 'mailto:') return parsed.pathname !== '';
-    return (
-      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
-      parsed.hostname !== ''
-    );
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -1349,17 +1160,24 @@ function normalizeMaxMediaFileBytes(raw, path, strategy, problems) {
  * @param {number} index
  * @param {string} baseDir
  * @param {import('./deploy/strategy.js').StrategyRegistry} registry
+ * @param {readonly import('./plugins/api.js').Plugin[]} plugins
  * @param {Problems} problems
  * @returns {SiteConfig | undefined}
  */
-function normalizeSite(raw, index, baseDir, registry, problems) {
+function normalizeSite(raw, index, baseDir, registry, plugins, problems) {
   const path = `sites[${index}]`;
   if (!isMapping(raw)) {
     problems.add(path, 'must be a mapping');
     return undefined;
   }
   const before = problems.list.length;
-  rejectUnknownKeys(raw, SITE_KEYS, path, problems);
+  const known = new Set([...SITE_KEYS, ...plugins.map(keyOf)]);
+  for (const key of Object.keys(raw)) {
+    if (!known.has(key)) {
+      problems.add(path, `unknown key "${key}" (no loaded plugin owns it; loaded plugins: ${loadedNames(plugins).join(', ')})`);
+    }
+  }
+  const { disabled, warnings } = readDisable(raw, path, plugins, problems);
 
   const id = readString(raw, 'id', path, problems, { required: true });
   if (id !== undefined && !ID_RE.test(id)) {
@@ -1502,8 +1320,7 @@ function normalizeSite(raw, index, baseDir, registry, problems) {
     }
     if (typeof dir === 'string') {
       projects = { dir, latestPosts };
-      const inside = typeof contentDir === 'string' ? relative(contentDir, dir) : '';
-      if (inside === '' || inside.startsWith('..') || isAbsolute(inside)) {
+      if (typeof contentDir !== 'string' || !isInsideDir(contentDir, dir)) {
         problems.add(
           `${path}.projects.dir`,
           'must be a folder inside contentDir: the links and images of a project page are resolved against the content directory, and a folder outside it cannot be reached',
@@ -1519,7 +1336,9 @@ function normalizeSite(raw, index, baseDir, registry, problems) {
     }
   }
 
-  for (const blog of blogs) {
+  // A disabled plugin claims no address.
+  const claiming = disabled.includes('blogs') || disabled.includes('projects') ? [] : blogs;
+  for (const blog of claiming) {
     if (blog.prefix === urls.projects) {
       problems.add(
         `${path}.urls.projects`,
@@ -1527,6 +1346,48 @@ function normalizeSite(raw, index, baseDir, registry, problems) {
       );
     }
   }
+
+  const settings = {
+    id: id ?? '',
+    baseUrl: baseUrl ?? '',
+    lang: lang ?? 'en',
+    timezone: timezone ?? 'UTC',
+    title: title ?? '',
+    description,
+    contentDir: /** @type {string} */ (contentDir),
+    theme: theme ?? null,
+    contentLicense,
+    defaultImage: defaultImage ?? DEFAULT_IMAGE,
+    icon,
+    logo,
+    favicon,
+    appleTouchIcon,
+    author,
+    feeds,
+    links,
+    urls,
+    location,
+    images,
+    tracks,
+    map,
+    analytics,
+    video,
+    typography,
+    resolvedTypography: resolveTypography({ lang: lang ?? 'en', typography }),
+    maxMediaFileBytes,
+    ...(deploy === undefined ? {} : { deploy }),
+  };
+  // Before the return below, so that the problems of the plugins are listed with those of the core.
+  const instances = configurePlugins({
+    plugins,
+    disabled,
+    site: raw,
+    path,
+    settings,
+    paths: { configDir: baseDir, contentDir: settings.contentDir },
+    problems,
+    warnings,
+  });
 
   if (problems.list.length > before) return undefined;
   if (
@@ -1542,37 +1403,14 @@ function normalizeSite(raw, index, baseDir, registry, problems) {
     return undefined;
   }
   const siteLevel = { lang, typography };
+  const enabled = disabled.includes('blogs') ? [] : blogs;
   return {
-    id,
-    baseUrl,
-    lang,
-    timezone,
-    title,
-    description,
-    contentDir,
-    theme,
-    contentLicense,
-    defaultImage,
-    icon,
-    logo,
-    favicon,
-    appleTouchIcon,
-    author,
-    feeds,
-    links,
-    blogs: blogs.map((blog) => ({ ...blog, resolvedTypography: resolveTypography(siteLevel, blog) })),
-    urls,
-    location,
-    images,
-    tracks,
-    map,
-    analytics,
-    projects,
-    video,
-    typography,
-    resolvedTypography: resolveTypography(siteLevel),
-    maxMediaFileBytes,
-    ...(deploy === undefined ? {} : { deploy }),
+    ...settings,
+    blogs: enabled.map((blog) => ({ ...blog, resolvedTypography: resolveTypography(siteLevel, blog) })),
+    projects: disabled.includes('projects') ? null : projects,
+    ...(disabled.length === 0 ? {} : { disable: disabled }),
+    ...(instances.length === 0 ? {} : { instances }),
+    ...(warnings.length === 0 ? {} : { configWarnings: warnings }),
   };
 }
 
@@ -1580,11 +1418,13 @@ function normalizeSite(raw, index, baseDir, registry, problems) {
  * Validates a parsed configuration and applies defaults.
  *
  * @param {unknown} raw The parsed YAML document.
- * @param {{ file: string, label?: string, registry?: import('./deploy/strategy.js').StrategyRegistry }} source
+ * @param {{ file: string, label?: string, registry?: import('./deploy/strategy.js').StrategyRegistry,
+ *   plugins?: readonly import('./plugins/api.js').Plugin[] }} source
  *   `file` is the absolute path of the configuration file; relative paths inside
  *   it resolve against its directory. `label` is how the file is named in
  *   messages (default: base name). `registry` holds the deployment strategies
- *   (default: those of the engine).
+ *   (default: those of the engine). `plugins` are the loaded plugins, whose
+ *   keys are accepted and whose `config` and `configAll` run (default: none).
  * @returns {CofferConfig}
  * @throws {ConfigError} When any rule is violated; all problems are reported at once.
  */
@@ -1593,6 +1433,12 @@ export function normalizeConfig(raw, source) {
   const dir = dirname(file);
   const label = source.label ?? file.slice(dir.length + 1);
   const problems = new Problems(label);
+  const plugins = source.plugins ?? [];
+  const broken = pluginProblems(plugins, SITE_KEYS);
+  if (broken.length > 0) {
+    for (const problem of broken) problems.add('', problem);
+    throw new ConfigError(problems.list);
+  }
 
   /** @type {SiteConfig[]} */
   const sites = [];
@@ -1611,7 +1457,7 @@ export function normalizeConfig(raw, source) {
       /** @type {Map<string, number>} */
       const seen = new Map();
       list.forEach((entry, index) => {
-        const site = normalizeSite(entry, index, dir, source.registry ?? STRATEGIES, problems);
+        const site = normalizeSite(entry, index, dir, source.registry ?? STRATEGIES, plugins, problems);
         const id = isMapping(entry) ? entry.id : undefined;
         if (typeof id === 'string' && id.trim() !== '') {
           const key = id.trim();
@@ -1670,9 +1516,10 @@ export function findConfigFile(options = {}) {
 /**
  * Finds, parses and validates the configuration.
  *
- * @param {{ cwd?: string, configPath?: string, registry?: import('./deploy/strategy.js').StrategyRegistry }} [options]
+ * @param {{ cwd?: string, configPath?: string, registry?: import('./deploy/strategy.js').StrategyRegistry,
+ *   plugins?: readonly import('./plugins/api.js').Plugin[] }} [options]
  *   `configPath` is the `--config` value, resolved against `cwd` (default: the
- *   working directory). `registry` is as for {@link normalizeConfig}.
+ *   working directory). `registry` and `plugins` are as for {@link normalizeConfig}.
  * @returns {CofferConfig}
  * @throws {ConfigError} When the file is missing, is not valid YAML or breaks a rule.
  */
@@ -1698,5 +1545,5 @@ export function loadConfig(options = {}) {
       }),
     );
   }
-  return normalizeConfig(document.toJS(), { file, label, registry: options.registry });
+  return normalizeConfig(document.toJS(), { file, label, registry: options.registry, plugins: options.plugins });
 }

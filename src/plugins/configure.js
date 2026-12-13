@@ -1,0 +1,238 @@
+/**
+ * The configuration of the plugins of one site (specs/plugins.md, section 4):
+ * the keys they own, the site key `disable`, and their `config` and `configAll`.
+ */
+
+import { resolve } from 'node:path';
+
+import { canonicalLang, checkUrlPath, isInsideDir, isValidLinkUrl, readList } from '../core/config-helpers.js';
+import { PluginConfigError, PluginError } from './api.js';
+import { ignoreRejection } from './context.js';
+import { BUILT_INS, checkOwners, entriesOf, keyOf } from './host.js';
+
+/** @typedef {import('./api.js').Plugin} Plugin */
+/** @typedef {import('./host.js').Instance} Instance */
+/** @typedef {import('../core/config-helpers.js').ProblemSink} ProblemSink */
+
+/**
+ * The features that are not plugins yet, with the keys of each. The core
+ * validates them; `disable` accepts their names. A loaded plugin of the same
+ * name replaces the entry.
+ *
+ * @type {Readonly<Record<string, { keys: readonly string[], urlKeys: readonly string[] }>>}
+ */
+const FEATURES = {
+  blogs: { keys: ['blogs'], urlKeys: ['tags', 'series'] },
+  projects: { keys: ['projects'], urlKeys: ['projects', 'docs'] },
+  cv: { keys: [], urlKeys: ['cv'] },
+  home: { keys: [], urlKeys: [] },
+};
+
+/** @param {string} name A plugin may be named like a member of every object. */
+const featureOf = (name) => (Object.hasOwn(FEATURES, name) ? FEATURES[name] : undefined);
+
+/** The members of `ctx` that no plugin has while its configuration is read. */
+const NOT_IN_CONFIG = ['instance', 'instances', 'mode', 'media', 'images', 'templates', 't', 'urls', 'links', 'services', 'output', 'manifest', 'buildInfo', 'dev'];
+
+/**
+ * What is wrong with the loaded plugins as a set, for any site.
+ *
+ * @param {readonly Plugin[]} plugins
+ * @param {readonly string[]} coreKeys The site keys that the core validates.
+ * @returns {string[]}
+ */
+export function pluginProblems(plugins, coreKeys) {
+  try {
+    checkOwners(plugins);
+  } catch (error) {
+    if (!(error instanceof PluginError)) throw error;
+    return [error.message];
+  }
+  return plugins.flatMap((plugin) => {
+    const key = keyOf(plugin);
+    // The keys of a feature that the core still validates are for the plugin of that name.
+    const taken = key !== undefined && coreKeys.includes(key) && !featureOf(plugin.name)?.keys.includes(key);
+    return taken ? [`plugin "${plugin.name}": the site key "${key}" is a key of the core`] : [];
+  });
+}
+
+/**
+ * The names of the loaded plugins and of the features, in the order of those
+ * with no relation between them (section 7.2).
+ *
+ * @param {readonly Plugin[]} plugins
+ */
+export function loadedNames(plugins) {
+  const loaded = new Set([...Object.keys(FEATURES), ...plugins.map((plugin) => plugin.name)]);
+  return [...BUILT_INS.filter((name) => loaded.has(name)), ...[...loaded].filter((name) => !BUILT_INS.includes(name))];
+}
+
+/**
+ * Reads `disable` and warns about each key of a disabled plugin.
+ *
+ * @param {Record<string, unknown>} site
+ * @param {string} path Path of the site.
+ * @param {readonly Plugin[]} plugins
+ * @param {ProblemSink} problems
+ * @returns {{ disabled: string[], warnings: string[] }}
+ */
+export function readDisable(site, path, plugins, problems) {
+  const names = loadedNames(plugins);
+  /** @type {Map<string, number>} */
+  const disabled = new Map();
+  readList(site, 'disable', path, problems).forEach((entry, index) => {
+    const here = `${path}.disable[${index}]`;
+    const name = typeof entry === 'string' ? entry.trim() : '';
+    if (name === '') problems.add(here, 'must be the name of a plugin');
+    else if (!names.includes(name)) problems.add(here, `no loaded plugin is named "${name}"`);
+    else if (disabled.has(name)) problems.add(here, `duplicates ${path}.disable[${disabled.get(name)}]`);
+    else disabled.set(name, index);
+  });
+
+  const urls = /** @type {Record<string, unknown>} */ (typeof site.urls === 'object' && site.urls !== null ? site.urls : {});
+  const warnings = [...disabled.keys()].flatMap((name) => {
+    const plugin = plugins.find((candidate) => candidate.name === name);
+    const key = plugin && keyOf(plugin);
+    const owned = plugin ? { keys: key === undefined ? [] : [key], urlKeys: plugin.urlKeys } : FEATURES[name];
+    const written = [
+      ...owned.keys.filter((own) => Object.hasOwn(site, own) && site[own] !== null),
+      ...owned.urlKeys.filter((own) => Object.hasOwn(urls, own) && urls[own] !== null).map((own) => `urls.${own}`),
+    ];
+    return written.map((own) => `${path}.${own}: not used, because the plugin "${name}" is disabled`);
+  });
+  return { disabled: [...disabled.keys()], warnings };
+}
+
+/**
+ * Runs `config` for every instance of every plugin that is not disabled, then
+ * `configAll` for a plugin whose instances are all valid.
+ *
+ * @param {object} options
+ * @param {readonly Plugin[]} options.plugins
+ * @param {readonly string[]} options.disabled
+ * @param {Record<string, unknown>} options.site The mapping of the site.
+ * @param {string} options.path Path of the site.
+ * @param {Record<string, unknown>} options.settings The normalized core settings: `ctx.site`.
+ * @param {{ configDir: string, contentDir: string }} options.paths
+ * @param {ProblemSink} options.problems
+ * @param {string[]} options.warnings Gets the warnings of the plugins.
+ * @returns {Instance[]} With the options that `config` returned.
+ */
+export function configurePlugins({ plugins, disabled, site, path, settings, paths, problems, warnings }) {
+  if (plugins.length === 0) return [];
+  const readOnly = deepFreeze(structuredClone(settings));
+  const rank = (/** @type {Plugin} */ plugin) => (BUILT_INS.includes(plugin.name) ? BUILT_INS.indexOf(plugin.name) : BUILT_INS.length);
+  return [...plugins]
+    .filter((plugin) => !disabled.includes(plugin.name))
+    .sort((a, b) => rank(a) - rank(b))
+    .flatMap((plugin) => {
+      let failed = false;
+      /** @param {string} at @param {string} message */
+      const report = (at, message) => {
+        failed = true;
+        problems.add(at, message);
+      };
+      const entries = entriesOf(plugin, site, path, report);
+      if (entries.length === 0) return [];
+
+      const key = keyOf(plugin);
+      const base = key === undefined ? path : `${path}.${key}`;
+
+      /**
+       * The full key path of a path that a plugin gives: below its entry, or
+       * below `urls` for a subkey it owns.
+       *
+       * @param {string} from The path of what is validated.
+       * @param {string} below
+       */
+      const full = (from, below) => {
+        const subkey = /^urls\.([^.[]+)/.exec(below)?.[1];
+        if (subkey !== undefined && plugin.urlKeys.includes(subkey)) return `${path}.${below}`;
+        if (below === '' || below.startsWith('[') || below.startsWith('.')) return `${from}${below}`;
+        return `${from}.${below}`;
+      };
+
+      /**
+       * @param {'config' | 'configAll'} hook
+       * @param {string} from
+       * @param {unknown} first The first argument of the hook.
+       */
+      const call = (hook, from, first) => {
+        const ctx = configContext(plugin, {
+          site: readOnly,
+          paths,
+          path: from,
+          problems: { add: (below, message) => report(full(from, below), message) },
+          report: {
+            error: (/** @type {string} */ file, /** @type {string} */ message) => report('', `${file}: ${message}`),
+            warning: (/** @type {string} */ file, /** @type {string} */ message) => warnings.push(`${file}: ${message}`),
+          },
+        });
+        try {
+          const result = /** @type {(first: unknown, ctx: object) => unknown} */ (plugin[hook])(first, ctx);
+          if (typeof (/** @type {any} */ (result)?.then) === 'function') {
+            ignoreRejection(result);
+            report(from, `plugin "${plugin.name}": "${hook}" must not be async, because the configuration loads synchronously`);
+          }
+          return result;
+        } catch (error) {
+          if (!(error instanceof PluginConfigError)) throw error;
+          report(full(from, error.path), error.message);
+          return undefined;
+        }
+      };
+
+      const made = entries.map(({ id, value, at }) => ({
+        id,
+        path: at,
+        options: plugin.config ? call('config', `${base}${at}`, value) : value,
+      }));
+      if (failed) return [];
+      if (plugin.configAll) call('configAll', base, made);
+      return failed ? [] : made.map(({ id, options }) => Object.freeze({ plugin: plugin.name, id, options }));
+    });
+}
+
+/**
+ * The context of `config` and `configAll`: the settings, the helpers and where
+ * to report. A member of a later phase throws.
+ *
+ * @param {Plugin} plugin
+ * @param {{ site: Readonly<Record<string, unknown>>, paths: { configDir: string, contentDir: string }, path: string,
+ *   problems: ProblemSink, report: object }} members
+ */
+function configContext(plugin, { site, paths, path, problems, report }) {
+  const ctx = {
+    site,
+    paths: Object.freeze({ ...paths }),
+    path,
+    problems,
+    report,
+    isValidLinkUrl,
+    checkUrlPath,
+    canonicalLang,
+    /** @param {string} file Relative to the configuration file, or absolute. */
+    isInsideContent: (file) => isInsideDir(paths.contentDir, resolve(paths.configDir, file)),
+  };
+  for (const member of NOT_IN_CONFIG) {
+    Object.defineProperty(ctx, member, {
+      get: () => {
+        throw new PluginError(`plugin "${plugin.name}": ctx.${member} is not available in the phase "config"`);
+      },
+    });
+  }
+  return Object.freeze(ctx);
+}
+
+/**
+ * @template T
+ * @param {T} value
+ * @returns {T}
+ */
+function deepFreeze(value) {
+  if (typeof value === 'object' && value !== null) {
+    for (const item of Object.values(value)) deepFreeze(item);
+    Object.freeze(value);
+  }
+  return value;
+}

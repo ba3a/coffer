@@ -117,9 +117,9 @@ blog: https://blog.example.net passed the verification.
 | `--site <id>`     | The site to verify. It may be left out when exactly one site has a `deploy` block. |
 | `--config <path>` | The [configuration](configuration.md). Without it coffer looks for `coffer.yaml` in the working directory and its parents. |
 
-It fetches two addresses below the [`baseUrl`](configuration.md) of the site. The site passes when both are good:
+It fetches up to two addresses below the [`baseUrl`](configuration.md) of the site. The site passes when each is good:
 
-- The home page, `{baseUrl}/`, answers 200.
+- The home page, `{baseUrl}/`, answers 200. A site with [nothing at `/`](configuration.md#disable) has no home page, so the command does not request it.
 - `{baseUrl}/build-info.json` answers 200 and has the [shape of a build-info file](scheduling.md#build-infojson). The command prints its `builtAt` and `engineVersion`.
 
 Both requests have the limits of [`coffer rebuild-needed`](scheduling.md#coffer-rebuild-needed): 15 seconds, at most 3 redirects, never from `https` to `http`, and at most 256 KiB of `build-info.json`.

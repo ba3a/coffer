@@ -10,6 +10,14 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 ## Unreleased
 
+### Added
+
+- The site key `disable` turns off `blogs`, `home`, `projects` or `cv` and keeps their settings and files. The build warns about each setting of a disabled feature, and warns when nothing is published at `/`. On such a site, the default theme links to no page at `/`, and `coffer deploy verify` does not request the home page. Templates get the variable `rootPublished`; a `base.njk` or `404.njk` of a theme that still links to `/` fails `coffer check` there. Documented in `docs/configuration.md`.
+
+### Changed
+
+- The error for an unknown key of a site has a new text: `sites[0]: unknown key "titel" (no loaded plugin owns it; loaded plugins: blogs, projects, cv, home)`. Before, it listed the allowed keys.
+
 ## 0.5.5 - 2026-12-20
 
 ### Fixed

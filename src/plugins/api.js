@@ -7,6 +7,21 @@
  * module.
  */
 
+export {
+  canonicalLang,
+  checkUrlPath,
+  isInsideDir,
+  isMapping,
+  isValidLinkUrl,
+  readFlag,
+  readList,
+  readMapping,
+  readPath,
+  readString,
+  readText,
+  rejectUnknownKeys,
+} from '../core/config-helpers.js';
+
 /** The values of `apiVersion` that this coffer loads. */
 export const PLUGIN_API_VERSIONS = Object.freeze([1]);
 
@@ -24,7 +39,8 @@ export class PluginError extends Error {
 /** Thrown by `config` and `configAll` for a value of the configuration that is not valid. */
 export class PluginConfigError extends PluginError {
   /**
-   * @param {string} path Key path below the entry of the instance, such as `dir`; empty for the entry itself. The core adds the path of the entry.
+   * @param {string} path Key path below the entry of the instance, such as `dir`; empty for the entry itself. The core adds
+   *   the path of the entry. A path below `urls` for a subkey in `urlKeys`, such as `urls.cv`, is a path of the site.
    * @param {string} message
    */
   constructor(path, message) {

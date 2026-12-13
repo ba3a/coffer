@@ -232,7 +232,7 @@ To change only the line with the date and reading time of a post:
 
 ## Variables
 
-The engine's pages receive `site` (title, content license, links, ...), `page` (title, description, content, ...) and, for the navigation, `nav`, a list of `{ label, url }` or `{ key, url }` items (`key` is a UI string key). Without `nav`, the navigation holds a link to the home page. `lang` and `basePath` are available in every template.
+The engine's pages receive `site` (title, content license, links, ...), `page` (title, description, content, ...) and, for the navigation, `nav`, a list of `{ label, url }` or `{ key, url }` items (`key` is a UI string key). Without `nav`, the navigation holds a link to the home page. `lang`, `basePath` and `rootPublished` are available in every template. `rootPublished` is false when [nothing is published at `/`](configuration.md#disable); link to `/` only when it is true.
 
 Values are escaped. Mark HTML you trust with `| safe`.
 

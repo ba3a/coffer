@@ -25,7 +25,7 @@ import { createSourceLinks } from './core/links.js';
 import { createBuildInfoCollector, createManifest } from './core/manifest.js';
 import { createSitePages } from './core/site-pages.js';
 import { ENGINE_ASSETS_DIR, ROOT_ICON_FILES, checkRootIcon, checkSitePicture, copyAssets } from './core/site-files.js';
-import { NOT_FOUND_URL, RESERVED_OUTPUT_NAMES, createUrlClaims } from './core/urls.js';
+import { NOT_FOUND_URL, RESERVED_OUTPUT_NAMES, createUrlClaims, publishesRoot } from './core/urls.js';
 import { fillVideoPlaceholders, manifestVideoOf, needsVideoScript, withoutVideoPlaceholders } from './core/videos.js';
 import { CV_SECTIONS, loadCv } from './content/cv.js';
 import { renderCvDocx } from './cv/docx.js';
@@ -557,9 +557,16 @@ async function buildSite(config, site, options, outRoot, version, report) {
     }
   }
 
+  // The blogs and projects of a disabled plugin are not in `site`.
+  const disabled = (/** @type {string} */ name) => site.disable?.includes(name) === true;
+  const rootBlog = site.blogs.find((blog) => blog.prefix === '');
+  const rootPublished = publishesRoot(site);
+
   /** @type {string[]} */
-  const warnings = [];
+  const warnings = [...(site.configWarnings ?? [])];
+  if (!rootPublished) warnings.push(`sites[${config.sites.indexOf(site)}]: nothing is published at /`);
   const templates = createTemplates({
+    rootPublished,
     lang: site.lang,
     theme: site.theme,
     baseUrl: site.baseUrl,
@@ -571,7 +578,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
   });
 
   const projectsIndexUrl = site.projects ? `/${site.urls.projects}/` : null;
-  const cv = loadCv(site.contentDir);
+  const cv = disabled('cv') ? null : loadCv(site.contentDir);
   const cvUrl = cv ? `/${site.urls.cv}/` : null;
   if (cv) {
     const first = site.urls.cv.split('/')[0];
@@ -583,7 +590,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
     if (taken) throw new BuildError(`${posix(relative(config.dir, cv.file))}: the CV page /${site.urls.cv}/ is at ${taken}; set "urls.cv" of the site "${site.id}"`);
   }
   const navigation = createNav();
-  navigation.add(NAV_RANK.home, { key: 'nav.home', url: '/' });
+  if (rootPublished) navigation.add(NAV_RANK.home, { key: 'nav.home', url: '/' });
   if (projectsIndexUrl) navigation.add(NAV_RANK.projects, { key: 'nav.projects', url: projectsIndexUrl });
   for (const blog of site.blogs) navigation.add(NAV_RANK.blog, { label: blog.title, url: blogUrl(blog) });
   if (cvUrl) navigation.add(NAV_RANK.cv, { key: 'nav.cv', url: cvUrl });
@@ -1657,8 +1664,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
 
   // The home page lives at "/". A blog at the site root has that address. It is
   // rendered here, before the link check, so that its links are checked like those of every text.
-  const rootBlog = site.blogs.find((blog) => blog.prefix === '');
-  const home = loadHome(site.contentDir);
+  const home = disabled('home') ? null : loadHome(site.contentDir);
   /** @type {RenderedPost | null} */
   let homeRendered = null;
   /** @type {import('./check/source-links.js').SourceFile | undefined} */
@@ -1772,6 +1778,8 @@ async function buildSite(config, site, options, outRoot, version, report) {
       };
       const jsonLd = personJsonLd(cv, {
         baseUrl: site.baseUrl,
+        // The address of the person: the front page, or the CV where the site has none.
+        page: rootPublished ? '/' : /** @type {string} */ (cvUrl),
         image: photoSource ? new URL(photoSource, site.baseUrl).href : null,
       });
       return { view, jsonLd, downloads };
@@ -2849,7 +2857,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
     manifest.set('cv', manifestCv);
   }
 
-  if (!rootBlog) {
+  if (!rootBlog && !disabled('home')) {
     const rendered = homeRendered;
     const firstBlog = site.blogs[0];
     const latest = firstBlogPosts.slice(0, home?.latestPosts ?? DEFAULT_LATEST_POSTS);
@@ -2998,7 +3006,8 @@ async function buildSite(config, site, options, outRoot, version, report) {
  * - every published post at `{blogPrefix}/{slug}/index.html`;
  * - the blog index at `{blogPrefix}/index.html`, newest post first;
  * - the home page at `index.html`, from `{contentDir}/home.md` (not written
- *   when a blog has an empty prefix: its index is the front page);
+ *   when a blog has an empty prefix: its index is the front page; nor when
+ *   `disable` names `home`);
  * - `404.html`, the page hosts show for an unknown address;
  * - for every blog, the tag tree at `{blogPrefix}/{tags}/index.html` and a page
  *   per tag at `{blogPrefix}/{tags}/{path}/index.html`, listing the posts with
