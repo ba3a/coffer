@@ -1,0 +1,250 @@
+/**
+ * The plugin host (specs/plugins.md, sections 4, 6.1 and 7): makes the
+ * instances of one site, orders them and runs their phases.
+ */
+
+import { ID_PROBLEM, ID_RE } from '../core/ids.js';
+import { PluginError } from './api.js';
+
+/** @typedef {import('./api.js').Plugin} Plugin */
+
+/** The phases that the host runs, in order. `config` comes before them. */
+export const PHASES = Object.freeze(/** @type {const} */ (['discover', 'prepare', 'pages', 'finish']));
+
+/** @typedef {typeof PHASES[number]} Phase */
+
+/** The built-in plugins, in the order of those with no relation between them. */
+const BUILT_INS = ['blogs', 'collections', 'projects', 'cv', 'home'];
+
+/**
+ * @typedef {object} Instance One configured use of a plugin on one site.
+ * @property {string} plugin
+ * @property {string} id
+ * @property {unknown} options The value of the instance in the site mapping; `undefined` without one.
+ */
+
+/**
+ * Makes the instances of a site and returns what runs them.
+ *
+ * @param {readonly Plugin[]} plugins The loaded plugins; external ones in the order of `plugins`.
+ * @param {Record<string, unknown>} site The mapping of the site. A trigger function gets it.
+ * @param {{ path: string }} options `path` is the key path of the site, such as `sites[0]`.
+ * @throws {PluginError} For a value that makes no instance, and for a cycle.
+ */
+export function createHost(plugins, site, { path }) {
+  checkOwners(plugins);
+  const enabled = plugins
+    .map((plugin) => ({ plugin, instances: instancesOf(plugin, site, path) }))
+    .filter(({ instances }) => instances.length > 0)
+    // A stable sort: external plugins keep the order they were given in.
+    .sort((a, b) => rank(a.plugin) - rank(b.plugin));
+
+  const { order, discoverOrder } = orderPlugins(enabled.map(({ plugin }) => plugin));
+  const byName = new Map(enabled.map((entry) => [entry.plugin.name, entry]));
+  /** @param {string[]} names */
+  const runsOf = (names) =>
+    names.flatMap((name) => {
+      const { plugin, instances } = /** @type {typeof enabled[number]} */ (byName.get(name));
+      return instances.map((instance) => ({ plugin, instance, instances }));
+    });
+  const runs = runsOf(order);
+  const discoverRuns = runsOf(discoverOrder);
+
+  let finished = 0;
+  /** @type {Phase | undefined} */
+  let unfinished;
+
+  return {
+    /** Every instance, in the order of the phases after `discover`. */
+    instances: Object.freeze(runs.map(({ instance }) => instance)),
+
+    /**
+     * Runs one phase for every instance. A phase that fails stays unfinished,
+     * so that no later phase can run.
+     *
+     * @param {Phase} phase The next one of `PHASES`.
+     */
+    async runPhase(phase) {
+      const next = PHASES[finished];
+      if (unfinished !== undefined || phase !== next) {
+        let reason = next === undefined ? 'every phase has run' : `the next phase is "${next}"`;
+        if (unfinished !== undefined) reason = `the phase "${unfinished}" has not finished`;
+        throw new PluginError(`the phase "${phase}" cannot run now; ${reason}`);
+      }
+      unfinished = phase;
+      for (const { plugin, instance, instances } of phase === 'discover' ? discoverRuns : runs) {
+        await plugin[phase]?.(Object.freeze({ instance, instances }));
+      }
+      unfinished = undefined;
+      finished += 1;
+    },
+  };
+}
+
+/** @param {Plugin} plugin */
+function rank(plugin) {
+  const index = BUILT_INS.indexOf(plugin.name);
+  return index === -1 ? BUILT_INS.length : index;
+}
+
+/**
+ * The site key that triggers a plugin and holds its instances. An external
+ * plugin without `keys` owns the key equal to its name.
+ *
+ * @param {Plugin} plugin
+ * @returns {string | undefined}
+ */
+function keyOf(plugin) {
+  return plugin.keys[0] ?? (BUILT_INS.includes(plugin.name) ? undefined : plugin.name);
+}
+
+/** @param {readonly Plugin[]} plugins */
+function checkOwners(plugins) {
+  const names = new Set();
+  /** @type {Map<string, string>} */
+  const owners = new Map();
+  for (const plugin of plugins) {
+    if (names.has(plugin.name)) throw new PluginError(`two plugins are named "${plugin.name}"`);
+    names.add(plugin.name);
+    // The values of further keys would be read by nothing.
+    if (plugin.keys.length > 1) {
+      throw new PluginError(`plugin "${plugin.name}": "keys" may hold one key only, the key of its instances`);
+    }
+    const key = keyOf(plugin);
+    if (key === undefined) continue;
+    const owner = owners.get(key);
+    if (owner !== undefined) throw new PluginError(`the plugins "${owner}" and "${plugin.name}" both own the site key "${key}"`);
+    owners.set(key, plugin.name);
+  }
+}
+
+/**
+ * The instances of one plugin on a site (sections 4.1 and 4.3); none when its
+ * trigger is not met.
+ *
+ * @param {Plugin} plugin
+ * @param {Record<string, unknown>} site
+ * @param {string} path
+ * @returns {readonly Instance[]}
+ */
+function instancesOf(plugin, site, path) {
+  const key = keyOf(plugin);
+  // Own keys only: a plugin may be named like a member of every object.
+  // A key with no value is `null` in YAML, and counts as absent, as in `src/config.js`.
+  const value = key !== undefined && Object.hasOwn(site, key) ? (site[key] ?? undefined) : undefined;
+  let triggered = plugin.trigger === 'always' || value !== undefined;
+  if (typeof plugin.trigger === 'function') {
+    triggered = /** @type {boolean} */ (plugin.trigger(site));
+    if (typeof triggered !== 'boolean') throw new PluginError(`plugin "${plugin.name}": "trigger" must return true or false`);
+  }
+  if (!triggered) return [];
+
+  const here = `${path}.${key}`;
+  /** @type {(at: string, problem: string) => never} */
+  const fail = (at, problem) => {
+    throw new PluginError(`${at}: ${problem}`);
+  };
+  /** @param {string} id @param {unknown} options */
+  const instance = (id, options) => Object.freeze({ plugin: plugin.name, id, options });
+
+  if (plugin.instances === 'one') {
+    if (value !== undefined && !isMapping(value)) fail(here, 'must be a mapping');
+    return Object.freeze([instance(plugin.name, value)]);
+  }
+  if (value === undefined) return [];
+  if (plugin.shortForm && isMapping(value)) return Object.freeze([instance(plugin.name, value)]);
+  if (!Array.isArray(value)) fail(here, plugin.shortForm ? 'must be a mapping or a list' : 'must be a list');
+
+  /** @type {Map<string, number>} */
+  const ids = new Map();
+  return Object.freeze(
+    Array.from(value, (entry, index) => {
+      const at = `${here}[${index}]`;
+      if (!isMapping(entry)) fail(at, 'must be a mapping');
+      if (entry.id === undefined || entry.id === null) fail(`${at}.id`, 'is required');
+      if (typeof entry.id !== 'string' || entry.id.trim() === '') fail(`${at}.id`, 'must be a non-empty string');
+      const id = entry.id.trim();
+      if (!ID_RE.test(id)) fail(`${at}.id`, ID_PROBLEM);
+      if (ids.has(id)) fail(`${at}.id`, `duplicates ${here}[${ids.get(id)}].id`);
+      ids.set(id, index);
+      return instance(id, entry);
+    }),
+  );
+}
+
+/**
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
+function isMapping(value) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * The order of the phases (section 7.2), and the order of `discover`, where the
+ * plugins of `extendedBy` come before their provider (section 7.3).
+ *
+ * @param {Plugin[]} plugins In the default order.
+ */
+function orderPlugins(plugins) {
+  const names = plugins.map((plugin) => plugin.name);
+  /** The names that must run before each plugin. @type {Map<string, Set<string>>} */
+  const before = new Map(names.map((name) => [name, new Set()]));
+  for (const user of plugins) {
+    for (const { name: service } of user.uses) {
+      for (const provider of plugins) {
+        if (provider !== user && provider.provides.includes(service)) before.get(user.name)?.add(provider.name);
+      }
+    }
+  }
+  const order = sort(names, before, '');
+
+  const discoverBefore = new Map([...before].map(([name, others]) => [name, new Set(others)]));
+  const extensions = plugins.flatMap((provider) => {
+    const extenders =
+      provider.extendedBy === '*'
+        ? names.filter((name) => before.get(name)?.has(provider.name))
+        : provider.extendedBy.filter((name) => before.has(name));
+    return extenders.map((extender) => ({ provider: provider.name, extender }));
+  });
+  // Every edge is removed before one is added, so that a provider cannot remove
+  // the edge of another: two that extend each other stay a cycle.
+  for (const { provider, extender } of extensions) discoverBefore.get(extender)?.delete(provider);
+  for (const { provider, extender } of extensions) discoverBefore.get(provider)?.add(extender);
+  return { order, discoverOrder: sort(names, discoverBefore, ' in "discover" (see "extendedBy")') };
+}
+
+/**
+ * Takes, again and again, the first name whose predecessors have all been taken.
+ *
+ * @param {string[]} names
+ * @param {Map<string, Set<string>>} before
+ * @param {string} where Where a cycle is, for its message.
+ * @returns {string[]}
+ */
+function sort(names, before, where) {
+  /** @type {Set<string>} */
+  const taken = new Set();
+  /** @param {string} name */
+  const waitsFor = (name) => [...(before.get(name) ?? [])].filter((other) => !taken.has(other));
+  while (taken.size < names.length) {
+    const next = names.find((name) => !taken.has(name) && waitsFor(name).length === 0);
+    if (next !== undefined) {
+      taken.add(next);
+      continue;
+    }
+    // Every name left waits for another one, so a walk back must meet itself.
+    const walk = [/** @type {string} */ (names.find((name) => !taken.has(name)))];
+    let previous = waitsFor(walk[0])[0];
+    while (!walk.includes(previous)) {
+      walk.push(previous);
+      previous = waitsFor(previous)[0];
+    }
+    // In running order, starting at the plugin that comes first by default.
+    const cycle = walk.slice(walk.indexOf(previous)).reverse();
+    const start = cycle.indexOf(/** @type {string} */ (names.find((name) => cycle.includes(name))));
+    const path = [...cycle.slice(start), ...cycle.slice(0, start), cycle[start]];
+    throw new PluginError(`plugins in a cycle${where}, so none of them can run first: ${path.join(' -> ')}`);
+  }
+  return [...taken];
+}
