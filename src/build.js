@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
   copyFileSync,
-  cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -10,14 +9,16 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 
 import { htmlWithBasePath, withBasePath } from './base-path.js';
 import { BUILD_INFO_FILE_NAME, createBuildInfo, renderBuildInfo } from './build-info.js';
 import { assertMediaFileSize, describeSize } from './media-limit.js';
 import { CARDS_CACHE_DIR, createCardMaker } from './cards.js';
 import { RESERVED_OUTPUT_NAMES } from './config.js';
+import { BuildError } from './core/errors.js';
+import { fileForUrl, outputServes, posix, writeOutput } from './core/output.js';
+import { ENGINE_ASSETS_DIR, ROOT_ICON_FILES, checkRootIcon, checkSitePicture, copyAssets } from './core/site-files.js';
 import { CV_SECTIONS, loadCv } from './content/cv.js';
 import { renderCvDocx } from './cv/docx.js';
 import { cvFileStem, formatCvDate, formatLocation, formatPeriod } from './cv/format.js';
@@ -93,9 +94,6 @@ import { VIDEO_CACHE_DIR, createVideoPreviews } from './video/previews.js';
 import { ANIMATED_POSTER, addressPath, createTextMedia, renderText } from './text-media.js';
 import { VIEWER_SCRIPTS, VIEWER_STYLES, viewerJson } from './viewer.js';
 
-/** Directory holding the static assets of the default theme. */
-export const ENGINE_ASSETS_DIR = fileURLToPath(new URL('../theme/assets/', import.meta.url));
-
 /** Folder of the cache that holds the checkouts of documentation sources, `{cache}/repos/{slug}`. */
 export const DOCS_REPOS_CACHE_DIR = 'repos';
 
@@ -105,24 +103,10 @@ export const DOCS_REFERENCE_CACHE_DIR = 'reference';
 /** Output root used when none is given. */
 export const DEFAULT_OUT_DIR = 'dist';
 
-export { DEPLOY_EXCLUDES, MANIFEST_FILE_NAME };
+export { BuildError, DEPLOY_EXCLUDES, ENGINE_ASSETS_DIR, MANIFEST_FILE_NAME };
 
 /** Version of the manifest format. */
 export const MANIFEST_VERSION = 1;
-
-/**
- * Raised when a build cannot continue for a reason that is not a problem in
- * the configuration, a post or a Markdown text.
- */
-export class BuildError extends Error {
-  /**
-   * @param {string} message
-   */
-  constructor(message) {
-    super(message);
-    this.name = 'BuildError';
-  }
-}
 
 /**
  * @typedef {import('./config.js').CofferConfig} CofferConfig
@@ -481,14 +465,6 @@ export class BuildError extends Error {
  */
 
 /**
- * @param {string} value
- * @returns {string}
- */
-function posix(value) {
-  return sep === '/' ? value : value.split(sep).join('/');
-}
-
-/**
  * Site-relative URL of a blog: `/journal/`, or `/` for a blog at the root.
  *
  * @param {BlogConfig} blog
@@ -524,16 +500,6 @@ export function needsVideoScript(texts) {
 /** Site-relative URL and file of the page that hosts serve for an unknown address. */
 export const NOT_FOUND_URL = '/404.html';
 const NOT_FOUND_FILE = '404.html';
-
-/**
- * Path of the HTML file for a site-relative URL, relative to the output directory.
- *
- * @param {string} url Site-relative URL ending in a slash.
- * @returns {string}
- */
-function fileForUrl(url) {
-  return `${url.slice(1)}index.html`;
-}
 
 const SOURCE_LINE_RE = / data-source-line="\d+"/g;
 
@@ -647,140 +613,6 @@ function postView(post, url, readingMinutes, unpublished, tagLinks = [], series 
  *
  * @typedef {import('./markdown/render.js').RenderResult} RenderedPost
  */
-
-/**
- * Whether a host that serves the output directory the way Cloudflare Pages
- * does would answer a site path with a page or a file: `/a/b/` with
- * `a/b/index.html`, and `/a/b` with `a/b`, `a/b.html` or `a/b/index.html`.
- *
- * @param {string} outDir
- * @param {string} path Normalized site path starting with `/`.
- * @returns {boolean}
- */
-function outputServes(outDir, path) {
-  const base = join(outDir, ...path.split('/').filter(Boolean));
-  /** @param {string} file */
-  const isFile = (file) => existsSync(file) && statSync(file).isFile();
-  if (path.endsWith('/')) return isFile(join(base, 'index.html'));
-  return isFile(base) || isFile(`${base}.html`) || isFile(join(base, 'index.html'));
-}
-
-/**
- * @param {string} outDir
- * @param {string} file Path relative to `outDir`, with forward slashes.
- * @param {string | Uint8Array} content
- */
-function writeOutput(outDir, file, content) {
-  const target = join(outDir, ...file.split('/'));
-  mkdirSync(dirname(target), { recursive: true });
-  writeFileSync(target, content);
-}
-
-/**
- * Copies the assets of the default theme and then those of the site's theme,
- * so that a theme file replaces the engine file of the same name.
- *
- * @param {SiteConfig} site
- * @param {string} outDir
- */
-function copyAssets(site, outDir) {
-  const target = join(outDir, 'assets');
-  mkdirSync(target, { recursive: true });
-  /** @type {string[]} */
-  const sources = [ENGINE_ASSETS_DIR];
-  if (site.theme) sources.push(join(site.theme, 'assets'));
-  for (const source of sources) {
-    if (existsSync(source) && statSync(source).isDirectory()) {
-      cpSync(source, target, { recursive: true });
-    }
-  }
-}
-
-/**
- * Reads the file a site setting names from the output.
- *
- * @param {SiteConfig} site
- * @param {string} outDir
- * @param {string} setting
- * @param {string} path Value of the setting: a path relative to the root of the site.
- * @returns {Buffer}
- * @throws {BuildError} When there is no such file; the message names the setting and the site.
- */
-function readSiteFile(site, outDir, setting, path) {
-  const file = join(outDir, ...path.split('/'));
-  if (!existsSync(file) || !statSync(file).isFile()) {
-    throw new BuildError(`site "${site.id}": ${setting}: "${path}" is not in the output; put the file in the "assets" folder of the theme`);
-  }
-  return readFileSync(file);
-}
-
-/**
- * @param {Buffer} bytes
- * @returns {boolean} Whether `bytes` start like a PNG file (signature and header chunk).
- */
-function isPng(bytes) {
-  return bytes.length >= 24 && bytes.subarray(0, 8).equals(PNG_SIGNATURE) && bytes.toString('latin1', 12, 16) === 'IHDR';
-}
-
-/** The first bytes of an `.ico` file: reserved 0, type 1 (icon). */
-const ICO_SIGNATURE = Buffer.from([0x00, 0x00, 0x01, 0x00]);
-
-/** The root files the `favicon` and `appleTouchIcon` settings make: where each is served. */
-const ROOT_ICON_FILES = /** @type {const} */ ({ favicon: 'favicon.ico', appleTouchIcon: 'apple-touch-icon.png' });
-
-/**
- * Reads and checks the file of the `favicon` or `appleTouchIcon` setting: it
- * exists in the output, and is an `.ico` or PNG file (`favicon`) or a PNG file
- * (`appleTouchIcon`).
- *
- * @param {SiteConfig} site
- * @param {string} outDir
- * @param {'favicon' | 'appleTouchIcon'} setting
- * @param {string} path Value of the setting.
- * @returns {Buffer}
- * @throws {BuildError} When the file does not qualify; the message names the setting and the site.
- */
-function checkRootIcon(site, outDir, setting, path) {
-  const bytes = readSiteFile(site, outDir, setting, path);
-  const png = isPng(bytes);
-  const ico = bytes.length >= 6 && bytes.subarray(0, 4).equals(ICO_SIGNATURE);
-  if (setting === 'appleTouchIcon' ? !png : !png && !ico) {
-    throw new BuildError(`site "${site.id}": ${setting}: "${path}" is not ${setting === 'appleTouchIcon' ? 'a PNG file' : 'an ICO or PNG file'}`);
-  }
-  return bytes;
-}
-
-/** The smallest side in pixels of a site's `icon`: feed readers show it at up to 128 px. */
-const MIN_ICON_SIZE = 128;
-const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-
-/**
- * Checks a picture a site setting names (`icon`, `logo`) in the output: the
- * file exists and is a PNG; with `square`, it is also square and at least
- * `MIN_ICON_SIZE` pixels on a side.
- *
- * @param {SiteConfig} site
- * @param {string} outDir
- * @param {'icon' | 'logo'} setting
- * @param {string} path Value of the setting: a path relative to the root of the site.
- * @param {boolean} square Whether the picture must be a square of at least `MIN_ICON_SIZE`.
- * @returns {string} Absolute address of the picture, percent-encoded as for any URL in a feed.
- * @throws {BuildError} When the picture does not qualify; the message names the setting and the site.
- */
-function checkSitePicture(site, outDir, setting, path, square) {
-  const fail = (/** @type {string} */ problem) => {
-    throw new BuildError(`site "${site.id}": ${setting}: "${path}" ${problem}`);
-  };
-  const bytes = readSiteFile(site, outDir, setting, path);
-  if (!isPng(bytes)) return fail('is not a PNG file');
-  if (square) {
-    const width = bytes.readUInt32BE(16);
-    const height = bytes.readUInt32BE(20);
-    if (width !== height) return fail(`must be square, but it is ${width} x ${height} px`);
-    if (width < MIN_ICON_SIZE) return fail(`must be at least ${MIN_ICON_SIZE} x ${MIN_ICON_SIZE} px, but it is ${width} x ${height} px`);
-  }
-  return absoluteUri(site.baseUrl, `/${path}`);
-}
 
 /**
  * @param {import('./config.js').CofferConfig} config
