@@ -51,6 +51,7 @@
 {% for project in projectBlocks %}
 {% include "partials/project-block.njk" %}
 {% endfor %}
+{% slot "post.after-body", { blog: blog.id, slug: post.slug, url: post.url } %}
 {% endblock %}
 {# The share summary, collapsed, at the very end of the post (only on a blog that has `shareSummary`). #}
 {% block share %}

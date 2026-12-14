@@ -23,13 +23,21 @@ export {
   readText,
   rejectUnknownKeys,
 } from '../core/config-helpers.js';
+export { BuildError } from '../core/errors.js';
+export { addressPath } from '../core/text-media.js';
+export { manifestVideoOf, withoutVideoPlaceholders } from '../core/videos.js';
+export { createFeedEntry, excerptOf, feedUrlFor } from '../feeds.js';
+export { IMAGE_EXTENSIONS } from '../images/defaults.js';
+export { ImageError } from '../images/errors.js';
+export { stillStandIn } from '../images/pipeline.js';
+export { SHARE_FILE_NAME, SHARE_SCRIPT, hashtagsFor, renderShareText, shareUrlFor } from '../share.js';
 export { parseAuthorYaml } from '../core/author-yaml.js';
 export { RESERVED_OUTPUT_NAMES } from '../core/urls.js';
 export { loadTracks } from '../geo/gpx.js';
 export { normalizeImageKey } from '../images/policy.js';
 export { slugify } from '../slugify.js';
 export { canonicalTag, readTypographyInput, resolvePostTypography, resolveTypography } from '../typography/settings.js';
-export { typesetTitle } from '../typography/title.js';
+export { typesetMeta, typesetTitle } from '../typography/title.js';
 /** Escapes text for HTML, in an element or in a quoted attribute. */
 export { escapeXmlAttribute as escapeHtml } from '../xml.js';
 

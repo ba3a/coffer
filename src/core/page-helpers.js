@@ -1,18 +1,14 @@
 /**
  * What every page of a site needs: the words of its components, the files it
- * loads, its `meta` object, its HTML and the typography of its posts.
+ * loads, its `meta` object and its HTML.
  */
 
 import { htmlWithBasePath, withBasePath } from '../base-path.js';
 import { MAP_SCRIPTS, MAP_STYLES } from '../geo/map.js';
 import { buildMeta } from '../meta.js';
-import { resolvePostTypography } from '../typography/settings.js';
 import { typesetMeta } from '../typography/title.js';
 import { VIEWER_SCRIPTS, VIEWER_STYLES, viewerJson } from '../viewer.js';
 import { fillVideoPlaceholders, needsVideoScript } from './videos.js';
-
-/** @typedef {import('../config.js').BlogConfig} BlogConfig */
-/** @typedef {import('../plugins/blogs/posts.js').Post} Post */
 
 /**
  * The part of a rendered text that decides what its page loads. Only the
@@ -128,26 +124,5 @@ export function createPageHelpers({ site, templates }) {
       },
     );
 
-  /**
-   * The typography settings of a post: post over blog over site.
-   *
-   * @param {BlogConfig} blog
-   * @param {Post} post
-   */
-  const typographyOfPost = (blog, post) => resolvePostTypography(site, blog, post);
-
-  /**
-   * The `lang` of a post's `<article>`: the language of its content when it
-   * differs from the language of the page (the site's), else null.
-   *
-   * @param {BlogConfig} blog
-   * @param {Post} post
-   * @returns {string | null}
-   */
-  const articleLangOf = (blog, post) => {
-    const lang = post.lang ?? blog.lang;
-    return lang === site.lang ? null : lang;
-  };
-
-  return { carouselLabels, videoLabels, viewerLabels, pageAssetsFor, withVideos, onPage, metaFor, typographyOfPost, articleLangOf };
+  return { carouselLabels, videoLabels, viewerLabels, pageAssetsFor, withVideos, onPage, metaFor };
 }

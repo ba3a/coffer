@@ -105,17 +105,6 @@ export function createHost(plugins, site, { path, context = {}, instances: confi
     },
 
     /**
-     * Makes the next phase the current one before its hooks run, so that what
-     * the core does in that phase, such as filling a slot, has its members.
-     *
-     * @param {Phase} phase The next one of `PHASES`.
-     */
-    openPhase(phase) {
-      mayRun(phase);
-      contexts.start(phase);
-    },
-
-    /**
      * Runs one phase for every instance. A phase that fails, also by an error
      * that a hook reports, stays unfinished, so that no later phase can run.
      *
