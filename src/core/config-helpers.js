@@ -11,6 +11,8 @@ import { isAbsolute, relative, resolve } from 'node:path';
  *
  * @typedef {object} ProblemSink
  * @property {(path: string, message: string) => void} add `path` is a key path such as `sites[1].baseUrl`; empty for the whole.
+ * @property {(path: string, key: string, message: string) => void} [addKey] For a key that the author wrote, which a sink
+ *   that reads a meaning into a path must take as a name only.
  */
 
 const SEGMENT_RE = /^[a-z0-9][a-z0-9._-]*$/i;
@@ -40,7 +42,9 @@ export function isMapping(value) {
 export function rejectUnknownKeys(mapping, allowed, path, problems) {
   for (const key of Object.keys(mapping)) {
     if (!allowed.includes(key)) {
-      problems.add(keyPath(path, key), `unknown key (expected one of: ${allowed.join(', ')})`);
+      const message = `unknown key (expected one of: ${allowed.join(', ')})`;
+      if (problems.addKey) problems.addKey(path, key, message);
+      else problems.add(keyPath(path, key), message);
     }
   }
 }

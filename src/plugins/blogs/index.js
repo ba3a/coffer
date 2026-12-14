@@ -1,0 +1,18 @@
+/** The built-in plugin `blogs` (specs/plugins.md, section 14.1). */
+
+import { definePlugin } from '../api.js';
+import { config, configAll } from './config.js';
+import { BLOG_SURFACES } from './surfaces.js';
+
+export default definePlugin({
+  name: 'blogs',
+  apiVersion: 1,
+  instances: 'many',
+  keys: ['blogs'],
+  urlKeys: ['tags', 'series'],
+  surfaces: BLOG_SURFACES,
+  provides: ['posts'],
+  extendedBy: '*',
+  config,
+  configAll,
+});

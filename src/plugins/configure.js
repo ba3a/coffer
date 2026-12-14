@@ -23,7 +23,6 @@ import { BUILT_INS, checkOwners, entriesOf, keyOf } from './host.js';
  * @type {Readonly<Record<string, { keys: readonly string[], urlKeys: readonly string[] }>>}
  */
 const FEATURES = {
-  blogs: { keys: ['blogs'], urlKeys: ['tags', 'series'] },
   projects: { keys: ['projects'], urlKeys: ['projects', 'docs'] },
   cv: { keys: [], urlKeys: ['cv'] },
   home: { keys: [], urlKeys: [] },
@@ -106,8 +105,12 @@ export function readDisable(site, path, plugins, problems) {
 }
 
 /**
- * Runs `config` for every instance of every plugin that is not disabled, then
- * `configAll` for a plugin whose instances are all valid.
+ * Runs `config` for every instance of every plugin, then `configAll`: for a
+ * plugin whose instances are all valid, and for one whose `urls` subkeys the
+ * site writes, which must be checked whatever the instances are.
+ *
+ * A disabled external plugin does not run. A disabled built-in plugin is still
+ * checked, so that its settings stay valid, and has no instance.
  *
  * @param {object} options
  * @param {readonly Plugin[]} options.plugins
@@ -116,27 +119,29 @@ export function readDisable(site, path, plugins, problems) {
  * @param {string} options.path Path of the site.
  * @param {Record<string, unknown>} options.settings The normalized core settings: `ctx.site`.
  * @param {{ configDir: string, contentDir: string }} options.paths
- * @param {ProblemSink} options.problems
+ * @param {(plugin: string, inUrls: boolean) => ProblemSink} options.sinkOf Where a problem of a plugin goes; `inUrls`
+ *   for one of a subkey of `urls`. The core decides by it the order of the list.
  * @param {string[]} options.warnings Gets the warnings of the plugins.
- * @returns {Instance[]} With the options that `config` returned.
+ * @returns {{ instances: Instance[], configured: Map<string, unknown[]> }} The valid instances, with the options
+ *   that `config` returned; and by plugin what it returned for every entry, also for a wrong one, for the
+ *   checks of the core between features. Neither holds a disabled plugin.
  */
-export function configurePlugins({ plugins, disabled, site, path, settings, paths, problems, warnings }) {
-  if (plugins.length === 0) return [];
+export function configurePlugins({ plugins, disabled, site, path, settings, paths, sinkOf, warnings }) {
+  /** @type {Map<string, unknown[]>} */
+  const configured = new Map();
   const readOnly = deepFreeze(structuredClone(settings));
   const rank = (/** @type {Plugin} */ plugin) => (BUILT_INS.includes(plugin.name) ? BUILT_INS.indexOf(plugin.name) : BUILT_INS.length);
-  return [...plugins]
-    .filter((plugin) => !disabled.includes(plugin.name))
+  const urls = /** @type {Record<string, unknown>} */ (typeof site.urls === 'object' && site.urls !== null ? site.urls : {});
+  const instances = [...plugins]
+    .filter((plugin) => !disabled.includes(plugin.name) || BUILT_INS.includes(plugin.name))
     .sort((a, b) => rank(a) - rank(b))
     .flatMap((plugin) => {
       let failed = false;
       /** @param {string} at @param {string} message */
       const report = (at, message) => {
         failed = true;
-        problems.add(at, message);
+        sinkOf(plugin.name, at.startsWith(`${path}.urls.`)).add(at, message);
       };
-      const entries = entriesOf(plugin, site, path, report);
-      if (entries.length === 0) return [];
-
       const key = keyOf(plugin);
       const base = key === undefined ? path : `${path}.${key}`;
 
@@ -158,13 +163,21 @@ export function configurePlugins({ plugins, disabled, site, path, settings, path
        * @param {'config' | 'configAll'} hook
        * @param {string} from
        * @param {unknown} first The first argument of the hook.
+       * @param {{ earlier?: { path: string, options: unknown }[], reportId?: () => void }} [entry] For `config`: the
+       *   entries configured before this one, and what reports the problem of the `id`.
        */
-      const call = (hook, from, first) => {
+      const call = (hook, from, first, { earlier = [], reportId = () => {} } = {}) => {
         const ctx = configContext(plugin, {
           site: readOnly,
           paths,
           path: from,
-          problems: { add: (below, message) => report(full(from, below), message) },
+          earlier,
+          reportId,
+          problems: {
+            add: (below, message) => report(full(from, below), message),
+            // A key of the author is a name: `urls.tags` written in an entry is no subkey of `urls`.
+            addKey: (below, name, message) => report(below === '' ? `${from}.${name}` : full(from, `${below}.${name}`), message),
+          },
           report: {
             error: (/** @type {string} */ file, /** @type {string} */ message) => report('', `${file}: ${message}`),
             warning: (/** @type {string} */ file, /** @type {string} */ message) => warnings.push(`${file}: ${message}`),
@@ -184,15 +197,27 @@ export function configurePlugins({ plugins, disabled, site, path, settings, path
         }
       };
 
-      const made = entries.map(({ id, value, at }) => ({
-        id,
-        path: at,
-        options: plugin.config ? call('config', `${base}${at}`, value) : value,
-      }));
-      if (failed) return [];
-      if (plugin.configAll) call('configAll', base, made);
+      /** @type {{ id: string, path: string, options: unknown }[]} */
+      const made = [];
+      for (const { id, value, at, idProblem } of entriesOf(plugin, site, path, report)) {
+        const earlier = made.map((entry) => Object.freeze({ path: `${base}${entry.path}`, options: entry.options }));
+        let unreported = idProblem;
+        const reportId = () => {
+          if (unreported !== undefined) report(`${base}${at}.id`, unreported);
+          unreported = undefined;
+        };
+        const options = plugin.config ? call('config', `${base}${at}`, value, { earlier, reportId }) : value;
+        // Also for a plugin whose `config` does not place the problem.
+        reportId();
+        made.push({ id, path: at, options });
+      }
+      const writesUrls = plugin.urlKeys.some((own) => Object.hasOwn(urls, own) && urls[own] !== null);
+      if (plugin.configAll && ((!failed && made.length > 0) || writesUrls)) call('configAll', base, made);
+      if (disabled.includes(plugin.name)) return [];
+      configured.set(plugin.name, made.map(({ options }) => options));
       return failed ? [] : made.map(({ id, options }) => Object.freeze({ plugin: plugin.name, id, options }));
     });
+  return { instances, configured };
 }
 
 /**
@@ -201,13 +226,17 @@ export function configurePlugins({ plugins, disabled, site, path, settings, path
  *
  * @param {Plugin} plugin
  * @param {{ site: Readonly<Record<string, unknown>>, paths: { configDir: string, contentDir: string }, path: string,
- *   problems: ProblemSink, report: object }} members
+ *   earlier: { path: string, options: unknown }[], reportId: () => void, problems: ProblemSink, report: object }} members
+ *   `earlier` holds the entries configured before this one. `reportId` lists the problem of the entry's `id`, if
+ *   any, at this place; without a call it follows the problems of `config`.
  */
-function configContext(plugin, { site, paths, path, problems, report }) {
+function configContext(plugin, { site, paths, path, earlier, reportId, problems, report }) {
   const ctx = {
     site,
     paths: Object.freeze({ ...paths }),
     path,
+    earlier: Object.freeze(earlier),
+    reportId,
     problems,
     report,
     isValidLinkUrl,
