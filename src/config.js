@@ -214,6 +214,8 @@ export const CONFIG_FILE_NAME = 'coffer.yaml';
  * @property {string} file Absolute path of the configuration file.
  * @property {string} dir Absolute path of the directory holding the configuration file.
  * @property {SiteConfig[]} sites The configured sites, in file order.
+ * @property {readonly import('./plugins/api.js').Plugin[]} [plugins] The loaded plugins; absent without one.
+ * @property {ReadonlyMap<string, string>} [pluginDirs] The folder of the module of each plugin, by name, for its own folders.
  * @property {import('./media/config.js').MediaConfig} [media] Where the originals of the media are kept and which files they are; absent when the file has no `media` block (everything stays in git).
  */
 
@@ -1419,7 +1421,7 @@ function normalizeSite(raw, index, baseDir, registry, plugins, problems) {
  *
  * @param {unknown} raw The parsed YAML document.
  * @param {{ file: string, label?: string, registry?: import('./deploy/strategy.js').StrategyRegistry,
- *   plugins?: readonly import('./plugins/api.js').Plugin[] }} source
+ *   plugins?: readonly import('./plugins/api.js').Plugin[], pluginDirs?: ReadonlyMap<string, string> }} source
  *   `file` is the absolute path of the configuration file; relative paths inside
  *   it resolve against its directory. `label` is how the file is named in
  *   messages (default: base name). `registry` holds the deployment strategies
@@ -1481,7 +1483,14 @@ export function normalizeConfig(raw, source) {
   }
 
   if (problems.list.length > 0) throw new ConfigError(problems.list);
-  return media === undefined ? { file, dir, sites } : { file, dir, sites, media };
+  return {
+    file,
+    dir,
+    sites,
+    ...(media === undefined ? {} : { media }),
+    ...(plugins.length === 0 ? {} : { plugins }),
+    ...(source.pluginDirs === undefined ? {} : { pluginDirs: source.pluginDirs }),
+  };
 }
 
 /**
@@ -1517,7 +1526,7 @@ export function findConfigFile(options = {}) {
  * Finds, parses and validates the configuration.
  *
  * @param {{ cwd?: string, configPath?: string, registry?: import('./deploy/strategy.js').StrategyRegistry,
- *   plugins?: readonly import('./plugins/api.js').Plugin[] }} [options]
+ *   plugins?: readonly import('./plugins/api.js').Plugin[], pluginDirs?: ReadonlyMap<string, string> }} [options]
  *   `configPath` is the `--config` value, resolved against `cwd` (default: the
  *   working directory). `registry` and `plugins` are as for {@link normalizeConfig}.
  * @returns {CofferConfig}
@@ -1545,5 +1554,6 @@ export function loadConfig(options = {}) {
       }),
     );
   }
-  return normalizeConfig(document.toJS(), { file, label, registry: options.registry, plugins: options.plugins });
+  const { registry, plugins, pluginDirs } = options;
+  return normalizeConfig(document.toJS(), { file, label, registry, plugins, pluginDirs });
 }

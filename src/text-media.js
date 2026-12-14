@@ -467,6 +467,7 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
       return { error: `the local video "${shownFile}" cannot be published under the location policy "${location.value}": ${error.message}` };
     }
     const target = join(outDir, ...url.split('/').filter(Boolean));
+    if (existsSync(target) && !readFileSync(target).equals(result.bytes)) return { error: `the local video "${shownFile}" would be published as ${url}, where another file is already; rename the video` };
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, result.bytes);
     if (result.position?.precision === 'exact') page.exactVideos.add(shownFile);

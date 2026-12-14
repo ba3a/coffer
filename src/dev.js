@@ -417,6 +417,7 @@ export async function startDev(options = {}) {
         );
       }
       const results = await buildSites(config, {
+        dev: true,
         out,
         drafts: true,
         sourceLines: editorToken !== null,

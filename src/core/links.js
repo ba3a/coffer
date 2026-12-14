@@ -4,6 +4,8 @@
  * registered, checked once, and the links of the rendered texts are rewritten.
  */
 
+import { resolve } from 'node:path';
+
 import { applyLinkRewrites, checkSourceLinks } from '../check/source-links.js';
 
 /**
@@ -25,6 +27,18 @@ export function createSourceLinks({ rootDir, contentDir }) {
   const projects = new Map();
   /** @type {import('../check/source-links.js').SourceLinkResult | null} */
   let result = null;
+  /** The findings returned so far, so that each is returned once. @type {Set<string>} */
+  const found = new Set();
+
+  /** @param {import('../report.js').ReportIssue[]} issues */
+  const fresh = (issues) =>
+    issues.filter((issue) => {
+      const key = JSON.stringify(issue);
+      if (found.has(key)) return false;
+      found.add(key);
+      return true;
+    });
+  const run = () => checkSourceLinks({ posts: sources, rootDir, contentDir, projects });
 
   const open = () => {
     if (result) throw new Error('a link source or target is registered after the source links are checked');
@@ -37,14 +51,32 @@ export function createSourceLinks({ rootDir, contentDir }) {
   return {
     /**
      * Registers a source that has a page. Findings come in the order of registration.
+     * An unlisted one may also join after the check, for `recheck`: no link leads to it.
      *
      * @param {SourceFile} source
      * @param {string} url Site-relative URL of its page.
      * @param {CheckedText} rendered The links and ids of its text; null when the page is not built.
+     * @param {{ unlisted?: boolean }} [options] `unlisted`: the text is checked, but no link to its file leads to the page.
      */
-    add(source, url, rendered) {
-      open();
-      sources.push({ post: source, url, rendered });
+    add(source, url, rendered, { unlisted = false } = {}) {
+      if (!unlisted) open();
+      sources.push({ post: source, url, rendered, unlisted });
+    },
+    /** Whether a source of this file has a page. @param {string} file Absolute path. */
+    has: (file) => sources.some(({ post, unlisted }) => !unlisted && resolve(post.file) === resolve(file)),
+    /**
+     * The links of one text that lead to a registered source or project, as
+     * the check will resolve them, for a text that needs its HTML before the
+     * check. It reports nothing and registers nothing.
+     *
+     * @param {SourceFile} source
+     * @param {NonNullable<CheckedText>} rendered
+     * @returns {ReadonlyMap<string, string> | undefined}
+     */
+    resolve(source, rendered) {
+      const others = sources.map((entry) => ({ ...entry, rendered: entry.rendered && { links: [], ids: [] } }));
+      const posts = [...others, { post: source, url: '', rendered, unlisted: true }];
+      return checkSourceLinks({ posts, rootDir, contentDir, projects, anchors: false }).rewrites.get(source);
     },
     /** Registers the target of `project:{slug}`. @param {string} slug @param {string} url */
     project(slug, url) {
@@ -58,8 +90,18 @@ export function createSourceLinks({ rootDir, contentDir }) {
      */
     check() {
       if (result) throw new Error('the source links are checked twice');
-      result = checkSourceLinks({ posts: sources, rootDir, contentDir, projects });
-      return result.issues;
+      result = run();
+      return fresh(result.issues);
+    },
+    /**
+     * Checks again, after texts have joined or changed since `check`.
+     *
+     * @returns {import('../report.js').ReportIssue[]} The findings that `check` did not return.
+     */
+    recheck() {
+      checked();
+      result = run();
+      return fresh(result.issues);
     },
     /**
      * The HTML of a source's text with its links resolved.
@@ -77,6 +119,6 @@ export function createSourceLinks({ rootDir, contentDir }) {
      *
      * @param {(path: string) => boolean} urlExists
      */
-    verifyOutput: (urlExists) => checked().verifyOutput(urlExists),
+    verifyOutput: (urlExists) => fresh(checked().verifyOutput(urlExists)),
   };
 }

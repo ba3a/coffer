@@ -14,6 +14,10 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 - The site key `disable` turns off `blogs`, `home`, `projects` or `cv` and keeps their settings and files. The build warns about each setting of a disabled feature, and warns when nothing is published at `/`. On such a site, the default theme links to no page at `/`, and `coffer deploy verify` does not request the home page. Templates get the variable `rootPublished`; a `base.njk` or `404.njk` of a theme that still links to `/` fails `coffer check` there. Documented in `docs/configuration.md`.
 
+### Fixed
+
+- The build no longer replaces a file without a word. A local video that would be published over a different file fails the build. So does an alias whose redirect page would replace a different file, for example on Windows and macOS the aliases of two posts that differ only in case. An alias that differs only in case from the slug of its own post keeps the post there, writes no redirect page and warns. Documented in `docs/urls.md`.
+
 ### Changed
 
 - The error for an unknown key of a site has a new text: `sites[0]: unknown key "titel" (no loaded plugin owns it; loaded plugins: blogs, projects, cv, home)`. Before, it listed the allowed keys.

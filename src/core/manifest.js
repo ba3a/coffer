@@ -38,6 +38,12 @@ const KEYS = {
   files: { empty: () => [] },
 };
 
+/** The manifest keys that the core sets, or orders: no external plugin may take one. */
+export const MANIFEST_KEYS = Object.freeze(['manifestVersion', 'generator', 'site', 'now', 'drafts', ...Object.keys(KEYS)]);
+
+/** The keys of `build-info.json` that the core writes. */
+export const BUILD_INFO_KEYS = Object.freeze(['builtAt', 'engineVersion', 'sources', 'nextScheduledAt', 'typographyRulesVersion']);
+
 /**
  * The build manifest of one site.
  *
@@ -56,12 +62,12 @@ export function createManifest(header) {
       if (isSet(key)) throw new Error(`the manifest key "${key}" is set twice`);
       values.set(key, value);
     },
-    /** Adds one entry to a list key. @param {string} key @param {unknown} entry */
+    /** Adds one entry to a list key; `undefined` only makes the list. @param {string} key @param {unknown} entry */
     add(key, entry) {
       if (!isSet(key)) values.set(key, []);
       const list = values.get(key);
       if (!Array.isArray(list)) throw new Error(`the manifest key "${key}" is not a list`);
-      list.push(entry);
+      if (entry !== undefined) list.push(entry);
     },
     /**
      * Writes the manifest at the root of the output.
@@ -96,6 +102,8 @@ export function createBuildInfoCollector({ now }) {
   const landings = new Map();
   /** @type {{ draft: boolean, date: Date }[]} */
   const scheduled = [];
+  /** The keys of external plugins. @type {Map<string, unknown>} */
+  const values = new Map();
 
   return {
     /**
@@ -113,6 +121,18 @@ export function createBuildInfoCollector({ now }) {
     waiting(posts) {
       for (const { draft, date } of posts) scheduled.push({ draft, date });
     },
+    /** A key of an external plugin. @param {string} key @param {unknown} value */
+    set(key, value) {
+      if (values.has(key)) throw new Error(`the build information key "${key}" is set twice`);
+      values.set(key, value);
+    },
+    /** Adds one entry to a list key; `undefined` only makes the list. @param {string} key @param {unknown} entry */
+    add(key, entry) {
+      if (!values.has(key)) values.set(key, []);
+      const list = values.get(key);
+      if (!Array.isArray(list)) throw new Error(`the build information key "${key}" is not a list`);
+      if (entry !== undefined) list.push(entry);
+    },
     /** A moment after which the site must be built again. One that is not after `now` is already covered by this build. @param {Date} date */
     rebuildAt(date) {
       if (Number.isNaN(date.getTime())) throw new Error('rebuildAt: not a valid date');
@@ -126,7 +146,7 @@ export function createBuildInfoCollector({ now }) {
      * @returns {import('../build-info.js').BuildInfo} What the file holds.
      */
     write(outDir, { builtAt, engineVersion }) {
-      const info = createBuildInfo({ builtAt, engineVersion, docs, landings, posts: scheduled, now });
+      const info = { ...createBuildInfo({ builtAt, engineVersion, docs, landings, posts: scheduled, now }), ...Object.fromEntries(values) };
       writeOutput(outDir, BUILD_INFO_FILE_NAME, renderBuildInfo(info));
       return info;
     },

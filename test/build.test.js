@@ -734,6 +734,53 @@ test('coffer build reports an invalid tags.yaml with its file and exits 1', asyn
   });
 });
 
+/** @param {string} root A tree with the folder `notes`. */
+const ignoresCase = (root) => existsSync(join(root, 'NOTES'));
+
+test('aliases that differ only in case build', async () => {
+  await inTree(
+    { 'coffer.yaml': configYaml(), 'notes/one.md': post('One', '2026-01-01', 'aliases: [Old, old]\n') },
+    async (root) => {
+      const [result] = await buildSites(loadConfig({ configPath: join(root, 'coffer.yaml') }), { out: join(root, 'out'), now: NOW });
+      for (const slug of ['Old', 'old']) assert.match(pageAt(result.outDir, `/log/${slug}/`), /url=\/log\/one\//);
+    },
+  );
+});
+
+test('an alias that differs from the slug of its own post only in case keeps the post', async () => {
+  await inTree(
+    { 'coffer.yaml': configYaml(), 'notes/one.md': post('One', '2026-01-01', 'aliases: [One]\n') },
+    async (root) => {
+      const [result] = await buildSites(loadConfig({ configPath: join(root, 'coffer.yaml') }), { out: join(root, 'out'), now: NOW });
+      assert.match(pageAt(result.outDir, '/log/one/'), /Some words in the body of One/);
+      assert.match(readFileSync(join(result.outDir, '_redirects'), 'utf8'), /^\/log\/One\/ \/log\/one\/ 301$/m);
+      const warned = result.warnings.filter((warning) => warning.includes('/log/One/'));
+      if (ignoresCase(root)) {
+        assert.equal(warned.length, 1);
+        assert.match(warned[0], /one\.md: alias for \/log\/One\/: .*no redirect page is written/);
+      } else {
+        assert.deepEqual(warned, []);
+        assert.match(pageAt(result.outDir, '/log/One/'), /url=\/log\/one\//);
+      }
+    },
+  );
+});
+
+test('aliases of two posts that differ only in case fail where they are one file', async () => {
+  await inTree(
+    {
+      'coffer.yaml': configYaml(),
+      'notes/one.md': post('One', '2026-01-01', 'aliases: [Old]\n'),
+      'notes/two.md': post('Two', '2026-01-02', 'aliases: [old]\n'),
+    },
+    async (root) => {
+      const building = buildSites(loadConfig({ configPath: join(root, 'coffer.yaml') }), { out: join(root, 'out'), now: NOW });
+      if (ignoresCase(root)) await assert.rejects(building, /alias for \/log\/old\/ would replace log\/old\/index\.html/);
+      else await building;
+    },
+  );
+});
+
 // Series -----------------------------------------------------------------
 
 /**

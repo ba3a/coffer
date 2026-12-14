@@ -31,6 +31,7 @@ const setup = () => {
     urls: claims,
     version: '1.0.0',
     now: new Date('2026-01-01T00:00:00Z'),
+    warn: () => {},
   });
   const read = (/** @type {string} */ file) => readFileSync(join(outDir, ...file.split('/')), 'utf8');
   return { sitePages, claims, rendered, outDir, read };

@@ -29,17 +29,24 @@ export { BUILT_INS };
  * @param {readonly Plugin[]} plugins The loaded plugins; external ones in the order of `plugins`.
  * @param {Record<string, unknown>} site The mapping of the site. A trigger function gets it, and a
  *   plugin that its `disable` names does not run.
- * @param {{ path: string, context?: import('./context.js').ContextSources }} options `path` is the key
- *   path of the site, such as `sites[0]`; `context` is what the contexts of the hooks are made from.
+ * @param {{ path: string, context?: import('./context.js').ContextSources, instances?: readonly Instance[] }} options
+ *   `path` is the key path of the site, such as `sites[0]`; `context` is what the contexts of the hooks are
+ *   made from; `instances`, when given, are those that the configuration made, in place of the triggers.
  * @throws {PluginError} For a value that makes no instance, for a cycle and for a
  *   required service that no plugin provides.
  */
-export function createHost(plugins, site, { path, context = {} }) {
+export function createHost(plugins, site, { path, context = {}, instances: configured }) {
   checkOwners(plugins);
   const disabled = disabledNames(site, path);
+  for (const { plugin } of configured ?? []) {
+    if (!plugins.some((loaded) => loaded.name === plugin)) throw new PluginError(`createHost: an instance of "${plugin}", which is not loaded`);
+  }
+  /** @param {Plugin} plugin */
+  const made = (plugin) =>
+    configured ? Object.freeze(configured.filter((instance) => instance.plugin === plugin.name)) : instancesOf(plugin, site, path);
   const enabled = plugins
     .filter((plugin) => !disabled.includes(plugin.name))
-    .map((plugin) => ({ plugin, instances: instancesOf(plugin, site, path) }))
+    .map((plugin) => ({ plugin, instances: made(plugin) }))
     .filter(({ instances }) => instances.length > 0)
     // A stable sort: external plugins keep the order they were given in.
     .sort((a, b) => rank(a.plugin) - rank(b.plugin));
@@ -59,6 +66,15 @@ export function createHost(plugins, site, { path, context = {} }) {
   let finished = 0;
   /** @type {Phase | undefined} */
   let unfinished;
+
+  /** @param {Phase} phase */
+  const mayRun = (phase) => {
+    const next = PHASES[finished];
+    if (unfinished === undefined && phase === next) return;
+    let reason = next === undefined ? 'every phase has run' : `the next phase is "${next}"`;
+    if (unfinished !== undefined) reason = `the phase "${unfinished}" has not finished`;
+    throw new PluginError(`the phase "${phase}" cannot run now; ${reason}`);
+  };
 
   return {
     /** Every instance, in the order of the phases after `discover`. */
@@ -87,25 +103,33 @@ export function createHost(plugins, site, { path, context = {} }) {
     },
 
     /**
+     * Makes the next phase the current one before its hooks run, so that what
+     * the core does in that phase, such as filling a slot, has its members.
+     *
+     * @param {Phase} phase The next one of `PHASES`.
+     */
+    openPhase(phase) {
+      mayRun(phase);
+      contexts.start(phase);
+    },
+
+    /**
      * Runs one phase for every instance. A phase that fails, also by an error
      * that a hook reports, stays unfinished, so that no later phase can run.
      *
      * @param {Phase} phase The next one of `PHASES`.
+     * @param {() => void} [after] A step of the core that runs after the hooks and before an error
+     *   that a hook reported fails the phase.
      */
-    async runPhase(phase) {
-      const next = PHASES[finished];
-      if (unfinished !== undefined || phase !== next) {
-        let reason = next === undefined ? 'every phase has run' : `the next phase is "${next}"`;
-        if (unfinished !== undefined) reason = `the phase "${unfinished}" has not finished`;
-        throw new PluginError(`the phase "${phase}" cannot run now; ${reason}`);
-      }
+    async runPhase(phase, after) {
+      mayRun(phase);
       unfinished = phase;
       contexts.start(phase);
       for (const run of phase === 'discover' ? discoverRuns : runs) {
         contexts.enter(run);
         await run.plugin[phase]?.(contexts.contextOf(run.instance));
       }
-      contexts.end();
+      contexts.end(after);
       unfinished = undefined;
       finished += 1;
     },
