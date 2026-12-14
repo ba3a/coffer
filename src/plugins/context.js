@@ -68,9 +68,10 @@ const AVAILABLE = {
 /**
  * @param {readonly Run[]} runs Every instance, in the order of the phases after `discover`.
  * @param {ContextSources} sources
+ * @param {readonly string[]} [collecting] Plugins whose errors do not fail a phase: the build collects them to its end.
  * @throws {PluginError} For a required service that no plugin of `runs` provides.
  */
-export function createContexts(runs, sources) {
+export function createContexts(runs, sources, collecting = []) {
   for (const key of Object.keys(sources)) {
     if (!SOURCES.includes(key)) throw new PluginError(`createHost: "${key}" is not a source of the context`);
   }
@@ -84,6 +85,9 @@ export function createContexts(runs, sources) {
   let phase = 'discover';
   let frozen = false;
   let errorsBefore = 0;
+  /** Whether a hook of this phase has reported an error that fails it. */
+  let failed = false;
+  let errorsBeforeHook = 0;
   /** Fails the build with the report, when a hook of this phase has reported an error. */
   const failReported = () => {
     if ((sources.report?.errors.length ?? 0) > errorsBefore) sources.report?.throwIfFailed();
@@ -259,10 +263,11 @@ export function createContexts(runs, sources) {
       }
       if (typeof message !== 'string' || message === '') fail('reports a finding without a message');
       const site = sources.settings?.id;
+      // The order of the keys is that of the findings of the build in report.json.
       return {
-        message: /** @type {string} */ (message),
         ...(typeof site === 'string' && { site }),
         ...(typeof file === 'string' && { file }),
+        message: /** @type {string} */ (message),
       };
     }
 
@@ -321,6 +326,7 @@ export function createContexts(runs, sources) {
     start(next) {
       phase = next;
       errorsBefore = sources.report?.errors.length ?? 0;
+      failed = false;
       if (next !== 'discover') return;
       for (const { plugin, instance } of runs) {
         for (const [name, make] of Object.entries(plugin.extensions)) {
@@ -336,12 +342,18 @@ export function createContexts(runs, sources) {
 
     /** Runs before the hook of an instance, also when it has none. @param {Run} run */
     enter({ plugin, instance }) {
+      errorsBeforeHook = sources.report?.errors.length ?? 0;
       if (phase === 'discover') reading.add(instance);
       if (phase !== 'prepare') return;
       // Providers have run by now. A plugin that provides the service itself is checked after the phase.
       for (const { name, optional } of plugin.uses) {
         if (!optional && !plugin.provides.includes(name) && !services.has(name)) notProvided(plugin, name);
       }
+    },
+
+    /** Runs after the hook of an instance. @param {Run} run */
+    leave({ plugin }) {
+      failed ||= !collecting.includes(plugin.name) && (sources.report?.errors.length ?? 0) > errorsBeforeHook;
     },
 
     /**
@@ -351,7 +363,6 @@ export function createContexts(runs, sources) {
      *   phase fails, so that its findings are listed too; its errors alone do not fail the phase.
      */
     end(after) {
-      const failed = (sources.report?.errors.length ?? 0) > errorsBefore;
       after?.();
       if (failed) sources.report?.throwIfFailed();
       if (phase !== 'prepare') return;

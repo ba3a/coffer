@@ -6,7 +6,7 @@
 import { htmlWithBasePath, withBasePath } from '../base-path.js';
 import { MAP_SCRIPTS, MAP_STYLES } from '../geo/map.js';
 import { buildMeta } from '../meta.js';
-import { resolveTypography } from '../typography/settings.js';
+import { resolvePostTypography } from '../typography/settings.js';
 import { typesetMeta } from '../typography/title.js';
 import { VIEWER_SCRIPTS, VIEWER_STYLES, viewerJson } from '../viewer.js';
 import { fillVideoPlaceholders, needsVideoScript } from './videos.js';
@@ -134,12 +134,7 @@ export function createPageHelpers({ site, templates }) {
    * @param {BlogConfig} blog
    * @param {Post} post
    */
-  const typographyOfPost = (blog, post) =>
-    resolveTypography(
-      { lang: site.lang, typography: site.typography },
-      { lang: blog.lang, typography: blog.typography },
-      { lang: post.lang ?? undefined, typography: post.typography ?? undefined },
-    );
+  const typographyOfPost = (blog, post) => resolvePostTypography(site, blog, post);
 
   /**
    * The `lang` of a post's `<article>`: the language of its content when it

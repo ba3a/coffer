@@ -41,6 +41,9 @@ A desert planet. See [the post](../notes/one.md) and [the other book](emma.md#pe
 ::map
 `;
 
+/** A blog at the site root, which claims no prefix: a plugin may claim the addresses of its pages. */
+const ROOT_BLOG = { 'coffer.yaml': "sites:\n  - id: main\n    baseUrl: https://example.org\n    title: Main\n    blogs: [{ id: notes, dir: content/notes, prefix: '' }]\n" };
+
 /** @param {Record<string, string | Buffer>} files @param {string} dir */
 function write(files, dir) {
   for (const [name, content] of Object.entries(files)) {
@@ -253,7 +256,8 @@ describe('a plugin in a site', () => {
     const built = await build([watcher]);
     await built.promise;
     await buildSites(built.config, { out: join(built.dir, 'dist'), dev: true, watch: (path) => seen.push(path) });
-    assert.deepEqual(seen, [false, join(built.dir, 'content'), true]);
+    // The blogs watch their folders too.
+    assert.deepEqual(seen, [false, join(built.dir, 'content'), true, join(built.dir, 'content', 'notes')]);
   });
 
   it('a link of a post can lead to a page of a plugin', async () => {
@@ -420,10 +424,10 @@ describe('the files of a plugin', () => {
 
   it('are not replaced by a later write of the build', async () => {
     const taken = pages((ctx) => {
-      claim(ctx, '/notes/search/index.html');
-      ctx.output.file('/notes/search/index.html', 'x');
+      claim(ctx, '/search/index.html');
+      ctx.output.file('/search/index.html', 'x');
     });
-    await failsWith((await build([taken])).promise, 'plugin "bookshelf": notes/search/index.html is written by the plugin and again by the build; claim another address');
+    await failsWith((await build([taken], ROOT_BLOG)).promise, 'plugin "bookshelf": search/index.html is written by the plugin and again by the build; claim another address');
   });
 
   it('are not replaced by the PDF of the CV', async () => {
@@ -444,8 +448,8 @@ describe('the files of a plugin', () => {
       });
     await failsWith((await build([download('/x.png', false)])).promise, 'plugin "bookshelf" writes /x.png without claiming it');
     await failsWith(
-      (await build([download('/notes/one/index.html', true)])).promise,
-      'plugin "bookshelf": writes /notes/one/index.html, but notes/one/index.html is already in the output',
+      (await build([download('/one/index.html', true)], ROOT_BLOG)).promise,
+      'plugin "bookshelf": writes /one/index.html, but one/index.html is already in the output',
     );
   });
 
@@ -547,7 +551,7 @@ describe('what a plugin may not do', () => {
   /** @type {[string, string, (ctx: any) => unknown, string][]} */
   const refused = [
     ['write twice', '/x/', (ctx) => (page(ctx, '/x/'), page(ctx, '/x/')), 'plugin "bookshelf": writes /x/ twice'],
-    ['replace a page of the build', '/notes/one/', (ctx) => page(ctx, '/notes/one/'), 'plugin "bookshelf": writes /notes/one/, but notes/one/index.html is already in the output'],
+    ['replace a page of the build', '/one/', (ctx) => page(ctx, '/one/'), 'plugin "bookshelf": writes /one/, but one/index.html is already in the output'],
     ['warn with a strong claim', '/x/', (ctx) => ctx.urls.claim('/y/', { source: 's', type: 't', warning: 'w' }), 'plugin "bookshelf": ctx.urls.claim: "warning" is for a \'fallback\' claim only'],
     ['leave the output', '/x/', (ctx) => ctx.urls.claim('/../x/', { source: 's', type: 't' }), 'plugin "bookshelf": ctx.urls.claim: the address "/../x/" is not a site path such as "/books/"'],
     ['claim the manifest', '/x/', (ctx) => ctx.urls.claim('/.coffer-manifest.json', { source: 's', type: 't' }), 'plugin "bookshelf": ctx.urls.claim: the address "/.coffer-manifest.json" is a file that coffer writes'],
@@ -561,7 +565,7 @@ describe('what a plugin may not do', () => {
   ];
   for (const [what, url, run, message] of refused) {
     it(what, async () => {
-      const built = await build([claiming(url, run)]);
+      const built = await build([claiming(url, run)], url === '/one/' ? ROOT_BLOG : {});
       await failsWith(built.promise, message);
     });
   }

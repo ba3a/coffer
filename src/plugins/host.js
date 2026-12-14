@@ -29,13 +29,15 @@ export { BUILT_INS };
  * @param {readonly Plugin[]} plugins The loaded plugins; external ones in the order of `plugins`.
  * @param {Record<string, unknown>} site The mapping of the site. A trigger function gets it, and a
  *   plugin that its `disable` names does not run.
- * @param {{ path: string, context?: import('./context.js').ContextSources, instances?: readonly Instance[] }} options
+ * @param {{ path: string, context?: import('./context.js').ContextSources, instances?: readonly Instance[], collecting?: readonly string[] }} options
  *   `path` is the key path of the site, such as `sites[0]`; `context` is what the contexts of the hooks are
  *   made from; `instances`, when given, are those that the configuration made, in place of the triggers.
+ *   The errors that the plugins named in `collecting` report do not fail a phase: the caller fails the
+ *   build with them at its end.
  * @throws {PluginError} For a value that makes no instance, for a cycle and for a
  *   required service that no plugin provides.
  */
-export function createHost(plugins, site, { path, context = {}, instances: configured }) {
+export function createHost(plugins, site, { path, context = {}, instances: configured, collecting }) {
   checkOwners(plugins);
   const disabled = disabledNames(site, path);
   for (const { plugin } of configured ?? []) {
@@ -61,7 +63,7 @@ export function createHost(plugins, site, { path, context = {}, instances: confi
     });
   const runs = runsOf(order);
   const discoverRuns = runsOf(discoverOrder);
-  const contexts = createContexts(runs, context);
+  const contexts = createContexts(runs, context, collecting);
 
   let finished = 0;
   /** @type {Phase | undefined} */
@@ -122,18 +124,47 @@ export function createHost(plugins, site, { path, context = {}, instances: confi
      *   that a hook reported fails the phase.
      */
     async runPhase(phase, after) {
-      mayRun(phase);
-      unfinished = phase;
-      contexts.start(phase);
-      for (const run of phase === 'discover' ? discoverRuns : runs) {
-        contexts.enter(run);
-        await run.plugin[phase]?.(contexts.contextOf(run.instance));
-      }
-      contexts.end(after);
-      unfinished = undefined;
-      finished += 1;
+      const open = beginPhase(phase);
+      await open.run();
+      open.end(after);
     },
+
+    /**
+     * Starts one phase, for a caller that has steps of its own between the hooks.
+     *
+     * @param {Phase} phase The next one of `PHASES`.
+     * @returns `run` runs the hooks that have not run, or only those of the plugins it is given;
+     *   `end` ends the phase, and its `after` is that of `runPhase`.
+     */
+    beginPhase,
   };
+
+  /** @param {Phase} phase */
+  function beginPhase(phase) {
+    mayRun(phase);
+    unfinished = phase;
+    contexts.start(phase);
+    let waiting = [...(phase === 'discover' ? discoverRuns : runs)];
+    return {
+      /** @param {readonly string[]} [names] */
+      async run(names) {
+        const now = waiting.filter((run) => names === undefined || names.includes(run.plugin.name));
+        waiting = waiting.filter((run) => !now.includes(run));
+        for (const run of now) {
+          contexts.enter(run);
+          await run.plugin[phase]?.(contexts.contextOf(run.instance));
+          contexts.leave(run);
+        }
+      },
+      /** @param {() => void} [after] */
+      end(after) {
+        if (waiting.length > 0) throw new PluginError(`createHost: the phase "${phase}" ends before every hook has run`);
+        contexts.end(after);
+        unfinished = undefined;
+        finished += 1;
+      },
+    };
+  }
 }
 
 /**

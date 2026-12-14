@@ -129,6 +129,22 @@ export function readTypographyInput(raw, path, report) {
 }
 
 /**
+ * The typography settings of a post: post over blog over site.
+ *
+ * @param {{ lang: string, typography?: TypographyInput }} site
+ * @param {{ lang?: string, typography?: TypographyInput }} blog
+ * @param {{ lang: string | null, typography: TypographyInput | null }} post
+ * @returns {TypographySettings}
+ */
+export function resolvePostTypography(site, blog, post) {
+  return resolveTypography(
+    { lang: site.lang, typography: site.typography },
+    { lang: blog.lang, typography: blog.typography },
+    { lang: post.lang ?? undefined, typography: post.typography ?? undefined },
+  );
+}
+
+/**
  * Merges the typography settings of a site, a blog and a post, key by key.
  * The nearest level wins; `keep` lists are joined without repeats.
  *

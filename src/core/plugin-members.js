@@ -6,7 +6,7 @@
 
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 
 import { createFeedEntry } from '../feeds.js';
 import { withoutMapPlaceholders } from '../geo/post-maps.js';
@@ -45,6 +45,7 @@ const RENDER_OPTIONS = [
   'leadingImage',
   'typography',
   'carousel',
+  'sourceLines',
 ];
 
 /** What no address may hold: it means something else in a URL or in a file name. */
@@ -82,6 +83,18 @@ const BAD_URL_CHARACTERS = /[\s?#%\\<>"|*:\u0000-\u001f]/;
 /** @typedef {{ links: import('../markdown/render.js').RenderResult['links'], ids: string[], pending?: boolean }} Checked What the link check holds for one text. */
 
 /**
+ * @typedef {object} Target One registration of `ctx.links.target`.
+ * @property {string} file Absolute path of the source.
+ * @property {string} url
+ * @property {string} plugin
+ * @property {string} owner
+ * @property {boolean} [added] The link check has it.
+ * @property {'folder' | 'file'} [as]
+ * @property {'draft' | 'scheduled'} [unbuilt]
+ * @property {boolean} [complete]
+ */
+
+/**
  * @param {CoreServices} core
  */
 export function createPluginMembers(core) {
@@ -90,13 +103,20 @@ export function createPluginMembers(core) {
 
   /** The phase that runs; `claimPrefix` and `target` are of `discover` only. */
   let phase = 'discover';
-  /** The link targets by source file. @type {Map<string, { url: string, plugin: string, owner: string }>} */
+  /**
+   * The link targets in the order of registration, which is the order of the
+   * findings of the link check.
+   *
+   * @type {Target[]}
+   */
+  const targetList = [];
+  /** The same by source file; instances of one plugin may share a file. @type {Map<string, Target[]>} */
   const targets = new Map();
   /** What the link check gets for each text of a plugin. @type {Map<string, { file: string, url: string, links: Map<string, import('../markdown/render.js').RenderResult['links'][number]>, ids: Set<string>, rendered?: Checked }>} */
   const checked = new Map();
   /** @type {Text[]} */
   const texts = [];
-  /** What the link check holds for each target. @type {Map<string, Checked>} */
+  /** What the link check holds for each target, by file and address. @type {Map<string, { url: string, rendered: Checked, complete: boolean }>} */
   const targetTexts = new Map();
   /** What each media of `forText` is for. @type {WeakMap<object, { pageUrl: string, videos: Map<string, any[]> }>} */
   const medias = new WeakMap();
@@ -106,6 +126,10 @@ export function createPluginMembers(core) {
   const files = new Map();
   /** The redirects of the plugins. @type {{ from: string, to: string, plugin: string }[]} */
   const redirects = [];
+  /** The link targets whose pages the build writes itself, by instance and address. @type {Set<string>} */
+  const builtPages = new Set();
+  /** Whether the link check has to judge more than it has: a late text, or anchors of pending pages. */
+  let unjudged = false;
   /** The texts whose findings are reported. @type {Set<string>} */
   const reported = new Set();
   /** The first page source of each file that `pageImagesOf` gave. @type {Map<string, import('./text-media.js').PageImages>} */
@@ -222,8 +246,14 @@ export function createPluginMembers(core) {
        */
       async renderText(surface, source, textMediaOf, options = {}) {
         const made = medias.get(textMediaOf) ?? fail('ctx.media.renderText needs the media that ctx.media.forText gave');
-        const given = known(options, RENDER_OPTIONS, 'ctx.media.renderText');
+        const { finish = true, linkCheck = true, ...given } = known(options, [...RENDER_OPTIONS, 'finish', 'linkCheck'], 'ctx.media.renderText');
+        if (typeof finish !== 'boolean') fail('ctx.media.renderText: "finish" must be true or false');
+        if (typeof linkCheck !== 'boolean') fail('ctx.media.renderText: "linkCheck" must be true or false');
         const file = resolve(configDir, text(given.file, 'ctx.media.renderText: "file", the source file of the text,'));
+        // A further rendering of a checked text shows its links and reports its findings no second time.
+        // Each instance reports its own, as two blogs that read one folder do.
+        const render = JSON.stringify([owner, file, given.startLine ?? 1, source]);
+        if (!linkCheck && !reported.has(render)) fail('ctx.media.renderText: "linkCheck: false" is for a text that was rendered with the check before');
         const result = await renderText(/** @type {any} */ (surface), source, textMediaOf, {
           carousel: core.helpers.carouselLabels,
           typography: site.resolvedTypography,
@@ -232,7 +262,6 @@ export function createPluginMembers(core) {
         });
 
         // A text that is rendered again has the same findings, so they are reported once.
-        const render = JSON.stringify([file, given.startLine ?? 1, source]);
         if (!reported.has(render)) {
           reported.add(render);
           const shown = shownPath(file);
@@ -243,6 +272,22 @@ export function createPluginMembers(core) {
           }
         }
 
+        const found = targets.get(file);
+        // A plugin that renders the file of a built-in page for a page of its own adds no links or anchors to the first.
+        const page = found?.find((entry) => entry.url === made.pageUrl) ?? found?.find((entry) => entry.plugin === plugin.name || !BUILT_INS.includes(entry.plugin));
+        const url = page?.url ?? made.pageUrl;
+        if (linkCheck) {
+          const key = `${file}\n${url}`;
+          const entry = checked.get(key) ?? { file, url, links: new Map(), ids: new Set() };
+          checked.set(key, entry);
+          const { links, ids } = asOnPage(result, given);
+          for (const link of links) entry.links.set(JSON.stringify(link), link);
+          for (const id of ids) entry.ids.add(id);
+          unjudged = true;
+        }
+        // Without "finish" the caller gets the text as rendered, and finishes it once the links are checked.
+        if (!finish) return result;
+
         // Each render of one text shows the same videos; they are fetched and listed once.
         let videos = made.videos.get(source);
         if (videos === undefined) {
@@ -250,15 +295,6 @@ export function createPluginMembers(core) {
           made.videos.set(source, /** @type {any[]} */ (videos));
         }
         const resolved = result.videos.map((video, index) => ({ .../** @type {any[]} */ (videos)[index], video }));
-
-        const target = targets.get(file);
-        const url = target?.url ?? made.pageUrl;
-        const key = `${file}\n${url}`;
-        const entry = checked.get(key) ?? { file, url, links: new Map(), ids: new Set() };
-        checked.set(key, entry);
-        const { links, ids } = asOnPage(result, given);
-        for (const link of links) entry.links.set(JSON.stringify(link), link);
-        for (const id of ids) entry.ids.add(id);
 
         const rewrites = core.links.resolve(sourceFileOf(file), { links: result.links, ids: result.ids });
         const linked = applyLinkRewrites(result.html, rewrites);
@@ -359,14 +395,40 @@ export function createPluginMembers(core) {
       isClaimed: (url) => core.urls.isClaimed(url),
     };
     const links = {
-      /** @param {string} file A source that has a page. @param {string} url The address of the page. */
-      target(file, url) {
+      /**
+       * @param {string} file A source that has a page.
+       * @param {string} url The address of the page.
+       * @param {unknown} [options] `as`: `'folder'` for `{slug}/index.md`, `'file'` for `{slug}.md`, so that a link
+       *   may also name the source without the file name or the extension. `unbuilt`: the build writes no page, and a
+       *   link to the source says why: `'draft'` or `'scheduled'`. `complete`: every text of the page is rendered in
+       *   "prepare", so its anchors are judged with the link check.
+       */
+      target(file, url, options = {}) {
         discoverOnly('links.target');
+        const given = known(options, ['as', 'unbuilt', 'complete'], 'ctx.links.target');
+        if (given.as !== undefined && given.as !== 'folder' && given.as !== 'file') fail(`ctx.links.target: "as" must be 'folder' or 'file'`);
+        if (given.unbuilt !== undefined && given.unbuilt !== 'draft' && given.unbuilt !== 'scheduled') {
+          fail(`ctx.links.target: "unbuilt" must be 'draft' or 'scheduled'`);
+        }
+        if (given.complete !== undefined && typeof given.complete !== 'boolean') fail('ctx.links.target: "complete" must be true or false');
         const source = resolve(configDir, text(file, 'ctx.links.target: the file'));
         address(url, 'ctx.links.target: the address', 'page');
-        const first = targets.get(source);
-        if (first !== undefined) fail(`ctx.links.target: ${shownPath(source)} already has the page ${first.url}, of the plugin "${first.plugin}"`);
-        targets.set(source, { url, plugin: plugin.name, owner });
+        const entries = targets.get(source) ?? [];
+        const [first] = entries;
+        // The plugins that a user adds are named for a file that a built-in plugin reads too, whichever came first.
+        if (first !== undefined && first.plugin !== plugin.name && BUILT_INS.includes(plugin.name)) {
+          throw new PluginError(`plugin "${first.plugin}": ctx.links.target: ${shownPath(source)} already has a page`);
+        }
+        if (first !== undefined && BUILT_INS.includes(first.plugin) && external) {
+          fail(`ctx.links.target: ${shownPath(source)} already has a page`);
+        }
+        // Two blogs may read one folder; the pages of two plugins from one file would be ambiguous.
+        if (first !== undefined && (first.plugin !== plugin.name || entries.some((entry) => entry.owner === owner))) {
+          fail(`ctx.links.target: ${shownPath(source)} already has the page ${first.url}, of the plugin "${first.plugin}"`);
+        }
+        const entry = { ...given, file: source, url, plugin: plugin.name, owner };
+        targets.set(source, [...entries, entry]);
+        targetList.push(entry);
       },
     };
 
@@ -621,13 +683,23 @@ export function createPluginMembers(core) {
    * @param {boolean} last No further text joins, so the anchors can be judged.
    */
   function registerTexts(last) {
-    /** The ids of every text of a page: an anchor may be in any of them. @param {string} url */
-    const idsOf = (url) => [...new Set([...checked.values()].filter((entry) => entry.url === url).flatMap((entry) => [...entry.ids]))];
-    /** @param {Checked} rendered @param {string} url */
-    const update = (rendered, url) => Object.assign(rendered, { ids: idsOf(url), pending: !last });
-    for (const [file, rendered] of targetTexts) update(rendered, /** @type {{ url: string }} */ (targets.get(file)).url);
+    /** The ids of every text of a page: an anchor may be in any of them. @type {Map<string, Set<string>>} */
+    const ids = new Map();
     for (const entry of checked.values()) {
-      let rendered = targetTexts.get(entry.file);
+      const found = ids.get(entry.url) ?? new Set();
+      ids.set(entry.url, found);
+      for (const id of entry.ids) found.add(id);
+    }
+    unjudged = false;
+    /** @param {Checked} rendered @param {string} url @param {boolean} [complete] */
+    const update = (rendered, url, complete = false) => {
+      const pending = !last && !complete;
+      unjudged ||= pending;
+      return Object.assign(rendered, { ids: [...(ids.get(url) ?? [])], pending });
+    };
+    for (const { url, rendered, complete } of targetTexts.values()) update(rendered, url, complete);
+    for (const entry of checked.values()) {
+      let rendered = targetTexts.get(`${entry.file}\n${entry.url}`)?.rendered;
       if (rendered === undefined) {
         if (entry.rendered === undefined) {
           entry.rendered = { links: [], ids: [] };
@@ -644,18 +716,40 @@ export function createPluginMembers(core) {
     /** @param {string} next The phase that starts. */
     enter(next) {
       phase = next;
-      if (next !== 'prepare') return;
-      // The targets join the link check before a text is rendered, so that a render can resolve a link to them.
-      for (const [file, { url, plugin }] of targets) {
-        if (core.links.has(file)) throw new PluginError(`plugin "${plugin}": ctx.links.target: ${shownPath(file)} already has a page`);
+    },
+    /**
+     * Gives the link check the link targets, so that a render can resolve a
+     * link to them. Call it in `prepare`, before the texts that lead to them.
+     *
+     * @param {readonly string[]} [plugins] Only the targets of these plugins (default: every one not given yet).
+     */
+    addTargets(plugins) {
+      for (const target of targetList) {
+        const { file, url, plugin, as, unbuilt, complete = false, added } = target;
+        if (added || (plugins !== undefined && !plugins.includes(plugin))) continue;
+        target.added = true;
+        const source = sourceFileOf(file, as, unbuilt === 'draft');
+        if (unbuilt !== undefined) {
+          core.links.add(source, url, null);
+          continue;
+        }
         /** @type {Checked} */
         const rendered = { links: [], ids: [] };
-        targetTexts.set(file, rendered);
-        core.links.add(sourceFileOf(file), url, rendered);
+        targetTexts.set(`${file}\n${url}`, { url, rendered, complete });
+        core.links.add(source, url, rendered);
       }
     },
     /** Gives the link check the texts of the plugins. Call it once `prepare` has run. */
-    registerTexts: () => registerTexts(false),
+    registerTexts() {
+      // The pages of the features that are still in the build are registered by now.
+      const pages = core.links.pagesOfFiles();
+      for (const [file, entries] of targets) {
+        if ((pages.get(file) ?? 0) > entries.length) {
+          throw new PluginError(`plugin "${entries[0].plugin}": ctx.links.target: ${shownPath(file)} already has a page`);
+        }
+      }
+      registerTexts(false);
+    },
     /**
      * The texts rendered after `prepare` join, and every anchor of a page of a
      * plugin is judged. Call it once `pages` has run.
@@ -663,13 +757,27 @@ export function createPluginMembers(core) {
      * @returns {import('../report.js').ReportIssue[]} The findings not returned before.
      */
     checkLateTexts() {
+      if (!unjudged) return [];
       registerTexts(true);
-      return checked.size === 0 && targetTexts.size === 0 ? [] : core.links.recheck();
+      return core.links.recheck();
+    },
+    /**
+     * The text of a source with its links resolved, for a page that the build
+     * writes for a plugin.
+     *
+     * @param {string} file
+     * @param {string} url
+     * @param {string} html
+     */
+    rewriteLinks: (file, url, html) => core.links.rewriteFile(file, url, html),
+    /** The build wrote the page of a link target of this instance. @param {string} plugin @param {string} id @param {string} url */
+    pageBuilt(plugin, id, url) {
+      builtPages.add(`${plugin}/${id}\n${url}`);
     },
     /** A link target whose page was not written, or a redirect to nothing, would be a broken link. Call it once every page is written. */
     checkTargets() {
-      for (const [file, { url, plugin, owner }] of targets) {
-        if (written.get(url) !== owner) {
+      for (const { file, url, plugin, owner, unbuilt } of targetList) {
+        if (unbuilt === undefined && written.get(url) !== owner && !builtPages.has(`${owner}\n${url}`)) {
           throw new PluginError(`plugin "${plugin}": ctx.links.target gives ${shownPath(file)} the page ${url}, which it did not write`);
         }
       }
@@ -722,13 +830,18 @@ function asOnPage(result, { idPrefix = '', videoIdPrefix = '' }) {
 }
 
 /**
- * A source of a plugin as the link check sees it: only the file itself leads to it.
+ * A source of a plugin as the link check sees it. Without `as`, only the file
+ * itself leads to it; for `'folder'` also its folder, and for `'file'` also its
+ * name without the extension.
  *
  * @param {string} file Absolute path.
+ * @param {'folder' | 'file'} [as]
+ * @param {boolean} [draft]
  * @returns {import('../check/source-links.js').SourceFile}
  */
-function sourceFileOf(file) {
-  return /** @type {import('../check/source-links.js').SourceFile} */ ({ slug: basename(file), kind: 'file', file, dir: dirname(file), draft: false });
+function sourceFileOf(file, as = undefined, draft = false) {
+  const slug = basename(file, as === 'file' ? extname(file) : '');
+  return /** @type {import('../check/source-links.js').SourceFile} */ ({ slug, kind: as ?? 'file', file, dir: dirname(file), draft });
 }
 
 /**

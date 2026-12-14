@@ -324,6 +324,22 @@ describe('phases', () => {
     await rejects('finish', 'the phase "finish" cannot run now; every phase has run');
   });
 
+  it('can be run in parts, and end when every hook has run', async () => {
+    /** @type {string[]} */
+    const log = [];
+    const make = logging(log);
+    const built = host([make.one('a'), make.one('b')]);
+    const open = built.beginPhase('discover');
+    await open.run(['b']);
+    assert.deepEqual(log, ['discover b/b']);
+    assert.throws(() => open.end(), new PluginError('createHost: the phase "discover" ends before every hook has run'));
+    await assert.rejects(built.runPhase('prepare'), new PluginError('the phase "prepare" cannot run now; the phase "discover" has not finished'));
+    await open.run();
+    open.end();
+    assert.deepEqual(log, ['discover b/b', 'discover a/a']);
+    await built.runPhase('prepare');
+  });
+
   it('stop at a hook that fails', async () => {
     /** @type {string[]} */
     const log = [];
