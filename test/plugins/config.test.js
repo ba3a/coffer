@@ -93,10 +93,12 @@ describe('the unknown site key', () => {
   });
 
   it('refuses a plugin that takes a key of the core', () => {
-    // "blogs" and "projects" are keys of the core too, except for the plugin of that name.
-    for (const key of ['title', 'disable', 'urls', 'blogs', 'projects']) {
+    // "projects" is a key of the core too, except for the plugin of that name.
+    for (const key of ['title', 'disable', 'urls', 'projects']) {
       fails(() => load({}, [plugin('shelf', { keys: [key] })]), [`plugin "shelf": the site key "${key}" is a key of the core`]);
     }
+    // "blogs" is the key of a built-in plugin.
+    fails(() => load({}, [plugin('shelf', { keys: ['blogs'] })]), ['the plugins "blogs" and "shelf" both own the site key "blogs"']);
   });
 
   it('takes a plugin named like a member of every object', () => {
@@ -124,14 +126,14 @@ describe('many instances', () => {
 
   it('gives each entry its key path and collects every problem', () => {
     fails(() => load({ shelves: [{ id: 'a', dir: 'a' }, { id: 'b', dirr: 'b', size: 0 }, 7, {}, { id: 'a', dir: 'c' }, { id: '?', dir: 'd' }] }, [shelves]), [
-      'sites[0].shelves[2]: must be a mapping',
-      'sites[0].shelves[3].id: is required',
-      'sites[0].shelves[4].id: duplicates sites[0].shelves[0].id',
-      'sites[0].shelves[5].id: must be made of letters, digits, ".", "_" and "-"',
       'sites[0].shelves[1].dirr: unknown key (expected one of: id, dir, size)',
       'sites[0].shelves[1].dir: is required',
       'sites[0].shelves[1].size: must not be 0',
+      'sites[0].shelves[2]: must be a mapping',
       'sites[0].shelves[3].dir: is required',
+      'sites[0].shelves[3].id: is required',
+      'sites[0].shelves[4].id: duplicates sites[0].shelves[0].id',
+      'sites[0].shelves[5].id: must be made of letters, digits, ".", "_" and "-"',
     ]);
   });
 

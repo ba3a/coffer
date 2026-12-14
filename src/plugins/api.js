@@ -26,7 +26,7 @@ export {
 export { parseAuthorYaml } from '../core/author-yaml.js';
 export { normalizeImageKey } from '../images/policy.js';
 export { slugify } from '../slugify.js';
-export { canonicalTag, readTypographyInput } from '../typography/settings.js';
+export { canonicalTag, readTypographyInput, resolveTypography } from '../typography/settings.js';
 
 /** The values of `apiVersion` that this coffer loads. */
 export const PLUGIN_API_VERSIONS = Object.freeze([1]);

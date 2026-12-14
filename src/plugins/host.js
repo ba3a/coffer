@@ -198,10 +198,13 @@ export function checkOwners(plugins) {
  * @returns {readonly Instance[]}
  */
 function instancesOf(plugin, site, path) {
-  const entries = entriesOf(plugin, site, path, (at, problem) => {
+  const fail = (/** @type {string} */ at, /** @type {string} */ problem) => {
     throw new PluginError(`${at}: ${problem}`);
-  });
-  return Object.freeze(entries.map(({ id, value }) => Object.freeze({ plugin: plugin.name, id, options: value })));
+  };
+  return Object.freeze(Array.from(entriesOf(plugin, site, path, fail), ({ id, value, at, idProblem }) => {
+    if (idProblem !== undefined) fail(`${path}.${keyOf(plugin)}${at}.id`, idProblem);
+    return Object.freeze({ plugin: plugin.name, id, options: value });
+  }));
 }
 
 /**
@@ -213,10 +216,12 @@ function instancesOf(plugin, site, path) {
  * @param {string} path
  * @param {(at: string, problem: string) => void} fail Gets each problem with its key path. When it
  *   returns, the other entries are read too; an entry that is no mapping is left out.
- * @returns {{ id: string, value: unknown, at: string }[]} `at` is the path of the entry below the key.
+ * @returns {Generator<{ id: string, value: unknown, at: string, idProblem?: string }, void, void>} `at` is the path of
+ *   the entry below the key. `idProblem` is what is wrong with its `id`; the caller reports it, at the place it chooses.
+ *   The other problems are reported as the entries are taken.
  * @throws {PluginError} For a `trigger` that does not return a boolean.
  */
-export function entriesOf(plugin, site, path, fail) {
+export function* entriesOf(plugin, site, path, fail) {
   const key = keyOf(plugin);
   // Own keys only: a plugin may be named like a member of every object.
   // A key with no value is `null` in YAML, and counts as absent, as in `src/config.js`.
@@ -229,41 +234,46 @@ export function entriesOf(plugin, site, path, fail) {
       throw new PluginError(`plugin "${plugin.name}": "trigger" must return true or false`);
     }
   }
-  if (!triggered) return [];
+  if (!triggered) return;
 
   const here = `${path}.${key}`;
   if (plugin.instances === 'one') {
     if (value !== undefined && !isMapping(value)) {
       fail(here, 'must be a mapping');
-      return [];
+      return;
     }
-    return [{ id: plugin.name, value, at: '' }];
+    yield { id: plugin.name, value, at: '' };
+    return;
   }
-  if (value === undefined) return [];
-  if (plugin.shortForm && isMapping(value)) return [{ id: plugin.name, value, at: '' }];
+  if (value === undefined) return;
+  if (plugin.shortForm && isMapping(value)) {
+    yield { id: plugin.name, value, at: '' };
+    return;
+  }
   if (!Array.isArray(value)) {
     fail(here, plugin.shortForm ? 'must be a mapping or a list' : 'must be a list');
-    return [];
+    return;
   }
 
   /** @type {Map<string, number>} */
   const ids = new Map();
-  return Array.from(value).flatMap((entry, index) => {
+  for (const [index, entry] of Array.from(value).entries()) {
     const at = `[${index}]`;
     if (!isMapping(entry)) {
       fail(`${here}${at}`, 'must be a mapping');
-      return [];
+      continue;
     }
     const given = entry.id;
     const id = typeof given === 'string' ? given.trim() : '';
-    const idPath = `${here}${at}.id`;
-    if (given === undefined || given === null) fail(idPath, 'is required');
-    else if (id === '') fail(idPath, 'must be a non-empty string');
-    else if (!ID_RE.test(id)) fail(idPath, ID_PROBLEM);
-    else if (ids.has(id)) fail(idPath, `duplicates ${here}[${ids.get(id)}].id`);
+    /** @type {string | undefined} */
+    let idProblem;
+    if (given === undefined || given === null) idProblem = 'is required';
+    else if (id === '') idProblem = 'must be a non-empty string';
+    else if (!ID_RE.test(id)) idProblem = ID_PROBLEM;
+    else if (ids.has(id)) idProblem = `duplicates ${here}[${ids.get(id)}].id`;
     else ids.set(id, index);
-    return [{ id, value: entry, at }];
-  });
+    yield { id, value: entry, at, ...(idProblem === undefined ? {} : { idProblem }) };
+  }
 }
 
 /**

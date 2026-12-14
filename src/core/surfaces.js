@@ -4,6 +4,7 @@
  */
 
 import { PluginError } from '../plugins/api.js';
+import { BLOG_SURFACES } from '../plugins/blogs/surfaces.js';
 import { BUILT_INS } from './ids.js';
 
 /**
@@ -35,9 +36,9 @@ const pressKitDescription = textSurface({ viewer: false, followsPageImage: true 
  * plugin that each becomes. A loaded plugin of that name replaces the entry.
  */
 export const FEATURE_SURFACES = Object.freeze({
+  /** The plugin `blogs` declares them; they are here for `SURFACES` and for a registry without it. */
   blogs: Object.freeze({
-    'post-body': textSurface(),
-    /** A single file that the front matter names, not a Markdown text. */
+    'post-body': textSurface(BLOG_SURFACES['post-body']),
     'post-cover': noText,
   }),
   home: Object.freeze({ 'home-page': textSurface() }),

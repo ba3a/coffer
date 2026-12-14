@@ -23,6 +23,7 @@ import { PROVIDER_NAMES } from './video/rules.js';
 import { patternGroupNames, templateProblem } from './video/urls.js';
 import { parseAuthorYaml } from './core/author-yaml.js';
 import { ID_PROBLEM, ID_RE } from './core/ids.js';
+import { withBuiltIns } from './plugins/builtin.js';
 import { RESERVED_OUTPUT_NAMES } from './core/urls.js';
 import {
   canonicalLang,
@@ -30,7 +31,6 @@ import {
   isInsideDir,
   isMapping,
   isValidLinkUrl,
-  readFlag,
   readList,
   readMapping,
   readPath,
@@ -54,30 +54,8 @@ export const CONFIG_FILE_NAME = 'coffer.yaml';
  * @property {string} url Absolute `http(s)`/`mailto:` URL, or a site-relative path starting with `/`.
  */
 
-/**
- * One blog of a site.
- *
- * @typedef {object} BlogConfig
- * @property {string} id Identifier, unique within the site.
- * @property {string} dir Absolute path of the directory holding the posts.
- * @property {string} prefix URL prefix without slashes at either end; the empty string for a blog at the site root.
- * @property {string} title Display title of the blog.
- * @property {string} [newPostTemplate] Absolute path of the Markdown file whose text `coffer new` puts below the front matter of a new post; absent when the blog has none.
- * @property {true} [shareSummary] Present when every post of the blog gets a copy-friendly share summary: a `share.txt` file and a collapsed block at the end of the post. Absent when the blog has none.
- * @property {true} [shareHashtags] Present when the share summary ends with hashtags made from the tags of the post. Absent when it does not.
- * @property {BlogIndexConfig} index What the index page of the blog lists.
- * @property {string} lang Canonical BCP 47 language tag of the blog's content: its own `lang`, else the site's.
- * @property {import('./typography/settings.js').TypographyInput} typography The `typography` settings of the blog as written; empty when the blog has none.
- * @property {import('./typography/settings.js').TypographySettings} resolvedTypography The settings of the blog with the site's and the defaults applied.
- */
-
-/**
- * What the index page of a blog lists.
- *
- * @typedef {object} BlogIndexConfig
- * @property {'summary' | 'full'} type `summary` lists a card per post, `full` lists whole posts.
- * @property {number | null} pageSize Posts per page of a `full` index; `null` for a single page. Always `null` for `summary`. Feeds are never paginated.
- */
+/** @typedef {import('./plugins/blogs/config.js').BlogConfig} BlogConfig */
+/** @typedef {import('./plugins/blogs/config.js').BlogIndexConfig} BlogIndexConfig */
 
 /**
  * URL prefixes of the generated sections of a site.
@@ -214,7 +192,7 @@ export const CONFIG_FILE_NAME = 'coffer.yaml';
  * @property {string} file Absolute path of the configuration file.
  * @property {string} dir Absolute path of the directory holding the configuration file.
  * @property {SiteConfig[]} sites The configured sites, in file order.
- * @property {readonly import('./plugins/api.js').Plugin[]} [plugins] The loaded plugins; absent without one.
+ * @property {readonly import('./plugins/api.js').Plugin[]} [plugins] The loaded plugins, the built-in ones included.
  * @property {ReadonlyMap<string, string>} [pluginDirs] The folder of the module of each plugin, by name, for its own folders.
  * @property {import('./media/config.js').MediaConfig} [media] Where the originals of the media are kept and which files they are; absent when the file has no `media` block (everything stays in git).
  */
@@ -277,7 +255,6 @@ const SITE_KEYS = [
   'author',
   'feeds',
   'links',
-  'blogs',
   'urls',
   'location',
   'images',
@@ -331,6 +308,21 @@ class Problems {
         ? `${this.fileLabel}: ${message}`
         : `${this.fileLabel}: ${path}: ${message}`,
     );
+  }
+
+  /**
+   * An empty list for the same file, for problems to be listed at another place.
+   */
+  apart() {
+    return new Problems(this.fileLabel);
+  }
+
+  /**
+   * @param {number} at Index in the list.
+   * @param {Problems} other
+   */
+  insert(at, other) {
+    this.list.splice(at, 0, ...other.list);
   }
 }
 
@@ -459,162 +451,6 @@ function normalizeLinks(raw, path, problems) {
 }
 
 /**
- * Reads the `index` setting of a blog: `summary`, `full`, or a mapping with
- * `type` and an optional `pageSize`.
- *
- * @param {Record<string, unknown>} entry The blog entry.
- * @param {string} here Path of the blog entry.
- * @param {string | undefined} id Id of the blog, for messages.
- * @param {Problems} problems
- * @returns {BlogIndexConfig}
- */
-function readBlogIndex(entry, here, id, problems) {
-  /** @type {BlogIndexConfig} */
-  const fallback = { type: 'summary', pageSize: null };
-  const raw = entry.index;
-  if (raw === undefined || raw === null) return fallback;
-  const path = `${here}.index`;
-  const blog = id === undefined ? 'the blog' : `blog "${id}"`;
-  /** @type {unknown} */
-  let type = raw;
-  /** @type {unknown} */
-  let pageSize;
-  if (isMapping(raw)) {
-    for (const key of Object.keys(raw)) {
-      if (key !== 'type' && key !== 'pageSize') {
-        problems.add(`${path}.${key}`, `unknown key (expected one of: type, pageSize) (${blog})`);
-      }
-    }
-    type = raw.type;
-    pageSize = raw.pageSize;
-  }
-  if (type !== 'summary' && type !== 'full') {
-    problems.add(
-      isMapping(raw) ? `${path}.type` : path,
-      `must be "summary" or "full"${isMapping(raw) ? '' : ', or a mapping with "type" and "pageSize"'} (${blog})`,
-    );
-    return fallback;
-  }
-  if (pageSize === undefined || pageSize === null) return { type, pageSize: null };
-  if (type === 'summary') {
-    problems.add(`${path}.pageSize`, `only has an effect with type full (${blog})`);
-    return fallback;
-  }
-  if (typeof pageSize !== 'number' || !Number.isInteger(pageSize) || pageSize < 1) {
-    problems.add(`${path}.pageSize`, `must be a positive whole number (${blog})`);
-    return fallback;
-  }
-  return { type, pageSize };
-}
-
-/**
- * @param {unknown[]} list
- * @param {string} path
- * @param {string} baseDir
- * @param {string} siteTitle
- * @param {string | undefined} siteLang Canonical language of the site; undefined when it is invalid (already reported).
- * @param {Problems} problems
- * @returns {Omit<BlogConfig, 'resolvedTypography'>[]}
- */
-function normalizeBlogs(list, path, baseDir, siteTitle, siteLang, problems) {
-  /** @type {Omit<BlogConfig, 'resolvedTypography'>[]} */
-  const blogs = [];
-  /** @type {Map<string, number>} */
-  const ids = new Map();
-  /** @type {Map<string, number>} */
-  const prefixes = new Map();
-  list.forEach((entry, index) => {
-    const here = `${path}[${index}]`;
-    if (!isMapping(entry)) {
-      problems.add(here, 'must be a mapping');
-      return;
-    }
-    rejectUnknownKeys(entry, ['id', 'dir', 'prefix', 'title', 'newPostTemplate', 'shareSummary', 'shareHashtags', 'index', 'lang', 'typography'], here, problems);
-    const id = readString(entry, 'id', here, problems, { required: true });
-    if (id !== undefined) {
-      if (!ID_RE.test(id)) {
-        problems.add(`${here}.id`, ID_PROBLEM);
-      } else if (ids.has(id)) {
-        problems.add(`${here}.id`, `duplicates ${path}[${ids.get(id)}].id`);
-      } else {
-        ids.set(id, index);
-      }
-    }
-    const dirValue = readString(entry, 'dir', here, problems, {
-      fallback: id,
-    });
-    const dir = dirValue === undefined ? undefined : resolve(baseDir, dirValue);
-
-    /** @type {string | undefined} */
-    let prefix;
-    const rawPrefix = entry.prefix;
-    if (rawPrefix === undefined || rawPrefix === null) {
-      prefix = id;
-    } else if (typeof rawPrefix !== 'string') {
-      problems.add(`${here}.prefix`, 'must be a string');
-    } else {
-      const trimmed = rawPrefix.trim();
-      const problem = checkUrlPath(trimmed, true);
-      if (problem === undefined) {
-        prefix = trimmed;
-      } else {
-        problems.add(`${here}.prefix`, problem);
-      }
-    }
-    if (prefix !== undefined) {
-      if (prefixes.has(prefix)) {
-        problems.add(
-          `${here}.prefix`,
-          `duplicates ${path}[${prefixes.get(prefix)}].prefix`,
-        );
-      } else {
-        prefixes.set(prefix, index);
-      }
-    }
-    const title = readString(entry, 'title', here, problems, {
-      fallback: siteTitle,
-    });
-    const templateValue = readString(entry, 'newPostTemplate', here, problems);
-    const shareSummary = readFlag(entry, 'shareSummary', here, problems);
-    const shareHashtags = readFlag(entry, 'shareHashtags', here, problems);
-    if (shareHashtags && !shareSummary) {
-      problems.add(`${here}.shareHashtags`, 'only has an effect together with "shareSummary: true"');
-    }
-    const blogIndex = readBlogIndex(entry, here, id, problems);
-    const langText = readString(entry, 'lang', here, problems);
-    let blogLang = siteLang;
-    if (langText !== undefined) {
-      blogLang = canonicalLang(langText);
-      if (blogLang === undefined) problems.add(`${here}.lang`, 'must be a valid language tag such as "en" or "ru"');
-    }
-    const typography = readTypographyInput(entry.typography, `${here}.typography`, (key, message) => problems.add(key, message));
-    if (
-      id !== undefined &&
-      dir !== undefined &&
-      prefix !== undefined &&
-      title !== undefined &&
-      blogLang !== undefined
-    ) {
-      blogs.push({
-        id,
-        dir,
-        prefix,
-        title,
-        ...(templateValue === undefined
-          ? {}
-          : { newPostTemplate: resolve(baseDir, templateValue) }),
-        ...(shareSummary ? { shareSummary: true } : {}),
-        ...(shareHashtags ? { shareHashtags: true } : {}),
-        index: blogIndex,
-        lang: blogLang,
-        typography,
-      });
-    }
-  });
-  return blogs;
-}
-
-/**
  * @param {Record<string, unknown> | undefined} raw
  * @param {string} path
  * @param {Problems} problems
@@ -640,9 +476,6 @@ function normalizeUrls(raw, path, problems) {
     } else {
       urls[key] = trimmed;
     }
-  }
-  if (urls.tags === urls.series) {
-    problems.add(`${path}.series`, `must differ from ${path}.tags`);
   }
   return urls;
 }
@@ -1200,6 +1033,7 @@ function normalizeSite(raw, index, baseDir, registry, plugins, problems) {
   }
 
   const langText = readString(raw, 'lang', path, problems, { fallback: 'en' });
+  /** @type {string | undefined} */
   let lang;
   if (langText !== undefined) {
     lang = canonicalLang(langText);
@@ -1258,20 +1092,15 @@ function normalizeSite(raw, index, baseDir, registry, plugins, problems) {
     `${path}.links`,
     problems,
   );
-  const blogs = normalizeBlogs(
-    readList(raw, 'blogs', path, problems),
-    `${path}.blogs`,
-    baseDir,
-    title ?? '',
-    lang,
-    problems,
-  );
+  // The blogs are checked below, when the settings are known; their problems are listed here.
+  const blogProblemsAt = problems.list.length;
   const typography = readTypographyInput(raw.typography, `${path}.typography`, (key, message) => problems.add(key, message));
   const urls = normalizeUrls(
     readMapping(raw, 'urls', path, problems),
     `${path}.urls`,
     problems,
   );
+  const urlProblemsAt = problems.list.length;
   const location = normalizeLocation(
     readMapping(raw, 'location', path, problems),
     `${path}.location`,
@@ -1338,17 +1167,6 @@ function normalizeSite(raw, index, baseDir, registry, plugins, problems) {
     }
   }
 
-  // A disabled plugin claims no address.
-  const claiming = disabled.includes('blogs') || disabled.includes('projects') ? [] : blogs;
-  for (const blog of claiming) {
-    if (blog.prefix === urls.projects) {
-      problems.add(
-        `${path}.urls.projects`,
-        `collides with the prefix of blog "${blog.id}"`,
-      );
-    }
-  }
-
   const settings = {
     id: id ?? '',
     baseUrl: baseUrl ?? '',
@@ -1380,16 +1198,39 @@ function normalizeSite(raw, index, baseDir, registry, plugins, problems) {
     ...(deploy === undefined ? {} : { deploy }),
   };
   // Before the return below, so that the problems of the plugins are listed with those of the core.
-  const instances = configurePlugins({
+  const ofBlogs = problems.apart();
+  const ofBlogUrls = problems.apart();
+  const ofOthers = problems.apart();
+  const { instances, configured } = configurePlugins({
     plugins,
     disabled,
     site: raw,
     path,
     settings,
     paths: { configDir: baseDir, contentDir: settings.contentDir },
-    problems,
+    sinkOf: (plugin, inUrls) => {
+      if (plugin !== 'blogs') return ofOthers;
+      return inUrls ? ofBlogUrls : ofBlogs;
+    },
     warnings,
   });
+  // The later place first, so that the earlier index stays right.
+  problems.insert(urlProblemsAt, ofBlogUrls);
+  problems.insert(blogProblemsAt, ofBlogs);
+
+  // A disabled plugin claims no address.
+  const claiming = disabled.includes('projects') ? [] : /** @type {Partial<BlogConfig>[]} */ (configured.get('blogs') ?? []);
+  // One for each of `claiming`: the entries that are mappings.
+  const written = Array.isArray(raw.blogs) ? raw.blogs.filter(isMapping) : [];
+  claiming.forEach((blog, at) => {
+    // Only a blog with every setting claims its prefix. Without a valid language of the site, it needs its own.
+    const complete = [blog.id, blog.dir, blog.prefix, blog.title, blog.lang].every((value) => value !== undefined)
+      && (lang !== undefined || typeof written[at].lang === 'string' && written[at].lang.trim() !== '');
+    if (complete && blog.prefix === urls.projects) {
+      problems.add(`${path}.urls.projects`, `collides with the prefix of blog "${blog.id}"`);
+    }
+  });
+  problems.insert(problems.list.length, ofOthers);
 
   if (problems.list.length > before) return undefined;
   if (
@@ -1404,11 +1245,9 @@ function normalizeSite(raw, index, baseDir, registry, plugins, problems) {
   ) {
     return undefined;
   }
-  const siteLevel = { lang, typography };
-  const enabled = disabled.includes('blogs') ? [] : blogs;
   return {
     ...settings,
-    blogs: enabled.map((blog) => ({ ...blog, resolvedTypography: resolveTypography(siteLevel, blog) })),
+    blogs: instances.filter((instance) => instance.plugin === 'blogs').map((instance) => /** @type {BlogConfig} */ (instance.options)),
     projects: disabled.includes('projects') ? null : projects,
     ...(disabled.length === 0 ? {} : { disable: disabled }),
     ...(instances.length === 0 ? {} : { instances }),
@@ -1426,7 +1265,7 @@ function normalizeSite(raw, index, baseDir, registry, plugins, problems) {
  *   it resolve against its directory. `label` is how the file is named in
  *   messages (default: base name). `registry` holds the deployment strategies
  *   (default: those of the engine). `plugins` are the loaded plugins, whose
- *   keys are accepted and whose `config` and `configAll` run (default: none).
+ *   keys are accepted and whose `config` and `configAll` run (default: none) besides the built-in ones.
  * @returns {CofferConfig}
  * @throws {ConfigError} When any rule is violated; all problems are reported at once.
  */
@@ -1435,7 +1274,7 @@ export function normalizeConfig(raw, source) {
   const dir = dirname(file);
   const label = source.label ?? file.slice(dir.length + 1);
   const problems = new Problems(label);
-  const plugins = source.plugins ?? [];
+  const plugins = withBuiltIns(source.plugins ?? []);
   const broken = pluginProblems(plugins, SITE_KEYS);
   if (broken.length > 0) {
     for (const problem of broken) problems.add('', problem);
@@ -1488,7 +1327,7 @@ export function normalizeConfig(raw, source) {
     dir,
     sites,
     ...(media === undefined ? {} : { media }),
-    ...(plugins.length === 0 ? {} : { plugins }),
+    plugins,
     ...(source.pluginDirs === undefined ? {} : { pluginDirs: source.pluginDirs }),
   };
 }
