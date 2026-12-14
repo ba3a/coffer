@@ -2,6 +2,9 @@
 
 import { definePlugin } from '../api.js';
 import { config, configAll } from './config.js';
+import { discover } from './discover.js';
+import { postExtensions } from './extensions.js';
+import { prepare } from './prepare.js';
 import { BLOG_SURFACES } from './surfaces.js';
 
 export default definePlugin({
@@ -12,7 +15,10 @@ export default definePlugin({
   urlKeys: ['tags', 'series'],
   surfaces: BLOG_SURFACES,
   provides: ['posts'],
+  extensions: { posts: postExtensions },
   extendedBy: '*',
   config,
   configAll,
+  discover,
+  prepare,
 });

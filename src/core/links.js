@@ -27,6 +27,8 @@ export function createSourceLinks({ rootDir, contentDir }) {
   const projects = new Map();
   /** @type {import('../check/source-links.js').SourceLinkResult | null} */
   let result = null;
+  /** The sources by file and address, for `rewriteFile`. @type {Map<string, SourceFile> | null} */
+  let byPage = null;
   /** The findings returned so far, so that each is returned once. @type {Set<string>} */
   const found = new Set();
 
@@ -62,8 +64,15 @@ export function createSourceLinks({ rootDir, contentDir }) {
       if (!unlisted) open();
       sources.push({ post: source, url, rendered, unlisted });
     },
-    /** Whether a source of this file has a page. @param {string} file Absolute path. */
-    has: (file) => sources.some(({ post, unlisted }) => !unlisted && resolve(post.file) === resolve(file)),
+    /** How many pages each file is a source of. @returns {Map<string, number>} By absolute path. */
+    pagesOfFiles() {
+      /** @type {Map<string, number>} */
+      const counts = new Map();
+      for (const { post, unlisted } of sources) {
+        if (!unlisted) counts.set(resolve(post.file), (counts.get(resolve(post.file)) ?? 0) + 1);
+      }
+      return counts;
+    },
     /**
      * The links of one text that lead to a registered source or project, as
      * the check will resolve them, for a text that needs its HTML before the
@@ -113,6 +122,21 @@ export function createSourceLinks({ rootDir, contentDir }) {
     rewrite(source, html) {
       const { rewrites } = checked();
       return applyLinkRewrites(html, source && rewrites.get(source));
+    },
+    /**
+     * `rewrite` for a source that is known by its file and the address of its page.
+     *
+     * @param {string} file Absolute path.
+     * @param {string} url
+     * @param {string} html
+     * @returns {string}
+     */
+    rewriteFile(file, url, html) {
+      const { rewrites } = checked();
+      byPage ??= new Map(sources.filter((entry) => !entry.unlisted).map((entry) => [`${resolve(entry.post.file)}\n${entry.url}`, entry.post]));
+      const source = byPage.get(`${resolve(file)}\n${url}`);
+      if (!source) throw new Error(`no source of ${url} is registered for ${file}`);
+      return applyLinkRewrites(html, rewrites.get(source));
     },
     /**
      * Checks the links that start with `/`, once every page is written.

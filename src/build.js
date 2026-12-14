@@ -36,7 +36,10 @@ import { cvFileStem, formatCvDate, formatLocation, formatPeriod } from './cv/for
 import { printPdf } from './cv/pdf.js';
 import { personJsonLd } from './cv/person.js';
 import { DEFAULT_LATEST_POSTS, loadHome } from './content/home.js';
-import { discoverPosts, isPublished, resolveNow } from './plugins/blogs/posts.js';
+import { isPublished, resolveNow } from './plugins/blogs/posts.js';
+import { buildDataOf } from './plugins/blogs/prepare.js';
+import { blogUrl, postUrl } from './plugins/blogs/urls.js';
+import { postView } from './plugins/blogs/views.js';
 import { FONT_FILE_FORMATS, getProjectKind } from './content/project-kinds.js';
 import { PROJECT_BLOCK_POSTS, newestFirst, projectsOfPost, unknownProjectMessage } from './content/project-posts.js';
 import { projectStyle } from './content/project-style.js';
@@ -56,20 +59,16 @@ import {
 } from './feeds.js';
 import {
   buildTagTree,
-  loadTagMeta,
   tagName,
   tagPaths,
   tagUrl,
   unusedTagWarnings,
 } from './plugins/blogs/tags.js';
 import {
-  buildSeries,
   duplicatePositionWarnings,
-  loadSeriesMeta,
   seriesUrl,
   unusedSeriesWarnings,
 } from './plugins/blogs/series.js';
-import { loadTracks } from './geo/gpx.js';
 import { renderPostMaps, withoutMapPlaceholders } from './geo/post-maps.js';
 import { IMAGE_EXTENSIONS } from './images/defaults.js';
 import { DOWNLOAD_FORMATS, IMAGES_CACHE_DIR, ImageError, createImagePipeline, imageFileUrl, stillStandIn } from './images/pipeline.js';
@@ -79,7 +78,7 @@ import { MarkdownError } from './markdown/render.js';
 import { typesetMeta, typesetTitle } from './typography/title.js';
 import { createTemplates, siteUrl } from './render/templates.js';
 import { loadPluginStrings } from './render/i18n.js';
-import { PluginError } from './plugins/api.js';
+import { PluginError, definePlugin } from './plugins/api.js';
 import { createHost } from './plugins/host.js';
 import { REPORT_DIR_NAME, REPORT_FILE_NAME, Report, ReportError, writeReport } from './report.js';
 import { PAGE_URL_NAME, firstPageAliases, pageUrl, paginate } from './pagination.js';
@@ -98,6 +97,10 @@ export const DOCS_REFERENCE_CACHE_DIR = 'reference';
 /** Output root used when none is given. */
 export const DEFAULT_OUT_DIR = 'dist';
 
+/** The plugin that stands for the features still in this file. */
+const FEATURES_PLUGIN = 'coffer-build';
+
+export { postUrl };
 export { BuildError, DEPLOY_EXCLUDES, ENGINE_ASSETS_DIR, MANIFEST_FILE_NAME, NOT_FOUND_URL, needsVideoScript };
 
 /** Version of the manifest format. */
@@ -463,72 +466,7 @@ export const MANIFEST_VERSION = 1;
  * @property {{ pages: number }} search Pages put in the full-text search index.
  */
 
-/**
- * Site-relative URL of a blog: `/journal/`, or `/` for a blog at the root.
- *
- * @param {BlogConfig} blog
- * @returns {string}
- */
-function blogUrl(blog) {
-  return blog.prefix === '' ? '/' : `/${blog.prefix}/`;
-}
-
-/**
- * Site-relative URL of a post. It depends on the blog prefix and the slug
- * only, never on the date or the tags.
- *
- * @param {BlogConfig} blog
- * @param {string} slug
- * @returns {string}
- */
-export function postUrl(blog, slug) {
-  return `${blogUrl(blog)}${slug}/`;
-}
-
 const SOURCE_LINE_RE = / data-source-line="\d+"/g;
-
-/**
- * The place of a post in its series, as templates see it.
- *
- * @typedef {object} SeriesView
- * @property {string} slug
- * @property {string} name
- * @property {string} url Address of the series page.
- * @property {number} number The "n" of "part n of m".
- * @property {number} count The "m" of "part n of m".
- * @property {{ title: string, url: string } | null} previous
- * @property {{ title: string, url: string } | null} next
- */
-
-/**
- * The part of a post that templates see.
- *
- * @param {Post} post
- * @param {string} url
- * @param {number} readingMinutes
- * @param {boolean} unpublished True when the post is only built because of preview mode.
- * @param {{ path: string, name: string, url: string }[]} [tagLinks] The post's tags with their names and page addresses.
- * @param {SeriesView | null} [series] The post's place in its series.
- * @param {'summary' | 'full'} [blogIndex] The `index.type` of the post's blog, used when the post has no `index` of its own.
- *     The view has an empty `html`; a list page fills it for a post whose effective `index` is `full`.
- */
-function postView(post, url, readingMinutes, unpublished, tagLinks = [], series = null, blogIndex = 'summary') {
-  return {
-    slug: post.slug,
-    url,
-    title: post.title,
-    date: post.date,
-    tags: post.tags,
-    tagLinks,
-    summary: post.summary,
-    index: post.index ?? blogIndex,
-    html: '',
-    draft: post.draft,
-    unpublished,
-    readingMinutes,
-    series,
-  };
-}
 
 /** @typedef {import('./core/feed-links.js').FeedLink} FeedLink */
 
@@ -699,9 +637,10 @@ async function buildSite(config, site, options, outRoot, version, report) {
    *
    * @param {Post} post
    * @param {string} url Site-relative URL of the post.
+   * @param {PageImages} page Decides the metadata policy of the cover.
    * @returns {Promise<string>}
    */
-  const previewImageOf = async (post, url) => {
+  const previewImageOf = async (post, url, page) => {
     const shown = posix(relative(config.dir, post.file));
     const cover = post.cover;
     if (cover === null) return cardFor(post.title);
@@ -716,7 +655,6 @@ async function buildSite(config, site, options, outRoot, version, report) {
       warnings.push(`${shown}: cover: "${cover}" does not exist; using a generated card`);
     } else {
       try {
-        const page = /** @type {PageImages} */ (pageImages.get(post.file));
         const policy = page.policyFor(addressPath(cover));
         const processed = await images.process(source, { location: policy.location.value, camera: policy.camera.value }, { notConvertible: 'it is the cover of a post' });
         pageImages.publishImage(processed, url, 'cover', page, policy);
@@ -778,20 +716,25 @@ async function buildSite(config, site, options, outRoot, version, report) {
    */
   let firstBlogPosts = [];
 
-  // Every post of every blog is read and rendered first, so that links between posts
-  // can be resolved before any page is written.
-  /** @type {Map<string, { selected: Post[], rendered: Map<Post, RenderedPost>, listRendered: Map<Post, RenderedPost>, tagMeta: ReturnType<typeof loadTagMeta> }>} */
-  const prepared = new Map();
-  /**
-   * The GPX tracks of each selected post, read and analyzed.
-   * @type {Map<Post, import('./geo/gpx.js').LoadedTrack[]>}
-   */
-  const postTracks = new Map();
-  /**
-   * The media of each selected post.
-   * @type {Map<Post, import('./core/text-media.js').TextMedia>}
-   */
-  const postMedia = new Map();
+  // Every post of every blog is read and rendered first, in the phases of the plugin `blogs`, so that links
+  // between posts can be resolved before any page is written.
+  /** What the pages of each blog are written from. @type {Map<string, import('./plugins/blogs/prepare.js').BlogBuild>} */
+  const blogBuilds = new Map();
+  /** What `projects` adds to the page of a post; known once the projects are read. */
+  let projectAdditions = /** @type {(url: string) => import('./plugins/blogs/extensions.js').PageAddition} */ (() => ({}));
+  // Stands for the features that are still here and use the posts, until they are plugins of their own.
+  const features = definePlugin({
+    name: FEATURES_PLUGIN,
+    apiVersion: 1,
+    instances: 'one',
+    uses: [{ name: 'posts', optional: true }],
+    discover: (ctx) => {
+      for (const posts of ctx.services.extend('posts')) posts.page.add((/** @type {{ url: string }} */ post) => projectAdditions(post.url));
+    },
+    prepare: (ctx) => {
+      for (const posts of ctx.services.all('posts')) blogBuilds.set(posts.blog.id, buildDataOf(posts));
+    },
+  });
   const links = createSourceLinks({ rootDir: config.dir, contentDir: site.contentDir });
 
   const pluginMembers = createPluginMembers({
@@ -816,9 +759,11 @@ async function buildSite(config, site, options, outRoot, version, report) {
   });
   // What `ctx.site` holds: the core settings, without what belongs to the features.
   const { blogs: _blogs, projects: _projects, disable: _disable, instances: _instances, configWarnings: _configWarnings, ...settings } = site;
-  host = createHost(plugins, { disable: site.disable }, {
+  host = createHost([...plugins, features], { disable: site.disable }, {
     path: sitePath,
-    instances: site.instances ?? [],
+    instances: [...(site.instances ?? []), { plugin: FEATURES_PLUGIN, id: FEATURES_PLUGIN, options: undefined }],
+    // The blogs report what the build has always collected to its end.
+    collecting: ['blogs'],
     context: {
       settings,
       paths: { configDir: config.dir, contentDir: site.contentDir, outDir, cacheDir: cacheRoot },
@@ -831,58 +776,12 @@ async function buildSite(config, site, options, outRoot, version, report) {
   });
   await host.runPhase('discover');
 
-  for (const blog of site.blogs) {
-    const found = discoverPosts(blog.dir, { timezone: site.timezone });
-    buildInfo.waiting(found);
-    const selected = found.filter((post) => isPublished(post, { now, drafts }));
-    // The tags decide the metadata policy of the images, so they are read
-    // before the first image is processed.
-    const tagMeta = loadTagMeta(blog.dir);
-    const resolver = pageImages.createResolver(tagMeta.meta, tagMeta.file);
-    /** @type {Map<Post, RenderedPost>} */
-    const rendered = new Map();
-    /**
-     * The body of each post whose effective `index` is `full`, rendered for a
-     * list page: headings one level lower, ids prefixed with the slug.
-     * @type {Map<Post, RenderedPost>}
-     */
-    const listRendered = new Map();
-    for (const post of selected) {
-      const page = pageImages.pageImagesOf(post.file, post, resolver);
-      pageImages.register(post.file, page);
-      // A single-file post has no folder of its own, so only the files it lists are its tracks.
-      const { tracks, errors } = loadTracks({
-        dir: post.dir,
-        listed: post.kind === 'file' ? (post.tracks ?? []) : post.tracks,
-        show: (path) => posix(relative(config.dir, path)),
-        tolerance: site.tracks.tolerance,
-        elevationThreshold: site.tracks.elevationThreshold,
-      });
-      for (const error of errors) report.addError({ site: site.id, file: error.file, message: error.reason });
-      postTracks.set(post, tracks);
-      page.tracks = tracks.length;
-      // Both renders of a full post share it, so each image is processed, published and reported once and each local video is copied once.
-      const media = textMedia.mediaFor('post-body', { lookup: textMedia.contentLookup(post.file), pageUrl: postUrl(blog, post.slug), page });
-      postMedia.set(post, media);
-      const typography = typographyOfPost(blog, post);
-      /** Reports the features the providers of the post's videos lack; once, from the page render. */
-      const reportPostVideoWarnings = (/** @type {RenderedPost} */ result) => {
-        const shownFile = posix(relative(config.dir, post.file));
-        reportVideoWarnings(shownFile, result);
-        reportTypographyWarnings(shownFile, result);
-        return result;
-      };
-      const options = { file: post.file, startLine: post.bodyLine, carousel: carouselLabels, typography, initial: true };
-      rendered.set(post, reportPostVideoWarnings(await renderText('post-body', post.body, media, { ...options, sourceLines })));
-      // A full post is rendered twice, as a page and for list pages.
-      if ((post.index ?? blog.index.type) !== 'full') continue;
-      listRendered.set(post, await renderText('post-body', post.body, media, { ...options, headingShift: 1, idPrefix: `${post.slug}-` }));
-    }
-    prepared.set(blog.id, { selected, rendered, listRendered, tagMeta });
-    for (const post of found) {
-      links.add(post, postUrl(blog, post.slug), rendered.get(post) ?? null);
-    }
-  }
+  // The order of the link sources is the order of the findings: the posts, then the projects, then the other plugins.
+  pluginMembers.enter('prepare');
+  pluginMembers.addTargets(['blogs']);
+  const preparing = host.beginPhase('prepare');
+  await preparing.run(['blogs', FEATURES_PLUGIN]);
+  for (const blog of site.blogs) buildInfo.waiting(/** @type {import('./plugins/blogs/prepare.js').BlogBuild} */ (blogBuilds.get(blog.id)).found);
 
   /**
    * Makes one picture of a project (its card, logo or key art) through the
@@ -1851,16 +1750,21 @@ async function buildSite(config, site, options, outRoot, version, report) {
     buildCv = () => makeCv(finishField);
   }
 
-  pluginMembers.enter('prepare');
-  await host.runPhase('prepare', () => {
+  pluginMembers.addTargets();
+  await preparing.run();
+  preparing.end(() => {
     pluginMembers.registerTexts();
     for (const issue of links.check()) report.addError({ site: site.id, ...issue });
   });
   // The pages of the features that are still here are of the same phase as those of the plugins.
   pluginMembers.enter('pages');
   host.openPhase('pages');
-  for (const { rendered } of prepared.values()) {
-    for (const [post, entry] of rendered) rendered.set(post, { ...entry, html: links.rewrite(post, entry.html) });
+  /** The text of each post with its links resolved. @type {Map<Post, RenderedPost>} */
+  const renderedPosts = new Map();
+  for (const blog of site.blogs) {
+    for (const [post, entry] of /** @type {import('./plugins/blogs/prepare.js').BlogBuild} */ (blogBuilds.get(blog.id)).rendered) {
+      renderedPosts.set(post, { ...entry, html: pluginMembers.rewriteLinks(post.file, postUrl(blog, post.slug), entry.html) });
+    }
   }
   for (const entry of preparedProjects) {
     entry.rendered = {
@@ -1898,6 +1802,8 @@ async function buildSite(config, site, options, outRoot, version, report) {
   // project's page and feed list its posts, from every blog of the site.
   const projectRefs = preparedProjects.map(({ project }) => ({ slug: project.slug, tag: project.tag }));
   const projectSlugs = projectRefs.map((entry) => entry.slug);
+  /** The same by the address of the post. @type {Map<string, string[]>} */
+  const aboutUrl = new Map();
   /**
    * The slugs of the projects each built post is about, in the order of the projects page.
    * @type {Map<Post, string[]>}
@@ -1910,9 +1816,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
    */
   const publishedAbout = new Map(projectSlugs.map((slug) => [slug, []]));
   for (const blog of site.blogs) {
-    const { selected, rendered } = /** @type {{ selected: Post[], rendered: Map<Post, RenderedPost> }} */ (
-      prepared.get(blog.id)
-    );
+    const { selected } = /** @type {import('./plugins/blogs/prepare.js').BlogBuild} */ (blogBuilds.get(blog.id));
     for (const post of selected) {
       const about = projectsOfPost(post, projectRefs);
       for (const slug of about.unknown) {
@@ -1923,6 +1827,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
         });
       }
       aboutPost.set(post, about.slugs);
+      aboutUrl.set(postUrl(blog, post.slug), about.slugs);
       if (!isPublished(post, { now })) continue;
       for (const slug of about.slugs) {
         publishedAbout.get(slug)?.push({
@@ -1930,7 +1835,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
           title: post.title,
           date: post.date,
           summary: post.summary,
-          readingMinutes: rendered.get(post)?.readingMinutes ?? 0,
+          readingMinutes: renderedPosts.get(post)?.readingMinutes ?? 0,
         });
       }
     }
@@ -2053,6 +1958,10 @@ async function buildSite(config, site, options, outRoot, version, report) {
         .map(({ url, title, date }) => ({ url, title, date })),
     };
   };
+  projectAdditions = (url) => {
+    const projectBlocks = (aboutUrl.get(url) ?? []).map((slug) => projectBlockOf(slug, url));
+    return { data: { projectBlocks }, feedLinks: projectBlocks.flatMap((block) => (block.feed ? [block.feed] : [])) };
+  };
   /**
    * The feed entries of the published posts about each project, from every
    * blog; the project feeds are written after the blogs.
@@ -2073,9 +1982,8 @@ async function buildSite(config, site, options, outRoot, version, report) {
   }
 
   for (const blog of site.blogs) {
-    const { selected, rendered: renderedPosts, listRendered, tagMeta } = /** @type {{ selected: Post[], rendered: Map<Post, RenderedPost>, listRendered: Map<Post, RenderedPost>, tagMeta: ReturnType<typeof loadTagMeta> }} */ (
-      prepared.get(blog.id)
-    );
+    const built = /** @type {import('./plugins/blogs/prepare.js').BlogBuild} */ (blogBuilds.get(blog.id));
+    const { selected, listRendered, tagMeta } = built;
 
     const blogBase = blogUrl(blog);
     const clash = selected.find((post) => post.slug === site.urls.tags);
@@ -2149,8 +2057,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
     /** @param {string} path */
     const urlOf = (path) => tagUrl(blogBase, site.urls.tags, path);
 
-    const seriesMeta = loadSeriesMeta(blog.dir);
-    const seriesList = buildSeries(selected, seriesMeta.meta);
+    const { meta: seriesMeta, list: seriesList, views: seriesOf } = built.series();
     if (seriesMeta.file !== null) {
       const shown = posix(relative(config.dir, seriesMeta.file));
       for (const warning of [
@@ -2167,23 +2074,6 @@ async function buildSite(config, site, options, outRoot, version, report) {
     const seriesPageUrl = (slug) => seriesUrl(blogBase, site.urls.series, slug);
     /** @param {string} slug */
     const seriesNameOf = (slug) => seriesList.find((entry) => entry.slug === slug)?.name ?? slug;
-    /** @type {Map<Post, SeriesView>} */
-    const seriesOf = new Map();
-    for (const entry of seriesList) {
-      for (const part of entry.parts) {
-        seriesOf.set(part.post, {
-          slug: entry.slug,
-          name: entry.name,
-          url: seriesPageUrl(entry.slug),
-          number: part.number,
-          count: entry.count,
-          previous: part.previous
-            ? { title: part.previous.title, url: postUrl(blog, part.previous.slug) }
-            : null,
-          next: part.next ? { title: part.next.title, url: postUrl(blog, part.next.slug) } : null,
-        });
-      }
-    }
 
     /** @type {{ post: Post, url: string, readingMinutes: number, unpublished: boolean }[]} */
     const entries = [];
@@ -2224,7 +2114,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
         tiles: site.map,
         templates,
         rendered,
-        tracks: postTracks.get(post) ?? [],
+        tracks: built.tracks.get(post) ?? [],
         url,
         enabled: post.map !== false,
       });
@@ -2232,7 +2122,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
         report.addError({ site: site.id, file: shownFile, line: problem.line, column: problem.column, message: problem.message });
       }
       for (const warning of mapped.warnings) warnings.push(`${shownFile}: ${warning}`);
-      const videos = await /** @type {import('./core/text-media.js').TextMedia} */ (postMedia.get(post)).resolveVideos(rendered.videos);
+      const videos = await /** @type {import('./core/text-media.js').TextMedia} */ (built.media.get(post)).resolveVideos(rendered.videos);
       const forLists = listRendered.get(post);
       if (forLists) {
         listBodies.set(url, {
@@ -2267,6 +2157,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
           typography: typographyOfPost(blog, post),
         });
         feedEntries.set(post, feedEntry);
+        built.setFeedEntry(post, feedEntry);
         for (const slug of aboutProjects) projectFeedEntries.get(slug)?.push(feedEntry);
       }
       if (!unpublished && post.aliases.length > 0) {
@@ -2286,9 +2177,11 @@ async function buildSite(config, site, options, outRoot, version, report) {
         seriesOf.get(post) ?? null,
         blog.index.type,
       );
-      const projectBlocks = aboutProjects.map((slug) => projectBlockOf(slug, url));
-      const previewImage = await previewImageOf(post, url);
-      pageImages.warnUnusedImageEntries(/** @type {PageImages} */ (pageImages.get(post.file)));
+      const additions = built.additionsOf(post);
+      const page = /** @type {PageImages} */ (built.pages.get(post));
+      const previewImage = await previewImageOf(post, url, page);
+      built.setCard(post, previewImage);
+      pageImages.warnUnusedImageEntries(page);
       const file = fileForUrl(url);
       const assets = pageAssetsFor(rendered, mapped.maps.length > 0);
       /**
@@ -2326,7 +2219,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
         feedLinks: feedLinksFor(blog, [
           ...post.tags.map(tagFeedLink),
           ...(view.series ? [seriesFeedLink(view.series.slug)] : []),
-          ...projectBlocks.flatMap((block) => (block.feed ? [block.feed] : [])),
+          ...additions.feedLinks,
         ]),
         meta: metaFor({
           title: post.title,
@@ -2338,7 +2231,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
           tags: view.tagLinks.map((tag) => tag.name),
         }, typographyOfPost(blog, post)),
         post: { ...view, lang: articleLangOf(blog, post) },
-        projectBlocks,
+        ...additions.data,
         series: view.series,
         toc: rendered.toc,
         ...assets,
@@ -2352,10 +2245,11 @@ async function buildSite(config, site, options, outRoot, version, report) {
         },
       });
       sitePages.write({ url, type: 'post', title: post.title, html, sitemap: !unpublished, search: !unpublished, lastModified: post.date });
+      pluginMembers.pageBuilt('blogs', blog.id, url);
       if (share) writeOutput(outDir, share.file, share.text);
       /** @type {ManifestTrack[]} */
       const manifestTracks = [];
-      for (const track of postTracks.get(post) ?? []) {
+      for (const track of built.tracks.get(post) ?? []) {
         // The GPX file goes out exactly as it came; the map draws the simplified GeoJSON.
         const gpxFile = `${posix(dirname(file))}/${track.name}.gpx`;
         const geojsonFile = `${posix(dirname(file))}/${track.name}.geojson`;
@@ -2449,7 +2343,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
             tiles: site.map,
             templates,
             rendered: body.rendered,
-            tracks: postTracks.get(body.post) ?? [],
+            tracks: built.tracks.get(body.post) ?? [],
             url: body.url,
             enabled: body.post.map !== false,
             viewerOffset: offset,

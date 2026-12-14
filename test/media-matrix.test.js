@@ -523,7 +523,7 @@ test('the made-up site builds without any cell', async () => {
 // only for surfaces of its list.
 
 /** The functions that take a surface as their first argument. */
-const SURFACE_FUNCTIONS = Object.freeze(['mediaFor', 'renderText']);
+const SURFACE_FUNCTIONS = Object.freeze(['mediaFor', 'forText', 'renderText']);
 
 /**
  * How a source file uses the shared resolver.
@@ -588,9 +588,12 @@ const unlisted = (used, listed) => used.filter((surface) => !listed.includes(sur
 const sourceDirectory = new URL('../src/', import.meta.url);
 
 test('the build renders every text of the list through the shared resolver, and no other', () => {
-  const { surfaces, problems } = surfaceUses(readFileSync(new URL('build.js', sourceDirectory), 'utf8'));
-  assert.deepEqual(problems, []);
-  assert.deepEqual(unlisted(surfaces, SURFACES), [], 'surfaces that build.js uses and SURFACES does not list');
+  // build.js and the built-in plugins that render their own texts.
+  const plugins = readdirSync(new URL('plugins/blogs/', sourceDirectory)).map((name) => `plugins/blogs/${name}`);
+  const uses = ['build.js', ...plugins].map((name) => surfaceUses(readFileSync(new URL(name, sourceDirectory), 'utf8')));
+  assert.deepEqual(uses.flatMap((use) => use.problems), []);
+  const surfaces = [...new Set(uses.flatMap((use) => use.surfaces))].sort();
+  assert.deepEqual(unlisted(surfaces, SURFACES), [], 'surfaces that the build uses and SURFACES does not list');
   const texts = Object.entries(TEXT_MEDIA_SURFACES).flatMap(([id, surface]) => (surface.text ? [id] : []));
   assert.deepEqual(surfaces, texts.sort());
 });

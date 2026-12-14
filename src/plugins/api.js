@@ -24,9 +24,14 @@ export {
   rejectUnknownKeys,
 } from '../core/config-helpers.js';
 export { parseAuthorYaml } from '../core/author-yaml.js';
+export { RESERVED_OUTPUT_NAMES } from '../core/urls.js';
+export { loadTracks } from '../geo/gpx.js';
 export { normalizeImageKey } from '../images/policy.js';
 export { slugify } from '../slugify.js';
-export { canonicalTag, readTypographyInput, resolveTypography } from '../typography/settings.js';
+export { canonicalTag, readTypographyInput, resolvePostTypography, resolveTypography } from '../typography/settings.js';
+export { typesetTitle } from '../typography/title.js';
+/** Escapes text for HTML, in an element or in a quoted attribute. */
+export { escapeXmlAttribute as escapeHtml } from '../xml.js';
 
 /** The values of `apiVersion` that this coffer loads. */
 export const PLUGIN_API_VERSIONS = Object.freeze([1]);
