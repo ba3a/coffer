@@ -344,9 +344,16 @@ export function createContexts(runs, sources) {
       }
     },
 
-    /** Ends the phase: after `prepare`, the services are frozen. A reported error fails it. */
-    end() {
-      failReported();
+    /**
+     * Ends the phase: after `prepare`, the services are frozen. A reported error fails it.
+     *
+     * @param {() => void} [after] A step of the core that belongs to the phase. It runs before the
+     *   phase fails, so that its findings are listed too; its errors alone do not fail the phase.
+     */
+    end(after) {
+      const failed = (sources.report?.errors.length ?? 0) > errorsBefore;
+      after?.();
+      if (failed) sources.report?.throwIfFailed();
       if (phase !== 'prepare') return;
       for (const { plugin } of runs) {
         for (const { name, optional } of plugin.uses) {

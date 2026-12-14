@@ -63,6 +63,8 @@ An alias must not be the address of anything the site builds. The build fails, n
 - is claimed by two published posts;
 - is the address of another generated page.
 
+An alias that differs from the slug of its own post only in case is fine. On a file system that ignores case (Windows, macOS), the post is already at that address, so the build writes no redirect page there and warns. Two aliases that differ only in case are fine for one post. For two posts, they fail the build on such a file system.
+
 An alias that equals the slug of a draft is fine, because the draft is not live; publishing the draft turns it into an error, which is the point of the check.
 
 ## Checking the rules locally: `coffer serve`

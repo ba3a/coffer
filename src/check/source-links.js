@@ -22,7 +22,8 @@ import { mapHtmlUrls } from '../html-urls.js';
  * @typedef {object} SourcePost
  * @property {SourceFile} post
  * @property {string} url Site-relative canonical URL of the post, ending in a slash.
- * @property {{ links: FoundLink[], ids: string[] } | null} rendered What the Markdown renderer found in the text, or null when the post is not part of this build (a draft, or a post dated in the future, in a normal build).
+ * @property {{ links: FoundLink[], ids: string[], pending?: boolean } | null} rendered What the Markdown renderer found in the text, or null when the post is not part of this build (a draft, or a post dated in the future, in a normal build). `pending`: more ids may join, so no anchor of the page is judged yet.
+ * @property {boolean} [unlisted] The links of the text are checked, but no link to its file or address leads to it.
  */
 
 /**
@@ -30,6 +31,7 @@ import { mapHtmlUrls } from '../html-urls.js';
  * @property {SourcePost[]} posts Every post of the site, built or not; the unbuilt ones let a link to them be explained.
  * @property {string} rootDir Directory that file names in the findings are relative to (the one holding the configuration file).
  * @property {string} contentDir Absolute path of the content directory; relative links and images must stay inside it.
+ * @property {boolean} [anchors] False to resolve links before every anchor is known (default true).
  * @property {ReadonlySet<string> | ReadonlyMap<string, string>} projects The registered projects: their slugs, or a map from slug to the site-relative URL of the project's page. With the URLs, a `project:slug` link is rewritten to the page.
  */
 
@@ -135,13 +137,14 @@ function unbuiltReason(post) {
  * @param {SourceLinkOptions} options
  * @returns {SourceLinkResult}
  */
-export function checkSourceLinks({ posts, rootDir, contentDir, projects }) {
+export function checkSourceLinks({ posts, rootDir, contentDir, projects, anchors = true }) {
   /** @type {Map<string, SourcePost>} */
   const byPath = new Map();
   /** @type {Map<string, SourcePost>} */
   const byUrl = new Map();
   for (const entry of posts) {
     const { post } = entry;
+    if (entry.unlisted) continue;
     byPath.set(resolve(post.file), entry);
     // A folder post is addressed by its folder; a single-file post by the name it would have as a folder.
     byPath.set(post.kind === 'folder' ? resolve(post.dir) : resolve(post.dir, post.slug), entry);
@@ -179,7 +182,7 @@ export function checkSourceLinks({ posts, rootDir, contentDir, projects }) {
    * @returns {boolean}
    */
   const hasAnchor = (target, fragment) =>
-    fragment === '' || fragment === TOP_ANCHOR || (target.rendered?.ids.includes(fragment) ?? false);
+    !anchors || fragment === '' || fragment === TOP_ANCHOR || target.rendered?.pending === true || (target.rendered?.ids.includes(fragment) ?? false);
 
   /**
    * @param {SourcePost} entry

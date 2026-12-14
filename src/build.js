@@ -21,10 +21,13 @@ import { NAV_RANK, createNav } from './core/nav.js';
 import { fileForUrl, outputServes, posix, writeOutput } from './core/output.js';
 import { createPageImages } from './core/page-images.js';
 import { createPageHelpers } from './core/page-helpers.js';
+import { pluginFolders } from './core/plugin-folders.js';
+import { createPluginMembers } from './core/plugin-members.js';
 import { createSourceLinks } from './core/links.js';
 import { createBuildInfoCollector, createManifest } from './core/manifest.js';
 import { createSitePages } from './core/site-pages.js';
-import { ENGINE_ASSETS_DIR, ROOT_ICON_FILES, checkRootIcon, checkSitePicture, copyAssets } from './core/site-files.js';
+import { ENGINE_ASSETS_DIR, ROOT_ICON_FILES, checkRootIcon, checkSitePicture, copyAssets, copyPluginAssets } from './core/site-files.js';
+import { createSurfaceRegistry } from './core/surfaces.js';
 import { NOT_FOUND_URL, RESERVED_OUTPUT_NAMES, createUrlClaims, publishesRoot } from './core/urls.js';
 import { fillVideoPlaceholders, manifestVideoOf, needsVideoScript, withoutVideoPlaceholders } from './core/videos.js';
 import { CV_SECTIONS, loadCv } from './content/cv.js';
@@ -75,6 +78,9 @@ import { DEPLOY_EXCLUDES, MANIFEST_FILE_NAME } from './output-files.js';
 import { MarkdownError } from './markdown/render.js';
 import { typesetMeta, typesetTitle } from './typography/title.js';
 import { createTemplates, siteUrl } from './render/templates.js';
+import { loadPluginStrings } from './render/i18n.js';
+import { PluginError } from './plugins/api.js';
+import { createHost } from './plugins/host.js';
 import { REPORT_DIR_NAME, REPORT_FILE_NAME, Report, ReportError, writeReport } from './report.js';
 import { PAGE_URL_NAME, firstPageAliases, pageUrl, paginate } from './pagination.js';
 import { BLOG_FILTER, SEARCH_DIR_NAME, SEARCH_URL_NAME, buildSearchIndex, searchPageUrl } from './search.js';
@@ -121,6 +127,8 @@ export const MANIFEST_VERSION = 1;
  * @property {{ timeoutMs?: number, env?: Record<string, string | undefined> }} [reference] How the reference commands of tool projects are run: the time one command can take, and the environment it gets (default the process's). Used by tests.
  * @property {{ fetch?: typeof fetch, timeoutMs?: number }} [videoFetch] How the previews of remote videos are fetched: the `fetch` that makes the requests (default the global one) and the time one request can take, in milliseconds (default 10000). Used by tests.
  * @property {boolean} [sourceLines] Internal, set only by `coffer dev --edit`: the page of each post marks its top-level blocks with `data-source-line` (default false).
+ * @property {boolean} [dev] Internal, set only by `coffer dev`: `ctx.mode.dev` of the plugins.
+ * @property {(path: string) => void} [watch] Internal, for `coffer dev`: gets each path a plugin asks to watch (default: nothing does).
  * @property {(report: import('./report.js').ReportData) => void} [onReport] Internal, set only by `coffer dev --edit`: receives the report of the build (also of a failed one) and `report.json` is not written.
  * @property {import('./video/ffmpeg.js').FfmpegRunner} [ffmpeg] Runs ffmpeg, which converts large animations to video (default the ffmpeg of the `PATH`). Used by tests, so that none depends on the ffmpeg of the machine.
  * @property {string} [reportDir] Directory that receives `report.json`, the errors, warnings and notes of the build (default `.coffer` beside the configuration file; an absolute path, or relative to the working directory). It is never inside the output.
@@ -564,8 +572,23 @@ async function buildSite(config, site, options, outRoot, version, report) {
 
   /** @type {string[]} */
   const warnings = [...(site.configWarnings ?? [])];
-  if (!rootPublished) warnings.push(`sites[${config.sites.indexOf(site)}]: nothing is published at /`);
+  const sitePath = `sites[${config.sites.indexOf(site)}]`;
+  if (!rootPublished) warnings.push(`${sitePath}: nothing is published at /`);
+  // The plugins that have an instance on this site; a disabled one has none.
+  const plugins = config.plugins ?? [];
+  const running = new Set((site.instances ?? []).map((instance) => instance.plugin));
+  const navFiller = plugins.find((plugin) => running.has(plugin.name) && Object.hasOwn(plugin.slots, 'nav'));
+  if (navFiller) throw new PluginError(`plugin "${navFiller.name}": the slot "nav" cannot be filled yet`);
+  // Of every loaded plugin, so that a missing folder or a UI string of two plugins fails on each site.
+  const folders = pluginFolders(plugins, config.pluginDirs);
+  const runningFolders = folders.filter((folder) => running.has(folder.name));
+  /** @type {ReturnType<typeof createHost>} */
+  let host;
   const templates = createTemplates({
+    pluginFolders: runningFolders,
+    pluginStrings: loadPluginStrings(folders),
+    // Templates render once the host is made.
+    slot: (name, data) => host.slot(name, data),
     rootPublished,
     lang: site.lang,
     theme: site.theme,
@@ -628,11 +651,12 @@ async function buildSite(config, site, options, outRoot, version, report) {
    */
   const feedLinksFor = (blog, specific) => feedLinks.linksFor(blog?.id ?? null, specific);
   const urls = createUrlClaims({ warn: (message) => warnings.push(message) });
-  const sitePages = createSitePages({ site, outDir, templates, urls, version, now });
+  const sitePages = createSitePages({ site, outDir, templates, urls, version, now, warn: (message) => warnings.push(message) });
 
   rmSync(outDir, { recursive: true, force: true });
   mkdirSync(outDir, { recursive: true });
   copyAssets(site, outDir);
+  copyPluginAssets(runningFolders, outDir);
   if (site.defaultImage.startsWith('/') && !existsSync(join(outDir, ...site.defaultImage.split('/').filter(Boolean)))) {
     warnings.push(
       `defaultImage: "${site.defaultImage}" is not in the output; put the file in the "assets" folder of the theme`,
@@ -734,6 +758,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
     untitledVideo: videoLabels.untitled,
     videoDownload: videoLabels.download,
     viewerOpen: templates.translator.t('viewer.open'),
+    surfaces: createSurfaceRegistry(plugins),
     fail: (message) => {
       throw new BuildError(message);
     },
@@ -768,6 +793,44 @@ async function buildSite(config, site, options, outRoot, version, report) {
    */
   const postMedia = new Map();
   const links = createSourceLinks({ rootDir: config.dir, contentDir: site.contentDir });
+
+  const pluginMembers = createPluginMembers({
+    site,
+    configDir: config.dir,
+    outDir,
+    textMedia,
+    images,
+    pageImages,
+    templates,
+    helpers: { carouselLabels, videoLabels, pageAssetsFor, withVideos, onPage, metaFor },
+    findings: { reportVideoWarnings, reportTypographyWarnings },
+    warnings,
+    urls,
+    links,
+    sitePages,
+    manifest,
+    buildInfo,
+    nav: () => nav,
+    feedLinks: (specific) => feedLinksFor(null, specific),
+    card: cardFor,
+  });
+  // What `ctx.site` holds: the core settings, without what belongs to the features.
+  const { blogs: _blogs, projects: _projects, disable: _disable, instances: _instances, configWarnings: _configWarnings, ...settings } = site;
+  host = createHost(plugins, { disable: site.disable }, {
+    path: sitePath,
+    instances: site.instances ?? [],
+    context: {
+      settings,
+      paths: { configDir: config.dir, contentDir: site.contentDir, outDir, cacheDir: cacheRoot },
+      mode: { drafts, now, dev: options.dev === true, edit: sourceLines },
+      report,
+      t,
+      watch: options.watch ?? (() => {}),
+      members: (instance, plugin) => pluginMembers.membersOf(plugin, instance),
+    },
+  });
+  await host.runPhase('discover');
+
   for (const blog of site.blogs) {
     const found = discoverPosts(blog.dir, { timezone: site.timezone });
     buildInfo.waiting(found);
@@ -1788,7 +1851,14 @@ async function buildSite(config, site, options, outRoot, version, report) {
     buildCv = () => makeCv(finishField);
   }
 
-  for (const issue of links.check()) report.addError({ site: site.id, ...issue });
+  pluginMembers.enter('prepare');
+  await host.runPhase('prepare', () => {
+    pluginMembers.registerTexts();
+    for (const issue of links.check()) report.addError({ site: site.id, ...issue });
+  });
+  // The pages of the features that are still here are of the same phase as those of the plugins.
+  pluginMembers.enter('pages');
+  host.openPhase('pages');
   for (const { rendered } of prepared.values()) {
     for (const [post, entry] of rendered) rendered.set(post, { ...entry, html: links.rewrite(post, entry.html) });
   }
@@ -2888,8 +2958,14 @@ async function buildSite(config, site, options, outRoot, version, report) {
 
   sitePages.writeNotFound({ nav, feedLinks: feedLinksFor(null), metaFor });
 
+  // After the pages of the features, so that a plugin cannot take the file of one unnoticed.
+  await host.runPhase('pages', () => {
+    for (const issue of pluginMembers.checkLateTexts()) report.addError({ site: site.id, ...issue });
+  });
+
   // The full-text index covers the published posts and the guides; the search pages say so when it is empty.
   sitePages.writeDeferred();
+  pluginMembers.checkTargets();
   const { pages } = sitePages;
 
   // Two pages written to the same file overwrite each other without a trace.
@@ -2959,6 +3035,10 @@ async function buildSite(config, site, options, outRoot, version, report) {
     pages: sitePages.searchPages(),
   });
 
+  pluginMembers.checkFiles();
+  pluginMembers.enter('finish');
+  await host.runPhase('finish');
+
   // What the deployed site says about itself, for the scheduled job that decides whether to rebuild (see docs/scheduling.md). The posts waiting
   // for their date are judged against the same "now" that decided which posts this build published.
   manifest.set('buildInfo', buildInfo.write(outDir, { builtAt: (options.clock ?? (() => new Date()))(), engineVersion: version }));
@@ -2977,6 +3057,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
   // The PDF is a print of the finished page, so it is made last.
   const pdf = manifestCv?.downloads.find((entry) => entry.format === 'pdf');
   if (manifestCv && pdf) {
+    pluginMembers.checkNotWritten(pdf.file);
     await printPdf({
       outDir,
       baseUrl: site.baseUrl,

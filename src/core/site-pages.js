@@ -3,6 +3,9 @@
  * the feeds, the redirects, the sitemap and the 404 page of one site.
  */
 
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { withBasePath } from '../base-path.js';
 import { absoluteUri, feedUrlFor, renderFeed, selectEntries } from '../feeds.js';
 import { REDIRECTS_FILE_NAME, checkRedirects, collectRedirects, renderRedirectPage, renderRedirectsFile } from '../redirects.js';
@@ -32,8 +35,9 @@ import { NOT_FOUND_URL } from './urls.js';
  * @param {Pick<ReturnType<typeof import('./urls.js').createUrlClaims>, 'core'>} options.urls
  * @param {string} options.version Version of the engine, which feeds name.
  * @param {Date} options.now The update time of a feed without entries.
+ * @param {(message: string) => void} options.warn
  */
-export function createSitePages({ site, outDir, templates, urls, version, now }) {
+export function createSitePages({ site, outDir, templates, urls, version, now, warn }) {
   urls.core.claim(NOT_FOUND_URL, { source: 'coffer', type: 'not-found' });
 
   /** @type {ManifestPage[]} */
@@ -98,10 +102,10 @@ export function createSitePages({ site, outDir, templates, urls, version, now })
      * @param {string | null} [feed.tag]
      * @param {string | null} [feed.series]
      * @param {string | null} [feed.project]
+     * @param {string} [feed.url] Address of the feed file (default: `feed.xml` below the page).
      */
-    writeFeed({ type, blog, page, title, subtitle, entries, limit, tag = null, series = null, project = null }) {
+    writeFeed({ type, blog, page, title, subtitle, entries, limit, tag = null, series = null, project = null, url = feedUrlFor(page) }) {
       const chosen = selectEntries(entries, limit);
-      const url = feedUrlFor(page);
       const selfUrl = absoluteUri(site.baseUrl, url);
       writeOutput(
         outDir,
@@ -131,7 +135,7 @@ export function createSitePages({ site, outDir, templates, urls, version, now })
      * `_redirects`. Call it once every page is written.
      *
      * @returns {import('../redirects.js').Redirect[]}
-     * @throws {BuildError} For an old address that is live or claimed twice.
+     * @throws {BuildError} For an old address that is live, claimed twice or has a file with other content.
      */
     writeRedirects() {
       const redirects = collectRedirects(aliasing);
@@ -143,15 +147,23 @@ export function createSitePages({ site, outDir, templates, urls, version, now })
       if (problems.length > 0) throw new BuildError(problems.join('\n'));
       const baseUrl = site.baseUrl.replace(/\/+$/, '');
       for (const redirect of redirects) {
-        writeOutput(
-          outDir,
-          fileForUrl(redirect.from),
-          renderRedirectPage({
-            lang: site.lang,
-            target: withBasePath(redirect.to, templates.basePath),
-            canonical: `${baseUrl}${redirect.to}`,
-          }),
-        );
+        const file = fileForUrl(redirect.from);
+        const path = join(outDir, ...file.split('/'));
+        const html = renderRedirectPage({
+          lang: site.lang,
+          target: withBasePath(redirect.to, templates.basePath),
+          canonical: `${baseUrl}${redirect.to}`,
+        });
+        // Where the file system ignores case, two addresses can be one file.
+        if (existsSync(path) && readFileSync(path, 'utf8') !== html) {
+          // The file of the page that the alias leads to: the old address shows it already.
+          if (file.toLowerCase() === fileForUrl(redirect.to).toLowerCase()) {
+            warn(`${redirect.source}: alias for ${redirect.from}: this file system does not tell it from ${redirect.to}, so no redirect page is written there`);
+            continue;
+          }
+          throw new BuildError(`${redirect.source}: alias for ${redirect.from} would replace ${file}, which is already in the output`);
+        }
+        writeOutput(outDir, file, html);
       }
       const rules = renderRedirectsFile(redirects, templates.basePath);
       if (rules !== '') writeOutput(outDir, REDIRECTS_FILE_NAME, rules);
