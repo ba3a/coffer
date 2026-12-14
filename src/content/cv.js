@@ -5,7 +5,7 @@ import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 
 import { isValidLinkUrl } from '../config.js';
-import { parseAuthorYaml } from './author-yaml.js';
+import { parseAuthorYaml } from '../core/author-yaml.js';
 
 /** Name of the CV file, inside a site's content directory. */
 export const CV_FILE_NAME = 'cv.yaml';

@@ -14,7 +14,7 @@ import { applyLinkRewrites } from '../check/source-links.js';
 import { assertMediaFileSize } from '../media-limit.js';
 import { MANIFEST_FILE_NAME } from '../output-files.js';
 import { PluginError } from '../plugins/api.js';
-import { renderText } from '../text-media.js';
+import { renderText } from './text-media.js';
 import { BUILT_INS } from './ids.js';
 import { BUILD_INFO_KEYS, MANIFEST_KEYS } from './manifest.js';
 import { fileForUrl, outputServes, posix, writeOutput } from './output.js';
@@ -55,7 +55,7 @@ const BAD_URL_CHARACTERS = /[\s?#%\\<>"|*:\u0000-\u001f]/;
  * @property {import('../config.js').SiteConfig} site
  * @property {string} configDir
  * @property {string} outDir
- * @property {ReturnType<typeof import('../text-media.js').createTextMedia>} textMedia
+ * @property {ReturnType<typeof import('./text-media.js').createTextMedia>} textMedia
  * @property {ReturnType<typeof import('../images/pipeline.js').createImagePipeline>} images
  * @property {ReturnType<typeof import('./page-images.js').createPageImages>} pageImages
  * @property {ReturnType<typeof import('../render/templates.js').createTemplates>} templates
@@ -108,7 +108,7 @@ export function createPluginMembers(core) {
   const redirects = [];
   /** The texts whose findings are reported. @type {Set<string>} */
   const reported = new Set();
-  /** The first page source of each file that `pageImagesOf` gave. @type {Map<string, import('../text-media.js').PageImages>} */
+  /** The first page source of each file that `pageImagesOf` gave. @type {Map<string, import('./text-media.js').PageImages>} */
   const pageSources = new Map();
 
   /** @param {Buffer | Uint8Array | string} content */
@@ -280,7 +280,7 @@ export function createPluginMembers(core) {
       /**
        * @param {import('../images/pipeline.js').DownloadImage} download
        * @param {string} url An address the instance claimed.
-       * @param {import('../text-media.js').PageImages} page
+       * @param {import('./text-media.js').PageImages} page
        */
       publishDownload(download, url, page) {
         address(url, 'ctx.images.publishDownload: the address', 'file');

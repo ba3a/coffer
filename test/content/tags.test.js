@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { normalizeTag, parsePostSource } from '../../src/content/posts.js';
+import { normalizeTag, parsePostSource } from '../../src/plugins/blogs/posts.js';
 import {
   TAGS_FILE_NAME,
   TagsError,
@@ -15,20 +15,20 @@ import {
   tagPaths,
   tagUrl,
   unusedTagWarnings,
-} from '../../src/content/tags.js';
+} from '../../src/plugins/blogs/tags.js';
 
 /**
  * @param {string} slug
  * @param {string} date
  * @param {string[]} tags
- * @returns {import('../../src/content/posts.js').Post}
+ * @returns {import('../../src/plugins/blogs/posts.js').Post}
  */
 function post(slug, date, tags) {
   const text = `---\ntitle: ${slug}\ndate: ${date}\ntags: [${tags.join(', ')}]\n---\n\nBody.\n`;
   return parsePostSource({ file: `${slug}.md`, slug, text });
 }
 
-/** @param {import('../../src/content/tags.js').TagNode} node */
+/** @param {import('../../src/plugins/blogs/tags.js').TagNode} node */
 const slugs = (node) => node.posts.map((entry) => entry.slug);
 
 test('tagPaths lists a tag and its ancestors from the top down', () => {

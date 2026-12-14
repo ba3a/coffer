@@ -7,8 +7,8 @@ import { resolveTypography } from '../src/typography/settings.js';
 
 import { parseNewArgs, run } from '../src/cli.js';
 import { loadConfig } from '../src/config.js';
-import { discoverPosts } from '../src/content/posts.js';
-import { createPost, formatLocalDate, NewPostError, slugify } from '../src/new-post.js';
+import { discoverPosts } from '../src/plugins/blogs/posts.js';
+import { createPost, formatLocalDate, NewPostError, slugify } from '../src/plugins/blogs/new-post.js';
 
 // 10:30 UTC is 14:30 in Samara (UTC+4) and 12:30 in Berlin in summer.
 const NOW = new Date('2026-06-01T10:30:00Z');

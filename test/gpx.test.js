@@ -8,7 +8,7 @@ import { Worker } from 'node:worker_threads';
 
 import { buildSites } from '../src/build.js';
 import { loadConfig } from '../src/config.js';
-import { parsePostSource } from '../src/content/posts.js';
+import { parsePostSource } from '../src/plugins/blogs/posts.js';
 import {
   EARTH_RADIUS_METERS,
   GpxError,

@@ -36,7 +36,7 @@ import { cvFileStem, formatCvDate, formatLocation, formatPeriod } from './cv/for
 import { printPdf } from './cv/pdf.js';
 import { personJsonLd } from './cv/person.js';
 import { DEFAULT_LATEST_POSTS, loadHome } from './content/home.js';
-import { discoverPosts, isPublished, resolveNow } from './content/posts.js';
+import { discoverPosts, isPublished, resolveNow } from './plugins/blogs/posts.js';
 import { FONT_FILE_FORMATS, getProjectKind } from './content/project-kinds.js';
 import { PROJECT_BLOCK_POSTS, newestFirst, projectsOfPost, unknownProjectMessage } from './content/project-posts.js';
 import { projectStyle } from './content/project-style.js';
@@ -61,14 +61,14 @@ import {
   tagPaths,
   tagUrl,
   unusedTagWarnings,
-} from './content/tags.js';
+} from './plugins/blogs/tags.js';
 import {
   buildSeries,
   duplicatePositionWarnings,
   loadSeriesMeta,
   seriesUrl,
   unusedSeriesWarnings,
-} from './content/series.js';
+} from './plugins/blogs/series.js';
 import { loadTracks } from './geo/gpx.js';
 import { renderPostMaps, withoutMapPlaceholders } from './geo/post-maps.js';
 import { IMAGE_EXTENSIONS } from './images/defaults.js';
@@ -87,7 +87,7 @@ import { BLOG_FILTER, SEARCH_DIR_NAME, SEARCH_URL_NAME, buildSearchIndex, search
 import { SHARE_FILE_NAME, SHARE_SCRIPT, hashtagsFor, renderShareText, shareUrlFor } from './share.js';
 import { readVersion } from './version.js';
 import { VIDEO_CACHE_DIR, createVideoPreviews } from './video/previews.js';
-import { ANIMATED_POSTER, addressPath, createTextMedia, renderText } from './text-media.js';
+import { ANIMATED_POSTER, addressPath, createTextMedia, renderText } from './core/text-media.js';
 
 /** Folder of the cache that holds the checkouts of documentation sources, `{cache}/repos/{slug}`. */
 export const DOCS_REPOS_CACHE_DIR = 'repos';
@@ -107,9 +107,9 @@ export const MANIFEST_VERSION = 1;
  * @typedef {import('./config.js').CofferConfig} CofferConfig
  * @typedef {import('./config.js').SiteConfig} SiteConfig
  * @typedef {import('./config.js').BlogConfig} BlogConfig
- * @typedef {import('./content/posts.js').Post} Post
+ * @typedef {import('./plugins/blogs/posts.js').Post} Post
  * @typedef {import('./core/page-helpers.js').PageText} PageText
- * @typedef {import('./text-media.js').ResolvedVideo} ResolvedVideo
+ * @typedef {import('./core/text-media.js').ResolvedVideo} ResolvedVideo
  */
 
 /**
@@ -193,7 +193,7 @@ export const MANIFEST_VERSION = 1;
 /**
  * One published local video file, as listed in the manifest.
  *
- * @typedef {import('./text-media.js').PublishedVideoFile} ManifestVideoFile
+ * @typedef {import('./core/text-media.js').PublishedVideoFile} ManifestVideoFile
  */
 
 /**
@@ -690,7 +690,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
   });
   const pageImages = createPageImages({ site, configDir: config.dir, outDir, images, report, warnings });
 
-  /** @typedef {import('./text-media.js').PageImages} PageImages */
+  /** @typedef {import('./core/text-media.js').PageImages} PageImages */
 
   /**
    * The preview image of a post: its cover, else a card with its title. A cover
@@ -789,7 +789,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
   const postTracks = new Map();
   /**
    * The media of each selected post.
-   * @type {Map<Post, import('./text-media.js').TextMedia>}
+   * @type {Map<Post, import('./core/text-media.js').TextMedia>}
    */
   const postMedia = new Map();
   const links = createSourceLinks({ rootDir: config.dir, contentDir: site.contentDir });
@@ -2232,7 +2232,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
         report.addError({ site: site.id, file: shownFile, line: problem.line, column: problem.column, message: problem.message });
       }
       for (const warning of mapped.warnings) warnings.push(`${shownFile}: ${warning}`);
-      const videos = await /** @type {import('./text-media.js').TextMedia} */ (postMedia.get(post)).resolveVideos(rendered.videos);
+      const videos = await /** @type {import('./core/text-media.js').TextMedia} */ (postMedia.get(post)).resolveVideos(rendered.videos);
       const forLists = listRendered.get(post);
       if (forLists) {
         listBodies.set(url, {
@@ -2533,7 +2533,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
      */
 
     /**
-     * @param {import('./content/tags.js').TagNode} node
+     * @param {import('./plugins/blogs/tags.js').TagNode} node
      * @returns {TagView}
      */
     const treeView = (node) => ({
@@ -3124,10 +3124,10 @@ async function buildSite(config, site, options, outRoot, version, report) {
  * @param {BuildOptions} [options]
  * @returns {Promise<SiteResult[]>}
  * @throws {BuildError} For an unknown site id, an invalid `--now`, an alias that collides with a live address or a post whose slug is the address of the tag pages.
- * @throws {import('./content/posts.js').PostError} When posts are invalid.
+ * @throws {import('./plugins/blogs/posts.js').PostError} When posts are invalid.
  * @throws {import('./content/home.js').HomeError} When the home page file is invalid.
- * @throws {import('./content/tags.js').TagsError} When a blog's `tags.yaml` is invalid.
- * @throws {import('./content/series.js').SeriesError} When a blog's `series.yaml` is invalid.
+ * @throws {import('./plugins/blogs/tags.js').TagsError} When a blog's `tags.yaml` is invalid.
+ * @throws {import('./plugins/blogs/series.js').SeriesError} When a blog's `series.yaml` is invalid.
  * @throws {import('./markdown/render.js').MarkdownError} When a post's Markdown is invalid.
  * @throws {import('./report.js').ReportError} When the sources have broken links, missing images or unknown project references; it lists them all.
  */

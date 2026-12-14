@@ -1,6 +1,6 @@
 import { ConvertError, convertPost } from './convert.js';
 import { NotFoundError, resolvePostFile } from './posts.js';
-import { createPost, NewPostError, splitTags } from '../new-post.js';
+import { createPost, NewPostError, splitTags } from '../plugins/blogs/new-post.js';
 
 /**
  * Handles `POST api/posts`: `{ blog, title, date?, tags?, slug? }` creates a

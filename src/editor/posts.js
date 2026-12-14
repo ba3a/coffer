@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 
-import { discoverPosts, listPostFiles } from '../content/posts.js';
+import { discoverPosts, listPostFiles } from '../plugins/blogs/posts.js';
 import { assertInside, assertSafeName } from './safe-path.js';
 
 /**
@@ -32,7 +32,7 @@ export class NotFoundError extends Error {
  * @param {EditorSite} site
  * @param {string} blogId
  * @param {string} slug
- * @returns {{ blog: { id: string, dir: string }, post: import('../content/posts.js').Post, file: string }}
+ * @returns {{ blog: { id: string, dir: string }, post: import('../plugins/blogs/posts.js').Post, file: string }}
  * @throws {import('./safe-path.js').UnsafePathError} For an unsafe slug.
  * @throws {NotFoundError} For an unknown blog or slug.
  */

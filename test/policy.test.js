@@ -9,8 +9,8 @@ import {
   normalizeImageKey,
   policyValueProblem,
 } from '../src/images/policy.js';
-import { parseTagMeta } from '../src/content/tags.js';
-import { parsePostSource } from '../src/content/posts.js';
+import { parseTagMeta } from '../src/plugins/blogs/tags.js';
+import { parsePostSource } from '../src/plugins/blogs/posts.js';
 
 const SITE = { default: 'strip', camera: 'strip' };
 

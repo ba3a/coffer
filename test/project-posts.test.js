@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { buildSites } from '../src/build.js';
 import { checkOutput } from '../src/check/index.js';
 import { loadConfig } from '../src/config.js';
-import { parsePostSource } from '../src/content/posts.js';
+import { parsePostSource } from '../src/plugins/blogs/posts.js';
 import { projectsOfPost, tagInProjectTag, unknownProjectMessage } from '../src/content/project-posts.js';
 import { validateFeed } from '../src/check/feed-validator.js';
 import { TINY_PNG } from './helpers/images.js';

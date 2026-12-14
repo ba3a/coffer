@@ -9,7 +9,7 @@ import ts from 'typescript';
 import { BuildError, buildSites } from '../src/build.js';
 import { loadConfig } from '../src/config.js';
 import { ReportError } from '../src/report.js';
-import { SURFACES as TEXT_MEDIA_SURFACES } from '../src/text-media.js';
+import { SURFACES as TEXT_MEDIA_SURFACES } from '../src/core/surfaces.js';
 import { fakeFfmpeg } from './helpers/ffmpeg.js';
 import { TINY_PNG } from './helpers/images.js';
 import {
@@ -600,7 +600,7 @@ test('only the shared resolver and the deck of the editor call the Markdown rend
     .map((name) => name.replaceAll('\\', '/'))
     .filter((name) => name.endsWith('.js') && !name.startsWith('editor/assets/') && name !== 'markdown/render.js')
     .filter((name) => /\brenderMarkdown\(/.test(readFileSync(new URL(name, sourceDirectory), 'utf8').replace(/^\s*(?:\/\*\*|\*|\/\/).*$/gm, '')));
-  assert.deepEqual(callers.sort(), ['editor/deck.js', 'text-media.js']);
+  assert.deepEqual(callers.sort(), ['core/text-media.js', 'editor/deck.js']);
 });
 
 test('a direct render, an unlisted surface and a surface that cannot be read are found', () => {

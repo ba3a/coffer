@@ -3,8 +3,11 @@ import { accessSync, constants, lstatSync, mkdirSync, mkdtempSync, realpathSync,
 import { tmpdir } from 'node:os';
 import { delimiter, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
+import { MAX_GUIDE_PATH_LENGTH, cleanRelativePath, isInside, resolveInside } from '../core/repository-files.js';
 import { checkGlobPattern } from './glob.js';
 import { checkReferenceConfig } from './reference-config.js';
+
+export { MAX_GUIDE_PATH_LENGTH, cleanRelativePath, resolveInside };
 
 /**
  * Where the documentation of a tool project comes from.
@@ -40,9 +43,6 @@ export const MAX_GUIDE_ORDER = 200;
 
 /** The most patterns `include` (or `exclude`) can list in one guide. */
 export const MAX_GUIDE_GLOBS = 50;
-
-/** The longest path or pattern a guide can name. */
-export const MAX_GUIDE_PATH_LENGTH = 200;
 
 /** The longest address of a git repository. */
 export const MAX_GIT_URL_LENGTH = 500;
@@ -95,14 +95,6 @@ const SANDBOX_DIR_NAME = '.coffer-git';
  */
 function isMapping(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/**
- * @param {string} inside The result of `relative(root, target)`.
- * @returns {boolean} Whether the target is inside the root (or is the root itself).
- */
-function isInside(inside) {
-  return inside !== '..' && !inside.startsWith(`..${sep}`) && !isAbsolute(inside);
 }
 
 // ---------------------------------------------------------------------------
@@ -276,70 +268,6 @@ function checkRef(value) {
 
 // ---------------------------------------------------------------------------
 // Paths inside a source
-
-/**
- * Checks a path that must stay inside a folder and normalizes it: `/` as the
- * separator, no empty or `.` segments, no trailing slash. `.` alone is the
- * folder itself.
- *
- * @param {unknown} value
- * @param {{ allowRoot?: boolean }} [options] Whether `.` (the folder itself) is accepted.
- * @returns {{ value: string } | { problem: string }}
- */
-export function cleanRelativePath(value, { allowRoot = false } = {}) {
-  if (typeof value !== 'string' || value.trim() === '') return { problem: 'must be a non-empty path' };
-  const text = value.trim();
-  if (text.length > MAX_GUIDE_PATH_LENGTH) return { problem: `must be at most ${MAX_GUIDE_PATH_LENGTH} characters` };
-  // eslint-disable-next-line no-control-regex
-  if (/[\u0000-\u001f\u007f]/.test(text)) return { problem: 'must not contain control characters' };
-  if (text.includes('\\')) return { problem: 'must use "/" as the separator' };
-  if (text.startsWith('/') || /^[A-Za-z]:/.test(text)) return { problem: 'must be relative to the repository, not absolute' };
-  const segments = text.split('/').filter((segment) => segment !== '' && segment !== '.');
-  if (segments.includes('..')) return { problem: 'must stay inside the repository (no "..")' };
-  if (segments.length === 0) return allowRoot ? { value: '.' } : { problem: 'must name a file' };
-  return { value: segments.join('/') };
-}
-
-/**
- * Where a relative path of a source leads, with symbolic links followed.
- *
- * @typedef {{ ok: true, path: string } | { ok: false, reason: 'invalid' | 'outside' | 'missing', message: string }} InsideResult
- */
-
-/**
- * Resolves a path inside a folder, for reading a file of a source that may not
- * be the author's own. The path is checked lexically (see
- * {@link cleanRelativePath}), must exist, and must still be inside the folder
- * once symbolic links are followed: a link in a repository that points at
- * `/etc` or at `../..` leads out of it and is refused, so a guide can never
- * read a file outside the repository.
- *
- * @param {string} root Absolute path of the folder.
- * @param {string} rel The path inside it, with `/`; `.` or an empty string is the folder itself.
- * @returns {InsideResult} The real path of the target.
- */
-export function resolveInside(root, rel) {
-  const cleaned = cleanRelativePath(rel === '' ? '.' : rel, { allowRoot: true });
-  if ('problem' in cleaned) return { ok: false, reason: 'invalid', message: `"${rel}" ${cleaned.problem}` };
-  let realRoot;
-  try {
-    realRoot = realpathSync(root);
-  } catch {
-    return { ok: false, reason: 'missing', message: `the folder "${root}" does not exist` };
-  }
-  const target = resolve(realRoot, ...cleaned.value.split('/'));
-  if (!isInside(relative(realRoot, target))) return { ok: false, reason: 'outside', message: `"${rel}" leads out of the repository` };
-  let real;
-  try {
-    real = realpathSync(target);
-  } catch {
-    return { ok: false, reason: 'missing', message: `"${rel}" does not exist` };
-  }
-  if (!isInside(relative(realRoot, real))) {
-    return { ok: false, reason: 'outside', message: `"${rel}" leads out of the repository (a symbolic link points outside it)` };
-  }
-  return { ok: true, path: real };
-}
 
 // ---------------------------------------------------------------------------
 // The docs block

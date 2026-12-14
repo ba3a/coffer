@@ -1,4 +1,4 @@
-import { PostError, parsePostSource } from '../content/posts.js';
+import { PostError, parsePostSource } from '../plugins/blogs/posts.js';
 import { resolveTypography } from '../typography/settings.js';
 import { typesetTitle } from '../typography/title.js';
 import { readFrontMatter } from './front-matter.js';

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { startDev } from '../../src/dev.js';
-import { createPost, NewPostError } from '../../src/new-post.js';
+import { createPost, NewPostError } from '../../src/plugins/blogs/new-post.js';
 
 const CONFIG = `sites:
   - id: pro

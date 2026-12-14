@@ -5,10 +5,9 @@ import { withoutMapPlaceholders } from '../geo/post-maps.js';
 import { excerptOf } from '../feeds.js';
 import { PROJECT_SCHEME, applyLinkRewrites, resolveProjectReference } from '../check/source-links.js';
 import { mapHtmlUrls } from '../html-urls.js';
-import { IMAGE_EXTENSIONS } from '../images/defaults.js';
+import { ALLOWED_SCHEMES, compact, decodeSafe, resolveInside, schemeOf } from '../core/repository-files.js';
 import { decodeEntities } from '../xml.js';
 import { GlobError, compileGlob, matchGlob } from './glob.js';
-import { resolveInside } from './sources.js';
 import { linkSymbolsInHtml, listCandidates } from './symbols.js';
 
 /**
@@ -44,9 +43,6 @@ const SKIPPED_FOLDERS = new Set(['.git', 'node_modules']);
 
 /** The first segment of a page address that belongs to the docs section itself. */
 export const RESERVED_PAGE_SLUGS = Object.freeze(['reference', 'search']);
-
-/** The links a guide can have besides links to files: these schemes only. */
-const ALLOWED_SCHEMES = new Set(['http', 'https', 'mailto']);
 
 /** The scheme of a link to a symbol of the project's reference: `ref:Name`, `ref:com.example.Name`. */
 export const REFERENCE_SCHEME = 'ref';
@@ -144,18 +140,6 @@ export function githubUrl({ github, ref, kind, path, fragment = '' }) {
   const where = path === '' ? '' : `/${encode(path)}`;
   const anchor = fragment.length > 1 ? `#${encodeURIComponent(decodeSafe(fragment.slice(1)))}` : '';
   return `https://github.com/${github}/${kind}/${encode(ref)}${where}${anchor}`;
-}
-
-/**
- * @param {string} text
- * @returns {string}
- */
-function decodeSafe(text) {
-  try {
-    return decodeURIComponent(text);
-  } catch {
-    return text;
-  }
 }
 
 /**
@@ -421,29 +405,6 @@ export function planGuides(fetched) {
 // ---------------------------------------------------------------------------
 // Links
 
-const SCHEME = /^([a-z][a-z0-9+.-]*):/i;
-
-/**
- * The URL as a browser reads it for its scheme: white space and control
- * characters inside it are ignored (`java\tscript:` is `javascript:`).
- *
- * @param {string} url
- * @returns {string}
- */
-function compact(url) {
-  // eslint-disable-next-line no-control-regex
-  return url.replace(/[\u0000- \u007f-\u009f]/g, '');
-}
-
-/**
- * @param {string} url
- * @returns {string | null} The lower-case scheme of the URL, or null when it has none.
- */
-function schemeOf(url) {
-  const match = SCHEME.exec(compact(url));
-  return match ? match[1].toLowerCase() : null;
-}
-
 /**
  * @param {string[]} ids
  * @param {string} fragment Decoded.
@@ -504,7 +465,7 @@ function hasAnchor(ids, fragment) {
  *   other scheme is refused;
  * - `#anchor` must be a heading or id of the page.
  *
- * Images are not links here: the build resolves them with {@link locateGuideImage}.
+ * Images are not links here: the build resolves them with `locateGuideImage` of `core/repository-files.js`.
  *
  * @param {readonly GuidePage[]} pages The published guides.
  * @param {GuideLinkOptions} options
@@ -677,75 +638,6 @@ export function resolveGuideLinks(pages, { root, repo, github, ref, urlOf, index
     }
   }
   return { issues, rewrites, refused };
-}
-
-/**
- * Finds the file an image of a guide names, for the image pipeline.
- *
- * The address is read from the folder of the page (`/path` from the root of the
- * repository, as on GitHub); remote images (`http:`, `https:`) are left as they
- * are; other schemes (`data:`, `javascript:`) are refused. The file has to
- * exist inside the repository, as a JPEG, PNG, WebP, GIF or HEIC picture. SVG is not
- * published from a guide: it can carry script and its text cannot be turned into
- * the variants the pipeline makes, so the author converts it to a raster picture.
- *
- * @param {string} root
- * @param {string} pageRel Path of the page that holds the image, from the root, with `/`.
- * @param {string} src The address as written.
- * @returns {{ file: string } | { error: string } | null} Null for a remote image, which stays as it is.
- */
-export function locateGuideImage(root, pageRel, src) {
-  const found = locateGuideFile(root, pageRel, src, 'image');
-  if (found === null || 'error' in found) return found;
-  const path = decodeSafe(src.split(/[?#]/)[0] ?? src);
-  const extension = posix.extname(path.replace(/\/+$/, '')).toLowerCase();
-  if (extension === '.svg') {
-    return { error: `image '${path}' is an SVG, which a guide cannot publish; convert it to PNG, WebP or JPEG` };
-  }
-  if (!IMAGE_EXTENSIONS.includes(extension)) {
-    return { error: `unsupported image format '${path}' (use ${IMAGE_EXTENSIONS.join(', ')})` };
-  }
-  return found;
-}
-
-/**
- * Finds a file of a repository that a text names, with any extension: the
- * lookup that images and local videos share. The path is read as in
- * {@link locateGuideImage} and goes through `resolveInside`, so it cannot lead
- * out of the repository, not even by a symbolic link.
- *
- * @param {string} root
- * @param {string} pageRel Path of the page that holds the address, from the root, with `/`.
- * @param {string} src The address as written.
- * @param {string} [what] What the file is, for messages: `image` or `video`. A missing file gives a message that starts `missing ${what} '`.
- * @returns {{ file: string } | { error: string } | null} Null for a remote address, which stays as it is.
- */
-export function locateGuideFile(root, pageRel, src, what = 'image') {
-  const scheme = schemeOf(src);
-  if (scheme !== null) {
-    return ALLOWED_SCHEMES.has(scheme) && scheme !== 'mailto' ? null : { error: `refused ${what} '${src.length > 80 ? `${src.slice(0, 80)}...` : src}': a guide can show pictures from http: or https: addresses or from files of the repository, not ${scheme}:` };
-  }
-  if (compact(src).startsWith('//')) return null;
-  const cut = src.search(/[?#]/);
-  const path = decodeSafe(cut < 0 ? src : src.slice(0, cut));
-  if (path === '') return { error: `missing ${what} '${src}'` };
-  const target = (path.startsWith('/') ? posix.normalize(path.slice(1) || '.') : posix.normalize(posix.join(posix.dirname(pageRel), path))).replace(/\/+$/, '');
-  if (target === '..' || target.startsWith('../')) {
-    // A video that leads out is refused with its reason; a picture keeps the message it always had.
-    return { error: what === 'video' ? `video '${path}' cannot be used: it leads out of the repository` : `missing ${what} '${path}' (it leads out of the repository)` };
-  }
-  const found = resolveInside(root, target === '' ? '.' : target);
-  if (!found.ok) {
-    return { error: found.reason === 'missing' ? `missing ${what} '${path}' (${target} does not exist in the repository)` : `${what} '${path}' cannot be used: ${found.message}` };
-  }
-  let isFile = false;
-  try {
-    isFile = statSync(found.path).isFile();
-  } catch {
-    isFile = false;
-  }
-  if (!isFile) return { error: `missing ${what} '${path}' (${target} is not a file)` };
-  return { file: found.path };
 }
 
 // ---------------------------------------------------------------------------

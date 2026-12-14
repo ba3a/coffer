@@ -4,7 +4,7 @@ import { dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:p
 import { mapHtmlUrls } from '../html-urls.js';
 
 /**
- * @typedef {import('../content/posts.js').Post} Post
+ * @typedef {import('../plugins/blogs/posts.js').Post} Post
  * @typedef {import('../markdown/render.js').FoundLink} FoundLink
  * @typedef {import('../report.js').ReportIssue} ReportIssue
  */
