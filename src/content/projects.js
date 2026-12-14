@@ -12,8 +12,8 @@ import {
   listProjectKinds,
   readKindFields,
 } from './project-kinds.js';
-import { normalizeTag, PROJECT_SLUG_RE } from './posts.js';
-import { parseAuthorYaml } from './author-yaml.js';
+import { normalizeTag, PROJECT_SLUG_RE } from '../plugins/blogs/posts.js';
+import { parseAuthorYaml } from '../core/author-yaml.js';
 
 /** Name of the file in a project's folder that declares the project. */
 export const PROJECT_FILE_NAME = 'project.yaml';

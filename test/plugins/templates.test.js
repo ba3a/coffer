@@ -10,13 +10,13 @@ import { after, describe, it } from 'node:test';
 
 import { pluginFolders } from '../../src/core/plugin-folders.js';
 import { copyPluginAssets } from '../../src/core/site-files.js';
-import { createSurfaceRegistry } from '../../src/core/surfaces.js';
+import { SURFACES, createSurfaceRegistry } from '../../src/core/surfaces.js';
 import { PluginError, definePlugin } from '../../src/plugins/api.js';
 import { pluginProblems } from '../../src/plugins/configure.js';
 import { PHASES, createHost } from '../../src/plugins/host.js';
 import { I18nError, Translator, loadPluginStrings } from '../../src/render/i18n.js';
 import { createTemplates } from '../../src/render/templates.js';
-import { SURFACES, createTextMedia } from '../../src/text-media.js';
+import { createTextMedia } from '../../src/core/text-media.js';
 
 const root = mkdtempSync(join(tmpdir(), 'coffer-plugin-folders-'));
 after(() => rmSync(root, { recursive: true, force: true }));

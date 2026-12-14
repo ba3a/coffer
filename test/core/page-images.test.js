@@ -63,7 +63,7 @@ const processed = (name, more = {}) =>
 const policy = /** @type {import('../../src/images/policy.js').ImagePolicy} */ ({ location: strip, camera: strip });
 
 const post = (/** @type {[string, unknown][]} */ entries = []) =>
-  /** @type {import('../../src/content/posts.js').Post} */ (
+  /** @type {import('../../src/plugins/blogs/posts.js').Post} */ (
     /** @type {unknown} */ ({ tags: [], location: null, camera: null, images: new Map(entries) })
   );
 
@@ -180,7 +180,7 @@ describe('the images of a page source', () => {
 
   it('report a wrong value of the page itself', () => {
     const { service, errors } = setup();
-    const wrong = /** @type {import('../../src/content/posts.js').Post} */ (/** @type {unknown} */ ({ ...post(), camera: 'nope' }));
+    const wrong = /** @type {import('../../src/plugins/blogs/posts.js').Post} */ (/** @type {unknown} */ ({ ...post(), camera: 'nope' }));
     const page = service.pageImagesOf(resolve(configDir, 'post.md'), wrong, service.createResolver(new Map(), null));
     assert.equal(errors.length, 1);
     assert.match(errors[0], /^post\.md: camera: /);

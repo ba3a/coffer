@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { normalizeTag } from './posts.js';
-import { parseAuthorYaml } from './author-yaml.js';
+import { parseAuthorYaml } from '../api.js';
 
 /** Name of the optional file in a blog's directory that describes its tags. */
 export const TAGS_FILE_NAME = 'tags.yaml';

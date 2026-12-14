@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, sep } from 'node:path';
 
 import { buildSites } from '../build.js';
-import { PostError, parsePostSource, resolveNow } from '../content/posts.js';
+import { PostError, parsePostSource, resolveNow } from '../plugins/blogs/posts.js';
 import { git, parseStatus } from './git.js';
 
 /**

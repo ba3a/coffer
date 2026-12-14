@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { parsePostSource } from '../../src/content/posts.js';
+import { parsePostSource } from '../../src/plugins/blogs/posts.js';
 import { fieldProblems, formatDate, mergeFrontMatter, readFrontMatter, splitTags } from '../../src/editor/front-matter.js';
 import { problemsOf } from '../../src/editor/save.js';
 

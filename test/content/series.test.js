@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { parsePostSource } from '../../src/content/posts.js';
+import { parsePostSource } from '../../src/plugins/blogs/posts.js';
 import {
   SERIES_FILE_NAME,
   SeriesError,
@@ -15,14 +15,14 @@ import {
   parseSeriesMeta,
   seriesUrl,
   unusedSeriesWarnings,
-} from '../../src/content/series.js';
+} from '../../src/plugins/blogs/series.js';
 
 /**
  * @param {string} slug
  * @param {string} date
  * @param {string | null} series
  * @param {number} [position]
- * @returns {import('../../src/content/posts.js').Post}
+ * @returns {import('../../src/plugins/blogs/posts.js').Post}
  */
 function post(slug, date, series, position) {
   const lines = [`title: ${slug}`, `date: ${date}`];
@@ -31,7 +31,7 @@ function post(slug, date, series, position) {
   return parsePostSource({ file: `${slug}.md`, slug, text: `---\n${lines.join('\n')}\n---\n\nBody.\n` });
 }
 
-/** @param {import('../../src/content/series.js').Series} series */
+/** @param {import('../../src/plugins/blogs/series.js').Series} series */
 const order = (series) => series.parts.map((part) => part.post.slug);
 
 test('parts of a series without explicit positions read oldest first', () => {

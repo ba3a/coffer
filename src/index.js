@@ -33,7 +33,7 @@ export {
   parseDateValue,
   parsePostSource,
   resolveNow,
-} from './content/posts.js';
+} from './plugins/blogs/posts.js';
 export {
   SERIES_FILE_NAME,
   SERIES_META_KEYS,
@@ -45,7 +45,7 @@ export {
   parseSeriesMeta,
   seriesUrl,
   unusedSeriesWarnings,
-} from './content/series.js';
+} from './plugins/blogs/series.js';
 export {
   TAGS_FILE_NAME,
   TAG_META_KEYS,
@@ -57,7 +57,7 @@ export {
   tagPaths,
   tagUrl,
   unusedTagWarnings,
-} from './content/tags.js';
+} from './plugins/blogs/tags.js';
 export {
   DEFAULT_CODE_THEMES,
   DEFAULT_TOC_MIN_HEADINGS,

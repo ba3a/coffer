@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { parseAuthorYaml } from './author-yaml.js';
+import { parseAuthorYaml } from '../api.js';
 
 /** Name of the optional file in a blog's directory that describes its series. */
 export const SERIES_FILE_NAME = 'series.yaml';

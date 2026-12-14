@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { parseAuthorYaml } from '../src/content/author-yaml.js';
+import { parseAuthorYaml } from '../src/core/author-yaml.js';
 import { parseCvSource } from '../src/content/cv.js';
-import { parseSeriesMeta } from '../src/content/series.js';
-import { parseTagMeta } from '../src/content/tags.js';
+import { parseSeriesMeta } from '../src/plugins/blogs/series.js';
+import { parseTagMeta } from '../src/plugins/blogs/tags.js';
 
 const errorsOf = (/** @type {string} */ source, /** @type {Parameters<typeof parseAuthorYaml>[1]} */ options = {}) => parseAuthorYaml(source, options).errors.map((error) => error.message);
 
@@ -32,7 +32,10 @@ test('the CV, series and tag files refuse a split text', () => {
 });
 
 test('every reader of an author file parses it with parseAuthorYaml', () => {
-  const content = new URL('../src/content/', import.meta.url);
-  const files = [...readdirSync(content).filter((name) => name !== 'author-yaml.js').map((name) => new URL(name, content)), new URL('../src/config.js', import.meta.url)];
+  const sources = ['../src/content/', '../src/plugins/'].flatMap((folder) => {
+    const root = new URL(folder, import.meta.url);
+    return readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.js')).map((name) => new URL(name.replaceAll('\\', '/'), root));
+  });
+  const files = [...sources, new URL('../src/config.js', import.meta.url)];
   for (const file of files) assert.doesNotMatch(readFileSync(file, 'utf8'), /\bparse(Document|Yaml)?\b[^\n]*from 'yaml'|\bparseDocument\(/, file.pathname);
 });

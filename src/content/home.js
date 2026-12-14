@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { isValidLinkUrl } from '../config.js';
-import { readFrontMatter } from './posts.js';
+import { readFrontMatter } from '../plugins/blogs/posts.js';
 
 /** Name of the home page's content file, inside a site's content directory. */
 export const HOME_FILE_NAME = 'home.md';

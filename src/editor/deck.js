@@ -2,8 +2,8 @@ import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, posix, relative, sep } from 'node:path';
 import sharp from 'sharp';
 
-import { PostError, parsePostSource } from '../content/posts.js';
-import { loadTagMeta } from '../content/tags.js';
+import { PostError, parsePostSource } from '../plugins/blogs/posts.js';
+import { loadTagMeta } from '../plugins/blogs/tags.js';
 import { isApng, readApngInfo } from '../images/apng.js';
 import { IMAGE_EXTENSIONS, SHARP_IMAGE_FORMATS } from '../images/defaults.js';
 import { decodeHeic, isHeic } from '../images/decode.js';
@@ -166,10 +166,10 @@ export function localPath(address) {
  * @param {{ file: string, text: string, slug: string, kind: 'folder' | 'file', dir: string }} source
  * @param {string | undefined} timezone
  * @param {import('../video/rules.js').SiteVideoConfig | undefined} video The site's video settings.
- * @returns {Promise<{ post: import('../content/posts.js').Post | null, refs: { path: string, line: number }[] }>}
+ * @returns {Promise<{ post: import('../plugins/blogs/posts.js').Post | null, refs: { path: string, line: number }[] }>}
  */
 async function referencesOf(source, timezone, video) {
-  /** @type {import('../content/posts.js').Post | null} */
+  /** @type {import('../plugins/blogs/posts.js').Post | null} */
   let post = null;
   try {
     post = parsePostSource(source, { timezone });

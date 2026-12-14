@@ -12,7 +12,7 @@ import { VIEWER_SCRIPTS, VIEWER_STYLES, viewerJson } from '../viewer.js';
 import { fillVideoPlaceholders, needsVideoScript } from './videos.js';
 
 /** @typedef {import('../config.js').BlogConfig} BlogConfig */
-/** @typedef {import('../content/posts.js').Post} Post */
+/** @typedef {import('../plugins/blogs/posts.js').Post} Post */
 
 /**
  * The part of a rendered text that decides what its page loads. Only the
@@ -97,7 +97,7 @@ export function createPageHelpers({ site, templates }) {
    * replaced by its figure.
    *
    * @param {string} html
-   * @param {readonly import('../text-media.js').ResolvedVideo[]} videos
+   * @param {readonly import('./text-media.js').ResolvedVideo[]} videos
    * @returns {string}
    */
   const withVideos = (html, videos) => fillVideoPlaceholders(html, videos, { sizes: site.images.sizes, labels: videoLabels, feed: false, basePath: templates.basePath });

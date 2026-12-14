@@ -12,8 +12,8 @@ import { posix } from './output.js';
 
 /** @typedef {import('../build.js').ManifestImage} ManifestImage */
 /** @typedef {import('../build.js').ManifestImageOutput} ManifestImageOutput */
-/** @typedef {import('../text-media.js').PageImages} PageImages */
-/** @typedef {import('../content/posts.js').Post} Post */
+/** @typedef {import('./text-media.js').PageImages} PageImages */
+/** @typedef {import('../plugins/blogs/posts.js').Post} Post */
 
 /**
  * The image service of one site.
@@ -70,7 +70,7 @@ export function createPageImages({ site, configDir, outDir, images, report, warn
    * reported once; the images of the blog are then published without any
    * metadata so that the other problems of the build are still found.
    *
-   * @param {ReadonlyMap<string, import('../content/tags.js').TagMeta>} tags
+   * @param {ReadonlyMap<string, import('../plugins/blogs/tags.js').TagMeta>} tags
    * @param {string | null} tagsFile Absolute path of `tags.yaml`, or null when the blog has none.
    * @returns {((post: import('../images/policy.js').PolicyPost, image?: string) => import('../images/policy.js').ImagePolicy) | null} Null when the settings are wrong.
    */

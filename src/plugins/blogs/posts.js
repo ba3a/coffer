@@ -2,9 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { LineCounter } from 'yaml';
 
-import { normalizeImageKey } from '../images/policy.js';
-import { canonicalTag, readTypographyInput } from '../typography/settings.js';
-import { parseAuthorYaml } from './author-yaml.js';
+import { canonicalTag, normalizeImageKey, parseAuthorYaml, readTypographyInput } from '../api.js';
 
 /**
  * A blog post as read from disk.
@@ -28,11 +26,11 @@ import { parseAuthorYaml } from './author-yaml.js';
  * @property {string[]} projects Slugs of the projects the post is explicitly about (`projects: [slug]`), without duplicates; empty when there are none. A post is also about the projects whose tag it carries (see `content/project-posts.js`). Whether a slug names a registered project is checked at build time.
  * @property {string | null} location Location policy override as written; checked when the policy is resolved.
  * @property {string | null} camera Camera metadata policy override as written; checked when the policy is resolved.
- * @property {Map<string, import('../images/policy.js').ImageOverride>} images Per-image metadata policy overrides from the `images:` map, by normalized image path (see `normalizeImageKey`); empty when there are none.
+ * @property {Map<string, import('../../images/policy.js').ImageOverride>} images Per-image metadata policy overrides from the `images:` map, by normalized image path (see `normalizeImageKey`); empty when there are none.
  * @property {boolean | null} map True or false to force or suppress the map; null to decide from the post's content.
  * @property {{ file: string, title: string | null }[] | null} tracks The GPX files named by `tracks:` (file names beside the post, with optional titles); null when the front matter has no `tracks:`, which means every `*.gpx` file in a post folder.
  * @property {string | null} lang Canonical BCP 47 language tag of the post's content (`lang`); null when the front matter has none, which means the blog's language.
- * @property {import('../typography/settings.js').TypographyInput | null} typography The post's `typography` settings; `typography: false` gives `{ enabled: false }`; null when the front matter has none.
+ * @property {import('../../typography/settings.js').TypographyInput | null} typography The post's `typography` settings; `typography: false` gives `{ enabled: false }`; null when the front matter has none.
  * @property {Record<string, unknown>} frontMatter The parsed front matter, including keys this module does not know.
  * @property {string} body The Markdown text after the front matter.
  * @property {number} bodyLine 1-based line of the file on which `body` starts.
@@ -321,10 +319,10 @@ function readTracks(value, fail) {
  *
  * @param {unknown} value The `images` value of the front matter.
  * @param {(field: string, message: string) => void} fail
- * @returns {Map<string, import('../images/policy.js').ImageOverride>}
+ * @returns {Map<string, import('../../images/policy.js').ImageOverride>}
  */
 function readImageOverrides(value, fail) {
-  /** @type {Map<string, import('../images/policy.js').ImageOverride>} */
+  /** @type {Map<string, import('../../images/policy.js').ImageOverride>} */
   const images = new Map();
   if (value === undefined || value === null) return images;
   if (!isMapping(value)) {
@@ -341,7 +339,7 @@ function readImageOverrides(value, fail) {
       fail(`images.${rawKey}`, `is the same image as an earlier entry, "${key}"`);
       continue;
     }
-    /** @type {import('../images/policy.js').ImageOverride} */
+    /** @type {import('../../images/policy.js').ImageOverride} */
     const override = { location: null, camera: null };
     if (entry !== null && entry !== undefined) {
       if (!isMapping(entry)) {
@@ -516,7 +514,7 @@ function parseInto(file, text, slug, kind, dir, options, errors) {
     else lang = tag;
   }
 
-  /** @type {import('../typography/settings.js').TypographyInput | null} */
+  /** @type {import('../../typography/settings.js').TypographyInput | null} */
   let typography = null;
   if (fm.typography === false) {
     typography = { enabled: false };

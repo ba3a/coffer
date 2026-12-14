@@ -56,6 +56,14 @@ export const FEATURE_SURFACES = Object.freeze({
   }),
 });
 
+/** Every surface of the features that are not plugins yet, by id (specs/media-parity.md, section 3). */
+export const SURFACES = Object.freeze({
+  ...FEATURE_SURFACES.blogs,
+  ...FEATURE_SURFACES.home,
+  ...FEATURE_SURFACES.cv,
+  ...FEATURE_SURFACES.projects,
+});
+
 /**
  * The id in the registry of a surface that a plugin declares as `declared`: a
  * built-in plugin keeps it, an external one gets `{name}:{id}`.

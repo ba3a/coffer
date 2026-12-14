@@ -8,7 +8,7 @@ import sharp from 'sharp';
 import { BuildError, DEPLOY_EXCLUDES, MANIFEST_FILE_NAME, buildSites, postUrl } from '../src/build.js';
 import { parseBuildArgs, run } from '../src/cli.js';
 import { ConfigError, loadConfig } from '../src/config.js';
-import { PostError } from '../src/content/posts.js';
+import { PostError } from '../src/plugins/blogs/posts.js';
 import * as engine from '../src/index.js';
 
 const NOW = new Date('2026-06-01T12:00:00Z');

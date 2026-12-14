@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
-import { PostError, parsePostSource } from '../content/posts.js';
+import { PostError, parsePostSource } from '../plugins/blogs/posts.js';
 
 /**
  * Loading and saving one post file for the editor, with a version check.

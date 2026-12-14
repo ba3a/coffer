@@ -6,7 +6,7 @@ import { htmlWithBasePath } from '../base-path.js';
 import { VIDEO_PLACEHOLDER_ATTRIBUTE } from '../markdown/directives/video.js';
 import { renderVideoHtml } from '../video/html.js';
 
-/** @typedef {import('../text-media.js').ResolvedVideo} ResolvedVideo */
+/** @typedef {import('./text-media.js').ResolvedVideo} ResolvedVideo */
 
 const VIDEO_PLACEHOLDER_RE = new RegExp(`<div ${VIDEO_PLACEHOLDER_ATTRIBUTE}="(\\d+)"(?: data-source-line="(\\d+)")?></div>`, 'g');
 

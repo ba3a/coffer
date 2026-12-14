@@ -2,14 +2,14 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import { join } from 'node:path';
 import { stringify } from 'yaml';
 
-import { slugify } from './slugify.js';
-import { normalizeTag, parseDateValue, parsePostSource, PostError } from './content/posts.js';
+import { slugify } from '../api.js';
+import { normalizeTag, parseDateValue, parsePostSource, PostError } from './posts.js';
 
 /**
  * Creating the skeleton of a new post (`coffer new`).
  */
 
-/** Re-exported: the slug rules live in `slugify.js`, which the editor page also uses. */
+/** Re-exported: the slug rules live in `src/slugify.js`, which the editor page also uses. */
 export { slugify };
 
 /**
@@ -66,7 +66,7 @@ export function splitTags(text) {
 
 /**
  * @typedef {object} NewPostOptions
- * @property {import('./config.js').BlogConfig} blog The blog that receives the post.
+ * @property {import('../../config.js').BlogConfig} blog The blog that receives the post.
  * @property {string} timezone Time zone of the site, in which the date is written.
  * @property {string} title Title of the post.
  * @property {string} [date] Date or date and time for the front matter (default now).

@@ -99,7 +99,7 @@ describe('the HTML of a text on its page', () => {
 describe('the typography helpers', () => {
   const blog = /** @type {import('../../src/config.js').BlogConfig} */ (/** @type {unknown} */ ({ lang: 'ru', typography: undefined }));
   /** @param {string | null} lang */
-  const post = (lang) => /** @type {import('../../src/content/posts.js').Post} */ (/** @type {unknown} */ ({ lang, typography: null }));
+  const post = (lang) => /** @type {import('../../src/plugins/blogs/posts.js').Post} */ (/** @type {unknown} */ ({ lang, typography: null }));
 
   it('take the language of the post over that of the blog', () => {
     const { helpers } = setup();

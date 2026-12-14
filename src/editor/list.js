@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { relative, sep } from 'node:path';
 
-import { PostError, listPostFiles, parsePostSource } from '../content/posts.js';
+import { PostError, listPostFiles, parsePostSource } from '../plugins/blogs/posts.js';
 import { Translator, formatDate } from '../render/i18n.js';
 
 /**

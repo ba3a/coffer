@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 
 import { buildSites } from '../src/build.js';
 import { loadConfig } from '../src/config.js';
-import { SURFACES } from '../src/text-media.js';
+import { SURFACES } from '../src/core/surfaces.js';
 import { TINY_PNG } from './helpers/images.js';
 import { mp4Bytes } from './helpers/media.js';
 

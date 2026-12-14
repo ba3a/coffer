@@ -21,7 +21,7 @@ import { DEFAULT_ATTRIBUTION, DEFAULT_MAX_ZOOM, DEFAULT_TILE_URL, isTileUrl } fr
 import { readTypographyInput, resolveTypography } from './typography/settings.js';
 import { PROVIDER_NAMES } from './video/rules.js';
 import { patternGroupNames, templateProblem } from './video/urls.js';
-import { parseAuthorYaml } from './content/author-yaml.js';
+import { parseAuthorYaml } from './core/author-yaml.js';
 import { ID_PROBLEM, ID_RE } from './core/ids.js';
 import { RESERVED_OUTPUT_NAMES } from './core/urls.js';
 import {

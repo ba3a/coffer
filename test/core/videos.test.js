@@ -6,7 +6,7 @@ import { fillVideoPlaceholders, manifestVideoOf, needsVideoScript, withoutVideoP
 import { VIDEO_PLACEHOLDER_ATTRIBUTE } from '../../src/markdown/directives/video.js';
 import { renderVideoHtml } from '../../src/video/html.js';
 
-/** @typedef {import('../../src/text-media.js').ResolvedVideo} ResolvedVideo */
+/** @typedef {import('../../src/core/text-media.js').ResolvedVideo} ResolvedVideo */
 
 const labels = { play: 'Play', watchOn: 'Watch on {provider}', untitled: 'Video', chapters: 'Chapters', download: 'Download' };
 

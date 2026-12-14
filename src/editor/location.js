@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { posix, relative, sep } from 'node:path';
 import { isMap, isScalar } from 'yaml';
 
-import { PostError, parsePostSource } from '../content/posts.js';
-import { loadTagMeta } from '../content/tags.js';
+import { PostError, parsePostSource } from '../plugins/blogs/posts.js';
+import { loadTagMeta } from '../plugins/blogs/tags.js';
 import { publishedPosition, readOriginalMetadata } from '../images/metadata.js';
 import {
   CAMERA_POLICIES,
@@ -108,7 +108,7 @@ function overrideOf(text, name) {
 export async function describeLocation({ source, name, site = {}, blogDir, root = source.dir }) {
   const file = imageFile(source, name, 'described');
   const loaded = loadPost(source, site.timezone);
-  /** @type {import('../content/posts.js').Post} */
+  /** @type {import('../plugins/blogs/posts.js').Post} */
   let post;
   try {
     post = parsePostSource({ ...source, text: loaded.text }, { timezone: site.timezone });
