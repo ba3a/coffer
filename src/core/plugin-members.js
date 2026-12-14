@@ -1,15 +1,17 @@
 /**
  * The members of `ctx` that the core implements (specs/plugins.md, sections
  * 6.2 to 6.6), over the services of one site. A value that would be ignored is
- * refused, and no object of a plugin is changed.
+ * refused, and no object of a plugin is changed. Beside those of the
+ * specification, there are the members that the built-in plugins need to write
+ * their pages, such as `ctx.media.renderMaps` and `ctx.output.beside`.
  */
 
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { basename, dirname, extname, join, relative, resolve } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 
 import { createFeedEntry } from '../feeds.js';
-import { withoutMapPlaceholders } from '../geo/post-maps.js';
+import { renderPostMaps, withoutMapPlaceholders } from '../geo/post-maps.js';
 import { applyLinkRewrites } from '../check/source-links.js';
 import { assertMediaFileSize } from '../media-limit.js';
 import { MANIFEST_FILE_NAME } from '../output-files.js';
@@ -17,7 +19,8 @@ import { PluginError } from '../plugins/api.js';
 import { renderText } from './text-media.js';
 import { BUILT_INS } from './ids.js';
 import { BUILD_INFO_KEYS, MANIFEST_KEYS } from './manifest.js';
-import { fileForUrl, outputServes, posix, writeOutput } from './output.js';
+import { fileForUrl, hasPage, isFileName, posix, writeOutput } from './output.js';
+import { RESERVED_OUTPUT_NAMES } from './urls.js';
 import { fillVideoPlaceholders } from './videos.js';
 
 /** @typedef {import('../plugins/api.js').Plugin} Plugin */
@@ -63,13 +66,15 @@ const BAD_URL_CHARACTERS = /[\s?#%\\<>"|*:\u0000-\u001f]/;
  * @property {Pick<ReturnType<typeof import('./page-helpers.js').createPageHelpers>, 'carouselLabels' | 'videoLabels' | 'pageAssetsFor' | 'withVideos' | 'onPage' | 'metaFor'>} helpers
  * @property {ReturnType<typeof import('./findings.js').createFindings>} findings
  * @property {string[]} warnings
+ * @property {import('../report.js').Report} report
  * @property {ReturnType<typeof import('./urls.js').createUrlClaims>} urls
  * @property {ReturnType<typeof import('./links.js').createSourceLinks>} links
  * @property {ReturnType<typeof import('./site-pages.js').createSitePages>} sitePages
  * @property {ReturnType<typeof import('./manifest.js').createManifest>} manifest
  * @property {ReturnType<typeof import('./manifest.js').createBuildInfoCollector>} buildInfo
  * @property {() => import('./nav.js').NavEntry[]} nav
- * @property {(specific?: import('./feed-links.js').FeedLink[]) => import('./feed-links.js').FeedLink[]} feedLinks
+ * @property {(owner: string | null, specific?: import('./feed-links.js').FeedLink[]) => import('./feed-links.js').FeedLink[]} feedLinks
+ *   `owner` is the id of the blog whose feed comes first.
  * @property {(title: string) => string} card Makes the title card of a page and gives its address.
  */
 
@@ -124,10 +129,8 @@ export function createPluginMembers(core) {
   const written = new Map();
   /** The hash of each file a plugin wrote. @type {Map<string, { plugin: string, hash: string }>} */
   const files = new Map();
-  /** The redirects of the plugins. @type {{ from: string, to: string, plugin: string }[]} */
+  /** The redirects of the plugins. @type {{ from: string, to: string, plugin: string, member: 'redirect' | 'redirectFrom' }[]} */
   const redirects = [];
-  /** The link targets whose pages the build writes itself, by instance and address. @type {Set<string>} */
-  const builtPages = new Set();
   /** Whether the link check has to judge more than it has: a late text, or anchors of pending pages. */
   let unjudged = false;
   /** The texts whose findings are reported. @type {Set<string>} */
@@ -194,6 +197,45 @@ export function createPluginMembers(core) {
       return url;
     };
 
+    /**
+     * A source file that a plugin names. A relative one is read from the folder
+     * of the configuration file, whatever the working directory is.
+     *
+     * @param {unknown} value
+     * @param {string} what
+     * @returns {string} The absolute path.
+     */
+    const sourceFile = (value, what) => resolve(configDir, text(value, what));
+
+    /**
+     * The name of a template: a path inside the template folders.
+     *
+     * @param {unknown} value
+     * @param {string} what
+     * @returns {string}
+     */
+    const templateName = (value, what) => {
+      const name = text(value, what);
+      const file = name.replace(/^coffer:/, '');
+      if (isAbsolute(file) || file.split(/[\\/]/).includes('..')) fail(`${what} "${name}" is not a template name such as "shelf/page.njk"`);
+      return name;
+    };
+
+    /**
+     * Refuses an external plugin a name of the build in other letter case: where
+     * the file system ignores case, it is the same folder or file. The claims
+     * refuse the name as the build writes it.
+     *
+     * @param {string} url
+     * @param {string} member
+     */
+    const notOfBuild = (url, member) => {
+      const top = url.split('/')[1];
+      if (external && top !== top.toLowerCase() && RESERVED_OUTPUT_NAMES.includes(top.toLowerCase())) {
+        fail(`ctx.${member}: "${url}" differs only in case from "/${top.toLowerCase()}", which coffer writes`);
+      }
+    };
+
     /** @param {string} member */
     const discoverOnly = (member) => {
       if (phase !== 'discover') throw new PluginError(`plugin "${plugin.name}": ctx.${member} is not available in the phase "${phase}"`);
@@ -219,7 +261,8 @@ export function createPluginMembers(core) {
     /** @param {string} url @param {string} file */
     const wrote = (url, file) => {
       written.set(url, owner);
-      files.set(file, { plugin: plugin.name, hash: hashOf(readFileSync(join(outDir, ...file.split('/')))) });
+      // The build still writes pages of built-in features itself, and reports their collisions in its own words.
+      if (external) files.set(file, { plugin: plugin.name, hash: hashOf(readFileSync(join(outDir, ...file.split('/')))) });
     };
 
     const media = {
@@ -249,7 +292,7 @@ export function createPluginMembers(core) {
         const { finish = true, linkCheck = true, ...given } = known(options, [...RENDER_OPTIONS, 'finish', 'linkCheck'], 'ctx.media.renderText');
         if (typeof finish !== 'boolean') fail('ctx.media.renderText: "finish" must be true or false');
         if (typeof linkCheck !== 'boolean') fail('ctx.media.renderText: "linkCheck" must be true or false');
-        const file = resolve(configDir, text(given.file, 'ctx.media.renderText: "file", the source file of the text,'));
+        const file = sourceFile(given.file, 'ctx.media.renderText: "file", the source file of the text,');
         // A further rendering of a checked text shows its links and reports its findings no second time.
         // Each instance reports its own, as two blogs that read one folder do.
         const render = JSON.stringify([owner, file, given.startLine ?? 1, source]);
@@ -306,13 +349,85 @@ export function createPluginMembers(core) {
       },
 
       /** @param {string} file */
-      contentLookup: (file) => core.textMedia.contentLookup(resolve(configDir, text(file, 'ctx.media.contentLookup: the file'))),
+      contentLookup: (file) => core.textMedia.contentLookup(sourceFile(file, 'ctx.media.contentLookup: the file')),
+
+      /**
+       * The links of a text that was rendered without "finish", as the link
+       * check resolved them.
+       *
+       * @param {string} file The source of the text.
+       * @param {string} url The address of its page.
+       * @param {string} html
+       * @returns {string}
+       */
+      rewriteLinks: (file, url, html) =>
+        core.links.rewriteFile(sourceFile(file, 'ctx.media.rewriteLinks: the file'), address(url, 'ctx.media.rewriteLinks: the address', 'page'), html),
+
+      /**
+       * The maps of a text of a post: its `::map` directives, or one map at its
+       * end. Their mistakes are reported for the file.
+       *
+       * @param {import('../markdown/render.js').RenderResult} rendered
+       * @param {unknown} options `file`, `tracks` (what `loadTracks` gave), `url` of the page and `enabled`.
+       */
+      renderMaps(rendered, options) {
+        const { file, tracks, url, enabled } = known(options, ['file', 'tracks', 'url', 'enabled'], 'ctx.media.renderMaps');
+        const shown = shownPath(sourceFile(file, 'ctx.media.renderMaps: "file"'));
+        if (!Array.isArray(tracks)) fail('ctx.media.renderMaps: "tracks" must be a list');
+        if (typeof enabled !== 'boolean') fail('ctx.media.renderMaps: "enabled" must be true or false');
+        const mapped = renderPostMaps({
+          lang: site.lang,
+          basePath: core.templates.basePath,
+          tiles: site.map,
+          templates: core.templates,
+          rendered,
+          tracks,
+          url: address(url, 'ctx.media.renderMaps: "url"', 'directory'),
+          enabled,
+        });
+        for (const { line, column, message } of mapped.problems) core.report.addError({ site: site.id, file: shown, line, column, message });
+        for (const warning of mapped.warnings) core.warnings.push(`${shown}: ${warning}`);
+        return { html: mapped.html, feedHtml: mapped.feedHtml, maps: mapped.maps };
+      },
+
+      /**
+       * A text with its videos: as a page shows them, or with `feed`, as a
+       * feed reader can.
+       *
+       * @param {string} html
+       * @param {readonly import('./text-media.js').ResolvedVideo[]} videos
+       * @param {unknown} options
+       * @returns {string}
+       */
+      fillVideos(html, videos, options) {
+        const { feed } = known(options, ['feed'], 'ctx.media.fillVideos');
+        if (typeof feed !== 'boolean') fail('ctx.media.fillVideos: "feed" must be true or false');
+        return feed
+          ? fillVideoPlaceholders(html, videos, { sizes: site.images.sizes, labels: core.helpers.videoLabels, feed: true })
+          : core.helpers.withVideos(html, videos);
+      },
+
+      /**
+       * The scripts, styles and viewer data that a page with these texts loads.
+       *
+       * @param {any} rendered One text, or the list of the texts of the page.
+       * @param {boolean} [withMap]
+       */
+      pageAssets: (rendered, withMap = false) => core.helpers.pageAssetsFor(rendered, withMap),
     };
 
     const images = {
-      process: core.images.process,
-      download: core.images.download,
-      publishImage: core.pageImages.publishImage,
+      /** @type {typeof core.images.process} */
+      process: (source, policy, options) => core.images.process(sourceFile(source, 'ctx.images.process: the file'), policy, options),
+      /** @type {typeof core.images.download} */
+      download: (source, policy) => core.images.download(sourceFile(source, 'ctx.images.download: the file'), policy),
+      /** @type {typeof core.pageImages.publishImage} */
+      publishImage: (processed, pageUrl, use, page, policy) =>
+        core.pageImages.publishImage(processed, address(pageUrl, 'ctx.images.publishImage: the address of the page', 'page'), use, page, policy),
+      /** A warning about a picture, as the build's own warnings. @param {unknown} message */
+      warn(message) {
+        core.warnings.push(text(message, 'ctx.images.warn: the message'));
+      },
       /**
        * @param {import('../images/pipeline.js').DownloadImage} download
        * @param {string} url An address the instance claimed.
@@ -325,7 +440,8 @@ export function createPluginMembers(core) {
         core.pageImages.publishDownload(download, url, page);
         wrote(url, file);
       },
-      createResolver: core.pageImages.createResolver,
+      /** @type {typeof core.pageImages.createResolver} */
+      createResolver: (tags, tagsFile) => core.pageImages.createResolver(tags, tagsFile === null ? null : sourceFile(tagsFile, 'ctx.images.createResolver: the tags file')),
       warnUnusedImageEntries: core.pageImages.warnUnusedImageEntries,
       /**
        * The metadata policy of the images of one source. The page is listed, so
@@ -336,7 +452,7 @@ export function createPluginMembers(core) {
        * @param {any} [resolver] What `createResolver` gave (default: the settings of the site).
        */
       pageImagesOf(file, post = null, resolver = undefined) {
-        const source = resolve(configDir, text(file, 'ctx.images.pageImagesOf: the file'));
+        const source = sourceFile(file, 'ctx.images.pageImagesOf: the file');
         const page = core.pageImages.pageImagesOf(source, post, resolver === undefined ? core.pageImages.createResolver(new Map(), null) : resolver);
         // One file is one line of the exact-location summary, however often it is asked for.
         const first = pageSources.get(source);
@@ -353,7 +469,7 @@ export function createPluginMembers(core) {
       /** Fails the build for a file over the media size limit. @param {unknown} media `{ file, name }` */
       assertFileSize(media) {
         const { file, name } = known(media, ['file', 'name'], 'ctx.images.assertFileSize');
-        assertMediaFileSize({ file, name, limit: site.maxMediaFileBytes });
+        assertMediaFileSize({ file: sourceFile(file, 'ctx.images.assertFileSize: "file"'), name, limit: site.maxMediaFileBytes });
       },
     };
 
@@ -361,15 +477,17 @@ export function createPluginMembers(core) {
       /** @param {string} name @param {Record<string, unknown>} [data] */
       render(name, data = {}) {
         if (!isPlain(data)) fail('ctx.templates.render: "data" must be an object');
-        return core.templates.forPlugin(plugin.name).render(name, { ...data });
+        return core.templates.forPlugin(plugin.name).render(templateName(name, 'ctx.templates.render: the template'), { ...data });
       },
     };
 
     const urls = {
       /** @param {string} url @param {unknown} options */
       claim(url, options) {
-        const given = known(options, ['source', 'type', 'strength', 'message', 'warning'], 'ctx.urls.claim');
-        address(url, 'ctx.urls.claim: the address');
+        // Only a built-in plugin reads a configuration that accepts an address below a name of the build.
+        const given = known(options, ['source', 'type', 'strength', 'message', 'warning', ...(external ? [] : ['inReserved'])], 'ctx.urls.claim');
+        if (given.inReserved !== undefined && typeof given.inReserved !== 'boolean') fail('ctx.urls.claim: "inReserved" must be true or false');
+        notOfBuild(address(url, 'ctx.urls.claim: the address'), 'urls.claim');
         const source = text(given.source, 'ctx.urls.claim: "source"');
         const type = text(given.type, 'ctx.urls.claim: "type"');
         if (external && type.includes(':')) fail(`ctx.urls.claim: "type" "${type}" must not have a ":"; coffer adds the name of the plugin`);
@@ -386,7 +504,7 @@ export function createPluginMembers(core) {
       claimPrefix(prefix, options) {
         discoverOnly('urls.claimPrefix');
         const given = known(options, ['source', 'message'], 'ctx.urls.claimPrefix');
-        address(prefix, 'ctx.urls.claimPrefix: the prefix', 'directory');
+        notOfBuild(address(prefix, 'ctx.urls.claimPrefix: the prefix', 'directory'), 'urls.claimPrefix');
         claimer.claimPrefix(prefix, { ...given, source: text(given.source, 'ctx.urls.claimPrefix: "source"') });
       },
       /** @param {string} url Whether this instance writes it. */
@@ -411,7 +529,7 @@ export function createPluginMembers(core) {
           fail(`ctx.links.target: "unbuilt" must be 'draft' or 'scheduled'`);
         }
         if (given.complete !== undefined && typeof given.complete !== 'boolean') fail('ctx.links.target: "complete" must be true or false');
-        const source = resolve(configDir, text(file, 'ctx.links.target: the file'));
+        const source = sourceFile(file, 'ctx.links.target: the file');
         address(url, 'ctx.links.target: the address', 'page');
         const entries = targets.get(source) ?? [];
         const [first] = entries;
@@ -435,12 +553,26 @@ export function createPluginMembers(core) {
     const output = {
       /** @param {unknown} options */
       page(options) {
-        const fields = ['url', 'type', 'template', 'data', 'sitemap', 'search', 'meta'];
-        const { url, type, template, data = {}, sitemap = true, search = false, meta } = known(options, fields, 'ctx.output.page');
+        const fields = ['url', 'type', 'template', 'data', 'sitemap', 'search', 'meta', 'modified', 'typography', 'assets'];
+        const {
+          url,
+          type,
+          template,
+          data = {},
+          sitemap = true,
+          search = false,
+          meta,
+          modified = null,
+          typography = undefined,
+          assets: found = true,
+        } = known(options, fields, 'ctx.output.page');
         address(url, 'ctx.output.page: "url"', 'page');
         text(type, 'ctx.output.page: "type"');
-        text(template, 'ctx.output.page: "template"');
+        templateName(template, 'ctx.output.page: "template"');
         if (typeof sitemap !== 'boolean') fail('ctx.output.page: "sitemap" must be true or false');
+        if (modified !== null && !(modified instanceof Date && !Number.isNaN(modified.getTime()))) fail('ctx.output.page: "modified" must be a date');
+        if (typography !== undefined && !isPlain(typography)) fail('ctx.output.page: "typography" must be an object, such as resolvePostTypography gives');
+        if (typeof found !== 'boolean') fail('ctx.output.page: "assets" must be true or false');
         const file = url.endsWith('/') ? fileForUrl(url) : url.slice(1);
         free(url, file);
         const full = external ? `${plugin.name}:${type}` : type;
@@ -457,12 +589,13 @@ export function createPluginMembers(core) {
           ...data,
           site,
           nav: core.nav(),
-          meta: core.helpers.metaFor({ url, ...about, title }),
-          feedLinks: core.feedLinks(data.feedLinks),
+          meta: core.helpers.metaFor({ url, ...about, title }, typography),
+          feedLinks: core.feedLinks(plugin.name === 'blogs' ? instance.id : null, data.feedLinks),
         };
         let html = core.templates.forPlugin(plugin.name).render(template, variables);
 
-        const assets = assetsOf(url, html);
+        // With "assets: false", "data" says all that the page loads.
+        const assets = found ? assetsOf(url, html) : { scripts: [], styles: [], viewerData: '' };
         if (assets.viewerData !== '' && data.viewerData) fail(`ctx.output.page: ${url} has its own "data.viewerData" and images for the viewer`);
         if (assets.scripts.length > 0 || assets.styles.length > 0) {
           // The page is rendered again, now with what its texts need.
@@ -474,11 +607,12 @@ export function createPluginMembers(core) {
           });
         }
         if (search !== false) {
-          // Without the mark, Pagefind leaves the page out of an index that has marked pages.
-          if (!html.includes('data-pagefind-body')) fail(`ctx.output.page: "search" is set, but the template of ${url} marks no text with data-pagefind-body`);
+          // Without the mark, Pagefind leaves the page out of an index that has marked pages. A theme may leave it off
+          // a template of a built-in plugin to keep such a page out.
+          if (external && !html.includes('data-pagefind-body')) fail(`ctx.output.page: "search" is set, but the template of ${url} marks no text with data-pagefind-body`);
           html = withFilters(html, filters);
         }
-        core.sitePages.write({ url, file, type: /** @type {any} */ (full), title, html, sitemap, search: search !== false });
+        core.sitePages.write({ url, file, type: /** @type {any} */ (full), title, html, sitemap, search: search !== false, lastModified: modified });
         wrote(url, file);
       },
 
@@ -546,8 +680,43 @@ export function createPluginMembers(core) {
         // The page at the old address is written last, so it is checked now as every other write is.
         free(from, fileForUrl(from));
         written.set(from, owner);
-        redirects.push({ from, to, plugin: plugin.name });
+        redirects.push({ from, to, plugin: plugin.name, member: 'redirect' });
         core.sitePages.addAliases({ url: to, aliasUrls: [from], source: /** @type {string} */ (sources.get(from)) });
+      },
+
+      /**
+       * Old addresses of a page. They are judged together once every page is
+       * written, so that each collision is listed.
+       *
+       * @param {string} url The address of the page.
+       * @param {unknown} from The old addresses.
+       * @param {unknown} source The file that names them.
+       */
+      redirectFrom(url, from, source) {
+        claimed(address(url, 'ctx.output.redirectFrom: the address', 'directory'));
+        if (!Array.isArray(from)) fail('ctx.output.redirectFrom: the old addresses must be a list');
+        const aliasUrls = /** @type {unknown[]} */ (from).map((old) => address(old, 'ctx.output.redirectFrom: an old address', 'directory'));
+        core.sitePages.addAliases({ url, aliasUrls, source: text(source, 'ctx.output.redirectFrom: the source') });
+        redirects.push(...aliasUrls.map((old) => ({ from: old, to: url, plugin: plugin.name, member: /** @type {const} */ ('redirectFrom') })));
+      },
+
+      /**
+       * A file in the folder of a page of the instance, such as a track or a
+       * share summary. Its name may hold what an address may not, such as a space.
+       *
+       * @param {string} url The address of the page.
+       * @param {string} name
+       * @param {string | Uint8Array} bytes
+       */
+      beside(url, name, bytes) {
+        claimed(address(url, 'ctx.output.beside: the address', 'directory'));
+        const given = text(name, 'ctx.output.beside: the name');
+        if (!isFileName(given)) fail(`ctx.output.beside: "${given}" is not the name of a file`);
+        if (typeof bytes !== 'string' && !(bytes instanceof Uint8Array)) fail('ctx.output.beside: the content must be a string or bytes');
+        const file = `${url.slice(1)}${given}`;
+        if (existsSync(join(outDir, ...file.split('/')))) fail(`writes ${url}${given}, but ${file} is already in the output`);
+        writeOutput(outDir, file, bytes);
+        if (external) files.set(file, { plugin: plugin.name, hash: hashOf(readFileSync(join(outDir, ...file.split('/')))) });
       },
 
       /**
@@ -761,28 +930,15 @@ export function createPluginMembers(core) {
       registerTexts(true);
       return core.links.recheck();
     },
-    /**
-     * The text of a source with its links resolved, for a page that the build
-     * writes for a plugin.
-     *
-     * @param {string} file
-     * @param {string} url
-     * @param {string} html
-     */
-    rewriteLinks: (file, url, html) => core.links.rewriteFile(file, url, html),
-    /** The build wrote the page of a link target of this instance. @param {string} plugin @param {string} id @param {string} url */
-    pageBuilt(plugin, id, url) {
-      builtPages.add(`${plugin}/${id}\n${url}`);
-    },
     /** A link target whose page was not written, or a redirect to nothing, would be a broken link. Call it once every page is written. */
     checkTargets() {
       for (const { file, url, plugin, owner, unbuilt } of targetList) {
-        if (unbuilt === undefined && written.get(url) !== owner && !builtPages.has(`${owner}\n${url}`)) {
+        if (unbuilt === undefined && written.get(url) !== owner) {
           throw new PluginError(`plugin "${plugin}": ctx.links.target gives ${shownPath(file)} the page ${url}, which it did not write`);
         }
       }
-      for (const { from, to, plugin } of redirects) {
-        if (!outputServes(outDir, to)) throw new PluginError(`plugin "${plugin}": ctx.output.redirect: ${from} leads to ${to}, which the site does not publish`);
+      for (const { from, to, plugin, member } of redirects) {
+        if (!hasPage(outDir, to)) throw new PluginError(`plugin "${plugin}": ctx.output.${member}: ${from} leads to ${to}, which the site does not publish`);
       }
     },
     /** Nothing the build wrote later may replace a file of a plugin. */

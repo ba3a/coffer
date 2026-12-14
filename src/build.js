@@ -4,14 +4,11 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
-  readdirSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 
-import { withBasePath } from './base-path.js';
 import { assertMediaFileSize } from './media-limit.js';
 import { CARDS_CACHE_DIR, createCardMaker } from './cards.js';
 import { BuildError } from './core/errors.js';
@@ -29,7 +26,7 @@ import { createSitePages } from './core/site-pages.js';
 import { ENGINE_ASSETS_DIR, ROOT_ICON_FILES, checkRootIcon, checkSitePicture, copyAssets, copyPluginAssets } from './core/site-files.js';
 import { createSurfaceRegistry } from './core/surfaces.js';
 import { NOT_FOUND_URL, RESERVED_OUTPUT_NAMES, createUrlClaims, publishesRoot } from './core/urls.js';
-import { fillVideoPlaceholders, manifestVideoOf, needsVideoScript, withoutVideoPlaceholders } from './core/videos.js';
+import { manifestVideoOf, needsVideoScript } from './core/videos.js';
 import { CV_SECTIONS, loadCv } from './content/cv.js';
 import { renderCvDocx } from './cv/docx.js';
 import { cvFileStem, formatCvDate, formatLocation, formatPeriod } from './cv/format.js';
@@ -53,8 +50,6 @@ import { ReferenceFailure, backBarHtml, generateReference, publishReferenceFolde
 import { fetchDocsSources, manifestDocs } from './docs/sources.js';
 import {
   FEED_FILE_NAME,
-  createFeedEntry,
-  excerptOf,
   feedUrlFor,
 } from './feeds.js';
 import {
@@ -70,12 +65,11 @@ import {
   unusedSeriesWarnings,
 } from './plugins/blogs/series.js';
 import { renderPostMaps, withoutMapPlaceholders } from './geo/post-maps.js';
-import { IMAGE_EXTENSIONS } from './images/defaults.js';
 import { DOWNLOAD_FORMATS, IMAGES_CACHE_DIR, ImageError, createImagePipeline, imageFileUrl, stillStandIn } from './images/pipeline.js';
 import { inspectSvg } from './images/svg.js';
 import { DEPLOY_EXCLUDES, MANIFEST_FILE_NAME } from './output-files.js';
 import { MarkdownError } from './markdown/render.js';
-import { typesetMeta, typesetTitle } from './typography/title.js';
+import { typesetTitle } from './typography/title.js';
 import { createTemplates, siteUrl } from './render/templates.js';
 import { loadPluginStrings } from './render/i18n.js';
 import { PluginError, definePlugin } from './plugins/api.js';
@@ -83,10 +77,9 @@ import { createHost } from './plugins/host.js';
 import { REPORT_DIR_NAME, REPORT_FILE_NAME, Report, ReportError, writeReport } from './report.js';
 import { PAGE_URL_NAME, firstPageAliases, pageUrl, paginate } from './pagination.js';
 import { BLOG_FILTER, SEARCH_DIR_NAME, SEARCH_URL_NAME, buildSearchIndex, searchPageUrl } from './search.js';
-import { SHARE_FILE_NAME, SHARE_SCRIPT, hashtagsFor, renderShareText, shareUrlFor } from './share.js';
 import { readVersion } from './version.js';
 import { VIDEO_CACHE_DIR, createVideoPreviews } from './video/previews.js';
-import { ANIMATED_POSTER, addressPath, createTextMedia, renderText } from './core/text-media.js';
+import { ANIMATED_POSTER, createTextMedia, renderText } from './core/text-media.js';
 
 /** Folder of the cache that holds the checkouts of documentation sources, `{cache}/repos/{slug}`. */
 export const DOCS_REPOS_CACHE_DIR = 'repos';
@@ -466,8 +459,6 @@ export const MANIFEST_VERSION = 1;
  * @property {{ pages: number }} search Pages put in the full-text search index.
  */
 
-const SOURCE_LINE_RE = / data-source-line="\d+"/g;
-
 /** @typedef {import('./core/feed-links.js').FeedLink} FeedLink */
 
 /**
@@ -575,8 +566,6 @@ async function buildSite(config, site, options, outRoot, version, report) {
     withVideos,
     onPage,
     metaFor,
-    typographyOfPost,
-    articleLangOf,
   } = createPageHelpers({ site, templates });
   const { reportVideoWarnings, reportTypographyWarnings } = createFindings({ siteId: site.id, warnings, report });
   const feedLinks = createFeedLinks();
@@ -631,43 +620,6 @@ async function buildSite(config, site, options, outRoot, version, report) {
   /** @typedef {import('./core/text-media.js').PageImages} PageImages */
 
   /**
-   * The preview image of a post: its cover, else a card with its title. A cover
-   * that is a URL is used as it is; a cover that is a file beside the post is
-   * resized like any other image and the 1200 pixel variant is used.
-   *
-   * @param {Post} post
-   * @param {string} url Site-relative URL of the post.
-   * @param {PageImages} page Decides the metadata policy of the cover.
-   * @returns {Promise<string>}
-   */
-  const previewImageOf = async (post, url, page) => {
-    const shown = posix(relative(config.dir, post.file));
-    const cover = post.cover;
-    if (cover === null) return cardFor(post.title);
-    if (/^https?:\/\//i.test(cover)) return cover;
-    const source = resolve(dirname(post.file), cover);
-    const inside = relative(site.contentDir, source);
-    if (inside.startsWith('..') || isAbsolute(inside)) {
-      warnings.push(`${shown}: cover: "${cover}" is outside the content directory; using a generated card`);
-    } else if (!IMAGE_EXTENSIONS.includes(extname(source).toLowerCase())) {
-      warnings.push(`${shown}: cover: "${cover}" must be one of ${IMAGE_EXTENSIONS.join(', ')}; using a generated card`);
-    } else if (!existsSync(source) || !statSync(source).isFile()) {
-      warnings.push(`${shown}: cover: "${cover}" does not exist; using a generated card`);
-    } else {
-      try {
-        const policy = page.policyFor(addressPath(cover));
-        const processed = await images.process(source, { location: policy.location.value, camera: policy.camera.value }, { notConvertible: 'it is the cover of a post' });
-        pageImages.publishImage(processed, url, 'cover', page, policy);
-        return stillStandIn(processed).src;
-      } catch (error) {
-        if (!(error instanceof ImageError)) throw error;
-        warnings.push(`${shown}: cover: "${cover}": ${error.message}; using a generated card`);
-      }
-    }
-    return cardFor(post.title);
-  };
-
-  /**
    * The previews of the remote videos of the site: a title and a thumbnail
    * from the host, fetched once per video address and kept in the cache. The
    * thumbnail is made by the image pipeline under the name `{provider}-preview`
@@ -718,7 +670,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
 
   // Every post of every blog is read and rendered first, in the phases of the plugin `blogs`, so that links
   // between posts can be resolved before any page is written.
-  /** What the pages of each blog are written from. @type {Map<string, import('./plugins/blogs/prepare.js').BlogBuild>} */
+  /** What the lists of each blog are written from. @type {Map<string, import('./plugins/blogs/prepare.js').BlogBuild>} */
   const blogBuilds = new Map();
   /** What `projects` adds to the page of a post; known once the projects are read. */
   let projectAdditions = /** @type {(url: string) => import('./plugins/blogs/extensions.js').PageAddition} */ (() => ({}));
@@ -748,13 +700,14 @@ async function buildSite(config, site, options, outRoot, version, report) {
     helpers: { carouselLabels, videoLabels, pageAssetsFor, withVideos, onPage, metaFor },
     findings: { reportVideoWarnings, reportTypographyWarnings },
     warnings,
+    report,
     urls,
     links,
     sitePages,
     manifest,
     buildInfo,
     nav: () => nav,
-    feedLinks: (specific) => feedLinksFor(null, specific),
+    feedLinks: (owner, specific) => feedLinks.linksFor(owner, specific),
     card: cardFor,
   });
   // What `ctx.site` holds: the core settings, without what belongs to the features.
@@ -1758,14 +1711,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
   });
   // The pages of the features that are still here are of the same phase as those of the plugins.
   pluginMembers.enter('pages');
-  host.openPhase('pages');
-  /** The text of each post with its links resolved. @type {Map<Post, RenderedPost>} */
-  const renderedPosts = new Map();
-  for (const blog of site.blogs) {
-    for (const [post, entry] of /** @type {import('./plugins/blogs/prepare.js').BlogBuild} */ (blogBuilds.get(blog.id)).rendered) {
-      renderedPosts.set(post, { ...entry, html: pluginMembers.rewriteLinks(post.file, postUrl(blog, post.slug), entry.html) });
-    }
-  }
+  const paging = host.beginPhase('pages');
   for (const entry of preparedProjects) {
     entry.rendered = {
       ...entry.rendered,
@@ -1816,7 +1762,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
    */
   const publishedAbout = new Map(projectSlugs.map((slug) => [slug, []]));
   for (const blog of site.blogs) {
-    const { selected } = /** @type {import('./plugins/blogs/prepare.js').BlogBuild} */ (blogBuilds.get(blog.id));
+    const { selected, rendered } = /** @type {import('./plugins/blogs/prepare.js').BlogBuild} */ (blogBuilds.get(blog.id));
     for (const post of selected) {
       const about = projectsOfPost(post, projectRefs);
       for (const slug of about.unknown) {
@@ -1835,7 +1781,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
           title: post.title,
           date: post.date,
           summary: post.summary,
-          readingMinutes: renderedPosts.get(post)?.readingMinutes ?? 0,
+          readingMinutes: rendered.get(post)?.readingMinutes ?? 0,
         });
       }
     }
@@ -1981,382 +1927,214 @@ async function buildSite(config, site, options, outRoot, version, report) {
     if (source !== null) rootIcons.push({ setting, source, file: ROOT_ICON_FILES[setting], bytes: checkRootIcon(site, outDir, setting, source) });
   }
 
+  // Around the pages of its posts, which the plugin `blogs` writes, each blog has
+  // what is still here: the checks before them and the lists and feeds after them.
   for (const blog of site.blogs) {
     const built = /** @type {import('./plugins/blogs/prepare.js').BlogBuild} */ (blogBuilds.get(blog.id));
     const { selected, listRendered, tagMeta } = built;
 
     const blogBase = blogUrl(blog);
-    const clash = selected.find((post) => post.slug === site.urls.tags);
-    if (clash) {
-      throw new BuildError(
-        `${clash.file}: slug: "${clash.slug}" is the address of the tag pages of the blog "${blog.id}" (${tagUrl(blogBase, site.urls.tags)}); rename the post or change "urls.tags"`,
-      );
-    }
-    if (selected.some((post) => post.slug === SEARCH_URL_NAME)) {
-      throw new BuildError(
-        `a post with the slug "${SEARCH_URL_NAME}" in the blog "${blog.id}" would collide with the blog's search page (${searchPageUrl(blogBase)}); rename the post`,
-      );
-    }
-    if (site.urls.tags === SEARCH_URL_NAME || site.urls.series === SEARCH_URL_NAME) {
-      throw new BuildError(
-        `"urls.${site.urls.tags === SEARCH_URL_NAME ? 'tags' : 'series'}" is "${SEARCH_URL_NAME}", the address of the search page of the blog "${blog.id}" (${searchPageUrl(blogBase)}); choose another name`,
-      );
-    }
-    if (selected.some((post) => post.slug === FEED_FILE_NAME)) {
-      throw new BuildError(
-        `a post with the slug "${FEED_FILE_NAME}" in the blog "${blog.id}" would collide with the blog's feed (${feedUrlFor(blogBase)}); rename the post`,
-      );
-    }
-    if (blog.index.pageSize !== null) {
-      const pageClash = selected.find((post) => post.slug === PAGE_URL_NAME);
-      if (pageClash) {
+    /** @type {ReturnType<typeof buildTagTree>} */
+    let tagTree;
+    built.beforePages = () => {
+      const clash = selected.find((post) => post.slug === site.urls.tags);
+      if (clash) {
         throw new BuildError(
-          `${pageClash.file}: slug: "${pageClash.slug}" is the address of the pages of the paginated index of the blog "${blog.id}" (${blogBase}${PAGE_URL_NAME}/2/); rename the post`,
+          `${clash.file}: slug: "${clash.slug}" is the address of the tag pages of the blog "${blog.id}" (${tagUrl(blogBase, site.urls.tags)}); rename the post or change "urls.tags"`,
         );
       }
-      if (site.urls.tags === PAGE_URL_NAME || site.urls.series === PAGE_URL_NAME) {
+      if (selected.some((post) => post.slug === SEARCH_URL_NAME)) {
         throw new BuildError(
-          `"urls.${site.urls.tags === PAGE_URL_NAME ? 'tags' : 'series'}" is "${PAGE_URL_NAME}", the address of the pages of the paginated index of the blog "${blog.id}" (${blogBase}${PAGE_URL_NAME}/2/); choose another name`,
+          `a post with the slug "${SEARCH_URL_NAME}" in the blog "${blog.id}" would collide with the blog's search page (${searchPageUrl(blogBase)}); rename the post`,
         );
       }
-    }
-    const tagTree = buildTagTree(selected);
-    const clashingTag = tagTree.all.find((node) => node.path.includes('/') && node.path.split('/').pop() === FEED_FILE_NAME);
-    if (clashingTag) {
-      throw new BuildError(
-        `the tag "${clashingTag.path}" of the blog "${blog.id}" would collide with the feed of its parent; rename the tag`,
-      );
-    }
-    if (blog.index.pageSize !== null) {
-      // The pages after the first of a tag page are at `{tag}/page/n/`, which a tag of that path would share.
-      const taken = new Set(tagTree.all.map((node) => node.path));
-      for (const node of tagTree.all) {
-        const pageCount = Math.ceil(node.posts.length / blog.index.pageSize);
-        if (pageCount < 2) continue;
-        for (let n = 1; n <= pageCount; n += 1) {
-          const path = `${node.path}/${PAGE_URL_NAME}/${n}`;
-          if (taken.has(path)) {
-            throw new BuildError(
-              `the tag "${path}" of the blog "${blog.id}" would collide with page ${n} of the tag "${node.path}" (${pageUrl(tagUrl(blogBase, site.urls.tags, node.path), n)}); rename the tag`,
-            );
+      if (site.urls.tags === SEARCH_URL_NAME || site.urls.series === SEARCH_URL_NAME) {
+        throw new BuildError(
+          `"urls.${site.urls.tags === SEARCH_URL_NAME ? 'tags' : 'series'}" is "${SEARCH_URL_NAME}", the address of the search page of the blog "${blog.id}" (${searchPageUrl(blogBase)}); choose another name`,
+        );
+      }
+      if (selected.some((post) => post.slug === FEED_FILE_NAME)) {
+        throw new BuildError(
+          `a post with the slug "${FEED_FILE_NAME}" in the blog "${blog.id}" would collide with the blog's feed (${feedUrlFor(blogBase)}); rename the post`,
+        );
+      }
+      if (blog.index.pageSize !== null) {
+        const pageClash = selected.find((post) => post.slug === PAGE_URL_NAME);
+        if (pageClash) {
+          throw new BuildError(
+            `${pageClash.file}: slug: "${pageClash.slug}" is the address of the pages of the paginated index of the blog "${blog.id}" (${blogBase}${PAGE_URL_NAME}/2/); rename the post`,
+          );
+        }
+        if (site.urls.tags === PAGE_URL_NAME || site.urls.series === PAGE_URL_NAME) {
+          throw new BuildError(
+            `"urls.${site.urls.tags === PAGE_URL_NAME ? 'tags' : 'series'}" is "${PAGE_URL_NAME}", the address of the pages of the paginated index of the blog "${blog.id}" (${blogBase}${PAGE_URL_NAME}/2/); choose another name`,
+          );
+        }
+      }
+      tagTree = buildTagTree(selected);
+      const clashingTag = tagTree.all.find((node) => node.path.includes('/') && node.path.split('/').pop() === FEED_FILE_NAME);
+      if (clashingTag) {
+        throw new BuildError(
+          `the tag "${clashingTag.path}" of the blog "${blog.id}" would collide with the feed of its parent; rename the tag`,
+        );
+      }
+      if (blog.index.pageSize !== null) {
+        // The pages after the first of a tag page are at `{tag}/page/n/`, which a tag of that path would share.
+        const taken = new Set(tagTree.all.map((node) => node.path));
+        for (const node of tagTree.all) {
+          const pageCount = Math.ceil(node.posts.length / blog.index.pageSize);
+          if (pageCount < 2) continue;
+          for (let n = 1; n <= pageCount; n += 1) {
+            const path = `${node.path}/${PAGE_URL_NAME}/${n}`;
+            if (taken.has(path)) {
+              throw new BuildError(
+                `the tag "${path}" of the blog "${blog.id}" would collide with page ${n} of the tag "${node.path}" (${pageUrl(tagUrl(blogBase, site.urls.tags, node.path), n)}); rename the tag`,
+              );
+            }
           }
         }
       }
-    }
-    if (tagMeta.file !== null) {
-      const shown = posix(relative(config.dir, tagMeta.file));
-      for (const warning of [
-        ...tagMeta.warnings,
-        ...unusedTagWarnings(tagMeta.file, tagMeta.meta, tagTree),
-      ]) {
-        warnings.push(warning.replace(tagMeta.file, shown));
+      if (tagMeta.file !== null) {
+        const shown = posix(relative(config.dir, tagMeta.file));
+        for (const warning of [
+          ...tagMeta.warnings,
+          ...unusedTagWarnings(tagMeta.file, tagMeta.meta, tagTree),
+        ]) {
+          warnings.push(warning.replace(tagMeta.file, shown));
+        }
       }
-    }
-    /** @param {string} path */
-    const nameOf = (path) => tagName(path, tagMeta.meta);
-    /** @param {string} path */
-    const urlOf = (path) => tagUrl(blogBase, site.urls.tags, path);
 
-    const { meta: seriesMeta, list: seriesList, views: seriesOf } = built.series();
-    if (seriesMeta.file !== null) {
-      const shown = posix(relative(config.dir, seriesMeta.file));
-      for (const warning of [
-        ...seriesMeta.warnings,
-        ...unusedSeriesWarnings(seriesMeta.file, seriesMeta.meta, seriesList),
-      ]) {
-        warnings.push(warning.replace(seriesMeta.file, shown));
+      const { meta: seriesMeta, list: seriesList } = built.series();
+      if (seriesMeta.file !== null) {
+        const shown = posix(relative(config.dir, seriesMeta.file));
+        for (const warning of [
+          ...seriesMeta.warnings,
+          ...unusedSeriesWarnings(seriesMeta.file, seriesMeta.meta, seriesList),
+        ]) {
+          warnings.push(warning.replace(seriesMeta.file, shown));
+        }
       }
-    }
-    warnings.push(
-      ...duplicatePositionWarnings(seriesList, (file) => posix(relative(config.dir, file))),
-    );
-    /** @param {string} slug */
-    const seriesPageUrl = (slug) => seriesUrl(blogBase, site.urls.series, slug);
-    /** @param {string} slug */
-    const seriesNameOf = (slug) => seriesList.find((entry) => entry.slug === slug)?.name ?? slug;
+      warnings.push(
+        ...duplicatePositionWarnings(seriesList, (file) => posix(relative(config.dir, file))),
+      );
+    };
 
-    /** @type {{ post: Post, url: string, readingMinutes: number, unpublished: boolean }[]} */
-    const entries = [];
-    /**
-     * The feed entries of the published posts. A draft, or a post dated after
-     * `now` that is only built for a preview, never gets one.
-     * @type {Map<Post, import('./feeds.js').FeedEntry>}
-     */
-    const feedEntries = new Map();
-    /** @param {string} path */
-    const tagFeedLink = (path) => ({
-      url: feedUrlFor(urlOf(path)),
-      title: t('feeds.tag', { tag: nameOf(path) }),
-    });
-    /** @param {string} slug */
-    const seriesFeedLink = (slug) => ({
-      url: feedUrlFor(seriesPageUrl(slug)),
-      title: t('feeds.series', { title: seriesNameOf(slug) }),
-    });
-    const tagsIndexUrl = tagUrl(blogBase, site.urls.tags);
-    /**
-     * The post bodies that list pages show in full (`post.html`), by the address
-     * of the post. Neither the table of contents, the series box, the project
-     * blocks nor the share summary are part of them. Their videos show the
-     * titles and previews of the post page under the ids of the list render.
-     * @type {Map<string, { post: Post, url: string, rendered: RenderedPost, hasMap: boolean, videos: ResolvedVideo[] }>}
-     */
-    const listBodies = new Map();
-    for (const post of selected) {
-      const rendered = /** @type {RenderedPost} */ (renderedPosts.get(post));
-      const url = postUrl(blog, post.slug);
-      const unpublished = !isPublished(post, { now });
-      entries.push({ post, url, readingMinutes: rendered.readingMinutes, unpublished });
-      const shownFile = posix(relative(config.dir, post.file));
-      const mapped = renderPostMaps({
-        lang: site.lang,
-        basePath: templates.basePath,
-        tiles: site.map,
-        templates,
-        rendered,
-        tracks: built.tracks.get(post) ?? [],
-        url,
-        enabled: post.map !== false,
+    built.afterPages = (written) => {
+      /** @param {string} path */
+      const nameOf = (path) => tagName(path, tagMeta.meta);
+      /** @param {string} path */
+      const urlOf = (path) => tagUrl(blogBase, site.urls.tags, path);
+      const { list: seriesList } = built.series();
+      /** @param {string} slug */
+      const seriesPageUrl = (slug) => seriesUrl(blogBase, site.urls.series, slug);
+      /** @param {string} slug */
+      const seriesNameOf = (slug) => seriesList.find((entry) => entry.slug === slug)?.name ?? slug;
+
+      /** @type {{ post: Post, url: string, readingMinutes: number, unpublished: boolean }[]} */
+      const entries = [];
+      /**
+       * The feed entries of the published posts.
+       * @type {Map<Post, import('./feeds.js').FeedEntry>}
+       */
+      const feedEntries = new Map();
+      /** @param {string} path */
+      const tagFeedLink = (path) => ({
+        url: feedUrlFor(urlOf(path)),
+        title: t('feeds.tag', { tag: nameOf(path) }),
       });
-      for (const problem of mapped.problems) {
-        report.addError({ site: site.id, file: shownFile, line: problem.line, column: problem.column, message: problem.message });
+      /** @param {string} slug */
+      const seriesFeedLink = (slug) => ({
+        url: feedUrlFor(seriesPageUrl(slug)),
+        title: t('feeds.series', { title: seriesNameOf(slug) }),
+      });
+      const tagsIndexUrl = tagUrl(blogBase, site.urls.tags);
+      /**
+       * The post bodies that list pages show in full (`post.html`), by the address
+       * of the post. Neither the table of contents, the series box, the project
+       * blocks nor the share summary are part of them. Their videos show the
+       * titles and previews of the post page under the ids of the list render.
+       * @type {Map<string, { post: Post, url: string, rendered: RenderedPost, hasMap: boolean, videos: ResolvedVideo[] }>}
+       */
+      const listBodies = new Map();
+      for (const { post, hasMap, videos, feedEntry } of written) {
+        const url = postUrl(blog, post.slug);
+        const { readingMinutes } = /** @type {RenderedPost} */ (built.rendered.get(post));
+        entries.push({ post, url, readingMinutes, unpublished: !isPublished(post, { now }) });
+        const forLists = listRendered.get(post);
+        if (forLists) {
+          listBodies.set(url, {
+            post,
+            url,
+            rendered: forLists,
+            // The maps are the same as on the post page; their problems were reported there.
+            hasMap,
+            // The same body, so the same videos in the same order; nothing is fetched again.
+            videos: forLists.videos.map((video, index) => ({ ...videos[index], video })),
+          });
+        }
+        if (feedEntry) {
+          feedEntries.set(post, feedEntry);
+          for (const slug of aboutPost.get(post) ?? []) projectFeedEntries.get(slug)?.push(feedEntry);
+        }
       }
-      for (const warning of mapped.warnings) warnings.push(`${shownFile}: ${warning}`);
-      const videos = await /** @type {import('./core/text-media.js').TextMedia} */ (built.media.get(post)).resolveVideos(rendered.videos);
-      const forLists = listRendered.get(post);
-      if (forLists) {
-        listBodies.set(url, {
+
+      const views = entries.map(({ post, url, readingMinutes, unpublished }) =>
+        postView(
           post,
           url,
-          rendered: forLists,
-          // The maps are the same as on the post page; their problems were reported there.
-          hasMap: mapped.maps.length > 0,
-          // The same body, so the same videos in the same order; nothing is fetched again.
-          videos: forLists.videos.map((video, index) => ({ ...videos[index], video })),
-        });
-      }
-      // The text of the post for feeds: without maps, with the videos as feed readers can show them.
-      // The marks of the source lines belong to the post page only.
-      const feedSource = mapped.feedHtml.replace(SOURCE_LINE_RE, '');
-      const feedHtml = fillVideoPlaceholders(feedSource, videos, { sizes: site.images.sizes, labels: videoLabels, feed: true });
-      // The text of the post for excerpts: without maps and videos, so no label of a video becomes part of a summary.
-      const excerptHtml = withoutVideoPlaceholders(feedSource);
-
-      const aboutProjects = aboutPost.get(post) ?? [];
-      if (!unpublished) {
-        const feedEntry = createFeedEntry({
-          baseUrl: site.baseUrl,
-          url,
-          title: post.title,
-          date: post.date,
-          summary: post.summary,
-          html: feedHtml,
-          excerptHtml,
-          tags: post.tags.map((path) => ({ path, name: nameOf(path) })),
-          tagsIndexUrl,
-          typography: typographyOfPost(blog, post),
-        });
-        feedEntries.set(post, feedEntry);
-        built.setFeedEntry(post, feedEntry);
-        for (const slug of aboutProjects) projectFeedEntries.get(slug)?.push(feedEntry);
-      }
-      if (!unpublished && post.aliases.length > 0) {
-        sitePages.addAliases({
-          url,
-          aliasUrls: post.aliases.map((alias) => postUrl(blog, alias)),
-          source: posix(relative(config.dir, post.file)),
-        });
-      }
-
-      const view = postView(
-        post,
-        url,
-        rendered.readingMinutes,
-        unpublished,
-        post.tags.map((path) => ({ path, name: nameOf(path), url: urlOf(path) })),
-        seriesOf.get(post) ?? null,
-        blog.index.type,
+          readingMinutes,
+          unpublished,
+          post.tags.map((path) => ({ path, name: nameOf(path), url: urlOf(path) })),
+          null,
+          blog.index.type,
+        ),
       );
-      const additions = built.additionsOf(post);
-      const page = /** @type {PageImages} */ (built.pages.get(post));
-      const previewImage = await previewImageOf(post, url, page);
-      built.setCard(post, previewImage);
-      pageImages.warnUnusedImageEntries(page);
-      const file = fileForUrl(url);
-      const assets = pageAssetsFor(rendered, mapped.maps.length > 0);
+      if (blog === site.blogs[0]) firstBlogPosts = views;
+
+      /** The maps of a post body on a list page, by post address and number of images before it (a map is drawn once per place). */
+      const listMaps = new Map();
       /**
-       * The share summary of the post: its text, shown in the post and written to `share.txt`.
-       * @type {{ text: string, url: string, file: string } | null}
+       * Puts the body into each post of a list page that shows its post in full
+       * and returns what the page needs for those bodies. The page has one viewer:
+       * the images of the bodies are listed in the order of the page, and the
+       * links and map markers of each body count on from the images before it.
+       * The result goes into the page's template variables.
+       *
+       * @template {{ url: string }} V
+       * @param {V[]} listed The posts of the page, in order.
+       * @returns {{ posts: (V & { html: string })[], scripts: string[], styles: string[], viewerData: string }}
        */
-      let share = null;
-      if (blog.shareSummary) {
-        if (post.kind === 'folder' && readdirSync(post.dir).some((name) => name.toLowerCase() === SHARE_FILE_NAME)) {
-          throw new BuildError(
-            `${shownFile}: the file "${SHARE_FILE_NAME}" in the folder of the post would collide with the share summary the blog "${blog.id}" writes at ${shareUrlFor(url)} ("shareSummary: true"); rename the file or switch the share summary off`,
-          );
-        }
-        share = {
-          text: renderShareText({
-            baseUrl: site.baseUrl,
-            url,
-            title: typesetMeta(post.title, typographyOfPost(blog, post)),
-            summary: typesetMeta(post.summary || excerptOf(excerptHtml), typographyOfPost(blog, post)),
-            hashtags: blog.shareHashtags ? hashtagsFor(post.tags.map(nameOf)) : [],
-          }),
-          url: shareUrlFor(url),
-          file: `${posix(dirname(file))}/${SHARE_FILE_NAME}`,
-        };
-        if (existsSync(join(outDir, ...share.file.split('/')))) {
-          throw new BuildError(
-            `${shownFile}: the share summary of the post (${share.url}) would overwrite a file the build has already written there`,
-          );
-        }
-      }
-      const html = templates.render('post.njk', {
-        site,
-        nav,
-        blog,
-        feedLinks: feedLinksFor(blog, [
-          ...post.tags.map(tagFeedLink),
-          ...(view.series ? [seriesFeedLink(view.series.slug)] : []),
-          ...additions.feedLinks,
-        ]),
-        meta: metaFor({
-          title: post.title,
-          description: post.summary || excerptOf(excerptHtml),
-          url,
-          image: previewImage,
-          type: 'article',
-          published: post.date,
-          tags: view.tagLinks.map((tag) => tag.name),
-        }, typographyOfPost(blog, post)),
-        post: { ...view, lang: articleLangOf(blog, post) },
-        ...additions.data,
-        series: view.series,
-        toc: rendered.toc,
-        ...assets,
-        scripts: share ? [...assets.scripts, SHARE_SCRIPT] : assets.scripts,
-        share,
-        page: {
-          title: post.title,
-          heading: typesetTitle(post.title, typographyOfPost(blog, post)),
-          description: post.summary ?? '',
-          content: withVideos(mapped.html, videos),
-        },
-      });
-      sitePages.write({ url, type: 'post', title: post.title, html, sitemap: !unpublished, search: !unpublished, lastModified: post.date });
-      pluginMembers.pageBuilt('blogs', blog.id, url);
-      if (share) writeOutput(outDir, share.file, share.text);
-      /** @type {ManifestTrack[]} */
-      const manifestTracks = [];
-      for (const track of built.tracks.get(post) ?? []) {
-        // The GPX file goes out exactly as it came; the map draws the simplified GeoJSON.
-        const gpxFile = `${posix(dirname(file))}/${track.name}.gpx`;
-        const geojsonFile = `${posix(dirname(file))}/${track.name}.geojson`;
-        writeOutput(outDir, gpxFile, track.bytes);
-        writeOutput(outDir, geojsonFile, `${JSON.stringify(track.summary.geojson)}
-`);
-        const { summary } = track;
-        manifestTracks.push({
-          title: summary.title,
-          source: posix(relative(config.dir, track.path)),
-          gpx: `${url}${encodeURIComponent(track.name)}.gpx`,
-          geojson: `${url}${encodeURIComponent(track.name)}.geojson`,
-          distanceMeters: Math.round(summary.distance),
-          elevationGainMeters: summary.elevationGain === null ? null : Math.round(summary.elevationGain),
-          highest:
-            summary.highest === null
-              ? null
-              : {
-                  elevationMeters: Math.round(summary.highest.elevation),
-                  latitude: summary.highest.latitude,
-                  longitude: summary.highest.longitude,
-                },
-          points: summary.points,
-          simplifiedPoints: summary.simplifiedPoints,
-          bounds: summary.bounds,
+      const withBodies = (listed) => {
+        /** @type {PageText[]} */
+        const texts = [];
+        let offset = 0;
+        let withMap = false;
+        const posts = listed.map((view) => {
+          const body = listBodies.get(view.url);
+          if (!body) return { ...view, html: '' };
+          const key = `${view.url}@${offset}`;
+          let html = listMaps.get(key);
+          if (html === undefined) {
+            const mapped = renderPostMaps({
+              lang: site.lang,
+              basePath: templates.basePath,
+              tiles: site.map,
+              templates,
+              rendered: body.rendered,
+              tracks: built.tracks.get(body.post) ?? [],
+              url: body.url,
+              enabled: body.post.map !== false,
+              viewerOffset: offset,
+            }).html;
+            html = withVideos(mapped, body.videos);
+            listMaps.set(key, html);
+          }
+          texts.push(body.rendered);
+          offset += body.rendered.viewerImages.length;
+          withMap ||= body.hasMap;
+          return { ...view, html };
         });
-      }
-      manifest.add('posts', /** @type {ManifestPost} */ ({
-        blog: blog.id,
-        slug: post.slug,
-        url,
-        file,
-        source: posix(relative(config.dir, post.file)),
-        title: post.title,
-        date: post.date.toISOString(),
-        tags: post.tags,
-        draft: post.draft,
-        published: !unpublished,
-        readingMinutes: rendered.readingMinutes,
-        index: view.index,
-        share: share ? { url: share.url, file: share.file } : null,
-        series: view.series
-          ? { slug: view.series.slug, number: view.series.number, count: view.series.count }
-          : null,
-        tracks: manifestTracks,
-        maps: mapped.maps.map((map) => map.summary),
-        videos: videos.map(manifestVideoOf),
-      }));
-    }
-
-    const views = entries.map(({ post, url, readingMinutes, unpublished }) =>
-      postView(
-        post,
-        url,
-        readingMinutes,
-        unpublished,
-        post.tags.map((path) => ({ path, name: nameOf(path), url: urlOf(path) })),
-        null,
-        blog.index.type,
-      ),
-    );
-    if (blog === site.blogs[0]) firstBlogPosts = views;
-
-    /** The maps of a post body on a list page, by post address and number of images before it (a map is drawn once per place). */
-    const listMaps = new Map();
-    /**
-     * Puts the body into each post of a list page that shows its post in full
-     * and returns what the page needs for those bodies. The page has one viewer:
-     * the images of the bodies are listed in the order of the page, and the
-     * links and map markers of each body count on from the images before it.
-     * The result goes into the page's template variables.
-     *
-     * @template {{ url: string }} V
-     * @param {V[]} listed The posts of the page, in order.
-     * @returns {{ posts: (V & { html: string })[], scripts: string[], styles: string[], viewerData: string }}
-     */
-    const withBodies = (listed) => {
-      /** @type {PageText[]} */
-      const texts = [];
-      let offset = 0;
-      let withMap = false;
-      const posts = listed.map((view) => {
-        const body = listBodies.get(view.url);
-        if (!body) return { ...view, html: '' };
-        const key = `${view.url}@${offset}`;
-        let html = listMaps.get(key);
-        if (html === undefined) {
-          const mapped = renderPostMaps({
-            lang: site.lang,
-            basePath: templates.basePath,
-            tiles: site.map,
-            templates,
-            rendered: body.rendered,
-            tracks: built.tracks.get(body.post) ?? [],
-            url: body.url,
-            enabled: body.post.map !== false,
-            viewerOffset: offset,
-          }).html;
-          html = withVideos(mapped, body.videos);
-          listMaps.set(key, html);
-        }
-        texts.push(body.rendered);
-        offset += body.rendered.viewerImages.length;
-        withMap ||= body.hasMap;
-        return { ...view, html };
-      });
-      return { posts, ...pageAssetsFor(texts, withMap) };
+        return { posts, ...pageAssetsFor(texts, withMap) };
     };
 
     const indexUrl = blogBase;
@@ -2613,7 +2391,9 @@ async function buildSite(config, site, options, outRoot, version, report) {
         series: entry.slug,
       });
     }
+    };
   }
+  await paging.run(['blogs']);
 
   // The feed of each project: the published posts about it from every blog,
   // newest first, the latest `feeds.limit` of them. A project that no post is
@@ -2853,7 +2633,8 @@ async function buildSite(config, site, options, outRoot, version, report) {
   sitePages.writeNotFound({ nav, feedLinks: feedLinksFor(null), metaFor });
 
   // After the pages of the features, so that a plugin cannot take the file of one unnoticed.
-  await host.runPhase('pages', () => {
+  await paging.run();
+  paging.end(() => {
     for (const issue of pluginMembers.checkLateTexts()) report.addError({ site: site.id, ...issue });
   });
 
@@ -2929,7 +2710,6 @@ async function buildSite(config, site, options, outRoot, version, report) {
     pages: sitePages.searchPages(),
   });
 
-  pluginMembers.checkFiles();
   pluginMembers.enter('finish');
   await host.runPhase('finish');
 
@@ -2960,6 +2740,8 @@ async function buildSite(config, site, options, outRoot, version, report) {
       env: options.env,
     });
   }
+  // Last, so that no file of the build is written after it.
+  pluginMembers.checkFiles();
 
   return {
     id: site.id,

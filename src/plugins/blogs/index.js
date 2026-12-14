@@ -4,6 +4,7 @@ import { definePlugin } from '../api.js';
 import { config, configAll } from './config.js';
 import { discover } from './discover.js';
 import { postExtensions } from './extensions.js';
+import { pages } from './pages.js';
 import { prepare } from './prepare.js';
 import { BLOG_SURFACES } from './surfaces.js';
 
@@ -21,4 +22,5 @@ export default definePlugin({
   configAll,
   discover,
   prepare,
+  pages,
 });

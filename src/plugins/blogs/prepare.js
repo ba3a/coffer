@@ -72,18 +72,22 @@ import { seriesViews } from './views.js';
  * @property {(post: Post) => ReturnType<typeof pageAdditions>} additionsOf What `page.add` gives for the page of a post.
  * @property {(post: Post, card: string) => void} setCard
  * @property {(post: Post, entry: import('../../feeds.js').FeedEntry) => void} setFeedEntry
+ * @property {() => void} [beforePages] Set by the build: what it checks and reports before the pages of the posts.
+ * @property {(written: import('./pages.js').WrittenPost[]) => void} [afterPages] Set by the build: the lists and
+ *   feeds of the blog, which it writes after the pages of the posts.
  */
 
-/**
- * By the list of the views: another plugin gets a copy of a service, but the
- * values that its functions return are those of this plugin.
- *
- * @type {WeakMap<readonly PostView[], BlogBuild>}
- */
+/** By the service, which is the same object for every plugin that reads it. @type {WeakMap<object, BlogBuild>} */
 const builds = new WeakMap();
 
-/** @param {Pick<PostsService, 'all'>} service A service `posts` of this plugin. */
-export const buildDataOf = (service) => /** @type {BlogBuild} */ (builds.get(service.all()));
+/** @type {WeakMap<object, BlogBuild>} By the context of the instance. */
+const prepared = new WeakMap();
+
+/** @param {PostsService} service A service `posts` of this plugin. */
+export const buildDataOf = (service) => /** @type {BlogBuild} */ (builds.get(service));
+
+/** What `prepare` of an instance made, for its `pages`. @param {object} ctx */
+export const preparedBy = (ctx) => /** @type {BlogBuild} */ (prepared.get(ctx));
 
 /** @param {any} ctx */
 export async function prepare(ctx) {
@@ -202,7 +206,8 @@ export async function prepare(ctx) {
     },
     feedEntry: (post) => feedEntries.get(post.url),
   };
-  builds.set(all, {
+  /** @type {BlogBuild} */
+  const data = {
     found,
     selected,
     rendered,
@@ -215,7 +220,9 @@ export async function prepare(ctx) {
     additionsOf: (post) => pageAdditions(adders, /** @type {PostView} */ (views.get(post))),
     setCard: (post, card) => cards.set(post, card),
     setFeedEntry: (post, entry) => feedEntries.set(postUrl(blog, post.slug), frozenCopy(entry)),
-  });
+  };
+  builds.set(service, data);
+  prepared.set(ctx, data);
   ctx.services.provide('posts', service);
 }
 

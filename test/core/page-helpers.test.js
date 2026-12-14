@@ -97,22 +97,6 @@ describe('the HTML of a text on its page', () => {
 });
 
 describe('the typography helpers', () => {
-  const blog = /** @type {import('../../src/config.js').BlogConfig} */ (/** @type {unknown} */ ({ lang: 'ru', typography: undefined }));
-  /** @param {string | null} lang */
-  const post = (lang) => /** @type {import('../../src/plugins/blogs/posts.js').Post} */ (/** @type {unknown} */ ({ lang, typography: null }));
-
-  it('take the language of the post over that of the blog', () => {
-    const { helpers } = setup();
-    assert.equal(helpers.typographyOfPost(blog, post(null)).locale, 'ru');
-    assert.equal(helpers.typographyOfPost(blog, post('fr')).locale, 'fr');
-  });
-
-  it('mark an article whose language is not that of the site', () => {
-    const { helpers } = setup();
-    assert.equal(helpers.articleLangOf(blog, post(null)), 'ru');
-    assert.equal(helpers.articleLangOf(blog, post('en')), null);
-  });
-
   it('typeset the meta of a page', () => {
     const meta = setup().helpers.metaFor({ title: 'A "quote"', url: '/x/' });
     assert.match(meta.title, /A “quote”/);
@@ -136,8 +120,6 @@ describe('build.js', () => {
       'viewerLabels',
       'reportVideoWarnings',
       'reportTypographyWarnings',
-      'typographyOfPost',
-      'articleLangOf',
     ];
     const defined = names.filter((name) => new RegExp(`(?:function|const|let)\\s+${name}\\b`).test(source));
     assert.deepEqual(defined, []);
