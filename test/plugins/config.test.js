@@ -22,8 +22,12 @@ const many = (name, fields = {}) => plugin(name, { instances: 'many', ...fields 
 const BASE = { id: 'main', baseUrl: 'https://example.org', title: 'Main' };
 
 /** @param {Record<string, unknown>} site @param {import('../../src/plugins/api.js').Plugin[]} [plugins] */
-const load = (site, plugins) =>
-  /** @type {any} */ (normalizeConfig({ sites: [{ ...BASE, ...site }] }, { file: resolve('coffer.yaml'), plugins }).sites[0]);
+const load = (site, plugins) => {
+  const loaded = /** @type {any} */ (normalizeConfig({ sites: [{ ...BASE, ...site }] }, { file: resolve('coffer.yaml'), plugins }).sites[0]);
+  // The plugin "home" always runs; these tests are about the plugins they give.
+  const instances = loaded.instances?.filter((/** @type {{ plugin: string }} */ instance) => instance.plugin !== 'home');
+  return { ...loaded, instances: instances?.length ? instances : undefined };
+};
 
 /** @param {() => unknown} run @param {string[]} errors */
 const fails = (run, errors) =>

@@ -60,7 +60,7 @@ A blog whose `prefix` is empty has its index at `/`, which is the address of the
 | `latest`   | the list of latest posts                 |
 | `secondary`| the secondary links                      |
 
-It receives `page` (`title`, `description`, `content` = the rendered about text), `site`, `nav`, `blog` and `blogUrl` (the first blog and its URL; absent for a site without blogs), `posts` (the latest posts, the same objects as in `blog-index.njk`), `secondaryLinks`, `showcase` (the featured projects, in order; see [Projects](projects.md) for what a project holds) and `projectsUrl` (the address of the projects page; null for a site without projects).
+It receives `page` (`title`, `description`, `content` = the rendered about text), `site`, `nav`, `blog` (the first blog: its `id`, `title`, `url` and `lang`) and `blogUrl` (its URL); both are absent for a site without blogs, `posts` (the latest posts, the same objects as in `blog-index.njk`), `secondaryLinks`, `showcase` (the featured projects, in order; see [Projects](projects.md) for what a project holds) and `projectsUrl` (the address of the projects page; null for a site without projects).
 
 To show the showcase your own way, create `templates/home.njk` in the theme:
 

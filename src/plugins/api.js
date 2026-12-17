@@ -25,6 +25,7 @@ export {
 } from '../core/config-helpers.js';
 export { parseDateValue, resolveNow } from '../core/dates.js';
 export { BuildError } from '../core/errors.js';
+export { readFrontMatter } from '../core/front-matter.js';
 export { addressPath } from '../core/text-media.js';
 export { manifestVideoOf, withoutVideoPlaceholders } from '../core/videos.js';
 export { FEED_FILE_NAME, createFeedEntry, excerptOf, feedUrlFor } from '../feeds.js';

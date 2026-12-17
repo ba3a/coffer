@@ -93,6 +93,7 @@ const BAD_URL_CHARACTERS = /[\s?#%\\<>"|*:\u0000-\u001f]/;
  * @property {string} url
  * @property {string} plugin
  * @property {string} owner
+ * @property {() => boolean} yielded Whether a fallback claim of the address went to another instance, so that the page does not exist.
  * @property {boolean} [added] The link check has it.
  * @property {'folder' | 'file'} [as]
  * @property {'draft' | 'scheduled'} [unbuilt]
@@ -150,6 +151,8 @@ export function createPluginMembers(core) {
     const sources = new Map();
     /** The page type of each claim. @type {Map<string, string>} */
     const types = new Map();
+    /** The addresses that the instance claimed as a fallback. @type {Set<string>} */
+    const fallbacks = new Set();
 
     /** @type {(problem: string) => never} */
     const fail = (problem) => {
@@ -518,6 +521,7 @@ export function createPluginMembers(core) {
         claimer.claim(url, { ...given, source, type: external ? `${plugin.name}:${type}` : type });
         sources.set(url, source);
         types.set(url, external ? `${plugin.name}:${type}` : type);
+        if (given.strength === 'fallback') fallbacks.add(url);
       },
       /** @param {string} prefix @param {unknown} options */
       claimPrefix(prefix, options) {
@@ -563,7 +567,9 @@ export function createPluginMembers(core) {
         if (first !== undefined && (first.plugin !== plugin.name || entries.some((entry) => entry.owner === owner))) {
           fail(`ctx.links.target: ${shownPath(source)} already has the page ${first.url}, of the plugin "${first.plugin}"`);
         }
-        const entry = { ...given, file: source, url, plugin: plugin.name, owner };
+        // A fallback claim that another instance took over has no page, so its target leads nowhere.
+        const yielded = () => fallbacks.has(url) && !claimer.holds(url);
+        const entry = { ...given, file: source, url, plugin: plugin.name, owner, yielded };
         targets.set(source, [...entries, entry]);
         targetList.push(entry);
       },
@@ -953,9 +959,10 @@ export function createPluginMembers(core) {
      */
     addTargets(plugins) {
       for (const target of targetList) {
-        const { file, url, plugin, as, unbuilt, complete = false, added } = target;
+        const { file, url, plugin, as, unbuilt, complete = false, added, yielded } = target;
         if (added || (plugins !== undefined && !plugins.includes(plugin))) continue;
         target.added = true;
+        if (yielded()) continue;
         const source = sourceFileOf(file, as, unbuilt === 'draft');
         if (unbuilt !== undefined) {
           core.links.add(source, url, null);
@@ -991,8 +998,8 @@ export function createPluginMembers(core) {
     },
     /** A link target whose page was not written, or a redirect to nothing, would be a broken link. Call it once every page is written. */
     checkTargets() {
-      for (const { file, url, plugin, owner, unbuilt } of targetList) {
-        if (unbuilt === undefined && written.get(url) !== owner) {
+      for (const { file, url, plugin, owner, unbuilt, yielded } of targetList) {
+        if (unbuilt === undefined && !yielded() && written.get(url) !== owner) {
           throw new PluginError(`plugin "${plugin}": ctx.links.target gives ${shownPath(file)} the page ${url}, which it did not write`);
         }
       }

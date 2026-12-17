@@ -5,6 +5,7 @@
 
 import { PluginError } from '../plugins/api.js';
 import { BLOG_SURFACES } from '../plugins/blogs/surfaces.js';
+import { HOME_SURFACES } from '../plugins/home/surfaces.js';
 import { BUILT_INS } from './ids.js';
 
 /**
@@ -41,7 +42,8 @@ export const FEATURE_SURFACES = Object.freeze({
     'post-body': textSurface(BLOG_SURFACES['post-body']),
     'post-cover': noText,
   }),
-  home: Object.freeze({ 'home-page': textSurface() }),
+  /** The plugin `home` declares it; it is here for `SURFACES` and for a registry without it. */
+  home: Object.freeze({ 'home-page': textSurface(HOME_SURFACES['home-page']) }),
   cv: Object.freeze({
     /** The fields of cv.yaml. Its loader refuses images, videos and raw HTML in them; only the photo of `basics.image` is a picture, and it has no viewer. */
     'cv-page': textSurface({ viewer: false, plain: true, notConvertible: 'it is the photo of the CV, a picture of the page template' }),

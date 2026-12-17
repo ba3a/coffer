@@ -25,7 +25,6 @@ import { BUILT_INS, checkOwners, entriesOf, keyOf } from './host.js';
 const FEATURES = {
   projects: { keys: ['projects'], urlKeys: ['projects', 'docs'] },
   cv: { keys: [], urlKeys: ['cv'] },
-  home: { keys: [], urlKeys: [] },
 };
 
 /** @param {string} name A plugin may be named like a member of every object. */

@@ -67,6 +67,25 @@ describe('a strong claim over a fallback claim', () => {
     });
   }
 
+  it('names the instance that has the address in the warning, whichever claim comes first', () => {
+    for (const fallbackFirst of [true, false]) {
+      const { blog, home, warnings } = setup();
+      const steps = [
+        () => home.claim('/', { source: '/site/content/home.md', type: 'home', strength: 'fallback', warning: '{source}: not used, because the blog "{otherId}" ({otherPlugin}, {otherSource}) has {url}' }),
+        () => blog.claim('/', { source: 'blog "journal"', type: 'blog-index' }),
+      ];
+      for (const step of fallbackFirst ? steps : steps.reverse()) step();
+      assert.deepEqual(warnings, ['/site/content/home.md: not used, because the blog "journal" (blogs, blog "journal") has /']);
+    }
+  });
+
+  it('does not read the names in a path again', () => {
+    const { blog, home, warnings } = setup();
+    home.claim('/', { source: '/{otherId}/{url}/home.md', type: 'home', strength: 'fallback', warning: '{source} is not used' });
+    blog.claim('/', { source: 'x', type: 'blog-index' });
+    assert.deepEqual(warnings, ['/{otherId}/{url}/home.md is not used']);
+  });
+
   it('leaves a fallback claim alone without a strong one', () => {
     const { home, warnings } = setup();
     home.claim('/', { source: 'content/home.md', type: 'home', strength: 'fallback', warning });

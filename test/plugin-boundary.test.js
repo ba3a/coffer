@@ -151,6 +151,63 @@ describe('the build', () => {
   });
 });
 
+/**
+ * The ways in which the code of a module names the home page: an import of its
+ * module, its file, its template and its error, and the plugin by its name.
+ *
+ * @param {string} file
+ * @param {string} source
+ * @returns {string[]}
+ */
+function namesOfHome(file, source) {
+  const found = importsOf(file, source)
+    .filter(({ specifier, literal }) => !literal || /plugins\/home|content\/home/.test(specifier))
+    .map(({ specifier }) => specifier);
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+  /** @param {ts.Node | undefined} node */
+  const isHome = (node) => node !== undefined && ts.isStringLiteralLike(node) && node.text === 'home';
+  /** @param {ts.Node} node */
+  const visit = (node) => {
+    if (
+      // A name in a list or a call: `run(['home'])`, `disabled('home')`.
+      (ts.isArrayLiteralExpression(node) && node.elements.some(isHome)) ||
+      (ts.isCallExpression(node) && node.arguments.some(isHome)) ||
+      (ts.isElementAccessExpression(node) && isHome(node.argumentExpression))
+    ) {
+      found.push(node.getText(tree));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(tree);
+  const text = source.match(/\b(?:loadHome|HomeError|HOME_FILE_NAME|DEFAULT_LATEST_POSTS|home\.md|home\.njk|home-page)\b|plugins\/home|content\/home/g);
+  return [...found, ...(text ?? [])];
+}
+
+describe('the build, and the home page', () => {
+  it('has no home code and names no home module', async () => {
+    const file = fileURLToPath(new URL('../src/build.js', import.meta.url));
+    assert.deepEqual(namesOfHome(file, await readFile(file, 'utf8')), []);
+  });
+
+  it('is checked for each way to name it', () => {
+    for (const source of [
+      "import { loadHome } from './plugins/home/home.js';",
+      "import { x } from './content/home.js';",
+      "const later = await import('./plugins/home/index.js');",
+      '/** @typedef {import("./plugins/home/home.js").Home} Home */',
+      "run(['home']);",
+      "disabled('home');",
+      "site['home'];",
+      'new HomeError([]);',
+      "templates.render('home.njk', {});",
+      "// reads home.md",
+    ]) {
+      assert.notDeepEqual(namesOfHome('build.js', source), [], source);
+    }
+    assert.deepEqual(namesOfHome('build.js', "import { x } from './core/x.js';\n// The page of the plugin that claims the address.\nsite.projects;\nNAV_RANK.home;\n"), []);
+  });
+});
+
 describe('the plugin boundary', () => {
   /** @type {string[]} */
   const temporary = [];

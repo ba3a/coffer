@@ -11,6 +11,7 @@ import { describe, it } from 'node:test';
 import { ConfigError, normalizeConfig } from '../../src/config.js';
 import { SURFACES } from '../../src/core/surfaces.js';
 import blogs from '../../src/plugins/blogs/index.js';
+import home from '../../src/plugins/home/index.js';
 import { definePlugin } from '../../src/plugins/api.js';
 
 const BASE = { id: 'main', baseUrl: 'https://example.org', title: 'Main' };
@@ -58,8 +59,8 @@ describe('the blogs plugin', () => {
 
   it('is loaded without being given, next to the plugins that are', () => {
     const other = definePlugin({ name: 'shelf', apiVersion: 1, instances: 'one' });
-    assert.deepEqual(configOf({}).plugins, [blogs]);
-    assert.deepEqual(configOf({}, [other]).plugins, [blogs, other]);
+    assert.deepEqual(configOf({}).plugins, [blogs, home]);
+    assert.deepEqual(configOf({}, [other]).plugins, [blogs, home, other]);
   });
 
   it('refuses a given plugin of its name', () => {
@@ -69,8 +70,10 @@ describe('the blogs plugin', () => {
 
   it('makes one instance for each blog, whose options are the entry of site.blogs', () => {
     const site = load({ typography: { keep: ['a'] }, blogs: [{ id: 'notes' }, { id: 'log', typography: { keep: ['b'] } }] });
-    assert.deepEqual(site.instances.map((/** @type {any} */ i) => [i.plugin, i.id]), [['blogs', 'notes'], ['blogs', 'log']]);
-    assert.deepEqual(site.instances.map((/** @type {any} */ i) => i.options), site.blogs);
+    // The plugin "home" always has an instance.
+    const own = site.instances.filter((/** @type {any} */ i) => i.plugin === 'blogs');
+    assert.deepEqual(own.map((/** @type {any} */ i) => [i.plugin, i.id]), [['blogs', 'notes'], ['blogs', 'log']]);
+    assert.deepEqual(own.map((/** @type {any} */ i) => i.options), site.blogs);
     assert.deepEqual(site.blogs[1].resolvedTypography.keep, ['a', 'b']);
   });
 
@@ -82,7 +85,7 @@ describe('the blogs plugin', () => {
   it('checks a disabled blog, and makes no instance of it', () => {
     const site = load({ disable: ['blogs'], blogs: [{ id: 'notes' }] });
     assert.deepEqual(site.blogs, []);
-    assert.equal(site.instances, undefined);
+    assert.deepEqual(site.instances.map((/** @type {any} */ i) => i.plugin), ['home']);
     assert.deepEqual(errorsOf({ disable: ['blogs'], blogs: [{ id: 'a', prefix: 'x' }, { id: 'b', prefix: 'x' }] }), [
       'sites[0].blogs[1].prefix: duplicates sites[0].blogs[0].prefix',
     ]);

@@ -53,8 +53,6 @@ import { postView, seriesViews } from './views.js';
  * @property {(file: string) => PostView | undefined} byFile A relative path is read from the folder of the configuration file.
  * @property {(post: Pick<PostView, 'url'>) => Readonly<import('../../feeds.js').FeedEntry> | undefined} feedEntry The feed
  *   entry of a published post; undefined until its page is written, and for another post.
- * @property {() => { blog: import('./config.js').BlogConfig, posts: ReturnType<typeof postView>[] }} forHome The options of
- *   the blog and its posts as list pages show them, for the home page while it is written outside its plugin.
  */
 
 /**
@@ -200,7 +198,6 @@ export async function prepare(ctx) {
       return all.find((view) => resolve(view.file) === wanted);
     },
     feedEntry: (post) => feedEntries.get(post.url),
-    forHome: () => ({ blog, posts: data.listViews() }),
   };
   /** @type {BlogBuild} */
   const data = {

@@ -7,7 +7,7 @@ import { checkOutput } from './check/index.js';
 import { ConfigError, loadConfig } from './config.js';
 import { runDeploy } from './deploy/command.js';
 import { DEFAULT_DEV_PORT, startDev } from './dev.js';
-import { HomeError } from './content/home.js';
+import { HomeError } from './plugins/home/home.js';
 import { PostError } from './plugins/blogs/posts.js';
 import { loadProjects, ProjectError } from './content/projects.js';
 import { describeFetched, DocsSourceError, fetchDocsSources, planDocsFetch, redactUrl } from './docs/sources.js';
