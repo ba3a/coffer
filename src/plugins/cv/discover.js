@@ -12,10 +12,10 @@ import { cvFileStem } from './format.js';
 import { keepState } from './state.js';
 
 /**
- * The claim of the index of the projects, as the build makes it for the plugin "coffer-build". The index of a blog
- * at the root is not here: it is `/`, and its other pages (`/page/2/`) share a file like any other page.
+ * The claim of the index of the projects, as the plugin `projects` makes it. The index of a blog at the root is not
+ * here: it is `/`, and its other pages (`/page/2/`) share a file like any other page.
  */
-const PROJECTS_INDEX = 'coffer-build:project-index';
+const PROJECTS_INDEX = 'project-index';
 
 /**
  * What the build reports when another page is written to the file of the CV page.

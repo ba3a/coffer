@@ -15,20 +15,6 @@ import { BUILT_INS, checkOwners, entriesOf, keyOf } from './host.js';
 /** @typedef {import('./host.js').Instance} Instance */
 /** @typedef {import('../core/config-helpers.js').ProblemSink} ProblemSink */
 
-/**
- * The features that are not plugins yet, with the keys of each. The core
- * validates them; `disable` accepts their names. A loaded plugin of the same
- * name replaces the entry.
- *
- * @type {Readonly<Record<string, { keys: readonly string[], urlKeys: readonly string[] }>>}
- */
-const FEATURES = {
-  projects: { keys: ['projects'], urlKeys: ['projects', 'docs'] },
-};
-
-/** @param {string} name A plugin may be named like a member of every object. */
-const featureOf = (name) => (Object.hasOwn(FEATURES, name) ? FEATURES[name] : undefined);
-
 /** The members of `ctx` that no plugin has while its configuration is read. */
 const NOT_IN_CONFIG = ['instance', 'instances', 'mode', 'media', 'images', 'templates', 't', 'urls', 'links', 'services', 'output', 'manifest', 'buildInfo', 'dev'];
 
@@ -49,20 +35,18 @@ export function pluginProblems(plugins, coreKeys) {
   }
   return plugins.flatMap((plugin) => {
     const key = keyOf(plugin);
-    // The keys of a feature that the core still validates are for the plugin of that name.
-    const taken = key !== undefined && coreKeys.includes(key) && !featureOf(plugin.name)?.keys.includes(key);
-    return taken ? [`plugin "${plugin.name}": the site key "${key}" is a key of the core`] : [];
+    return key !== undefined && coreKeys.includes(key) ? [`plugin "${plugin.name}": the site key "${key}" is a key of the core`] : [];
   });
 }
 
 /**
- * The names of the loaded plugins and of the features, in the order of those
- * with no relation between them (section 7.2).
+ * The names of the loaded plugins, in the order of those with no relation
+ * between them (section 7.2).
  *
  * @param {readonly Plugin[]} plugins
  */
 export function loadedNames(plugins) {
-  const loaded = new Set([...Object.keys(FEATURES), ...plugins.map((plugin) => plugin.name)]);
+  const loaded = new Set(plugins.map((plugin) => plugin.name));
   return [...BUILT_INS.filter((name) => loaded.has(name)), ...[...loaded].filter((name) => !BUILT_INS.includes(name))];
 }
 
@@ -92,7 +76,7 @@ export function readDisable(site, path, plugins, problems) {
   const warnings = [...disabled.keys()].flatMap((name) => {
     const plugin = plugins.find((candidate) => candidate.name === name);
     const key = plugin && keyOf(plugin);
-    const owned = plugin ? { keys: key === undefined ? [] : [key], urlKeys: plugin.urlKeys } : FEATURES[name];
+    const owned = { keys: key === undefined ? [] : [key], urlKeys: plugin?.urlKeys ?? [] };
     const written = [
       ...owned.keys.filter((own) => Object.hasOwn(site, own) && site[own] !== null),
       ...owned.urlKeys.filter((own) => Object.hasOwn(urls, own) && urls[own] !== null).map((own) => `urls.${own}`),
@@ -117,8 +101,8 @@ export function readDisable(site, path, plugins, problems) {
  * @param {string} options.path Path of the site.
  * @param {Record<string, unknown>} options.settings The normalized core settings: `ctx.site`.
  * @param {{ configDir: string, contentDir: string }} options.paths
- * @param {(plugin: string, inUrls: boolean) => ProblemSink} options.sinkOf Where a problem of a plugin goes; `inUrls`
- *   for one of a subkey of `urls`. The core decides by it the order of the list.
+ * @param {(plugin: string, inUrls: boolean, hook: 'config' | 'configAll') => ProblemSink} options.sinkOf Where a problem of a plugin goes;
+ *   `inUrls` for one of a subkey of `urls`, `hook` for the hook that found it. The core decides by them the order of the list.
  * @param {string[]} options.warnings Gets the warnings of the plugins.
  * @returns {{ instances: Instance[], configured: Map<string, unknown[]> }} The valid instances, with the options
  *   that `config` returned; and by plugin what it returned for every entry, also for a wrong one, for the
@@ -135,10 +119,10 @@ export function configurePlugins({ plugins, disabled, site, path, settings, path
     .sort((a, b) => rank(a) - rank(b))
     .flatMap((plugin) => {
       let failed = false;
-      /** @param {string} at @param {string} message */
-      const report = (at, message) => {
+      /** @param {string} at @param {string} message @param {'config' | 'configAll'} [hook] */
+      const report = (at, message, hook = 'config') => {
         failed = true;
-        sinkOf(plugin.name, at.startsWith(`${path}.urls.`)).add(at, message);
+        sinkOf(plugin.name, at.startsWith(`${path}.urls.`), hook).add(at, message);
       };
       const key = keyOf(plugin);
       const base = key === undefined ? path : `${path}.${key}`;
@@ -172,12 +156,12 @@ export function configurePlugins({ plugins, disabled, site, path, settings, path
           earlier,
           reportId,
           problems: {
-            add: (below, message) => report(full(from, below), message),
+            add: (below, message) => report(full(from, below), message, hook),
             // A key of the author is a name: `urls.tags` written in an entry is no subkey of `urls`.
-            addKey: (below, name, message) => report(below === '' ? `${from}.${name}` : full(from, `${below}.${name}`), message),
+            addKey: (below, name, message) => report(below === '' ? `${from}.${name}` : full(from, `${below}.${name}`), message, hook),
           },
           report: {
-            error: (/** @type {string} */ file, /** @type {string} */ message) => report('', `${file}: ${message}`),
+            error: (/** @type {string} */ file, /** @type {string} */ message) => report('', `${file}: ${message}`, hook),
             warning: (/** @type {string} */ file, /** @type {string} */ message) => warnings.push(`${file}: ${message}`),
           },
         });
@@ -190,7 +174,7 @@ export function configurePlugins({ plugins, disabled, site, path, settings, path
           return result;
         } catch (error) {
           if (!(error instanceof PluginConfigError)) throw error;
-          report(full(from, error.path), error.message);
+          report(full(from, error.path), error.message, hook);
           return undefined;
         }
       };

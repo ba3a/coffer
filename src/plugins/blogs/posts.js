@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { PROJECT_SLUG_RE, SLUG_RE, canonicalTag, normalizeImageKey, normalizeTag, parseDateValue, readFrontMatter, readTypographyInput, resolveNow } from '../api.js';
+import { SLUG_RE, canonicalTag, normalizeImageKey, normalizeTag, parseDateValue, readFrontMatter, readTypographyInput, resolveNow } from '../api.js';
 
 export { parseDateValue, resolveNow };
 
@@ -24,7 +24,6 @@ export { parseDateValue, resolveNow };
  * @property {number | null} seriesPosition Explicit position in the series, if given.
  * @property {boolean} draft True for a draft.
  * @property {string[]} aliases Old slugs that redirect to this post.
- * @property {string[]} projects Slugs of the projects the post is explicitly about (`projects: [slug]`), without duplicates; empty when there are none. A post is also about the projects whose tag it carries (see `plugins/projects/project-posts.js`). Whether a slug names a registered project is checked at build time.
  * @property {string | null} location Location policy override as written; checked when the policy is resolved.
  * @property {string | null} camera Camera metadata policy override as written; checked when the policy is resolved.
  * @property {Map<string, import('../../images/policy.js').ImageOverride>} images Per-image metadata policy overrides from the `images:` map, by normalized image path (see `normalizeImageKey`); empty when there are none.
@@ -61,7 +60,7 @@ export class PostError extends Error {
   }
 }
 
-export { PROJECT_SLUG_RE, normalizeTag };
+export { normalizeTag };
 
 /**
  * @param {unknown} value
@@ -366,23 +365,6 @@ function parseInto(file, text, slug, kind, dir, options, errors) {
     });
   }
 
-  /** @type {string[]} */
-  const projects = [];
-  const rawProjects = optionalStringList('projects');
-  if (rawProjects !== undefined) {
-    rawProjects.forEach((entry, index) => {
-      const value = entry.trim();
-      if (!PROJECT_SLUG_RE.test(value)) {
-        fail(
-          `projects[${index}]`,
-          `"${entry}" must be the slug of a project (lower-case letters, digits, "-" and "_", starting with a letter or a digit)`,
-        );
-      } else if (!projects.includes(value)) {
-        projects.push(value);
-      }
-    });
-  }
-
   if (errors.length > before || when === undefined) return undefined;
   return {
     slug,
@@ -400,7 +382,6 @@ function parseInto(file, text, slug, kind, dir, options, errors) {
     seriesPosition,
     draft: draft ?? false,
     aliases,
-    projects,
     location: location ?? null,
     camera: camera ?? null,
     images,

@@ -30,6 +30,7 @@ import { NOT_FOUND_URL, createUrlClaims } from './core/urls.js';
 import { manifestVideoOf, needsVideoScript } from './core/videos.js';
 import { FONT_FILE_FORMATS, getProjectKind } from './plugins/projects/project-kinds.js';
 import { PROJECT_BLOCK_POSTS, newestFirst, projectsOfPost, unknownProjectMessage } from './plugins/projects/project-posts.js';
+import { PROJECTS_POST_FIELD, projectsNamedBy } from './plugins/projects/post-field.js';
 import { projectStyle } from './plugins/projects/project-style.js';
 import { loadProjects, projectUrl, showcaseOf } from './plugins/projects/projects.js';
 import { readLanding } from './plugins/projects/docs/landing.js';
@@ -503,7 +504,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
   const navigation = createNav();
   if (projectsIndexUrl) navigation.add(NAV_RANK.projects, { key: 'nav.projects', url: projectsIndexUrl });
   // What `ctx.site` holds: the core settings, without what belongs to the features.
-  const notSettings = new Set([...plugins.flatMap((plugin) => plugin.keys), 'projects', 'disable', 'instances', 'configWarnings']);
+  const notSettings = new Set([...plugins.flatMap((plugin) => plugin.keys), 'disable', 'instances', 'configWarnings']);
   const settings = Object.fromEntries(Object.entries(site).filter(([key]) => !notSettings.has(key)));
   /** @param {string} slot */
   const listOf = (slot) =>
@@ -634,9 +635,11 @@ async function buildSite(config, site, options, outRoot, version, report) {
     provides: TEMPORARY_SERVICES,
     uses: [{ name: 'posts', optional: true }],
     discover: (ctx) => {
-      // The address of the index is the projects', so that no other page takes it unnoticed.
-      if (projectsIndexUrl) ctx.urls.claim(projectsIndexUrl, { source: posix(relative(config.dir, /** @type {{ dir: string }} */ (site.projects).dir)), type: 'project-index' });
-      for (const posts of ctx.services.extend('posts')) posts.page.add((/** @type {{ url: string }} */ post) => projectAdditions(post.url));
+      for (const posts of ctx.services.extend('posts')) {
+        posts.page.add((/** @type {{ url: string }} */ post) => projectAdditions(post.url));
+        // A site without a projects section, or with the plugin disabled, has no instance of it that adds the field, and a post that names a project must still fail the build.
+        if (!running.has('projects')) posts.frontMatter.add(PROJECTS_POST_FIELD);
+      }
     },
     prepare: (ctx) => {
       postServices = [...ctx.services.all('posts')];
@@ -1602,7 +1605,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
   const publishedAbout = new Map(projectSlugs.map((slug) => [slug, []]));
   for (const posts of postServices) {
     for (const view of posts.all()) {
-      const about = projectsOfPost(view, projectRefs);
+      const about = projectsOfPost({ tags: view.tags, projects: projectsNamedBy(view.extra) }, projectRefs);
       for (const slug of about.unknown) {
         report.addError({
           site: site.id,

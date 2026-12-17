@@ -81,6 +81,19 @@ describe('posts.frontMatter.add', () => {
     assert.deepEqual(built.report()?.errors, [{ site: 'main', file: 'content/notes/bad.md', message: 'rating: must be a number, in the post "Bad"' }]);
   });
 
+  it('names the place of an entry after the key, without a colon, for a message that starts with "["', async () => {
+    const tags = extending((posts) =>
+      posts.frontMatter.add({
+        key: 'mood',
+        type: 'list',
+        of: 'string',
+        validate: (/** @type {unknown} */ value) => (Array.isArray(value) ? value.flatMap((item, index) => (typeof item === 'string' ? [] : [`[${index}]: must be a string`])) : 'must be a list'),
+      }));
+    const built = build([tags], { 'content/notes/bad.md': post('Bad', '2025-01-02', 'mood: [a, 2]\n') });
+    await assert.rejects(built.promise, ReportError);
+    assert.deepEqual(built.report()?.errors, [{ site: 'main', file: 'content/notes/bad.md', message: 'mood[1]: must be a string' }]);
+  });
+
   it('refuses a bad value in a draft and in a post with a future date', async () => {
     const built = build([rating], {
       'content/notes/draft.md': post('Draft', '2025-01-02', 'draft: true\nrating: high\n'),

@@ -7,6 +7,7 @@ import { PluginError } from '../plugins/api.js';
 import { BLOG_SURFACES } from '../plugins/blogs/surfaces.js';
 import { CV_SURFACES } from '../plugins/cv/surfaces.js';
 import { HOME_SURFACES } from '../plugins/home/surfaces.js';
+import { PROJECT_SURFACES } from '../plugins/projects/surfaces.js';
 import { BUILT_INS } from './ids.js';
 
 /**
@@ -30,9 +31,6 @@ export const textSurface = (differences = {}) =>
 
 const noText = Object.freeze({ text: /** @type {const} */ (false) });
 
-/** A description of a press kit is on the project's page, after its picture, and has no viewer, like a README section. */
-const pressKitDescription = textSurface({ viewer: false, followsPageImage: true });
-
 /**
  * The surfaces of the features that are not plugins yet, by the name of the
  * plugin that each becomes. A loaded plugin of that name replaces the entry.
@@ -47,14 +45,14 @@ export const FEATURE_SURFACES = Object.freeze({
   home: Object.freeze({ 'home-page': textSurface(HOME_SURFACES['home-page']) }),
   /** The plugin `cv` declares it; it is here for `SURFACES` and for a registry without it. */
   cv: Object.freeze({ 'cv-page': textSurface(CV_SURFACES['cv-page']) }),
+  /** The plugin `projects` declares them; they are here for `SURFACES` and for a registry without it. */
   projects: Object.freeze({
-    'project-page': textSurface(),
-    'landing-file': textSurface(),
-    guide: textSurface(),
-    // The viewer of the project's page lists the images of the page's own text, and the page's first picture is not among those of a section.
-    'readme-section': textSurface({ viewer: false, followsPageImage: true }),
-    'press-kit-short': pressKitDescription,
-    'press-kit-long': pressKitDescription,
+    'project-page': textSurface(PROJECT_SURFACES['project-page']),
+    'landing-file': textSurface(PROJECT_SURFACES['landing-file']),
+    guide: textSurface(PROJECT_SURFACES.guide),
+    'readme-section': textSurface(PROJECT_SURFACES['readme-section']),
+    'press-kit-short': textSurface(PROJECT_SURFACES['press-kit-short']),
+    'press-kit-long': textSurface(PROJECT_SURFACES['press-kit-long']),
   }),
 });
 

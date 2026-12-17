@@ -13,6 +13,7 @@ import { SURFACES } from '../../src/core/surfaces.js';
 import blogs from '../../src/plugins/blogs/index.js';
 import cv from '../../src/plugins/cv/index.js';
 import home from '../../src/plugins/home/index.js';
+import projects from '../../src/plugins/projects/index.js';
 import { definePlugin } from '../../src/plugins/api.js';
 
 const BASE = { id: 'main', baseUrl: 'https://example.org', title: 'Main' };
@@ -60,8 +61,8 @@ describe('the blogs plugin', () => {
 
   it('is loaded without being given, next to the plugins that are', () => {
     const other = definePlugin({ name: 'shelf', apiVersion: 1, instances: 'one' });
-    assert.deepEqual(configOf({}).plugins, [blogs, cv, home]);
-    assert.deepEqual(configOf({}, [other]).plugins, [blogs, cv, home, other]);
+    assert.deepEqual(configOf({}).plugins, [blogs, projects, cv, home]);
+    assert.deepEqual(configOf({}, [other]).plugins, [blogs, projects, cv, home, other]);
   });
 
   it('refuses a given plugin of its name', () => {

@@ -41,7 +41,6 @@ import { postView, seriesViews } from './views.js';
  * @property {boolean} unpublished The opposite of `published`.
  * @property {import('./views.js').SeriesView | null} series
  * @property {'summary' | 'full'} index How list pages show the post.
- * @property {readonly string[]} projects The `projects:` of the front matter, until the plugin `projects` adds that key.
  */
 
 /**
@@ -182,7 +181,6 @@ export async function prepare(ctx) {
           return found === undefined ? null : frozenCopy(found);
         },
         index: post.index ?? blog.index.type,
-        projects: Object.freeze([...post.projects]),
       });
       return [post, view];
     }),
