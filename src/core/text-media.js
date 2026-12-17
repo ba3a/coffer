@@ -586,5 +586,5 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
       .map(([url, { file, page, sha256, bytes, location, gps }]) => ({ page, source: shownPath(file), url, file: url.slice(1), sha256, bytes, policy: { location }, gps }))
       .sort((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0));
 
-  return { contentLookup, repositoryLookup, mediaFor, publishVideo, videoFiles, resolvedVideos: () => resolvedVideos };
+  return { contentLookup, repositoryLookup, mediaFor, publishVideo, videoFiles, resolvedVideos: () => resolvedVideos, renderText };
 }

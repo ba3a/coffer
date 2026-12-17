@@ -39,7 +39,7 @@ describe('the projects plugin', () => {
     assert.deepEqual(projects.keys, ['projects']);
     assert.deepEqual(projects.urlKeys, ['projects', 'docs']);
     assert.deepEqual(Object.keys(projects.surfaces), ['project-page', 'landing-file', 'guide', 'readme-section', 'press-kit-short', 'press-kit-long']);
-    assert.deepEqual(projects.uses, [{ name: 'posts', optional: true }]);
+    assert.deepEqual(projects.uses, [{ name: 'posts', optional: true }, { name: 'projects-build', optional: true }]);
   });
 
   it('makes one instance of the short form, with the id of the plugin, and the options the site keeps', () => {
