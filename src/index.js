@@ -25,7 +25,7 @@ export {
   MAX_LATEST_POSTS,
   loadHome,
   parseHomeSource,
-} from './content/home.js';
+} from './plugins/home/home.js';
 export {
   PostError,
   discoverPosts,

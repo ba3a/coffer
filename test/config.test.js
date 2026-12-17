@@ -239,6 +239,8 @@ test('defaults are applied to a minimal site', () => {
     maxMediaFileBytes: 25 * 1024 * 1024,
     typography: {},
     resolvedTypography: { enabled: true, locale: 'en', hanging: true, hangLines: false, headings: 'locale', widows: true, feeds: true, dashStyle: 'locale', keep: [] },
+    // The plugin "home" runs on every site.
+    instances: [{ plugin: 'home', id: 'home', options: undefined }],
   });
 });
 

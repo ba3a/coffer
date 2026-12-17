@@ -35,7 +35,7 @@ const DEFAULT_MESSAGE = '{source}: the address {url} is also written by {otherSo
 /**
  * @typedef {object} PrefixClaimOptions
  * @property {string} source The file that decides the URL, relative to the configuration file. Collision errors name it.
- * @property {string} [message] The error of a collision that this claim causes, with `{url}`, `{otherSource}` and `{otherPlugin}`.
+ * @property {string} [message] The error of a collision that this claim causes, with `{url}`, `{source}`, `{otherSource}`, `{otherPlugin}` and `{otherId}`.
  */
 
 /**
@@ -73,10 +73,28 @@ export function createUrlClaims({ warn }) {
    * @returns {never}
    */
   const fail = (claim, other, url) => {
+    throw new BuildError(fill(claim.message ?? DEFAULT_MESSAGE, claim, other, url));
+  };
+
+  /**
+   * The text of a message or a warning, with what it names.
+   *
+   * @param {string} template
+   * @param {Pick<Claim, 'source'>} claim
+   * @param {Pick<Claim, 'source' | 'plugin'> & { owner?: string }} other
+   * @param {string} url
+   */
+  const fill = (template, claim, other, url) => {
     /** @type {Record<string, string>} */
-    const values = { source: claim.source, url, otherSource: other.source, otherPlugin: other.plugin };
-    const template = claim.message ?? DEFAULT_MESSAGE;
-    throw new BuildError(template.replace(/\{(source|url|otherSource|otherPlugin)\}/g, (_, name) => values[name]));
+    const values = {
+      source: claim.source,
+      url,
+      otherSource: other.source,
+      otherPlugin: other.plugin,
+      // The id of the instance: what follows "{plugin}/" in its owner.
+      otherId: other.owner === undefined ? '' : other.owner.slice(other.plugin.length + 1),
+    };
+    return template.replace(/\{(source|url|otherSource|otherPlugin|otherId)\}/g, (_, name) => values[name]);
   };
 
   /** @param {Claim} claim @param {string} url */
@@ -115,7 +133,9 @@ export function createUrlClaims({ warn }) {
           const yields = claim.strength === 'fallback';
           if (yields === (existing.strength === 'fallback')) fail(claim, existing, url);
           const fallback = yields ? claim : existing;
-          if (fallback.warning !== undefined) warn(fallback.warning);
+          if (fallback.warning !== undefined) {
+            warn(fill(fallback.warning, fallback, yields ? existing : claim, url));
+          }
           if (yields) return;
         }
         pages.set(url, claim);

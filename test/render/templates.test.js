@@ -64,6 +64,15 @@ test('a site with nothing at "/" has no link to it, with or without a navigation
   for (const name of ['page.njk', '404.njk']) assert.doesNotMatch(templates.render(name, { site, page }), /href="\/"/, name);
 });
 
+test('a build that learns later that nothing is at "/" can say so', () => {
+  const templates = createTemplates({ lang: 'en' });
+  assert.match(templates.render('page.njk', { site, page }), /<a href="\/">Home<\/a>/);
+  templates.setRootPublished(false);
+  for (const name of ['page.njk', '404.njk']) assert.doesNotMatch(templates.render(name, { site, page }), /href="\/"/, name);
+  templates.setRootPublished(true);
+  assert.match(templates.render('page.njk', { site, page }), /<a href="\/">Home<\/a>/);
+});
+
 test('the footer shows the content license and a credit line', () => {
   const html = createTemplates({ lang: 'en' }).render('page.njk', { site, page });
   assert.match(html, /<footer[^>]*>[\s\S]*Content: CC BY 4\.0[\s\S]*Built with coffer[\s\S]*<\/footer>/);

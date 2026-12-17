@@ -7,7 +7,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
+import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 
 import { assertMediaFileSize } from './media-limit.js';
 import { CARDS_CACHE_DIR, createCardMaker } from './cards.js';
@@ -27,14 +27,13 @@ import { createBuildInfoCollector, createManifest } from './core/manifest.js';
 import { createSitePages } from './core/site-pages.js';
 import { ENGINE_ASSETS_DIR, ROOT_ICON_FILES, checkRootIcon, checkSitePicture, copyAssets, copyPluginAssets } from './core/site-files.js';
 import { createSurfaceRegistry } from './core/surfaces.js';
-import { NOT_FOUND_URL, RESERVED_OUTPUT_NAMES, createUrlClaims, publishesRoot } from './core/urls.js';
+import { NOT_FOUND_URL, RESERVED_OUTPUT_NAMES, createUrlClaims } from './core/urls.js';
 import { manifestVideoOf, needsVideoScript } from './core/videos.js';
 import { CV_SECTIONS, loadCv } from './content/cv.js';
 import { renderCvDocx } from './cv/docx.js';
 import { cvFileStem, formatCvDate, formatLocation, formatPeriod } from './cv/format.js';
 import { printPdf } from './cv/pdf.js';
 import { personJsonLd } from './cv/person.js';
-import { DEFAULT_LATEST_POSTS, loadHome } from './content/home.js';
 import { FONT_FILE_FORMATS, getProjectKind } from './content/project-kinds.js';
 import { PROJECT_BLOCK_POSTS, newestFirst, projectsOfPost, unknownProjectMessage } from './content/project-posts.js';
 import { projectStyle } from './content/project-style.js';
@@ -475,12 +474,14 @@ async function buildSite(config, site, options, outRoot, version, report) {
 
   // The projects of a disabled plugin are not in `site`, and it has no instance of another one.
   const disabled = (/** @type {string} */ name) => site.disable?.includes(name) === true;
-  const rootPublished = publishesRoot(site);
+  /** Whether an instance claimed "/"; known after `discover`. */
+  let rootPublished = false;
 
   /** @type {string[]} */
   const warnings = [...(site.configWarnings ?? [])];
   const sitePath = `sites[${config.sites.indexOf(site)}]`;
-  if (!rootPublished) warnings.push(`${sitePath}: nothing is published at /`);
+  // The warning comes first among those of the build, and is known after `discover`.
+  const rootWarningAt = warnings.length;
   // The plugins that have an instance on this site; a disabled one has none.
   const plugins = config.plugins ?? [];
   const running = new Set((site.instances ?? []).map((instance) => instance.plugin));
@@ -494,7 +495,6 @@ async function buildSite(config, site, options, outRoot, version, report) {
     pluginStrings: loadPluginStrings(folders),
     // Templates render once the host is made.
     slot: (name, data) => host.slot(name, data),
-    rootPublished,
     lang: site.lang,
     theme: site.theme,
     baseUrl: site.baseUrl,
@@ -519,14 +519,14 @@ async function buildSite(config, site, options, outRoot, version, report) {
     if (taken) throw new BuildError(`${posix(relative(config.dir, cv.file))}: the CV page /${site.urls.cv}/ is at ${taken}; set "urls.cv" of the site "${site.id}"`);
   }
   const navigation = createNav();
-  if (rootPublished) navigation.add(NAV_RANK.home, { key: 'nav.home', url: '/' });
   if (projectsIndexUrl) navigation.add(NAV_RANK.projects, { key: 'nav.projects', url: projectsIndexUrl });
   if (cvUrl) navigation.add(NAV_RANK.cv, { key: 'nav.cv', url: cvUrl });
   /** @param {string} slot */
   const listOf = (slot) =>
     fillList({ plugins, instances: site.instances ?? [], slot, t: (key, values) => templates.translator.t(key, values) });
   for (const { entry: { rank, ...entry } } of listOf('nav')) navigation.add(rank, entry);
-  const nav = navigation.entries();
+  /** The entries of the navigation; known after `discover`, which decides the entry of the front page. @type {ReturnType<typeof navigation.entries>} */
+  let nav = [];
 
   const t = (/** @type {string} */ key, /** @type {Record<string, unknown>} */ params = {}) =>
     templates.translator.t(key, params);
@@ -636,17 +636,42 @@ async function buildSite(config, site, options, outRoot, version, report) {
   let postServices = [];
   /** What `projects` adds to the page of a post; known once the projects are read. */
   let projectAdditions = /** @type {(url: string) => { data?: Record<string, unknown>, feedLinks?: FeedLink[] }} */ (() => ({}));
+  /** The services of the features that are still here, as the plugins that read them take them. */
+  const TEMPORARY_SERVICES = ['projects', 'person'];
+  // The plugins that read them are prepared and written once these features have made their data.
+  const afterFeatures = plugins
+    .filter((plugin) => plugin.uses.some((use) => TEMPORARY_SERVICES.includes(use.name)))
+    .map((plugin) => plugin.name);
   // Stands for the features that are still here and use the posts, until they are plugins of their own.
   const features = definePlugin({
     name: FEATURES_PLUGIN,
     apiVersion: 1,
     instances: 'one',
+    provides: TEMPORARY_SERVICES,
     uses: [{ name: 'posts', optional: true }],
     discover: (ctx) => {
       for (const posts of ctx.services.extend('posts')) posts.page.add((/** @type {{ url: string }} */ post) => projectAdditions(post.url));
     },
     prepare: (ctx) => {
       postServices = [...ctx.services.all('posts')];
+      // The shapes of specs/plugins.md, sections 14.2 and 14.3. What they hold is made later in this function, and is read in "pages".
+      if (projectsIndexUrl) {
+        ctx.services.provide('projects', {
+          section: Object.freeze({ id: 'projects', title: t('projects.title'), url: projectsIndexUrl }),
+          showcase: () => showcaseOf(projectViews),
+        });
+      }
+      if (cvUrl) {
+        ctx.services.provide('person', {
+          url: cvUrl,
+          get view() {
+            return /** @type {NonNullable<typeof profile>} */ (profile).view;
+          },
+          get jsonLd() {
+            return /** @type {NonNullable<typeof profile>} */ (profile).jsonLd;
+          },
+        });
+      }
     },
   });
   const links = createSourceLinks({ rootDir: config.dir, contentDir: site.contentDir });
@@ -692,13 +717,18 @@ async function buildSite(config, site, options, outRoot, version, report) {
   });
   await host.runPhase('discover');
 
+  // The front page is whatever an instance claimed at "/".
+  rootPublished = urls.isClaimed('/');
+  templates.setRootPublished(rootPublished);
+  if (rootPublished) navigation.add(NAV_RANK.home, { key: 'nav.home', url: '/' });
+  else warnings.splice(rootWarningAt, 0, `${sitePath}: nothing is published at /`);
+  nav = navigation.entries();
+
   // The order of the link sources is the order of the findings: the posts, then the projects, then the other plugins.
   pluginMembers.enter('prepare');
   pluginMembers.addTargets(postPlugins);
   const preparing = host.beginPhase('prepare');
   await preparing.run([...postPlugins, FEATURES_PLUGIN]);
-  // A blog at the site root: its index is the front page.
-  const rootBlog = postServices.map((posts) => posts.blog).find((blog) => blog.url === '/');
 
   /**
    * Makes one picture of a project (its card, logo or key art) through the
@@ -1541,44 +1571,9 @@ async function buildSite(config, site, options, outRoot, version, report) {
     }
   }
 
-  // The home page lives at "/". A blog at the site root has that address. It is
-  // rendered here, before the link check, so that its links are checked like those of every text.
-  const home = disabled('home') ? null : loadHome(site.contentDir);
-  /** @type {RenderedPost | null} */
-  let homeRendered = null;
-  /** @type {import('./check/source-links.js').SourceFile | undefined} */
-  let homeSource;
-  /** @type {Awaited<ReturnType<ReturnType<typeof textMedia.mediaFor>['resolveVideos']>>} */
-  let homeVideos = [];
-  if (rootBlog) {
-    if (home) {
-      warnings.push(
-        `${home.file}: not used, because the blog "${rootBlog.id}" has an empty prefix and its index is the home page of the site`,
-      );
-    }
-  } else if (home) {
-    // The home page has no front matter for the metadata policy: the site's
-    // settings apply to its images.
-    const homePage = pageImages.pageImagesOf(home.file, null, pageImages.createResolver(new Map(), null));
-    pageImages.register(home.file, homePage);
-    const media = textMedia.mediaFor('home-page', { lookup: textMedia.contentLookup(home.file), pageUrl: '/', page: homePage });
-    const homeShown = posix(relative(config.dir, home.file));
-    homeRendered = await renderText('home-page', home.body, media, {
-      file: home.file,
-      startLine: home.bodyLine,
-      carousel: carouselLabels,
-      typography: site.resolvedTypography,
-    });
-    reportVideoWarnings(homeShown, homeRendered);
-    reportTypographyWarnings(homeShown, homeRendered);
-    homeVideos = await media.resolveVideos(homeRendered.videos);
-    // Only a post has tracks and located photos, so a map has nothing to show here.
-    for (const directive of homeRendered.maps) {
-      warnings.push(`${homeShown}:${directive.line ?? 1}: the ::map directive is only for posts and is left out`);
-    }
-    homeSource = { slug: basename(home.file), kind: 'file', file: home.file, dir: dirname(home.file), draft: false };
-    links.add(homeSource, '/', homeRendered);
-  }
+  // The plugins that read the projects and the person, such as the home page, are prepared here, in the order of the build.
+  pluginMembers.addTargets(afterFeatures);
+  await preparing.run(afterFeatures);
 
   // The CV page: its fields are rendered here, before the link check, so that their links are checked like those of every text. The page is written later, from the same renderings.
   /** @type {(() => Promise<{ view: Record<string, unknown>, jsonLd: string, downloads: { format: 'pdf' | 'docx', url: string, file: string }[] }>) | null} */
@@ -2099,36 +2094,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
     manifest.set('cv', manifestCv);
   }
 
-  if (!rootBlog && !disabled('home')) {
-    const rendered = homeRendered;
-    // The posts of the first blog, newest first.
-    const first = postServices[0]?.forHome();
-    const firstBlog = first?.blog;
-    const latest = (first?.posts ?? []).slice(0, home?.latestPosts ?? DEFAULT_LATEST_POSTS);
-    const title = home?.title ?? site.title;
-    const homeHtml = templates.render('home.njk', {
-      site,
-      nav,
-      blog: firstBlog,
-      feedLinks: feedLinksFor(),
-      meta: metaFor({ title, description: site.description, url: '/' }),
-      blogUrl: postServices[0]?.blog.url ?? null,
-      posts: latest,
-      secondaryLinks: home?.secondaryLinks ?? [],
-      showcase: showcaseOf(projectViews),
-      projectsUrl: projectsIndexUrl,
-      cv: profile?.view ?? null,
-      jsonLd: profile?.jsonLd ?? '',
-      ...pageAssetsFor(rendered),
-      page: {
-        title,
-        heading: typesetTitle(title, site.resolvedTypography),
-        description: site.description,
-        content: withVideos(onPage(withoutMapPlaceholders(links.rewrite(homeSource, rendered?.html ?? ''))), homeVideos),
-      },
-    });
-    sitePages.write({ url: '/', type: 'home', title, html: homeHtml });
-  }
+  await paging.run(afterFeatures);
 
   sitePages.writeNotFound({ nav, feedLinks: feedLinksFor(), metaFor });
 
@@ -2262,9 +2228,8 @@ async function buildSite(config, site, options, outRoot, version, report) {
  *
  * - every published post at `{blogPrefix}/{slug}/index.html`;
  * - the blog index at `{blogPrefix}/index.html`, newest post first;
- * - the home page at `index.html`, from `{contentDir}/home.md` (not written
- *   when a blog has an empty prefix: its index is the front page; nor when
- *   `disable` names `home`);
+ * - the front page at `index.html`: the index of a blog with an empty prefix,
+ *   else the page of the plugin that claims `/`;
  * - `404.html`, the page hosts show for an unknown address;
  * - for every blog, the tag tree at `{blogPrefix}/{tags}/index.html` and a page
  *   per tag at `{blogPrefix}/{tags}/{path}/index.html`, listing the posts with
@@ -2301,7 +2266,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
  * @returns {Promise<SiteResult[]>}
  * @throws {BuildError} For an unknown site id, an invalid `--now`, an alias that collides with a live address or a post whose slug is the address of the tag pages.
  * @throws {Error} A `PostError` when posts are invalid.
- * @throws {import('./content/home.js').HomeError} When the home page file is invalid.
+ * @throws {Error} When the file of the front page is invalid; the message lists each problem.
  * @throws {Error} A `TagsError` or `SeriesError` when a blog's `tags.yaml` or `series.yaml` is invalid.
  * @throws {import('./markdown/render.js').MarkdownError} When a post's Markdown is invalid.
  * @throws {import('./report.js').ReportError} When the sources have broken links, missing images or unknown project references; it lists them all.

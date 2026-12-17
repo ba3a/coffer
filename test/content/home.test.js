@@ -10,7 +10,7 @@ import {
   HomeError,
   loadHome,
   parseHomeSource,
-} from '../../src/content/home.js';
+} from '../../src/plugins/home/home.js';
 
 const FILE = '/site/content/home.md';
 

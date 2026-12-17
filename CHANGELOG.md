@@ -23,6 +23,7 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 ### Changed
 
 - The error for an unknown key of a site has a new text: `sites[0]: unknown key "titel" (no loaded plugin owns it; loaded plugins: blogs, projects, cv, home)`. Before, it listed the allowed keys.
+- In `home.njk`, `blog` now holds `id`, `title`, `url` and `lang` of the first blog. Before, it held every setting of the blog. A theme that reads another field of it needs a change; the default theme reads `title` only. Documented in `docs/home.md`.
 
 ## 0.5.3 - 2026-12-12
 

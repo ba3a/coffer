@@ -136,6 +136,8 @@ export class TemplateEngine {
     const timezone = options.timezone ?? 'UTC';
     this.lang = options.lang;
     this.basePath = basePath;
+    /** Whether a page is at "/". */
+    this.rootPublished = options.rootPublished ?? true;
     this.translator = new Translator({
       lang: options.lang,
       themeDir: options.theme ?? null,
@@ -164,7 +166,7 @@ export class TemplateEngine {
       });
       env.addGlobal('lang', options.lang);
       env.addGlobal('basePath', basePath);
-      env.addGlobal('rootPublished', options.rootPublished ?? true);
+      env.addGlobal('rootPublished', this.rootPublished);
       env.addGlobal('analytics', analytics && analytics.provider !== 'none' ? analytics : null);
       env.addFilter('t', (/** @type {unknown} */ key, /** @type {Record<string, unknown> | undefined} */ params) => {
         if (typeof key !== 'string') {
@@ -187,6 +189,16 @@ export class TemplateEngine {
         .filter((folder) => !folder.external)
         .map(({ name, dir }) => [name, environment(new ThemeLoader({ ...loaderOptions, ownDir: dir }))]),
     );
+  }
+
+  /**
+   * Says whether a page is at "/", once the build knows it. Templates read it as `rootPublished`.
+   *
+   * @param {boolean} published
+   */
+  setRootPublished(published) {
+    this.rootPublished = published;
+    for (const env of [this.env, ...this.ownEnvs.values()]) env.addGlobal('rootPublished', published);
   }
 
   /**
