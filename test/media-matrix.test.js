@@ -589,7 +589,11 @@ const sourceDirectory = new URL('../src/', import.meta.url);
 
 test('the build renders every text of the list through the shared resolver, and no other', () => {
   // build.js and the built-in plugins that render their own texts.
-  const plugins = ['blogs', 'cv', 'home'].flatMap((plugin) => readdirSync(new URL(`plugins/${plugin}/`, sourceDirectory)).map((name) => `plugins/${plugin}/${name}`));
+  const plugins = ['blogs', 'cv', 'home', 'projects'].flatMap((plugin) =>
+    readdirSync(new URL(`plugins/${plugin}/`, sourceDirectory))
+      .filter((name) => name.endsWith('.js'))
+      .map((name) => `plugins/${plugin}/${name}`),
+  );
   const uses = ['build.js', ...plugins].map((name) => surfaceUses(readFileSync(new URL(name, sourceDirectory), 'utf8')));
   assert.deepEqual(uses.flatMap((use) => use.problems), []);
   const surfaces = [...new Set(uses.flatMap((use) => use.surfaces))].sort();

@@ -26,12 +26,13 @@ export {
 export { parseDateValue, resolveNow } from '../core/dates.js';
 export { BuildError } from '../core/errors.js';
 export { readFrontMatter } from '../core/front-matter.js';
-export { addressPath } from '../core/text-media.js';
+export { posix } from '../core/output.js';
+export { ANIMATED_POSTER, addressPath } from '../core/text-media.js';
 export { manifestVideoOf, withoutVideoPlaceholders } from '../core/videos.js';
 export { FEED_FILE_NAME, absoluteUrl, createFeedEntry, excerptOf, feedUrlFor } from '../feeds.js';
 export { IMAGE_EXTENSIONS } from '../images/defaults.js';
 export { ImageError } from '../images/errors.js';
-export { stillStandIn } from '../images/pipeline.js';
+export { DOWNLOAD_FORMATS, imageFileUrl, stillStandIn } from '../images/pipeline.js';
 export { PAGE_URL_NAME, firstPageAliases, pageUrl, paginate } from '../pagination.js';
 export { BLOG_FILTER, SEARCH_DIR_NAME, SEARCH_URL_NAME, searchPageUrl } from '../search.js';
 export { startServer } from '../serve.js';

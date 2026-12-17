@@ -1,15 +1,6 @@
-import { createHash } from 'node:crypto';
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
-import { assertMediaFileSize } from './media-limit.js';
 import { CARDS_CACHE_DIR, createCardMaker } from './cards.js';
 import { BuildError } from './core/errors.js';
 import { createFeedLinks } from './core/feed-links.js';
@@ -28,13 +19,12 @@ import { ENGINE_ASSETS_DIR, ROOT_ICON_FILES, checkRootIcon, checkSitePicture, co
 import { createSurfaceRegistry } from './core/surfaces.js';
 import { NOT_FOUND_URL, createUrlClaims } from './core/urls.js';
 import { manifestVideoOf, needsVideoScript } from './core/videos.js';
-import { FONT_FILE_FORMATS, getProjectKind } from './plugins/projects/project-kinds.js';
+import { getProjectKind } from './plugins/projects/project-kinds.js';
 import { PROJECT_BLOCK_POSTS, newestFirst, projectsOfPost, unknownProjectMessage } from './plugins/projects/project-posts.js';
 import { PROJECTS_POST_FIELD, projectsNamedBy } from './plugins/projects/post-field.js';
 import { projectStyle } from './plugins/projects/project-style.js';
-import { loadProjects, projectUrl, showcaseOf } from './plugins/projects/projects.js';
-import { readLanding } from './plugins/projects/docs/landing.js';
-import { claimThemeAssets, publishBrandFiles, resolveRepoPicture } from './plugins/projects/docs/repo-assets.js';
+import { projectUrl, showcaseOf } from './plugins/projects/projects.js';
+import { PROJECTS_BUILD_SERVICE } from './plugins/projects/prepare.js';
 import { finishGuidePage, githubRefOf, githubUrl, planGuides, resolveGuideLinks } from './plugins/projects/docs/guides.js';
 import { fillReadmeSections, readSection } from './plugins/projects/docs/readme.js';
 import { SymbolIndexError, indexOfHtmlReference, indexOfView } from './plugins/projects/docs/symbols.js';
@@ -42,8 +32,7 @@ import { ReferenceFailure, backBarHtml, generateReference, publishReferenceFolde
 import { fetchDocsSources, manifestDocs } from './core/sources.js';
 import { feedUrlFor } from './feeds.js';
 import { withoutMapPlaceholders } from './geo/post-maps.js';
-import { DOWNLOAD_FORMATS, IMAGES_CACHE_DIR, ImageError, createImagePipeline, imageFileUrl, stillStandIn } from './images/pipeline.js';
-import { inspectSvg } from './images/svg.js';
+import { IMAGES_CACHE_DIR, createImagePipeline } from './images/pipeline.js';
 import { DEPLOY_EXCLUDES, MANIFEST_FILE_NAME } from './output-files.js';
 import { MarkdownError } from './markdown/render.js';
 import { typesetTitle } from './typography/title.js';
@@ -55,7 +44,7 @@ import { REPORT_DIR_NAME, REPORT_FILE_NAME, Report, ReportError, writeReport } f
 import { buildSearchIndex } from './search.js';
 import { readVersion } from './version.js';
 import { VIDEO_CACHE_DIR, createVideoPreviews } from './video/previews.js';
-import { ANIMATED_POSTER, createTextMedia, renderText } from './core/text-media.js';
+import { createTextMedia, renderText } from './core/text-media.js';
 
 /** Folder of the cache that holds the checkouts of documentation sources, `{cache}/repos/{slug}`. */
 export const DOCS_REPOS_CACHE_DIR = 'repos';
@@ -632,7 +621,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
     name: FEATURES_PLUGIN,
     apiVersion: 1,
     instances: 'one',
-    provides: TEMPORARY_SERVICES,
+    provides: [...TEMPORARY_SERVICES, PROJECTS_BUILD_SERVICE],
     uses: [{ name: 'posts', optional: true }],
     discover: (ctx) => {
       for (const posts of ctx.services.extend('posts')) {
@@ -643,6 +632,47 @@ async function buildSite(config, site, options, outRoot, version, report) {
     },
     prepare: (ctx) => {
       postServices = [...ctx.services.all('posts')];
+      // What the projects still take from the build: the core services, and the documentation. It goes with the documentation (spec step 23).
+      ctx.services.provide(PROJECTS_BUILD_SERVICE, {
+        core: { images, pageImages, textMedia, report, warnings, links, carouselLabels, reportVideoWarnings, reportTypographyWarnings },
+        begin: async (/** @type {readonly import('./plugins/projects/projects.js').Project[]} */ loaded) => {
+          for (const project of loaded) projectPages.set(project.slug, projectUrl(site.urls.projects, project.slug));
+          // The documentation sources are fetched before anything is rendered, and a source that cannot be fetched fails the build: there is no fallback to empty documentation.
+          docsFetched = await fetchDocsSources(
+            loaded.flatMap((project) =>
+              project.fields.docs ? [{ slug: project.slug, docs: /** @type {import('./core/sources.js').DocsConfig} */ (project.fields.docs) }] : [],
+            ),
+            { cacheDir: join(cacheRoot, DOCS_REPOS_CACHE_DIR), ...options.docsFetch },
+          );
+          for (const project of loaded) {
+            const fetched = docsFetched.get(project.slug);
+            if (fetched) buildInfo.source(project.slug, fetched, project.landing?.file);
+          }
+          await prepareReferences(loaded);
+          return docsFetched;
+        },
+        prepareDocs: async (
+          /** @type {PreparedProject} */ entry,
+          /** @type {LandingPage | null} */ landing,
+          /** @type {import('./core/sources.js').FetchedDocs} */ fetched,
+          /** @type {any} */ resolver,
+        ) => {
+          const prepared = await prepareDocs(
+            entry.project,
+            entry.url,
+            fetched,
+            resolver,
+            referencePrepared.get(entry.project.slug),
+            entry.rendered.readmes,
+            entry.readmes,
+            landing,
+          );
+          if (prepared) docsPrepared.set(entry.project.slug, prepared);
+        },
+        take: (/** @type {PreparedProject[]} */ prepared) => {
+          preparedProjects.push(...prepared);
+        },
+      });
       // The shape of specs/plugins.md, section 14.2. What it holds is made later in this function, and is read in "pages".
       if (projectsIndexUrl) {
         ctx.services.provide('projects', {
@@ -678,8 +708,8 @@ async function buildSite(config, site, options, outRoot, version, report) {
   host = createHost([...plugins, features], { disable: site.disable }, {
     path: sitePath,
     instances: [...(site.instances ?? []), { plugin: FEATURES_PLUGIN, id: FEATURES_PLUGIN, options: undefined }],
-    // The plugins of the posts report what the build has always collected to its end.
-    collecting: postPlugins,
+    // The plugins of the posts and of the projects report what the build has always collected to its end.
+    collecting: [...postPlugins, 'projects'],
     context: {
       settings,
       paths: { configDir: config.dir, contentDir: site.contentDir, outDir, cacheDir: cacheRoot },
@@ -703,380 +733,17 @@ async function buildSite(config, site, options, outRoot, version, report) {
   pluginMembers.enter('prepare');
   pluginMembers.addTargets(postPlugins);
   const preparing = host.beginPhase('prepare');
-  await preparing.run([...postPlugins, FEATURES_PLUGIN]);
 
-  /**
-   * Makes one picture of a project (its card, logo or key art) through the
-   * image pipeline, under the policy of the project's page.
-   *
-   * @param {import('./plugins/projects/projects.js').Project} project
-   * @param {string} field The field that names the picture; used in messages.
-   * @param {string} file Absolute path of the picture.
-   * @param {string} alt
-   * @param {string} url Site-relative URL of the project's page.
-   * @param {PageImages} page
-   * @param {'card' | 'press-kit'} [use] What the manifest says the picture is used for (default `card`).
-   * @param {string} [shown] How the picture is named in messages and in the page's image overrides when it is not in the project folder: `repo:` and its path in the docs source.
-   * @returns {Promise<ProjectPicture | null>} Null when the picture cannot be made; the problem is reported.
-   */
-  const makeProjectPicture = async (project, field, file, alt, url, page, use = 'card', shown = posix(relative(project.dir, file))) => {
-    try {
-      const policy = page.policyFor(shown);
-      // A picture of the page template cannot be a video with controls.
-      const processed = await images.process(
-        file,
-        { location: policy.location.value, camera: policy.camera.value },
-        { notConvertible: use === 'press-kit' ? 'it is a thumbnail of the press kit' : `it is the ${field} picture of the project` },
-      );
-      // Only a local trailer shows its poster; beside an embedded one the field is ignored.
-      const trailer = /** @type {{ type?: string } | null | undefined} */ (project.fields.trailer);
-      if (field === 'trailerPoster' && trailer?.type === 'file' && processed.animation) {
-        report.addError({ site: site.id, file: posix(relative(config.dir, project.file)), message: `${field}: image '${shown}' ${ANIMATED_POSTER}` });
-        return null;
-      }
-      const standIn = pageImages.publishImage(processed, url, use, page, policy);
-      return {
-        src: imageFileUrl(processed, standIn),
-        width: standIn.width,
-        height: standIn.height,
-        srcset: processed.variants.map((entry) => ({ url: imageFileUrl(processed, entry), width: entry.width })),
-        stillSrc: stillStandIn(processed).src,
-        ...(processed.still && { still: imageFileUrl(processed, processed.still) }),
-        alt,
-      };
-    } catch (error) {
-      if (!(error instanceof ImageError)) throw error;
-      report.addError({
-        site: site.id,
-        file: posix(relative(config.dir, project.file)),
-        message: `${field}: image '${shown}': ${error.message}`,
-      });
-      return null;
-    }
-  };
-
-  /**
-   * Publishes a file of a project (a trailer video, a font) beside the
-   * project's page under a fixed name made from the field name and the
-   * extension, so nothing the author typed becomes part of a path. A font is
-   * copied unchanged; a trailer is published like every local video of the
-   * page, under the page's location policy.
-   *
-   * @param {import('./plugins/projects/projects.js').Project} project
-   * @param {string} url Site-relative URL of the project's page.
-   * @param {string} field
-   * @param {string} file Path of the file relative to the project folder, with `/`.
-   * @param {ManifestProjectFile[]} files Receives the manifest entry.
-   * @param {PageImages | null} [videoPage] For a trailer video, which gets the checks, the location policy and the name registry of every local video of the page: the page that decides its policy. Null for any other file.
-   * @returns {string} Site-relative address of the published file.
-   */
-  const publishProjectFile = (project, url, field, file, files, videoPage = null) => {
-    const name = field.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`) + extname(file).toLowerCase();
-    const address = `${url}${name}`;
-    const source = join(project.dir, ...file.split('/'));
-    if (videoPage !== null) {
-      const shownSource = posix(relative(config.dir, source));
-      const published = textMedia.publishVideo({ file: source, pageUrl: url, name, shown: `${shownSource} (${field})`, page: videoPage, reference: file });
-      if ('error' in published) throw new BuildError(`${shownSource}: ${published.error}`);
-      files.push({ field, source: shownSource, url: address, file: address.slice(1) });
-      return address;
-    }
-    const target = join(outDir, ...address.split('/').filter(Boolean));
-    assertMediaFileSize({ file: source, limit: site.maxMediaFileBytes, name: `${posix(relative(config.dir, source))}: the project file for ${field} (published as ${address})` });
-    mkdirSync(dirname(target), { recursive: true });
-    copyFileSync(source, target);
-    files.push({ field, source: posix(relative(config.dir, source)), url: address, file: address.slice(1) });
-    return address;
-  };
-
-  /** Folder, below a game's page, in which the files of its press kit are published. */
-  const PRESS_KIT_DIR = 'press-kit';
-  /** Pseudo-addresses of the descriptions of a press kit for the link check; nothing links to them. */
-  const PRESS_KIT_DESCRIPTION_URL = '~press-kit-';
-
-  /**
-   * The size of a file in words a person can compare: whole kilobytes, or
-   * megabytes with one decimal.
-   *
-   * @param {number} bytes
-   * @returns {{ value: string, unit: 'kb' | 'mb' }}
-   */
-  const fileSizeOf = (bytes) => {
-    /** @type {Intl.NumberFormat} */
-    let format;
-    try {
-      format = new Intl.NumberFormat(site.lang, { maximumFractionDigits: 1 });
-    } catch {
-      format = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
-    }
-    return bytes < 1024 * 1024
-      ? { value: format.format(Math.max(1, Math.round(bytes / 1024))), unit: 'kb' }
-      : { value: format.format(Math.round((bytes / (1024 * 1024)) * 10) / 10), unit: 'mb' };
-  };
-
-  /**
-   * One logo or screenshot of a press kit as the template shows it: a
-   * thumbnail and the facts about the file to download.
-   *
-   * @typedef {object} PressKitAssetView
-   * @property {number} number Place in its list, from 1.
-   * @property {string} alt
-   * @property {{ src: string, width: number | null, height: number | null, srcset: { url: string, width: number }[], alt: string }} thumbnail For an SVG the thumbnail is the file itself and has no `srcset`.
-   * @property {string} url Address of the file to download.
-   * @property {string} fileName
-   * @property {string} format `PNG`, `JPEG`, `WebP` or `SVG`.
-   * @property {number | null} width
-   * @property {number | null} height
-   * @property {{ value: string, unit: 'kb' | 'mb' }} size
-   */
-
-  /**
-   * A description of a press kit, rendered. The link check sees it as a page
-   * of its own, so a broken link in it is reported with the line of `project.yaml`.
-   *
-   * @typedef {object} PressKitDescription
-   * @property {RenderedPost} rendered
-   * @property {import('./check/source-links.js').SourceFile} source
-   * @property {string} url Pseudo-address for the link check.
-   * @property {string} html The HTML to show; link rewrites are applied to it once the links are checked, then its videos are filled in.
-   * @property {ResolvedVideo[]} videos The videos of the description, by index.
-   */
-
-  /**
-   * @typedef {object} PreparedPressKit
-   * @property {import('./plugins/projects/project-kinds.js').PressKit} kit
-   * @property {PressKitDescription | null} shortDescription
-   * @property {PressKitDescription | null} longDescription
-   * @property {PressKitAssetView[]} logos
-   * @property {PressKitAssetView[]} screenshots
-   * @property {ManifestDownload[]} downloads
-   */
-
-  /**
-   * Prepares the press kit of a game: renders its descriptions, makes a
-   * thumbnail of every logo and screenshot, and publishes the files to
-   * download under `{page}/press-kit/{slug}-{logo|screenshot}-{nn}.{ext}`.
-   * A picture is re-encoded at the size of the original under the policy of
-   * the project's page; an SVG logo, which the schema already checked, is
-   * copied as it is.
-   *
-   * @param {import('./plugins/projects/projects.js').Project} project
-   * @param {string} url Site-relative URL of the project's page.
-   * @param {import('./plugins/projects/project-kinds.js').PressKit} kit
-   * @param {PageImages} page
-   * @returns {Promise<PreparedPressKit>}
-   */
-  const preparePressKit = async (project, url, kit, page) => {
-    const shown = posix(relative(config.dir, project.file));
-
-    /**
-     * @param {'shortDescription' | 'longDescription'} name
-     * @returns {Promise<PressKitDescription | null>}
-     */
-    const describe = async (name) => {
-      const description = kit[name];
-      if (description === null) return null;
-      const surface = name === 'shortDescription' ? 'press-kit-short' : 'press-kit-long';
-      // A poster is found beside project.yaml, like a picture of the project's page.
-      const media = textMedia.mediaFor(surface, { lookup: textMedia.contentLookup(project.file), pageUrl: url, page });
-      const rendered = await renderText(surface, description.text, media, {
-        file: project.file,
-        startLine: description.line,
-        carousel: carouselLabels,
-        typography: site.resolvedTypography,
-        // The descriptions are on the project's page with its own text, so each gives its videos ids of their own.
-        videoIdPrefix: name === 'shortDescription' ? 'press-kit-short-' : 'press-kit-long-',
-      });
-      reportVideoWarnings(shown, rendered);
-      reportTypographyWarnings(shown, rendered);
-      for (const directive of rendered.maps) {
-        warnings.push(`${shown}:${directive.line ?? description.line}: pressKit.${name}: the ::map directive is only for posts and is left out`);
-      }
-      return {
-        rendered,
-        source: {
-          slug: `${PRESS_KIT_DESCRIPTION_URL}${name}`,
-          kind: 'file',
-          file: project.file,
-          dir: project.dir,
-          draft: false,
-        },
-        url: `${url}${PRESS_KIT_DESCRIPTION_URL}${name}/`,
-        html: withoutMapPlaceholders(rendered.html),
-        videos: await media.resolveVideos(rendered.videos),
-      };
-    };
-
-    /** @type {ManifestDownload[]} */
-    const downloads = [];
-    /**
-     * @param {'logos' | 'screenshots'} group
-     * @param {'logo' | 'screenshot'} label Part of the published file names.
-     * @returns {Promise<PressKitAssetView[]>}
-     */
-    const assetsOf = async (group, label) => {
-      /** @type {PressKitAssetView[]} */
-      const views = [];
-      for (const [index, asset] of kit[group].entries()) {
-        const number = index + 1;
-        const stem = `${project.slug}-${label}-${String(number).padStart(2, '0')}`;
-        const absolute = join(project.dir, ...asset.file.split('/'));
-        const source = posix(relative(config.dir, absolute));
-        const field = `pressKit.${group}: item ${number}`;
-
-        if (asset.kind === 'svg') {
-          const bytes = readFileSync(absolute);
-          const svg = inspectSvg(bytes);
-          const fileName = `${stem}.svg`;
-          const address = `${url}${PRESS_KIT_DIR}/${fileName}`;
-          const target = join(outDir, ...address.split('/').filter(Boolean));
-          assertMediaFileSize({ file: absolute, limit: site.maxMediaFileBytes, name: `${source}: the SVG logo (published as ${address})`, size: bytes.length });
-          mkdirSync(dirname(target), { recursive: true });
-          writeFileSync(target, bytes);
-          downloads.push({
-            field: group,
-            source,
-            sha256: createHash('sha256').update(bytes).digest('hex'),
-            url: address,
-            file: address.slice(1),
-            fileName,
-            type: 'image/svg+xml',
-            width: svg.width,
-            height: svg.height,
-            frames: 1,
-            durationMs: 0,
-            bytes: bytes.length,
-            policy: null,
-            gps: null,
-            camera: null,
-          });
-          views.push({
-            number,
-            alt: asset.alt,
-            thumbnail: { src: address, width: svg.width, height: svg.height, srcset: [], alt: asset.alt },
-            url: address,
-            fileName,
-            format: 'SVG',
-            width: svg.width,
-            height: svg.height,
-            size: fileSizeOf(bytes.length),
-          });
-          continue;
-        }
-
-        const thumbnail = await makeProjectPicture(project, field, absolute, asset.alt, url, page, 'press-kit');
-        if (thumbnail === null) continue;
-        try {
-          const policy = page.policyFor(asset.file);
-          const download = await images.download(absolute, {
-            location: policy.location.value,
-            camera: policy.camera.value,
-          });
-          const fileName = `${stem}${download.extension}`;
-          const address = `${url}${PRESS_KIT_DIR}/${fileName}`;
-          pageImages.publishDownload(download, address, page);
-          downloads.push({
-            field: group,
-            source,
-            sha256: download.sha256,
-            url: address,
-            file: address.slice(1),
-            fileName,
-            type: download.mime,
-            width: download.width,
-            height: download.height,
-            frames: download.frames,
-            durationMs: download.durationMs,
-            bytes: download.bytes,
-            policy: { location: policy.location, camera: policy.camera },
-            gps: download.gps,
-            camera: download.camera,
-          });
-          views.push({
-            number,
-            alt: asset.alt,
-            thumbnail,
-            url: address,
-            fileName,
-            format: DOWNLOAD_FORMATS[download.format].label,
-            width: download.width,
-            height: download.height,
-            size: fileSizeOf(download.bytes),
-          });
-        } catch (error) {
-          if (!(error instanceof ImageError)) throw error;
-          report.addError({ site: site.id, file: shown, message: `${field}: image '${asset.file}': ${error.message}` });
-        }
-      }
-      return views;
-    };
-
-    const shortDescription = await describe('shortDescription');
-    const longDescription = await describe('longDescription');
-    const logos = await assetsOf('logos', 'logo');
-    const screenshots = await assetsOf('screenshots', 'screenshot');
-    return { kit, shortDescription, longDescription, logos, screenshots, downloads };
-  };
-
-  // The projects: each one's page text is rendered, and its card picture goes
-  // through the image pipeline, before the links are checked.
-  /**
-   * @typedef {object} PreparedProject
-   * @property {import('./plugins/projects/projects.js').Project} project
-   * @property {string} url Site-relative URL of the project's page.
-   * @property {RenderedPost} rendered
-   * @property {ResolvedVideo[]} videos The videos of the page's own text, by index; they are filled in once the links are checked.
-   * @property {PageImages} page
-   * @property {ProjectPicture | null} picture The card picture, or null when it could not be made (reported).
-   * @property {Record<string, ProjectMedium | null>} media What the kind's `image`, `trailer` and `font-file` fields publish, by field name; null for a picture that could not be made (reported). A field that is not set has no entry.
-   * @property {ManifestProjectFile[]} files The video and font files copied to the output for the project.
-   * @property {PreparedPressKit | null} pressKit The press kit of a game that has one.
-   * @property {import('./check/source-links.js').SourceFile} source The page as the link check sees it.
-   * @property {Map<number, PreparedReadmeSection>} readmes The sections of the project's repository that the page's `::readme` directives show, by the number of the directive; a directive whose section could not be read has no entry (the problem is reported).
-   * @property {string} pageLabel How findings name the page's text: its path relative to the configuration file for an `index.md`, `{repo}:{path}` for a landing file.
-   * @property {Record<string, unknown> | null} landing What templates see as `project.landing`: the front matter of the landing file with `file` (its path in the docs source) added; null when the page is an `index.md`.
-   */
-  /**
-   * A section of the README of a project, rendered for the project's page.
-   *
-   * @typedef {object} PreparedReadmeSection
-   * @property {string} html The section, links rewritten, no map placeholders, videos filled in.
-   * @property {number} carousels Number of carousels in it.
-   * @property {number} animationVideos Number of videos of animations in it.
-   * @property {readonly import('./video/types.js').VideoDirective[]} videos The videos in it.
-   */
-  /**
-   * A card picture, ready for a template's `<picture>`.
-   *
-   * @typedef {object} ProjectPicture
-   * @property {string} src
-   * @property {number} width
-   * @property {number} height
-   * @property {{ url: string, width: number }[]} srcset
-   * @property {string} stillSrc Address that stands for the picture where it must not move: `og:image` and the poster of a trailer.
-   * @property {string} [still] For an animation, the address of the still of its first frame, which the `<picture>` shows to visitors who ask for reduced motion; left out for a still image.
-   * @property {string} alt
-   */
-  /**
-   * What a media field of a project publishes: a picture, a local video or an
-   * embedded one for a `trailer`, or a font file.
-   *
-   * @typedef {(ProjectPicture & { type: 'image' }) | { type: 'video', url: string, mime: string } | { type: 'embed', provider: string, url: string } | { type: 'font', url: string, format: string }} ProjectMedium
-   */
+  /** @typedef {import('./plugins/projects/prepare.js').PreparedProject} PreparedProject */
+  /** @typedef {import('./plugins/projects/prepare.js').PreparedReadmeSection} PreparedReadmeSection */
+  /** @typedef {import('./plugins/projects/prepare.js').LandingPage} LandingPage */
+  /** @typedef {import('./plugins/projects/pictures.js').ProjectMedium} ProjectMedium */
+  /** @typedef {import('./plugins/projects/press-kit.js').PreparedPressKit} PreparedPressKit */
   /** @type {PreparedProject[]} */
   const preparedProjects = [];
   /** @type {Map<string, import('./core/sources.js').FetchedDocs>} */
   let docsFetched = new Map();
 
-  /**
-   * The landing file of a project, rendered, on its way through the guide
-   * pipeline.
-   *
-   * @typedef {object} LandingPage
-   * @property {import('./plugins/projects/docs/guides.js').GuidePage} page
-   * @property {RenderedPost} rendered
-   * @property {string | null} html The page text once its links are resolved and made safe; null before that.
-   */
   /**
    * A page of a project's documentation, rendered and ready to be written.
    *
@@ -1389,162 +1056,8 @@ async function buildSite(config, site, options, outRoot, version, report) {
     }
   };
 
-  if (site.projects) {
-    const projectResolver = pageImages.createResolver(new Map(), null);
-    const loadedProjects = loadProjects(site.projects.dir);
-    for (const project of loadedProjects) projectPages.set(project.slug, projectUrl(site.urls.projects, project.slug));
-    // The documentation sources are fetched before anything is rendered, and a source that cannot be fetched fails the build: there is no fallback to empty documentation.
-    docsFetched = await fetchDocsSources(
-      loadedProjects.flatMap((project) =>
-        project.fields.docs ? [{ slug: project.slug, docs: /** @type {import('./core/sources.js').DocsConfig} */ (project.fields.docs) }] : [],
-      ),
-      { cacheDir: join(cacheRoot, DOCS_REPOS_CACHE_DIR), ...options.docsFetch },
-    );
-    for (const project of loadedProjects) {
-      const fetched = docsFetched.get(project.slug);
-      if (fetched) buildInfo.source(project.slug, fetched, project.landing?.file);
-    }
-    await prepareReferences(loadedProjects);
-    // The addresses the theme's assets already hold; the brand files of the projects must not take one of them.
-    const outputClaims = claimThemeAssets(outDir);
-    for (const project of loadedProjects) {
-      const url = projectUrl(site.urls.projects, project.slug);
-      const fetchedDocs = docsFetched.get(project.slug);
-      // The landing file of the docs source is the text of the page instead of an index.md; a file that cannot be used is reported (the build fails) and the page is built without text so that other problems are still found.
-      const landingText =
-        project.landing && fetchedDocs
-          ? readLanding(fetchedDocs, project.landing.file, (issue) => report.addError({ site: site.id, ...issue }))
-          : null;
-      const landingRoot = fetchedDocs?.root ?? '';
-      const textFile = landingText ? join(landingRoot, ...landingText.page.rel.split('/')) : project.pageFile;
-      const pageLabel = landingText ? landingText.page.label : posix(relative(config.dir, project.pageFile));
-      const page = pageImages.pageImagesOf(textFile, null, projectResolver);
-      pageImages.register(project.pageFile, page);
-      page.shown = pageLabel;
-      const surface = landingText ? 'landing-file' : 'project-page';
-      const pageMedia = textMedia.mediaFor(surface, {
-        lookup: landingText ? textMedia.repositoryLookup(landingRoot, landingText.page.rel, pageLabel) : textMedia.contentLookup(textFile),
-        pageUrl: url,
-        page,
-      });
-      const rendered = await renderText(surface, landingText ? landingText.body : project.body, pageMedia, {
-        file: landingText ? pageLabel : project.pageFile,
-        startLine: landingText ? landingText.bodyLine : project.bodyLine,
-        // A game page starts with its logo or key art, which is the eager image; the pictures of the text then are all lazy.
-        leadingImage: Boolean(project.fields.logo || project.fields.keyArt),
-        carousel: carouselLabels,
-        // Only the page of a project with a docs source can show a section of its README.
-        readme: docsFetched.has(project.slug),
-        typography: site.resolvedTypography,
-      });
-      reportVideoWarnings(pageLabel, rendered);
-      reportTypographyWarnings(pageLabel, rendered);
-      const videos = await pageMedia.resolveVideos(rendered.videos);
-      const yamlFile = posix(relative(config.dir, project.file));
-      // The brand folder of the docs source is published unchanged below /assets/{slug}/.
-      if (project.brand && fetchedDocs) {
-        const brand = publishBrandFiles({ fetched: fetchedDocs, dir: project.brand.dir, slug: project.slug, outDir, claims: outputClaims, maxFileBytes: site.maxMediaFileBytes });
-        for (const problem of brand.problems) report.addError({ site: site.id, file: yamlFile, message: `brand.dir: ${problem}` });
-      }
-      /**
-       * A picture of the project: a file of the project folder, or a `repo:` reference that is resolved to a file of the fetched docs source. A reference that cannot be resolved is reported, naming the key and the path.
-       *
-       * @param {string} field
-       * @param {string | { repo: string }} file Absolute path of the file, or the reference.
-       * @param {string} alt
-       */
-      const makePicture = async (field, file, alt) => {
-        if (typeof file === 'string') return makeProjectPicture(project, field, file, alt, url, page);
-        const shown = `repo:${file.repo}`;
-        const found = fetchedDocs
-          ? resolveRepoPicture(fetchedDocs, file.repo)
-          : /** @type {const} */ ({ ok: false, message: 'the project has no docs source to read the picture from' });
-        if (!found.ok) {
-          report.addError({ site: site.id, file: yamlFile, message: `${field}: image '${shown}': ${found.message}` });
-          return null;
-        }
-        return makeProjectPicture(project, field, found.file, alt, url, page, 'card', shown);
-      };
-      const picture = await makePicture('card', project.cardRepo === null ? project.card : { repo: project.cardRepo }, project.cardAlt);
-      /** @type {Record<string, ProjectMedium | null>} */
-      const media = {};
-      /** @type {ManifestProjectFile[]} */
-      const files = [];
-      /** @type {Map<number, PreparedReadmeSection>} */
-      const readmes = new Map();
-      const kind = /** @type {import('./plugins/projects/project-kinds.js').ProjectKind} */ (getProjectKind(project.kind));
-      for (const [field, spec] of Object.entries(kind.fields)) {
-        const value = project.fields[field];
-        if (value === null || value === undefined) continue;
-        if (spec.type === 'image') {
-          const alt = project.fields[`${field}Alt`];
-          const reference = typeof value === 'object' && value !== null && 'repo' in value ? { repo: String(value.repo) } : null;
-          const made = await makePicture(field, reference ?? join(project.dir, ...String(value).split('/')), typeof alt === 'string' ? alt : '');
-          media[field] = made === null ? null : { type: 'image', ...made };
-        } else if (spec.type === 'trailer') {
-          const trailer = /** @type {{ type: 'file', file: string, mime: string } | { type: 'embed', provider: string, url: string }} */ (value);
-          media[field] =
-            trailer.type === 'embed'
-              ? trailer
-              : { type: 'video', url: publishProjectFile(project, url, field, trailer.file, files, page), mime: trailer.mime };
-        } else if (spec.type === 'font-file') {
-          const file = String(value);
-          const format = FONT_FILE_FORMATS[/** @type {keyof typeof FONT_FILE_FORMATS} */ (extname(file).toLowerCase())];
-          media[field] = { type: 'font', url: publishProjectFile(project, url, field, file, files), format };
-        }
-      }
-      const kit = /** @type {import('./plugins/projects/project-kinds.js').PressKit | null | undefined} */ (project.fields.pressKit);
-      const pressKit = kit ? await preparePressKit(project, url, kit, page) : null;
-      preparedProjects.push({
-        project,
-        url,
-        rendered,
-        videos,
-        page,
-        picture,
-        media,
-        files,
-        pressKit,
-        source: { slug: project.slug, kind: 'folder', file: project.pageFile, dir: project.dir, draft: false },
-        readmes,
-        pageLabel,
-        landing: landingText && project.landing ? { ...landingText.data, file: project.landing.file } : null,
-      });
-      /** @type {LandingPage | null} */
-      const landingPage = landingText ? { page: landingText.page, rendered, html: null } : null;
-      if (fetchedDocs) {
-        const prepared = await prepareDocs(
-          project,
-          url,
-          fetchedDocs,
-          projectResolver,
-          referencePrepared.get(project.slug),
-          rendered.readmes,
-          readmes,
-          landingPage,
-        );
-        if (prepared) docsPrepared.set(project.slug, prepared);
-      }
-      // The text of the landing file comes out of the guide pipeline with its links resolved there.
-      if (landingPage?.html != null) {
-        const entry = /** @type {PreparedProject} */ (preparedProjects.at(-1));
-        entry.rendered = { ...rendered, html: landingPage.html };
-      }
-    }
-  }
-  for (const entry of preparedProjects) {
-    // The press kit section has the anchor "press-kit", which links may point at.
-    // The links of a landing file were resolved from its own folder in the repository (the guide pipeline); the link check only needs its anchors.
-    const checked = entry.landing ? { ...entry.rendered, links: [] } : entry.rendered;
-    links.project(entry.project.slug, entry.url);
-    links.add(entry.source, entry.url, entry.pressKit ? { ...checked, ids: [...checked.ids, 'press-kit'] } : checked);
-    for (const description of [entry.pressKit?.shortDescription, entry.pressKit?.longDescription]) {
-      // The descriptions are shown inside the press kit section, so `#press-kit` is a valid anchor for them too.
-      if (description) {
-        links.add(description.source, description.url, { ...description.rendered, ids: [...description.rendered.ids, 'press-kit'] });
-      }
-    }
-  }
+  // The projects read, render and publish what they have in the plugin; the build gives them the documentation.
+  await preparing.run([...postPlugins, FEATURES_PLUGIN, 'projects']);
 
   // The plugins that read the projects and the person, such as the home page, are prepared here, in the order of the build.
   pluginMembers.addTargets(afterFeatures);
