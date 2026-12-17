@@ -73,7 +73,7 @@ export const DOCS_REFERENCE_CACHE_DIR = 'reference';
  * @property {string} configDir
  * @property {string} cacheDir The cache of the site.
  * @property {(key: string) => string} t
- * @property {{ docsFetch?: import('../../core/sources.js').FetchOptions & { timeoutMs?: number }, reference?: { timeoutMs?: number, env?: Record<string, string | undefined> } }} docsOptions
+ * @property {{ docsFetch?: Partial<import('../../core/sources.js').FetchOptions>, reference?: { timeoutMs?: number, env?: Record<string, string | undefined> } }} docsOptions
  */
 
 /**

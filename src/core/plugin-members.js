@@ -76,6 +76,9 @@ const BAD_URL_CHARACTERS = /[\s?#%\\<>"|*:\u0000-\u001f]/;
  * @property {(owner: string | null, specific?: import('./feed-links.js').FeedLink[]) => import('./feed-links.js').FeedLink[]} feedLinks
  *   `owner` is the id of the blog whose feed comes first.
  * @property {(title: string) => string} card Makes the title card of a page and gives its address.
+ * @property {{ root: string, docsFetch?: { timeoutMs?: number, exec?: import('./sources.js').FetchOptions['exec'], env?: Record<string, string | undefined> }, reference?: { timeoutMs?: number, env?: Record<string, string | undefined> } }} cache
+ *   The cache of the whole build, which holds the checkouts of documentation sources and the generated references
+ *   (`engine.cache`), and how tests replace the fetching and the commands that fill it.
  */
 
 /**
@@ -896,7 +899,44 @@ export function createPluginMembers(core) {
       },
     };
 
-    return { media, images, templates, urls, links, output, manifest, buildInfo };
+    // What the features of the built-in plugins take from the build and cannot take from the members above, such as the
+    // services that read a text without the check of `ctx.media.renderText`. An external plugin has none of it.
+    const engine = external
+      ? undefined
+      : {
+          images: core.images,
+          pageImages: core.pageImages,
+          textMedia: core.textMedia,
+          report: core.report,
+          warnings: core.warnings,
+          links: core.links,
+          carouselLabels: core.helpers.carouselLabels,
+          reportVideoWarnings: core.findings.reportVideoWarnings,
+          reportTypographyWarnings: core.findings.reportTypographyWarnings,
+          withVideos: core.helpers.withVideos,
+          onPage: core.helpers.onPage,
+          metaFor: core.helpers.metaFor,
+          buildInfo: core.buildInfo,
+          /** The settings of the site, with the keys of the plugins: the templates of a project page read them. */
+          site: core.site,
+          /** The cache of the whole build and the options that tests give for what fills it. */
+          cache: core.cache,
+          /** Writes a page and lists it. */
+          writePage: core.sitePages.write,
+          writeFeed: core.sitePages.writeFeed,
+          /** Every feed written so far. */
+          feeds: core.sitePages.feeds,
+          nav: core.nav,
+          /** @param {import('./feed-links.js').FeedLink[]} [specific] */
+          feedLinks: (specific) => core.feedLinks(null, specific),
+          card: core.card,
+          /** What the build reports when another page is written to the file of a page that has no claim. */
+          describePage: core.urls.describe,
+          /** Whether the language of the site has a UI string. @param {string} key */
+          hasString: (key) => core.templates.translator.has(key),
+        };
+
+    return { media, images, templates, urls, links, output, manifest, buildInfo, ...(engine !== undefined && { engine }) };
   }
 
   /**

@@ -8,7 +8,7 @@ import { buildSites } from '../src/build.js';
 import { checkOutput } from '../src/check/index.js';
 import { loadConfig } from '../src/config.js';
 import { parsePostSource } from '../src/plugins/blogs/posts.js';
-import { PROJECTS_POST_FIELD, projectsNamedBy, validateProjects } from '../src/plugins/projects/post-field.js';
+import { PROJECTS_POST_FIELD, projectsNamedBy, validateProjects } from '../src/core/post-projects.js';
 import { projectsOfPost, tagInProjectTag, unknownProjectMessage } from '../src/plugins/projects/project-posts.js';
 import { validateFeed } from '../src/check/feed-validator.js';
 import { TINY_PNG } from './helpers/images.js';

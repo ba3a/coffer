@@ -83,6 +83,14 @@ export function createHost(plugins, site, { path, context = {}, instances: confi
     instances: Object.freeze(runs.map(({ instance }) => instance)),
 
     /**
+     * The services of one name that the instances provided, for the core steps between the hooks. Empty before `prepare` ran.
+     *
+     * @param {string} name
+     * @returns {readonly any[]}
+     */
+    services: (name) => contexts.provided(name),
+
+    /**
      * The HTML of a slot (section 9.2): what each instance gives for it, in the
      * order of the instances; nothing without a filler.
      *

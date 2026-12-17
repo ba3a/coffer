@@ -1,6 +1,6 @@
 /**
- * The phase `prepare` of the plugin `projects`: it reads the projects and hands them to the build through the
- * temporary service `projects-build` (specs/plugins.md, section 14.2).
+ * The phases `prepare` and `pages` of the plugin `projects`, in a host that gives it the members of the build
+ * (`ctx.engine` and the others) as stubs (specs/plugins.md, section 14.2).
  */
 
 import assert from 'node:assert/strict';
@@ -10,10 +10,9 @@ import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { definePlugin } from '../../src/plugins/api.js';
 import { createHost } from '../../src/plugins/host.js';
 import projects from '../../src/plugins/projects/index.js';
-import { PROJECTS_BUILD_SERVICE } from '../../src/plugins/projects/prepare.js';
+import { stateOf } from '../../src/plugins/projects/state.js';
 
 const roots = /** @type {string[]} */ ([]);
 after(() => {
@@ -30,79 +29,109 @@ const siteDir = () => {
 
 /**
  * @param {string} root
- * @param {Record<string, unknown> | null} service What the build gives; null for a host without it.
+ * @param {{ instances?: number }} [options] How many instances of the plugin the host makes.
  */
-const hostOf = (root, service) => {
-  /** @type {any[]} */
-  const plugins = [projects];
-  if (service !== null) {
-    plugins.push(
-      definePlugin({
-        name: 'coffer-build',
-        apiVersion: 1,
-        instances: 'one',
-        provides: [PROJECTS_BUILD_SERVICE],
-        prepare: (/** @type {any} */ ctx) => ctx.services.provide(PROJECTS_BUILD_SERVICE, service),
-      }),
-    );
-  }
+const hostOf = (root, { instances = 1 } = {}) => {
+  /** What the plugin gave to the build. @type {{ pages: any[], manifest: [string, unknown][], claims: [string, any][], rendered: string[] }} */
+  const given = { pages: [], manifest: [], claims: [], rendered: [] };
+  const site = {
+    id: 'main',
+    title: 'Main',
+    description: 'A site.',
+    lang: 'en',
+    urls: { projects: 'projects', docs: 'docs' },
+    feeds: { limit: null },
+    resolvedTypography: { enabled: false },
+  };
+  const engine = {
+    site,
+    cache: { root: join(root, '.cache') },
+    pageImages: { createResolver: () => 'resolver' },
+    links: {},
+    buildInfo: {},
+    writePage: (/** @type {any} */ page) => {
+      given.pages.push(page);
+      return `${page.url.slice(1)}index.html`;
+    },
+    nav: () => [],
+    feedLinks: () => [],
+    metaFor: (/** @type {object} */ page) => page,
+    card: () => '/cards/x.png',
+    hasString: () => false,
+    feeds: [],
+  };
   const options = { dir: join(root, 'projects'), latestPosts: 5 };
-  return createHost(plugins, {}, {
+  const host = createHost([projects], {}, {
     path: 'sites[0]',
-    instances: [{ plugin: 'projects', id: 'projects', options }, ...(service === null ? [] : [{ plugin: 'coffer-build', id: 'coffer-build', options: undefined }])],
+    instances: Array.from({ length: instances }, (_, index) => ({ plugin: 'projects', id: index === 0 ? 'projects' : `more${index}`, options })),
     context: {
-      settings: { id: 'main', urls: { projects: 'projects', docs: 'docs' } },
+      settings: site,
       paths: { configDir: root, contentDir: root, outDir: join(root, 'out'), cacheDir: join(root, '.cache') },
       mode: { drafts: false, now: new Date(0), dev: false, edit: false },
       watch: () => {},
       t: (/** @type {string} */ key) => key,
-      members: () => ({ urls: { claim: () => {} } }),
+      members: () => ({
+        urls: { claim: (/** @type {string} */ url, /** @type {any} */ claim) => given.claims.push([url, claim]) },
+        engine,
+        templates: { basePath: '', render: (/** @type {string} */ name) => (given.rendered.push(name), '<html></html>') },
+        manifest: { set: (/** @type {string} */ key, /** @type {unknown} */ value) => given.manifest.push([key, value]) },
+        media: { pageAssets: () => ({}) },
+      }),
     },
   });
+  return { host, given };
 };
 
 describe('the phase prepare of the projects', () => {
-  it('gives the build the projects it read, with the documentation it prepared', async () => {
-    const root = siteDir();
-    /** @type {any} */
-    let taken;
-    const host = hostOf(root, {
-      core: { pageImages: { createResolver: () => 'resolver' }, links: {}, buildInfo: {} },
-      cacheRoot: join(root, '.cache'), docsOptions: {},
-      take: (/** @type {unknown} */ value) => {
-        taken = value;
-      },
-    });
+  it('keeps the projects it read, and provides the service projects', async () => {
+    const { host } = hostOf(siteDir());
     await host.runPhase('discover');
     await host.runPhase('prepare');
-    assert.deepEqual(taken.projects, []);
-    assert.equal(taken.docsFetched.size, 0);
-    assert.equal(taken.docsPrepared.size, 0);
-    assert.equal(taken.referencePrepared.size, 0);
+    const [service] = host.services('projects');
+    assert.deepEqual(service.section, { id: 'projects', title: 'projects.title', url: '/projects/' });
+    assert.deepEqual(service.showcase(), []);
   });
 
   it('fails with the error of the projects, as the build did', async () => {
     const root = siteDir();
     mkdirSync(join(root, 'projects', 'lathe'));
     writeFileSync(join(root, 'projects', 'lathe', 'project.yaml'), 'name: [\n');
-    const host = hostOf(root, { core: { pageImages: { createResolver: () => null }, buildInfo: {} }, cacheRoot: join(root, '.cache'), docsOptions: {}, take: () => {} });
+    const { host } = hostOf(root);
     await host.runPhase('discover');
     await assert.rejects(host.runPhase('prepare'), (error) => error instanceof Error && error.name === 'ProjectError');
   });
 
-  it('prepares nothing in a host without the service of the build', async () => {
-    const host = hostOf(siteDir(), null);
+  it('claims the address of the index with the words of its collisions', async () => {
+    const { host, given } = hostOf(siteDir());
     await host.runPhase('discover');
-    await host.runPhase('prepare');
+    const [[url, claim]] = given.claims;
+    assert.equal(url, '/projects/');
+    assert.equal(claim.type, 'project-index');
+    assert.equal(
+      claim.inFile({ url, file: 'projects/index.html', others: ['post /projects/'] }),
+      'the projects index /projects/ is written to projects/index.html, which post /projects/ also uses; rename the project folder or change "urls.projects" or the blog prefix',
+    );
   });
 });
 
 describe('the phase pages of the projects', () => {
-  it('runs without projects and without the service of the build', async () => {
-    const host = hostOf(siteDir(), null);
+  it('writes the index and gives the manifest an empty list, without projects', async () => {
+    const { host, given } = hostOf(siteDir());
     await host.runPhase('discover');
     await host.runPhase('prepare');
     await host.runPhase('pages');
+    assert.deepEqual(given.pages.map((page) => [page.url, page.type, page.title]), [['/projects/', 'project-index', 'projects.title']]);
+    assert.deepEqual(given.rendered, ['project-index.njk']);
+    assert.deepEqual(given.manifest, [['projects', []]]);
+  });
+
+  it('keeps what each instance read apart from the others', async () => {
+    const { host } = hostOf(siteDir(), { instances: 2 });
+    await host.runPhase('discover');
+    await host.runPhase('prepare');
+    const [first, second] = host.instances;
+    assert.notEqual(stateOf({ instance: first }), stateOf({ instance: second }));
+    assert.equal(stateOf({ instance: first }), stateOf({ instance: first }));
   });
 });
 

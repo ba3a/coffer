@@ -40,7 +40,7 @@ import { PluginError } from './api.js';
  */
 
 /** The members of `ctx` that the caller of the host implements. */
-const INJECTED = ['media', 'images', 'templates', 'urls', 'links', 'output', 'manifest', 'buildInfo'];
+const INJECTED = ['media', 'images', 'templates', 'urls', 'links', 'output', 'manifest', 'buildInfo', 'engine'];
 
 const SOURCES = ['settings', 'paths', 'mode', 'report', 't', 'watch', 'members'];
 
@@ -66,6 +66,7 @@ const AVAILABLE = {
   'output.file': ['pages', 'finish'],
   manifest: ['pages', 'finish'],
   buildInfo: ['pages', 'finish'],
+  engine: ['prepare', 'pages'],
   'dev.watch': ['discover'],
 };
 
@@ -330,6 +331,14 @@ export function createContexts(runs, sources, collecting = []) {
   return {
     /** @param {Instance} instance */
     contextOf: (instance) => /** @type {object} */ (contexts.get(instance)),
+
+    /**
+     * The services of one name, for the core steps of the build between the hooks.
+     *
+     * @param {string} name
+     * @returns {readonly any[]}
+     */
+    provided: (name) => Object.freeze(provided(name).map(({ api }) => api)),
 
     /**
      * Starts a phase. Before `discover`, every provider makes its extension points.

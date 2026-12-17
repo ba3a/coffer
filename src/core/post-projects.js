@@ -1,9 +1,13 @@
 /**
  * The post field `projects` (specs/plugins.md, section 14.2): the slugs of the
  * projects a post is about, as `projects: [slug]` in its front matter.
+ *
+ * The field belongs to the posts, not to the plugin `projects`: a post may name
+ * a project whether or not that plugin runs, and a name that no project has
+ * fails the build on every site. The plugin `blogs` registers the field.
  */
 
-import { PROJECT_SLUG_RE } from '../api.js';
+import { PROJECT_SLUG_RE } from './tags.js';
 
 /**
  * What is wrong with the value of `projects`. A message that starts with `[`
@@ -39,4 +43,17 @@ export function projectsNamedBy(extra) {
   const value = extra.projects;
   if (!Array.isArray(value)) return [];
   return [...new Set(value.filter((entry) => typeof entry === 'string').map((entry) => entry.trim()))];
+}
+
+/**
+ * The message for a slug in `projects:` that no project has.
+ *
+ * @param {string} slug
+ * @param {Iterable<string>} registered The slugs of the registered projects.
+ * @returns {string}
+ */
+export function unknownProjectMessage(slug, registered) {
+  const known = [...registered].sort();
+  const hint = known.length === 0 ? 'the site has no projects' : `registered: ${known.join(', ')}`;
+  return `projects: unknown project '${slug}' (${hint})`;
 }

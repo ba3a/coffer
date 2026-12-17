@@ -6,7 +6,7 @@ import { PluginError } from '../plugins/api.js';
 import { BUILT_INS } from './ids.js';
 
 /** The ranks of the entries of the built-in features. */
-export const NAV_RANK = Object.freeze({ home: 0, projects: 20, blog: 30, cv: 40, search: 60 });
+export const NAV_RANK = Object.freeze({ home: 0, blog: 30, cv: 40, search: 60 });
 
 /**
  * @typedef {{ url: string, key?: string, label?: string }} NavEntry `key` is a UI string key, `label` a text.

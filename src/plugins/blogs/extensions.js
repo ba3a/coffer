@@ -5,7 +5,7 @@
  * refused.
  */
 
-import { PluginError, isMapping } from '../api.js';
+import { PROJECTS_POST_FIELD, PluginError, isMapping } from '../api.js';
 
 /**
  * Says what is wrong with a value of an added front-matter key: nothing
@@ -60,13 +60,21 @@ const OWN_KEYS = ['title', 'date', 'tags', 'summary', 'cover', 'index', 'series'
 /** The variables of `post.njk` that the blogs and the core give. */
 const OWN_VARIABLES = ['site', 'nav', 'blog', 'feedLinks', 'meta', 'post', 'series', 'toc', 'scripts', 'styles', 'viewerData', 'share', 'page'];
 
+/**
+ * The fields that every post has, whichever plugins run: a post may name projects whether or not the plugin
+ * `projects` runs, and the build fails for a name that no project has.
+ *
+ * @type {readonly PostField[]}
+ */
+const OWN_FIELDS = Object.freeze([PROJECTS_POST_FIELD]);
+
 /** @type {WeakMap<object, { fields: PostField[], adders: PageAdder[] }>} By the context of the instance. */
 const added = new WeakMap();
 
 /** @param {object} ctx The context of a blog. */
 export function addedTo(ctx) {
   let found = added.get(ctx);
-  if (found === undefined) added.set(ctx, (found = { fields: [], adders: [] }));
+  if (found === undefined) added.set(ctx, (found = { fields: [...OWN_FIELDS], adders: [] }));
   return found;
 }
 

@@ -43,18 +43,7 @@ export function projectsOfPost(post, projects) {
   };
 }
 
-/**
- * The message for a slug in `projects:` that no project has.
- *
- * @param {string} slug
- * @param {Iterable<string>} registered The slugs of the registered projects.
- * @returns {string}
- */
-export function unknownProjectMessage(slug, registered) {
-  const known = [...registered].sort();
-  const hint = known.length === 0 ? 'the site has no projects' : `registered: ${known.join(', ')}`;
-  return `projects: unknown project '${slug}' (${hint})`;
-}
+export { unknownProjectMessage } from '../api.js';
 
 /**
  * A post as the lists about a project see it.

@@ -264,6 +264,47 @@ describe('the build, and the CV', () => {
   });
 });
 
+/**
+ * What `build.js` must not take from a plugin folder: an import or a type of a module inside a folder of
+ * `src/plugins/` (the files beside the folders, such as `host.js`, belong to the host).
+ *
+ * @param {string} file
+ * @param {string} source
+ * @returns {string[]}
+ */
+function pluginFolderUses(file, source) {
+  const inFolder = /(?:^|\/)plugins\/[^/]+\/[^/]/;
+  const found = importsOf(file, source)
+    .filter(({ specifier, literal }) => !literal || inFolder.test(specifier))
+    .map(({ specifier }) => specifier);
+  // JSDoc types too: a type of a plugin module ties the build to it.
+  const typed = source.match(/plugins\/[a-z][a-z0-9-]*\/[^'"\s)]*/g) ?? [];
+  return [...found, ...typed];
+}
+
+describe('the build, and the folders of the plugins', () => {
+  it('imports no plugin folder, and names none in a type', async () => {
+    const file = fileURLToPath(new URL('../src/build.js', import.meta.url));
+    assert.deepEqual(pluginFolderUses(file, await readFile(file, 'utf8')), []);
+  });
+
+  it('is checked for each way to use one', () => {
+    for (const source of [
+      "import { x } from './plugins/projects/projects.js';",
+      "export { x } from './plugins/blogs/index.js';",
+      "const later = await import('./plugins/cv/index.js');",
+      "const name = './plugins/home/' + file; await import(name);",
+      '/** @typedef {import("./plugins/projects/prepare.js").PreparedProject} PreparedProject */',
+    ]) {
+      assert.notDeepEqual(pluginFolderUses('build.js', source), [], source);
+    }
+    assert.deepEqual(
+      pluginFolderUses('build.js', "import { createHost } from './plugins/host.js';\nimport { x } from './core/x.js';\n// The plugins of the site, such as blogs.\n"),
+      [],
+    );
+  });
+});
+
 describe('the plugin boundary', () => {
   /** @type {string[]} */
   const temporary = [];

@@ -9,8 +9,8 @@ import { dirname, extname, join, relative } from 'node:path';
 import { ANIMATED_POSTER, BuildError, ImageError, assertMediaFileSize, imageFileUrl, posix, stillStandIn } from '../api.js';
 
 /**
- * What the projects need of the build while the documentation code is still there: the core services of the site,
- * given by the service `projects-build`. It goes with that service in the step that moves the documentation.
+ * What the projects take of the build, beyond the members of `ctx` that any plugin has: the core services of the
+ * site, which a built-in plugin finds in `ctx.engine`.
  *
  * @typedef {object} ProjectsCore
  * @property {ReturnType<typeof import('../../images/pipeline.js').createImagePipeline>} images
@@ -29,7 +29,7 @@ import { ANIMATED_POSTER, BuildError, ImageError, assertMediaFileSize, imageFile
 
 /**
  * @typedef {object} ProjectsEnv
- * @property {ProjectsCore} core The core services (`ProjectsBuild.core`).
+ * @property {ProjectsCore} core The core services (`ctx.engine`).
  * @property {any} site The core settings of the site.
  * @property {string} configDir
  * @property {string} outDir

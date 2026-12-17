@@ -1165,7 +1165,9 @@ function normalizeSite(raw, index, baseDir, registry, plugins, problems) {
   // Before the return below, so that the problems of the plugins are listed with those of the core.
   const ofBlogs = problems.apart();
   const ofBlogUrls = problems.apart();
-  const ofCvUrls = problems.apart();
+  // The problems of the `urls` keys of the other plugins, such as `urls.cv`, by plugin.
+  /** @type {Map<string, ReturnType<typeof problems.apart>>} */
+  const ofOtherUrls = new Map();
   const ofProjects = problems.apart();
   const ofProjectUrls = problems.apart();
   const ofOthers = problems.apart();
@@ -1177,18 +1179,19 @@ function normalizeSite(raw, index, baseDir, registry, plugins, problems) {
     settings,
     paths: { configDir: baseDir, contentDir: settings.contentDir },
     sinkOf: (plugin, inUrls, hook) => {
-      // The only problem of the CV plugin is `urls.cv`, listed where the core listed it.
-      if (plugin === 'cv') return ofCvUrls;
       // The section is listed after the other settings of the site; the checks of `urls.projects` and `urls.docs` come first among those of `urls`.
       if (plugin === 'projects') return hook === 'config' ? ofProjects : ofProjectUrls;
-      if (plugin !== 'blogs') return ofOthers;
-      return inUrls ? ofBlogUrls : ofBlogs;
+      if (plugin === 'blogs') return inUrls ? ofBlogUrls : ofBlogs;
+      // The problems of a `urls` key that another plugin owns, such as `urls.cv`, are listed where the core listed that key.
+      if (!inUrls) return ofOthers;
+      if (!ofOtherUrls.has(plugin)) ofOtherUrls.set(plugin, problems.apart());
+      return /** @type {ReturnType<typeof problems.apart>} */ (ofOtherUrls.get(plugin));
     },
     warnings,
   });
   // The later place first, so that the earlier index stays right.
   problems.insert(urlProblemsAt, ofBlogUrls);
-  problems.insert(urlProblemsAt, ofCvUrls);
+  for (const group of ofOtherUrls.values()) problems.insert(urlProblemsAt, group);
   // `urls.projects` and `urls.docs` come first among the keys of `urls`, after the unknown ones.
   problems.insert(urlKeysAt.start, ofProjectUrls);
   problems.insert(blogProblemsAt, ofBlogs);
