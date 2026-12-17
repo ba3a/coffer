@@ -1,7 +1,8 @@
 import { existsSync, statSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 
-import { BuildError, buildSites, DEFAULT_OUT_DIR, DOCS_REPOS_CACHE_DIR } from './build.js';
+import { BuildError, buildSites, DEFAULT_OUT_DIR } from './build.js';
+import { DOCS_REPOS_CACHE_DIR } from './plugins/projects/prepare-docs.js';
 import { CardError } from './cards.js';
 import { checkOutput } from './check/index.js';
 import { ConfigError, loadConfig } from './config.js';

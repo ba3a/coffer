@@ -3,7 +3,7 @@
 import { definePlugin } from '../api.js';
 import { config, configAll } from './config.js';
 import { discover } from './discover.js';
-import { PROJECTS_BUILD_SERVICE, prepare } from './prepare.js';
+import { PROJECTS_BUILD_SERVICE, pages, prepare } from './prepare.js';
 import { PROJECT_SURFACES } from './surfaces.js';
 
 export default definePlugin({
@@ -21,4 +21,5 @@ export default definePlugin({
   configAll,
   discover,
   prepare,
+  pages,
 });

@@ -26,7 +26,7 @@ export {
 export { parseDateValue, resolveNow } from '../core/dates.js';
 export { BuildError } from '../core/errors.js';
 export { readFrontMatter } from '../core/front-matter.js';
-export { posix } from '../core/output.js';
+export { fileForUrl, posix } from '../core/output.js';
 export { ANIMATED_POSTER, addressPath } from '../core/text-media.js';
 export { manifestVideoOf, withoutVideoPlaceholders } from '../core/videos.js';
 export { FEED_FILE_NAME, absoluteUrl, createFeedEntry, excerptOf, feedUrlFor } from '../feeds.js';
@@ -48,7 +48,8 @@ export { PROJECT_SLUG_RE, SLUG_RE, normalizeTag } from '../core/tags.js';
 export { checkReferenceConfig } from '../core/reference-config.js';
 export { GlobError, compileGlob, matchGlob } from '../core/glob.js';
 export { ALLOWED_SCHEMES, compact, decodeSafe, resolveInside, schemeOf } from '../core/repository-files.js';
-export { checkDocsConfig, cleanRelativePath, findExecutable, killTree, tailOf } from '../core/sources.js';
+export { checkDocsConfig, cleanRelativePath, fetchDocsSources, findExecutable, killTree, tailOf } from '../core/sources.js';
+export { MarkdownError } from '../markdown/render.js';
 export { PROJECT_SCHEME, applyLinkRewrites, resolveProjectReference } from '../check/source-links.js';
 export { withoutMapPlaceholders } from '../geo/post-maps.js';
 export { mapHtmlUrls } from '../html-urls.js';

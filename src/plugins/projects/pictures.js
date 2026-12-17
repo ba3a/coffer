@@ -12,8 +12,24 @@ import { ANIMATED_POSTER, BuildError, ImageError, assertMediaFileSize, imageFile
  * What the projects need of the build while the documentation code is still there: the core services of the site,
  * given by the service `projects-build`. It goes with that service in the step that moves the documentation.
  *
+ * @typedef {object} ProjectsCore
+ * @property {ReturnType<typeof import('../../images/pipeline.js').createImagePipeline>} images
+ * @property {ReturnType<typeof import('../../core/page-images.js').createPageImages>} pageImages
+ * @property {ReturnType<typeof import('../../core/text-media.js').createTextMedia>} textMedia
+ * @property {import('../../report.js').Report} report
+ * @property {string[]} warnings
+ * @property {ReturnType<typeof import('../../core/links.js').createSourceLinks>} links
+ * @property {ReturnType<typeof import('../../core/page-helpers.js').createPageHelpers>['carouselLabels']} carouselLabels
+ * @property {ReturnType<typeof import('../../core/findings.js').createFindings>['reportVideoWarnings']} reportVideoWarnings
+ * @property {ReturnType<typeof import('../../core/findings.js').createFindings>['reportTypographyWarnings']} reportTypographyWarnings
+ * @property {ReturnType<typeof import('../../core/page-helpers.js').createPageHelpers>['withVideos']} withVideos
+ * @property {ReturnType<typeof import('../../core/page-helpers.js').createPageHelpers>['onPage']} onPage
+ * @property {ReturnType<typeof import('../../core/manifest.js').createBuildInfoCollector>} buildInfo
+ */
+
+/**
  * @typedef {object} ProjectsEnv
- * @property {any} core The core services (`ProjectsBuild.core`).
+ * @property {ProjectsCore} core The core services (`ProjectsBuild.core`).
  * @property {any} site The core settings of the site.
  * @property {string} configDir
  * @property {string} outDir
