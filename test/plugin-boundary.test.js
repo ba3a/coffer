@@ -93,6 +93,64 @@ async function forbiddenImports(pluginsDir) {
   return found.sort();
 }
 
+/**
+ * The ways in which the code of a module names the blogs: an import of a module
+ * of the plugin, and a member or binding `blogs` of any object, so also one of
+ * an aliased or destructured site.
+ *
+ * @param {string} file
+ * @param {string} source
+ * @returns {string[]}
+ */
+function namesOfBlogs(file, source) {
+  const found = importsOf(file, source)
+    .filter(({ specifier, literal }) => !literal || specifier.includes('plugins/blogs'))
+    .map(({ specifier }) => specifier);
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+  /** @param {ts.Node | undefined} node */
+  const isBlogs = (node) => node !== undefined && (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && node.text === 'blogs';
+  /** @param {ts.Node} node */
+  const visit = (node) => {
+    if (
+      (ts.isPropertyAccessExpression(node) && isBlogs(node.name)) ||
+      (ts.isElementAccessExpression(node) && isBlogs(node.argumentExpression)) ||
+      (ts.isBindingElement(node) && isBlogs(node.propertyName ?? node.name)) ||
+      // A list of names that holds it, such as the plugins to run.
+      (ts.isArrayLiteralExpression(node) && node.elements.some(isBlogs))
+    ) {
+      found.push(node.getText(tree));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(tree);
+  // JSDoc types too: a type of a blog module ties the build to it.
+  if (/plugins\/blogs|site\??\.blogs/.test(source)) found.push('plugins/blogs or site.blogs in the text');
+  return found;
+}
+
+describe('the build', () => {
+  it('names no blog module and no site.blogs', async () => {
+    const file = fileURLToPath(new URL('../src/build.js', import.meta.url));
+    assert.deepEqual(namesOfBlogs(file, await readFile(file, 'utf8')), []);
+  });
+
+  it('is checked for each way to name them', () => {
+    for (const source of [
+      "import { postUrl } from './plugins/blogs/urls.js';",
+      "const later = await import('./plugins/blogs/posts.js');",
+      '/** @typedef {import("./plugins/blogs/posts.js").Post} Post */',
+      'site.blogs.length;',
+      'const { blogs: _blogs, ...settings } = site;',
+      'const { blogs } = site;',
+      "const s = site; s['blogs'];",
+      "run(['blogs']);",
+    ]) {
+      assert.notDeepEqual(namesOfBlogs('build.js', source), [], source);
+    }
+    assert.deepEqual(namesOfBlogs('build.js', "import { x } from './core/x.js';\n// The blogs report it.\nsite.projects;\n"), []);
+  });
+});
+
 describe('the plugin boundary', () => {
   /** @type {string[]} */
   const temporary = [];

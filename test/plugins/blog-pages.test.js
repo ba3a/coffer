@@ -122,6 +122,45 @@ describe('the addresses of the posts', () => {
   });
 });
 
+describe('the lists of the blogs', () => {
+  it('are written by the blogs, with their feeds and the search page', async () => {
+    const built = build({ 'content/notes/one.md': post('One', 'tags: [a]\nseries: s\n') }, { blogs: '[{ id: notes, dir: content/notes, prefix: notes }]' });
+    const [{ manifest }] = await built.promise;
+    for (const file of ['notes/index.html', 'notes/tags/a/index.html', 'notes/series/s/index.html', 'notes/search/index.html', 'notes/tags/a/feed.xml', 'notes/series/s/feed.xml']) {
+      assert.ok(built.has(file), file);
+    }
+    assert.deepEqual(manifest.feeds.map((feed) => [feed.type, feed.blog]), [['blog', 'notes'], ['series', 'notes'], ['tag', 'notes']]);
+  });
+
+  // The second page and the series of the blog at the root are below the prefix of the other blog, which has no page there.
+  for (const prefix of ['page', 'series']) {
+    it(`of a blog at the root may lie below another blog "${prefix}"`, async () => {
+      const built = build(
+        { 'content/notes/one.md': post('One', 'series: s\n'), 'content/notes/two.md': post('Two'), 'content/other/post.md': post('Other') },
+        { blogs: `[{ id: notes, dir: content/notes, prefix: '', index: { type: full, pageSize: 1 } }, { id: other, dir: content/other, prefix: ${prefix} }]` },
+      );
+      await built.promise;
+      assert.ok(built.has('page/2/index.html'));
+      assert.ok(built.has('series/s/index.html'));
+    });
+  }
+
+  it('fail when the index of another blog is at the address of the tag pages', async () => {
+    const built = build(
+      { 'content/notes/one.md': post('One'), 'content/more/two.md': post('Two') },
+      { blogs: "[{ id: notes, dir: content/notes, prefix: '' }, { id: more, dir: content/more, prefix: tags }]" },
+    );
+    await failsWith(built.promise, 'content/more: the address /tags/ is also written by content/notes (blogs); change one of them');
+  });
+
+  it('give the date of the next scheduled post, not that of a draft', async () => {
+    const at = (/** @type {string} */ date, more = '') => `---\ntitle: T\ndate: ${date}\n${more}---\n\nText.\n`;
+    const built = build({ 'content/notes/a.md': at('2999-01-02'), 'content/notes/b.md': at('2999-01-01', 'draft: true\n'), 'content/notes/c.md': at('2025-01-01') });
+    const [{ manifest }] = await built.promise;
+    assert.equal(manifest.buildInfo.nextScheduledAt, '2999-01-02T00:00:00.000Z');
+  });
+});
+
 describe('the members for the pages of a built-in plugin', () => {
   const own = (/** @type {(ctx: any) => unknown} */ run) =>
     plugin({
@@ -136,6 +175,12 @@ describe('the members for the pages of a built-in plugin', () => {
   /** @type {[string, (ctx: any) => unknown, string][]} */
   const refused = [
     ['a file beside a page that is not a name', (ctx) => ctx.output.beside('/x/', 'a/b', ''), 'ctx.output.beside: "a/b" is not the name of a file'],
+    ['a feed of a list, which is for built-in plugins', (ctx) => ctx.output.listFeed('/x/feed.xml', {}), 'ctx.output.listFeed is for built-in plugins; write a feed with ctx.output.feed'],
+    ['a deferred page that is no function', (ctx) => ctx.output.defer('later'), 'ctx.output.defer needs a function'],
+    ['a warning without a message', (ctx) => ctx.output.warn(''), 'ctx.output.warn: the message must be a non-empty string'],
+    ['a claim below the prefix of another', (ctx) => ctx.urls.claim('/y/', { source: 's', type: 't', inPrefix: true }), 'ctx.urls.claim: unknown field "inPrefix"'],
+    ['a title in the manifest that is no text', (ctx) => ctx.output.page({ ...page, title: 1 }), 'ctx.output.page: "title" must be a non-empty string'],
+    ['a viewer offset that is no number', (ctx) => ctx.media.renderMaps({}, { file: 'a.md', tracks: [], url: '/x/', enabled: true, viewerOffset: -1 }), 'ctx.media.renderMaps: "viewerOffset" must be a whole number, 0 or more'],
     ['a second file of one name', (ctx) => [1, 2].forEach(() => ctx.output.beside('/x/', 'a.txt', '')), 'writes /x/a.txt, but x/a.txt is already in the output'],
     ['a claim in a folder of the build', (ctx) => ctx.urls.claim('/img/', { source: 's', type: 't', inReserved: true }), 'ctx.urls.claim: unknown field "inReserved"'],
     ['old addresses that are no list', (ctx) => ctx.output.redirectFrom('/x/', '/y/', 's'), 'ctx.output.redirectFrom: the old addresses must be a list'],

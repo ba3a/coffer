@@ -156,3 +156,24 @@ describe('a reserved name', () => {
     );
   });
 });
+
+describe('a claim "inPrefix"', () => {
+  it('may lie below the prefix of another instance of its plugin, but not of another plugin', () => {
+    const { blog, other, home } = setup();
+    other.claimPrefix('/page/', { source: 'content/page' });
+    home.claimPrefix('/series/', { source: 'home.md' });
+    blog.claim('/page/2/', { source: 'a', type: 'blog-index', inPrefix: true });
+    fails(
+      () => blog.claim('/page/3/', { source: 'b', type: 'post' }),
+      'b: the address /page/3/ is also written by content/page (blogs); change one of them',
+    );
+    fails(
+      () => blog.claim('/series/x/', { source: 'c', type: 'series', inPrefix: true }),
+      'c: the address /series/x/ is also written by home.md (home); change one of them',
+    );
+    fails(
+      () => other.claim('/page/2/', { source: 'd', type: 'post' }),
+      'd: the address /page/2/ is also written by a (blogs); change one of them',
+    );
+  });
+});

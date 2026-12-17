@@ -13,7 +13,7 @@ import { isPublished } from './posts.js';
 import { buildSeries, loadSeriesMeta } from './series.js';
 import { loadTagMeta, tagName, tagUrl } from './tags.js';
 import { blogUrl, postUrl } from './urls.js';
-import { seriesViews } from './views.js';
+import { postView, seriesViews } from './views.js';
 
 /** @typedef {import('./posts.js').Post} Post */
 /** @typedef {import('../../markdown/render.js').RenderResult} RenderedPost */
@@ -41,6 +41,7 @@ import { seriesViews } from './views.js';
  * @property {boolean} unpublished The opposite of `published`.
  * @property {import('./views.js').SeriesView | null} series
  * @property {'summary' | 'full'} index How list pages show the post.
+ * @property {readonly string[]} projects The `projects:` of the front matter, until the plugin `projects` adds that key.
  */
 
 /**
@@ -52,11 +53,12 @@ import { seriesViews } from './views.js';
  * @property {(file: string) => PostView | undefined} byFile A relative path is read from the folder of the configuration file.
  * @property {(post: Pick<PostView, 'url'>) => Readonly<import('../../feeds.js').FeedEntry> | undefined} feedEntry The feed
  *   entry of a published post; undefined until its page is written, and for another post.
+ * @property {() => { blog: import('./config.js').BlogConfig, posts: ReturnType<typeof postView>[] }} forHome The options of
+ *   the blog and its posts as list pages show them, for the home page while it is written outside its plugin.
  */
 
 /**
- * What the build takes from a blog to write its pages, while they are written
- * outside the plugin. It is not part of the service.
+ * What `prepare` of a blog makes for its `pages`. It is not part of the service.
  *
  * @typedef {object} BlogBuild
  * @property {Post[]} found Every post of the blog.
@@ -72,19 +74,11 @@ import { seriesViews } from './views.js';
  * @property {(post: Post) => ReturnType<typeof pageAdditions>} additionsOf What `page.add` gives for the page of a post.
  * @property {(post: Post, card: string) => void} setCard
  * @property {(post: Post, entry: import('../../feeds.js').FeedEntry) => void} setFeedEntry
- * @property {() => void} [beforePages] Set by the build: what it checks and reports before the pages of the posts.
- * @property {(written: import('./pages.js').WrittenPost[]) => void} [afterPages] Set by the build: the lists and
- *   feeds of the blog, which it writes after the pages of the posts.
+ * @property {() => ReturnType<typeof postView>[]} listViews The posts as list pages show them, newest first.
  */
-
-/** By the service, which is the same object for every plugin that reads it. @type {WeakMap<object, BlogBuild>} */
-const builds = new WeakMap();
 
 /** @type {WeakMap<object, BlogBuild>} By the context of the instance. */
 const prepared = new WeakMap();
-
-/** @param {PostsService} service A service `posts` of this plugin. */
-export const buildDataOf = (service) => /** @type {BlogBuild} */ (builds.get(service));
 
 /** What `prepare` of an instance made, for its `pages`. @param {object} ctx */
 export const preparedBy = (ctx) => /** @type {BlogBuild} */ (prepared.get(ctx));
@@ -190,6 +184,7 @@ export async function prepare(ctx) {
           return found === undefined ? null : frozenCopy(found);
         },
         index: post.index ?? blog.index.type,
+        projects: Object.freeze([...post.projects]),
       });
       return [post, view];
     }),
@@ -205,6 +200,7 @@ export async function prepare(ctx) {
       return all.find((view) => resolve(view.file) === wanted);
     },
     feedEntry: (post) => feedEntries.get(post.url),
+    forHome: () => ({ blog, posts: data.listViews() }),
   };
   /** @type {BlogBuild} */
   const data = {
@@ -220,8 +216,19 @@ export async function prepare(ctx) {
     additionsOf: (post) => pageAdditions(adders, /** @type {PostView} */ (views.get(post))),
     setCard: (post, card) => cards.set(post, card),
     setFeedEntry: (post, entry) => feedEntries.set(postUrl(blog, post.slug), frozenCopy(entry)),
+    listViews: () =>
+      selected.map((post) =>
+        postView(
+          post,
+          postUrl(blog, post.slug),
+          /** @type {RenderedPost} */ (rendered.get(post)).readingMinutes,
+          !isPublished(post, { now: ctx.mode.now }),
+          post.tags.map((path) => ({ path, name: tagName(path, tagMeta.meta), url: tagUrl(blogUrl(blog), ctx.site.urls.tags, path) })),
+          null,
+          blog.index.type,
+        ),
+      ),
   };
-  builds.set(service, data);
   prepared.set(ctx, data);
   ctx.services.provide('posts', service);
 }

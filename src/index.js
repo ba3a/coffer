@@ -7,8 +7,8 @@ export {
   MANIFEST_VERSION,
   NOT_FOUND_URL,
   buildSites,
-  postUrl,
 } from './build.js';
+export { postUrl } from './plugins/blogs/urls.js';
 export {
   CONFIG_FILE_NAME,
   ConfigError,

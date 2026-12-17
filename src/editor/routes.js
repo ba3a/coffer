@@ -6,7 +6,7 @@ import { basePathOf, withBasePath } from '../base-path.js';
 import { contentTypeFor } from '../serve.js';
 import { listEditorPosts } from './list.js';
 import { NotFoundError, resolvePostFile } from './posts.js';
-import { postUrl } from '../build.js';
+import { postUrl } from '../plugins/blogs/urls.js';
 import { createDiskEvents } from './events.js';
 import { listDeck } from './deck.js';
 import { coverApi, deleteImageApi, locationApi, renameImageApi, setLocationApi, uploadImage } from './api-images.js';

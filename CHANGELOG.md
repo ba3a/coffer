@@ -18,6 +18,7 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 - The build no longer replaces a file without a word. A local video that would be published over a different file fails the build. So does an alias whose redirect page would replace a different file, for example on Windows and macOS the aliases of two posts that differ only in case. An alias that differs only in case from the slug of its own post keeps the post there, writes no redirect page and warns. Documented in `docs/urls.md`.
 - A post at the address of the index of another blog now fails the build, and the error names both. It happens when a blog with an empty prefix has a post named like the prefix of another blog, or when the prefix of one blog is the address of a post of another. Before, one page replaced the other without a word.
+- The same check now covers the other pages of a blog: its list pages (tag pages, series pages and the pages of a paginated index), its search page and its feeds. The build now fails when two of them, or one of them and a post, share an address. Examples: a blog with an empty prefix beside a blog with the prefix `tags` or `search`; a paginated blog at the root with more than one page beside a blog `page` that has a post `2`. On Windows and macOS this includes a difference in letter case only: a post with the slug `Search` or `Tags` fails the build instead of being replaced. Before, one page replaced the other without a word.
 
 ### Changed
 

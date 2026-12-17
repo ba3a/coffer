@@ -1,7 +1,7 @@
 /**
  * The phase `pages` of one blog (specs/plugins.md, sections 6 and 14.1): the
  * page of every post, with its maps, videos, share summary, tracks, old
- * addresses, feed entry and manifest entry.
+ * addresses, feed entry and manifest entry; then the lists and feeds of the blog.
  *
  * `post.njk` has the slot `post.after-body` at the end of a post, inside its
  * block `project_blocks`. Its data is `{ blog, slug, url }`: the id of the
@@ -33,6 +33,8 @@ import {
   typesetTitle,
   withoutVideoPlaceholders,
 } from '../api.js';
+import { writeFeeds } from './feeds.js';
+import { checkLists, writeLists } from './lists.js';
 import { preparedBy } from './prepare.js';
 import { seriesUrl } from './series.js';
 import { tagName, tagUrl } from './tags.js';
@@ -45,8 +47,7 @@ import { postView } from './views.js';
 const SOURCE_LINE_RE = / data-source-line="\d+"/g;
 
 /**
- * What the lists of a blog take from the page of one post, while they are
- * written outside the plugin.
+ * What the lists and feeds of a blog take from the page of one post.
  *
  * @typedef {object} WrittenPost
  * @property {Post} post
@@ -59,7 +60,7 @@ const SOURCE_LINE_RE = / data-source-line="\d+"/g;
 export async function pages(ctx) {
   const blog = /** @type {import('./config.js').BlogConfig} */ (ctx.instance.options);
   const built = preparedBy(ctx);
-  built.beforePages?.();
+  const tagTree = checkLists(ctx, built);
 
   const { configDir, contentDir, outDir } = ctx.paths;
   const shown = (/** @type {string} */ file) => relative(configDir, file).split(sep).join('/');
@@ -296,5 +297,8 @@ export async function pages(ctx) {
     written.push({ post, hasMap: mapped.maps.length > 0, videos, feedEntry });
   }
   ctx.manifest.set('posts', listed);
-  built.afterPages?.(written);
+  writeLists(ctx, built, tagTree, written);
+  writeFeeds(ctx, built, tagTree, written);
+  // A post that waits for its date: the site must be built again then.
+  for (const post of built.found) if (!post.draft) ctx.buildInfo.rebuildAt(post.date);
 }

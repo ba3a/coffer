@@ -39,9 +39,10 @@ const DEFAULT_MESSAGE = '{source}: the address {url} is also written by {otherSo
  */
 
 /**
- * @typedef {PrefixClaimOptions & { type: string, strength?: 'strong' | 'fallback', warning?: string, inReserved?: boolean }} ClaimOptions
+ * @typedef {PrefixClaimOptions & { type: string, strength?: 'strong' | 'fallback', warning?: string, inReserved?: boolean, inPrefix?: boolean }} ClaimOptions
  * `type` is the page type of the manifest. A `fallback` claim yields to a strong one on the same URL, and `warning` is then reported.
  * `inReserved` allows an address below a name that the build writes itself, where the configuration accepts a blog.
+ * `inPrefix` allows an address below the prefix of another instance of the same plugin; a page at the very address still collides.
  */
 
 /** @typedef {PrefixClaimOptions & Partial<ClaimOptions> & { owner: string, plugin: string }} Claim */
@@ -107,7 +108,8 @@ export function createUrlClaims({ warn }) {
         const claim = { ...options, owner, plugin };
         if (claim.inReserved !== true) checkReserved(claim, url);
         const holder = prefixOf(url)?.[1];
-        if (holder && holder.owner !== owner) fail(claim, holder, url);
+        const nested = claim.inPrefix === true && holder?.plugin === plugin;
+        if (holder && holder.owner !== owner && !nested) fail(claim, holder, url);
         const existing = pages.get(url);
         if (existing) {
           const yields = claim.strength === 'fallback';
