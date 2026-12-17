@@ -106,10 +106,10 @@ describe('build info', () => {
   it('lists the git sources by slug, with the landing file', () => {
     const info = createBuildInfoCollector({ now });
     const git = (/** @type {string} */ sha) =>
-      /** @type {import('../../src/docs/sources.js').FetchedDocs} */ (/** @type {unknown} */ ({ source: { type: 'git', git: 'https://example.com/r.git', ref: 'main', sha } }));
+      /** @type {import('../../src/core/sources.js').FetchedDocs} */ (/** @type {unknown} */ ({ source: { type: 'git', git: 'https://example.com/r.git', ref: 'main', sha } }));
     info.source('zeta', git('b'));
     info.source('alpha', git('a'), 'README.md');
-    info.source('folder', /** @type {import('../../src/docs/sources.js').FetchedDocs} */ (/** @type {unknown} */ ({ source: { type: 'dir' } })));
+    info.source('folder', /** @type {import('../../src/core/sources.js').FetchedDocs} */ (/** @type {unknown} */ ({ source: { type: 'dir' } })));
     inTemporary((dir) => {
       const { sources } = info.write(dir, at);
       assert.deepEqual(Object.keys(sources), ['alpha', 'zeta']);

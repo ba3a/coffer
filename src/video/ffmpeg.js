@@ -11,7 +11,7 @@ import { join } from 'node:path';
 
 import sharp from 'sharp';
 
-import { findExecutable } from '../docs/sources.js';
+import { findExecutable } from '../core/sources.js';
 import { readWebm } from './webm.js';
 
 /** The encoder that ffmpeg must have. */

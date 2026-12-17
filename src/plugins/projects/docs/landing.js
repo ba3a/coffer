@@ -4,7 +4,7 @@ import { LineCounter, parseDocument } from 'yaml';
 
 import { exactCase } from './readme.js';
 import { readGuideFile, repoLabelOf } from './guides.js';
-import { resolveInside } from './sources.js';
+import { resolveInside } from '../../api.js';
 
 /**
  * The landing file of a project: a Markdown file of the project's docs source
@@ -48,7 +48,7 @@ function splitFrontMatter(text) {
  * has a broken front matter is reported and gives null: the build fails, there
  * is no fallback to older or empty content.
  *
- * @param {import('./sources.js').FetchedDocs} fetched
+ * @param {import('../../../core/sources.js').FetchedDocs} fetched
  * @param {string} file Path of the landing file inside the source, with `/`.
  * @param {(issue: import('./guides.js').GuideIssue) => void} report
  * @returns {LandingText | null}

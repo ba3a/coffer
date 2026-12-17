@@ -3,7 +3,7 @@ import { chmod, lstat, mkdir, readdir, readFile, rm, rmdir } from 'node:fs/promi
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { ConfigError, findConfigFile, loadConfig } from './config.js';
-import { runGit, tailOf } from './docs/sources.js';
+import { runGit, tailOf } from './core/sources.js';
 import { MissingCredentialsError } from './media/credentials.js';
 import { writeFileAtomic } from './media/fsutil.js';
 import { LockError } from './media/lock.js';
@@ -254,7 +254,7 @@ function inheritedGitEnv(base) {
  *
  * @param {GitCaller} caller
  * @param {string[]} args
- * @returns {Promise<import('./docs/sources.js').GitResult>}
+ * @returns {Promise<import('./core/sources.js').GitResult>}
  */
 function git(caller, args) {
   return runGit(args, { cwd: caller.cwd, env: caller.env, timeoutMs: GIT_TIMEOUT_MS, maxOutputBytes: 256 * 1024 });

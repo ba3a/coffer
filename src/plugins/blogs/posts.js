@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { canonicalTag, normalizeImageKey, parseDateValue, readFrontMatter, readTypographyInput, resolveNow } from '../api.js';
+import { PROJECT_SLUG_RE, SLUG_RE, canonicalTag, normalizeImageKey, normalizeTag, parseDateValue, readFrontMatter, readTypographyInput, resolveNow } from '../api.js';
 
 export { parseDateValue, resolveNow };
 
@@ -24,7 +24,7 @@ export { parseDateValue, resolveNow };
  * @property {number | null} seriesPosition Explicit position in the series, if given.
  * @property {boolean} draft True for a draft.
  * @property {string[]} aliases Old slugs that redirect to this post.
- * @property {string[]} projects Slugs of the projects the post is explicitly about (`projects: [slug]`), without duplicates; empty when there are none. A post is also about the projects whose tag it carries (see `content/project-posts.js`). Whether a slug names a registered project is checked at build time.
+ * @property {string[]} projects Slugs of the projects the post is explicitly about (`projects: [slug]`), without duplicates; empty when there are none. A post is also about the projects whose tag it carries (see `plugins/projects/project-posts.js`). Whether a slug names a registered project is checked at build time.
  * @property {string | null} location Location policy override as written; checked when the policy is resolved.
  * @property {string | null} camera Camera metadata policy override as written; checked when the policy is resolved.
  * @property {Map<string, import('../../images/policy.js').ImageOverride>} images Per-image metadata policy overrides from the `images:` map, by normalized image path (see `normalizeImageKey`); empty when there are none.
@@ -61,31 +61,14 @@ export class PostError extends Error {
   }
 }
 
-const SLUG_RE = /^[\p{L}\p{N}][\p{L}\p{N}._-]*$/u;
+export { PROJECT_SLUG_RE, normalizeTag };
 
-/** The syntax of a project's slug, which is the name of its folder and the last segment of its URL. */
-export const PROJECT_SLUG_RE = /^[a-z0-9][a-z0-9_-]*$/;
 /**
  * @param {unknown} value
  * @returns {value is Record<string, unknown>}
  */
 function isMapping(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/**
- * Normalizes a tag to a lowercase slash path. Every segment becomes part of a
- * URL and of a file name, so it must be made of letters, digits, ".", "_" and
- * "-" and start with a letter or a digit (which also rules out "." and "..").
- *
- * @param {string} tag
- * @returns {string | undefined} The normalized tag, or undefined when a segment is empty or unusable.
- */
-export function normalizeTag(tag) {
-  const segments = tag.split('/').map((segment) => segment.trim().toLowerCase());
-  return segments.every((segment) => SLUG_RE.test(segment))
-    ? segments.join('/')
-    : undefined;
 }
 
 /**

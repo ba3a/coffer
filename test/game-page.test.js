@@ -7,8 +7,8 @@ import { dirname, join } from 'node:path';
 import { buildSites } from '../src/build.js';
 import { checkOutput } from '../src/check/index.js';
 import { loadConfig } from '../src/config.js';
-import { embedOf, registerProjectKind, unregisterProjectKind } from '../src/content/project-kinds.js';
-import { projectStyle } from '../src/content/project-style.js';
+import { embedOf, registerProjectKind, unregisterProjectKind } from '../src/plugins/projects/project-kinds.js';
+import { projectStyle } from '../src/plugins/projects/project-style.js';
 import { TINY_PNG } from './helpers/images.js';
 import { mp4Bytes, webmBytes } from './helpers/media.js';
 

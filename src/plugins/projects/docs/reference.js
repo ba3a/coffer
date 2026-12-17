@@ -16,8 +16,7 @@ import {
 } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-import { checkReferenceConfig } from './reference-config.js';
-import { findExecutable, killTree, tailOf } from './sources.js';
+import { checkReferenceConfig, findExecutable, killTree, tailOf } from '../../api.js';
 
 export { checkReferenceConfig };
 
@@ -519,7 +518,7 @@ export function withoutSecrets(env) {
 }
 
 /**
- * @param {import('./reference-config.js').ReferenceConfig['command']} command
+ * @param {import('../../api.js').ReferenceConfig['command']} command
  * @param {NodeJS.Platform} [platform]
  * @returns {string | string[]} The command for this system: the entry for Windows on Windows when there is one, else the default.
  */
@@ -667,8 +666,8 @@ function commandFailure(result, command, timeoutMs) {
 /**
  * @typedef {object} ReferenceRequest
  * @property {string} slug The project's folder name; a folder of the cache.
- * @property {import('./reference-config.js').ReferenceConfig} reference
- * @property {import('./sources.js').FetchedDocs} fetched The fetched source, in which the command runs.
+ * @property {import('../../api.js').ReferenceConfig} reference
+ * @property {import('../../../core/sources.js').FetchedDocs} fetched The fetched source, in which the command runs.
  * @property {string} siteDir The root of the content repository (`{site}`).
  * @property {string} cacheDir The folder of the reference cache, `.cache/reference`.
  * @property {number} [timeoutMs] Default {@link DEFAULT_REFERENCE_TIMEOUT_MS}.
@@ -737,7 +736,7 @@ function hashSiteInput(hash, label, path, budget) {
  * every variant of the command. `{site}` alone, the folder itself, is not an input. The result of a generator depends on the
  * generator, so the contents of these files are part of the cache key.
  *
- * @param {import('./reference-config.js').ReferenceConfig['command']} command
+ * @param {import('../../api.js').ReferenceConfig['command']} command
  * @param {string} siteDir
  * @returns {string}
  */
@@ -767,7 +766,7 @@ export function siteInputsHash(command, siteDir) {
  * configuration, and the contents of the files of the content repository that
  * the command names through `{site}`.
  *
- * @param {import('./reference-config.js').ReferenceConfig} reference
+ * @param {import('../../api.js').ReferenceConfig} reference
  * @param {string} siteDir
  * @returns {string}
  */

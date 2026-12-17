@@ -28,17 +28,17 @@ import { ENGINE_ASSETS_DIR, ROOT_ICON_FILES, checkRootIcon, checkSitePicture, co
 import { createSurfaceRegistry } from './core/surfaces.js';
 import { NOT_FOUND_URL, createUrlClaims } from './core/urls.js';
 import { manifestVideoOf, needsVideoScript } from './core/videos.js';
-import { FONT_FILE_FORMATS, getProjectKind } from './content/project-kinds.js';
-import { PROJECT_BLOCK_POSTS, newestFirst, projectsOfPost, unknownProjectMessage } from './content/project-posts.js';
-import { projectStyle } from './content/project-style.js';
-import { loadProjects, projectUrl, showcaseOf } from './content/projects.js';
-import { readLanding } from './docs/landing.js';
-import { claimThemeAssets, publishBrandFiles, resolveRepoPicture } from './docs/repo-assets.js';
-import { finishGuidePage, githubRefOf, githubUrl, planGuides, resolveGuideLinks } from './docs/guides.js';
-import { fillReadmeSections, readSection } from './docs/readme.js';
-import { SymbolIndexError, indexOfHtmlReference, indexOfView } from './docs/symbols.js';
-import { ReferenceFailure, backBarHtml, generateReference, publishReferenceFolder, viewOfReference } from './docs/reference.js';
-import { fetchDocsSources, manifestDocs } from './docs/sources.js';
+import { FONT_FILE_FORMATS, getProjectKind } from './plugins/projects/project-kinds.js';
+import { PROJECT_BLOCK_POSTS, newestFirst, projectsOfPost, unknownProjectMessage } from './plugins/projects/project-posts.js';
+import { projectStyle } from './plugins/projects/project-style.js';
+import { loadProjects, projectUrl, showcaseOf } from './plugins/projects/projects.js';
+import { readLanding } from './plugins/projects/docs/landing.js';
+import { claimThemeAssets, publishBrandFiles, resolveRepoPicture } from './plugins/projects/docs/repo-assets.js';
+import { finishGuidePage, githubRefOf, githubUrl, planGuides, resolveGuideLinks } from './plugins/projects/docs/guides.js';
+import { fillReadmeSections, readSection } from './plugins/projects/docs/readme.js';
+import { SymbolIndexError, indexOfHtmlReference, indexOfView } from './plugins/projects/docs/symbols.js';
+import { ReferenceFailure, backBarHtml, generateReference, publishReferenceFolder, viewOfReference } from './plugins/projects/docs/reference.js';
+import { fetchDocsSources, manifestDocs } from './core/sources.js';
 import { feedUrlFor } from './feeds.js';
 import { withoutMapPlaceholders } from './geo/post-maps.js';
 import { DOWNLOAD_FORMATS, IMAGES_CACHE_DIR, ImageError, createImagePipeline, imageFileUrl, stillStandIn } from './images/pipeline.js';
@@ -91,7 +91,7 @@ export const MANIFEST_VERSION = 1;
  * @property {string} [cwd] Directory that a relative `out` resolves against (default the working directory).
  * @property {string[]} [siteIds] Build only these sites (default all).
  * @property {string} [cacheDir] Directory for work that is worth keeping between builds, such as title cards (default `.cache` beside the configuration file; an absolute path, or relative to the working directory).
- * @property {{ timeoutMs?: number, exec?: import('./docs/sources.js').FetchOptions['exec'], env?: Record<string, string | undefined> }} [docsFetch] How the documentation sources of tool projects are fetched: the time one git call can take, a replacement for running git, and the environment git's is made from. Used by tests.
+ * @property {{ timeoutMs?: number, exec?: import('./core/sources.js').FetchOptions['exec'], env?: Record<string, string | undefined> }} [docsFetch] How the documentation sources of tool projects are fetched: the time one git call can take, a replacement for running git, and the environment git's is made from. Used by tests.
  * @property {{ timeoutMs?: number, env?: Record<string, string | undefined> }} [reference] How the reference commands of tool projects are run: the time one command can take, and the environment it gets (default the process's). Used by tests.
  * @property {{ fetch?: typeof fetch, timeoutMs?: number }} [videoFetch] How the previews of remote videos are fetched: the `fetch` that makes the requests (default the global one) and the time one request can take, in milliseconds (default 10000). Used by tests.
  * @property {boolean} [sourceLines] Internal, set only by `coffer dev --edit`: the page of each post marks its top-level blocks with `data-source-line` (default false).
@@ -346,7 +346,7 @@ export const MANIFEST_VERSION = 1;
  * configured (see `ManifestDocs`), the pages built from them, and the
  * generated reference.
  *
- * @typedef {import('./docs/sources.js').ManifestDocs & { pages: ManifestDocsPage[], reference: ManifestReference | null }} ManifestProjectDocs
+ * @typedef {import('./core/sources.js').ManifestDocs & { pages: ManifestDocsPage[], reference: ManifestReference | null }} ManifestProjectDocs
  */
 
 /**
@@ -706,7 +706,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
    * Makes one picture of a project (its card, logo or key art) through the
    * image pipeline, under the policy of the project's page.
    *
-   * @param {import('./content/projects.js').Project} project
+   * @param {import('./plugins/projects/projects.js').Project} project
    * @param {string} field The field that names the picture; used in messages.
    * @param {string} file Absolute path of the picture.
    * @param {string} alt
@@ -759,7 +759,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
    * copied unchanged; a trailer is published like every local video of the
    * page, under the page's location policy.
    *
-   * @param {import('./content/projects.js').Project} project
+   * @param {import('./plugins/projects/projects.js').Project} project
    * @param {string} url Site-relative URL of the project's page.
    * @param {string} field
    * @param {string} file Path of the file relative to the project folder, with `/`.
@@ -841,7 +841,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
 
   /**
    * @typedef {object} PreparedPressKit
-   * @property {import('./content/project-kinds.js').PressKit} kit
+   * @property {import('./plugins/projects/project-kinds.js').PressKit} kit
    * @property {PressKitDescription | null} shortDescription
    * @property {PressKitDescription | null} longDescription
    * @property {PressKitAssetView[]} logos
@@ -857,9 +857,9 @@ async function buildSite(config, site, options, outRoot, version, report) {
    * the project's page; an SVG logo, which the schema already checked, is
    * copied as it is.
    *
-   * @param {import('./content/projects.js').Project} project
+   * @param {import('./plugins/projects/projects.js').Project} project
    * @param {string} url Site-relative URL of the project's page.
-   * @param {import('./content/project-kinds.js').PressKit} kit
+   * @param {import('./plugins/projects/project-kinds.js').PressKit} kit
    * @param {PageImages} page
    * @returns {Promise<PreparedPressKit>}
    */
@@ -1019,7 +1019,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
   // through the image pipeline, before the links are checked.
   /**
    * @typedef {object} PreparedProject
-   * @property {import('./content/projects.js').Project} project
+   * @property {import('./plugins/projects/projects.js').Project} project
    * @property {string} url Site-relative URL of the project's page.
    * @property {RenderedPost} rendered
    * @property {ResolvedVideo[]} videos The videos of the page's own text, by index; they are filled in once the links are checked.
@@ -1062,7 +1062,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
    */
   /** @type {PreparedProject[]} */
   const preparedProjects = [];
-  /** @type {Map<string, import('./docs/sources.js').FetchedDocs>} */
+  /** @type {Map<string, import('./core/sources.js').FetchedDocs>} */
   let docsFetched = new Map();
 
   /**
@@ -1070,7 +1070,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
    * pipeline.
    *
    * @typedef {object} LandingPage
-   * @property {import('./docs/guides.js').GuidePage} page
+   * @property {import('./plugins/projects/docs/guides.js').GuidePage} page
    * @property {RenderedPost} rendered
    * @property {string | null} html The page text once its links are resolved and made safe; null before that.
    */
@@ -1085,7 +1085,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
    * @property {string} html The body, without the title.
    * @property {string} description
    * @property {RenderedPost | null} rendered What the Markdown renderer found (headings, images); null for a generated index.
-   * @property {import('./docs/guides.js').GuidePage | null} page The guide file; null for an index the build generates.
+   * @property {import('./plugins/projects/docs/guides.js').GuidePage | null} page The guide file; null for an index the build generates.
    */
   /**
    * The documentation of one project.
@@ -1104,12 +1104,12 @@ async function buildSite(config, site, options, outRoot, version, report) {
    * The generated reference of a project, ready to be written.
    *
    * @typedef {object} PreparedReference
-   * @property {import('./docs/reference.js').ReferenceResult} result
+   * @property {import('./plugins/projects/docs/reference.js').ReferenceResult} result
    * @property {string} url Site-relative address, ending in a slash.
    * @property {string} title The configured title.
    * @property {ReturnType<typeof viewOfReference> | null} view What the template shows of a json reference; null for html.
    * @property {string[]} undocumented The names of the elements without documentation.
-   * @property {import('./docs/symbols.js').SymbolIndex | null} symbols The symbols that guides can link to; null for an html reference that configures no index.
+   * @property {import('./plugins/projects/docs/symbols.js').SymbolIndex | null} symbols The symbols that guides can link to; null for an html reference that configures no index.
    * @property {boolean} autoLink Whether guides link inline code that names a symbol.
    */
   /** @type {Map<string, PreparedReference>} */
@@ -1135,9 +1135,9 @@ async function buildSite(config, site, options, outRoot, version, report) {
    * pipeline), decides where every link leads, and takes the title from the first
    * heading. Findings are reported with `{repo}:{path}:{line}`.
    *
-   * @param {import('./content/projects.js').Project} project
+   * @param {import('./plugins/projects/projects.js').Project} project
    * @param {string} projectPageUrl
-   * @param {import('./docs/sources.js').FetchedDocs} fetched
+   * @param {import('./core/sources.js').FetchedDocs} fetched
    * @param {ReturnType<typeof pageImages.createResolver>} resolver
    * @param {PreparedReference | undefined} reference The generated reference of the project, if it has one.
    * @param {readonly import('./markdown/directives/readme.js').ReadmeDirective[]} directives The `::readme` directives of the project's page; their sections are rendered with the guides' link rewriting and put into `sections`.
@@ -1150,13 +1150,13 @@ async function buildSite(config, site, options, outRoot, version, report) {
     for (const issue of plan.issues) report.addError({ site: site.id, ...issue });
     for (const warning of plan.warnings) warnings.push(warning);
     const indexUrl = `${projectPageUrl}${site.urls.docs}/`;
-    /** @param {import('./docs/guides.js').GuidePage} page */
+    /** @param {import('./plugins/projects/docs/guides.js').GuidePage} page */
     const urlOf = (page) => (page.slug === '' ? indexUrl : `${indexUrl}${page.slug}/`);
-    /** @type {Map<import('./docs/guides.js').GuidePage, RenderedPost>} */
+    /** @type {Map<import('./plugins/projects/docs/guides.js').GuidePage, RenderedPost>} */
     const renderedPages = new Map();
     /**
      * The videos of each guide that could be rendered, with their titles and previews.
-     * @type {Map<import('./docs/guides.js').GuidePage, ResolvedVideo[]>}
+     * @type {Map<import('./plugins/projects/docs/guides.js').GuidePage, ResolvedVideo[]>}
      */
     const guideVideos = new Map();
     for (const guide of plan.pages) {
@@ -1186,7 +1186,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
     }
     // The sections of the README that the project's page shows are texts of the repository too: they are rendered like guides and their links are resolved from their own file.
     const pageFile = landing ? landing.page.label : posix(relative(config.dir, project.pageFile));
-    /** @type {{ directive: import('./markdown/directives/readme.js').ReadmeDirective, page: import('./docs/guides.js').GuidePage, videos: ResolvedVideo[] }[]} */
+    /** @type {{ directive: import('./markdown/directives/readme.js').ReadmeDirective, page: import('./plugins/projects/docs/guides.js').GuidePage, videos: ResolvedVideo[] }[]} */
     const sectionPages = [];
     for (const directive of directives) {
       const read = readSection(fetched, directive);
@@ -1329,15 +1329,15 @@ async function buildSite(config, site, options, outRoot, version, report) {
    * documentation in the report. A reference that cannot be generated is an
    * error of the project's file.
    *
-   * @param {readonly import('./content/projects.js').Project[]} loaded
+   * @param {readonly import('./plugins/projects/projects.js').Project[]} loaded
    */
   const prepareReferences = async (loaded) => {
     for (const project of loaded) {
-      const docs = /** @type {import('./docs/sources.js').DocsConfig | null | undefined} */ (project.fields.docs);
+      const docs = /** @type {import('./core/sources.js').DocsConfig | null | undefined} */ (project.fields.docs);
       const fetched = docsFetched.get(project.slug);
       if (!docs?.reference || !fetched) continue;
       const shown = posix(relative(config.dir, project.file));
-      /** @type {import('./docs/reference.js').ReferenceResult} */
+      /** @type {import('./plugins/projects/docs/reference.js').ReferenceResult} */
       let result;
       try {
         result = await generateReference({
@@ -1364,7 +1364,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
       }
       for (const name of result.skipped) warnings.push(`${shown}: docs.reference: the link "${name}" in the generated folder is not published`);
       const referenceUrl = `${projectUrl(site.urls.projects, project.slug)}${site.urls.docs}/reference/`;
-      /** @type {import('./docs/symbols.js').SymbolIndex | null} */
+      /** @type {import('./plugins/projects/docs/symbols.js').SymbolIndex | null} */
       let symbols = null;
       try {
         if (view) symbols = indexOfView(view, referenceUrl);
@@ -1393,7 +1393,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
     // The documentation sources are fetched before anything is rendered, and a source that cannot be fetched fails the build: there is no fallback to empty documentation.
     docsFetched = await fetchDocsSources(
       loadedProjects.flatMap((project) =>
-        project.fields.docs ? [{ slug: project.slug, docs: /** @type {import('./docs/sources.js').DocsConfig} */ (project.fields.docs) }] : [],
+        project.fields.docs ? [{ slug: project.slug, docs: /** @type {import('./core/sources.js').DocsConfig} */ (project.fields.docs) }] : [],
       ),
       { cacheDir: join(cacheRoot, DOCS_REPOS_CACHE_DIR), ...options.docsFetch },
     );
@@ -1469,7 +1469,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
       const files = [];
       /** @type {Map<number, PreparedReadmeSection>} */
       const readmes = new Map();
-      const kind = /** @type {import('./content/project-kinds.js').ProjectKind} */ (getProjectKind(project.kind));
+      const kind = /** @type {import('./plugins/projects/project-kinds.js').ProjectKind} */ (getProjectKind(project.kind));
       for (const [field, spec] of Object.entries(kind.fields)) {
         const value = project.fields[field];
         if (value === null || value === undefined) continue;
@@ -1490,7 +1490,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
           media[field] = { type: 'font', url: publishProjectFile(project, url, field, file, files), format };
         }
       }
-      const kit = /** @type {import('./content/project-kinds.js').PressKit | null | undefined} */ (project.fields.pressKit);
+      const kit = /** @type {import('./plugins/projects/project-kinds.js').PressKit | null | undefined} */ (project.fields.pressKit);
       const pressKit = kit ? await preparePressKit(project, url, kit, page) : null;
       preparedProjects.push({
         project,
@@ -1587,7 +1587,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
 
   // Which posts are about which project. A post is about a project when one of
   // its tags is the project's tag or lies below it, or when its front matter
-  // lists the project (see `content/project-posts.js`). This is decided before
+  // lists the project (see `plugins/projects/project-posts.js`). This is decided before
   // any page is written: a post ends with the blocks of its projects, and a
   // project's page and feed list its posts, from every blog of the site.
   const projectRefs = preparedProjects.map(({ project }) => ({ slug: project.slug, tag: project.tag }));
@@ -1597,7 +1597,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
   /**
    * The published posts about each project, newest first. A draft, or a post
    * dated after `now` that a preview build renders, is never listed.
-   * @type {Map<string, import('./content/project-posts.js').ProjectPostRef[]>}
+   * @type {Map<string, import('./plugins/projects/project-posts.js').ProjectPostRef[]>}
    */
   const publishedAbout = new Map(projectSlugs.map((slug) => [slug, []]));
   for (const posts of postServices) {
@@ -1630,7 +1630,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
   /**
    * The accent colour and display font of a project's page, as safe CSS.
    *
-   * @param {import('./content/projects.js').Project} project
+   * @param {import('./plugins/projects/projects.js').Project} project
    * @param {Record<string, ProjectMedium | null>} media
    */
   const projectStyleOf = (project, media) => {
@@ -1649,7 +1649,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
    * ones the press kit does not give), the rendered descriptions and the
    * assets to download.
    *
-   * @param {import('./content/projects.js').Project} project
+   * @param {import('./plugins/projects/projects.js').Project} project
    * @param {PreparedPressKit | null} prepared
    */
   const pressKitViewOf = (project, prepared) => {
@@ -1672,7 +1672,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
    * The store buttons of a project: the links of `stores` that are set, itch
    * first. Other store names are not shown.
    *
-   * @param {import('./content/projects.js').Project} project
+   * @param {import('./plugins/projects/projects.js').Project} project
    * @returns {{ name: string, label: string, url: string }[]}
    */
   const storeLinksOf = (project) => {
@@ -1816,7 +1816,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
       }
       pageImages.warnUnusedImageEntries(page);
       const view = /** @type {(typeof projectViews)[number]} */ (projectViews.find((candidate) => candidate.slug === project.slug));
-      const kind = /** @type {import('./content/project-kinds.js').ProjectKind} */ (getProjectKind(project.kind));
+      const kind = /** @type {import('./plugins/projects/project-kinds.js').ProjectKind} */ (getProjectKind(project.kind));
       const html = templates.render(kind.template, {
         site,
         nav,
@@ -1934,7 +1934,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
         card: project.cardRepo === null ? posix(relative(config.dir, project.card)) : `repo:${project.cardRepo}`,
         files,
         docs: docsFetched.has(project.slug)
-          ? { ...manifestDocs(/** @type {import('./docs/sources.js').FetchedDocs} */ (docsFetched.get(project.slug)), config.dir, project.landing?.file ?? null), pages: docsManifestPages, reference: referenceManifest }
+          ? { ...manifestDocs(/** @type {import('./core/sources.js').FetchedDocs} */ (docsFetched.get(project.slug)), config.dir, project.landing?.file ?? null), pages: docsManifestPages, reference: referenceManifest }
           : null,
         downloads: entry.pressKit?.downloads ?? [],
       }));

@@ -8,7 +8,7 @@ import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { run } from '../src/cli.js';
-import { findExecutable } from '../src/docs/sources.js';
+import { findExecutable } from '../src/core/sources.js';
 import { HOOK_NAMES, HOOKS_DIR_NAME, installHooks, isGeneratedHook, parsePushRefs, pushSendsRefs, readPushRefs, renderHook, runHook } from '../src/hooks.js';
 import { envLocalWarning } from '../src/media/credentials.js';
 

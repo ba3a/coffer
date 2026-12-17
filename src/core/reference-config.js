@@ -2,10 +2,11 @@
  * The `reference` block of a tool's `docs` configuration: the command that
  * generates a reference from the project's repository and what to do with
  * its output. This module only checks the block (it is registered through
- * `checkDocsConfig`); running the command is {@link ./reference.js}.
+ * `checkDocsConfig`); running the command is {@link ../plugins/projects/docs/reference.js}.
  */
 
-import { INDEX_ADAPTERS } from './symbols.js';
+/** The names of the adapters that read the index file of an `html` reference (the adapters themselves are in the projects plugin). */
+export const INDEX_ADAPTER_NAMES = Object.freeze(['dokka']);
 
 /** The keys a `docs.reference` mapping can have. */
 export const REFERENCE_KEYS = Object.freeze(['command', 'format', 'output', 'title', 'undocumented', 'index', 'autoLink']);
@@ -202,7 +203,7 @@ export function checkReferenceConfig(value) {
   /** @type {{ adapter: string, file: string | null } | null} */
   let index = null;
   if (value.index !== undefined && value.index !== null) {
-    const adapters = Object.keys(INDEX_ADAPTERS).join(', ');
+    const adapters = INDEX_ADAPTER_NAMES.join(', ');
     /** @type {unknown} */
     let adapter = value.index;
     /** @type {unknown} */
@@ -214,7 +215,7 @@ export function checkReferenceConfig(value) {
       adapter = value.index.adapter;
       file = value.index.file ?? null;
     }
-    if (typeof adapter !== 'string' || !Object.hasOwn(INDEX_ADAPTERS, adapter)) {
+    if (typeof adapter !== 'string' || !INDEX_ADAPTER_NAMES.includes(adapter)) {
       problems.push(`reference.index: must be the name of an adapter (${adapters}), or a mapping with adapter and optionally file`);
     } else if (format === 'json') {
       problems.push('reference.index: is only for the format html; the symbols of a json reference are its items');

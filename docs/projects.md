@@ -148,7 +148,7 @@ An unknown `kind`, a missing required field or a value of the wrong shape fails 
 
 ### Adding a kind
 
-A kind is a name, a template and a schema for its fields. Register it with `registerProjectKind` before the build; the engine does this for `tool` and `game` at the bottom of `src/content/project-kinds.js`, which is the place to add a kind to coffer itself.
+A kind is a name, a template and a schema for its fields. Register it with `registerProjectKind` before the build; the engine does this for `tool` and `game` at the bottom of `src/plugins/projects/project-kinds.js`, which is the place to add a kind to coffer itself.
 
 ```js
 import { registerProjectKind } from 'coffer';
@@ -184,7 +184,7 @@ registerProjectKind({
 
    The build publishes what a kind's `image`, `font-file` and `trailer` fields name and passes the result to the template as `project.media`, by field name, so a kind needs no build code for them (see [The page of a game](#the-page-of-a-game)).
 
-   An absent optional field is `null`, `[]` or `{}`, according to the type, so a template never has to test whether a key exists. `FIELD_TYPES` in `src/content/project-kinds.js` holds the checks; a new type is one entry there.
+   An absent optional field is `null`, `[]` or `{}`, according to the type, so a template never has to test whether a key exists. `FIELD_TYPES` in `src/plugins/projects/project-kinds.js` holds the checks; a new type is one entry there.
 
 A site that only needs another look for `tool` or `game` does not need a new kind: put `project.njk` in the theme and override the blocks (see [Themes and UI strings](themes.md)).
 
@@ -232,7 +232,7 @@ A file that does not exist, has another extension or lies outside the project fo
 
 `accent`, `displayFont` and `displayFontFile` restyle **the body of the page only**: the page is wrapped in `<div class="game-page">` inside `<main>`, so the site header, navigation, theme switch and footer keep the site's look. They reach the page through three CSS custom properties in the `style` attribute of that wrapper, `--project-accent`, `--project-on-accent` (black or white, whichever reads better on the accent) and `--project-font` (the font stack, ending in the theme's heading font), which the rules of `.game-page` in `coffer.css` use. A font file adds one `@font-face` rule in a `<style>` element in the head.
 
-The values are written into CSS, so they are checked twice: `project.yaml` accepts only `#rgb`/`#rrggbb` colours and plain family names, and `src/content/project-style.js`, which builds the CSS, checks them again and builds the text from nothing but the checked values. Family names are always in quotes (except generic ones such as `serif`), and the font's address is the one the build made, `/{projects}/{slug}/display-font-file.woff2` (the name comes from the field name and the extension, never from what was typed). The font file is published unchanged and declared with `font-display: swap`, so text shows at once. A font from the theme is not supported; put the file in the project folder.
+The values are written into CSS, so they are checked twice: `project.yaml` accepts only `#rgb`/`#rrggbb` colours and plain family names, and `src/plugins/projects/project-style.js`, which builds the CSS, checks them again and builds the text from nothing but the checked values. Family names are always in quotes (except generic ones such as `serif`), and the font's address is the one the build made, `/{projects}/{slug}/display-font-file.woff2` (the name comes from the field name and the extension, never from what was typed). The font file is published unchanged and declared with `font-display: swap`, so text shows at once. A font from the theme is not supported; put the file in the project folder.
 
 ## The press kit
 

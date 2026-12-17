@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { MAX_GLOB_LENGTH, checkGlobPattern, compileGlob, matchGlob } from '../src/docs/glob.js';
+import { MAX_GLOB_LENGTH, checkGlobPattern, compileGlob, matchGlob } from '../src/core/glob.js';
 
 /**
  * @param {string} pattern

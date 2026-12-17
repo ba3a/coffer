@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
-import { findExecutable } from './docs/sources.js';
+import { findExecutable } from './core/sources.js';
 
 /**
  * @typedef {'node' | 'npm' | 'npx' | 'git' | 'gh'} Program

@@ -201,7 +201,7 @@ The `dokka` adapter reads a list of records `{name, description, location, searc
 - a `searchKeys` entry, or the `description`, that ends in a dot and the identifier (`com.example.Tool`) is a qualified name; so is the `description` followed by the identifier when the description is a dotted owner (`com.example.Tool` and `spacing` give `com.example.Tool.spacing`);
 - a record without a usable identifier is left out.
 
-A file that is missing, is not valid JSON, or has a location that leaves the folder (an absolute address, a scheme, `..`) fails the build, with the place of the problem (`docs.reference.index: scripts/pages.json: [3].location: ...`). More adapters can be added in `src/docs/symbols.js` (`INDEX_ADAPTERS`): a default file name and a function from the text of the file to a list of `{name, url, keys}`.
+A file that is missing, is not valid JSON, or has a location that leaves the folder (an absolute address, a scheme, `..`) fails the build, with the place of the problem (`docs.reference.index: scripts/pages.json: [3].location: ...`). More adapters can be added in `src/plugins/projects/docs/symbols.js` (`INDEX_ADAPTERS`): a default file name and a function from the text of the file to a list of `{name, url, keys}`.
 
 In guides:
 

@@ -1,7 +1,7 @@
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 
-import { checkGlobPattern, compileGlob } from '../docs/glob.js';
-import { cleanRelativePath } from '../docs/sources.js';
+import { checkGlobPattern, compileGlob } from '../core/glob.js';
+import { cleanRelativePath } from '../core/sources.js';
 import { checkMediaPath, matchesAny } from './paths.js';
 import { STATE_DIR_NAME } from './state.js';
 
@@ -57,7 +57,7 @@ export const VIDEO_EXTENSIONS = Object.freeze(['mp4', 'mov', 'webm', 'm4v', 'mkv
  *
  * @typedef {object} MediaConfig
  * @property {MediaStoreConfig} store Where the originals are kept.
- * @property {string[]} include Patterns (see `docs/glob.js`) of the originals, relative to the folder of the configuration file.
+ * @property {string[]} include Patterns (see `core/glob.js`) of the originals, relative to the folder of the configuration file.
  * @property {boolean} includeIsDefault Whether `include` was made from the content folders because the configuration gave none.
  * @property {string} lock Path of the lock file relative to the folder of the configuration file, with `/`.
  * @property {string} lockFile Absolute path of the lock file.

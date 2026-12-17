@@ -8,7 +8,7 @@ import sharp from 'sharp';
 import { buildSites } from '../src/build.js';
 import { ConfigError, loadConfig } from '../src/config.js';
 import { cloudflarePages } from '../src/deploy/cloudflare-pages.js';
-import { publishBrandFiles } from '../src/docs/repo-assets.js';
+import { publishBrandFiles } from '../src/plugins/projects/docs/repo-assets.js';
 import { createImagePipeline } from '../src/images/pipeline.js';
 import { MediaSizeError, assertMediaFileSize } from '../src/media-limit.js';
 import { TINY_PNG, noisyImage } from './helpers/images.js';

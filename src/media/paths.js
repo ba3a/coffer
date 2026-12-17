@@ -1,7 +1,7 @@
 import { lstat, mkdir, readdir, realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative, sep } from 'node:path';
 
-import { matchGlob } from '../docs/glob.js';
+import { matchGlob } from '../core/glob.js';
 
 /**
  * The paths of originals, as the lock file and the state files write them, and
@@ -87,7 +87,7 @@ export function compareBytes(a, b) {
 /**
  * Whether a path matches any of the compiled `include` patterns.
  *
- * @param {import('../docs/glob.js').CompiledGlob[]} globs
+ * @param {import('../core/glob.js').CompiledGlob[]} globs
  * @param {string} path
  * @returns {boolean}
  */
@@ -229,7 +229,7 @@ const MAX_DEPTH = 64;
  *
  * @param {string} root Absolute path of the media root.
  * @param {string[]} include The `include` patterns.
- * @param {import('../docs/glob.js').CompiledGlob[]} globs The same patterns, compiled.
+ * @param {import('../core/glob.js').CompiledGlob[]} globs The same patterns, compiled.
  * @returns {Promise<{ files: LocalFile[], links: string[] }>}
  */
 export async function scanOriginals(root, include, globs) {

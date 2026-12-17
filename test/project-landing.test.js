@@ -6,9 +6,9 @@ import { dirname, join } from 'node:path';
 
 import { buildSites } from '../src/build.js';
 import { loadConfig } from '../src/config.js';
-import { registerProjectKind, unregisterProjectKind } from '../src/content/project-kinds.js';
-import { readLanding } from '../src/docs/landing.js';
-import { resolveRepoPicture } from '../src/docs/repo-assets.js';
+import { registerProjectKind, unregisterProjectKind } from '../src/plugins/projects/project-kinds.js';
+import { readLanding } from '../src/plugins/projects/docs/landing.js';
+import { resolveRepoPicture } from '../src/plugins/projects/docs/repo-assets.js';
 import { ReportError } from '../src/report.js';
 import { TINY_PNG } from './helpers/images.js';
 
@@ -286,7 +286,7 @@ test('readLanding reads the file, the front matter and the line the text starts 
   await inSite(siteWith({ 'site/landing.md': '﻿---\r\nlayout: x\r\n---\r\n\r\nText.\r\n' }), (dir) => {
     /** @type {unknown[]} */
     const issues = [];
-    const read = readLanding(/** @type {import('../src/docs/sources.js').FetchedDocs} */ (/** @type {unknown} */ ({
+    const read = readLanding(/** @type {import('../src/core/sources.js').FetchedDocs} */ (/** @type {unknown} */ ({
       slug: 'lathe',
       root: join(dir, 'tool'),
       github: 'me/lathe',
@@ -437,7 +437,7 @@ test('another picture key of a kind with a docs source accepts repo:, publishes 
 
 test('resolveRepoPicture finds a file of the source and refuses a missing file, a folder, a wrong capitalisation and a path that leaves the source', async () => {
   await inSite(siteWith({ 'site/Card.png': TINY_PNG }), (dir) => {
-    const fetched = /** @type {import('../src/docs/sources.js').FetchedDocs} */ (/** @type {unknown} */ ({
+    const fetched = /** @type {import('../src/core/sources.js').FetchedDocs} */ (/** @type {unknown} */ ({
       slug: 'lathe',
       root: join(dir, 'tool'),
       github: 'me/lathe',

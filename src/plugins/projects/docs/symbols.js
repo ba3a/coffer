@@ -1,7 +1,7 @@
 import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { decodeEntities } from '../xml.js';
+import { decodeEntities } from '../../api.js';
 
 /**
  * The symbol index of a project's reference: the names a reference defines and

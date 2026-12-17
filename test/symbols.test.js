@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url';
 
 import { buildSites } from '../src/build.js';
 import { loadConfig } from '../src/config.js';
-import { checkReferenceConfig } from '../src/docs/reference-config.js';
-import { SymbolIndex, SymbolIndexError, indexOfHtmlReference, indexOfView, linkSymbolsInHtml, parseDokkaPages } from '../src/docs/symbols.js';
+import { INDEX_ADAPTER_NAMES, checkReferenceConfig } from '../src/core/reference-config.js';
+import { INDEX_ADAPTERS, SymbolIndex, SymbolIndexError, indexOfHtmlReference, indexOfView, linkSymbolsInHtml, parseDokkaPages } from '../src/plugins/projects/docs/symbols.js';
 import { ReportError } from '../src/report.js';
 import { TINY_PNG } from './helpers/images.js';
 
@@ -16,6 +16,10 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const exampleConfig = join(root, 'example', 'coffer.yaml');
 const dokkaFixture = join(root, 'test', 'fixtures', 'dokka');
 const REFERENCE_URL = '/made/tool/docs/reference/';
+
+test('the names of the adapters that the configuration accepts are the adapters of the plugin', () => {
+  assert.deepEqual([...INDEX_ADAPTER_NAMES].sort(), Object.keys(INDEX_ADAPTERS).sort());
+});
 
 // --- the dokka adapter ------------------------------------------------------------------------
 

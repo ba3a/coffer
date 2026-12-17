@@ -26,7 +26,7 @@ import {
   redactUrl,
   resolveInside,
   sshCommand,
-} from '../src/docs/sources.js';
+} from '../src/core/sources.js';
 import { TINY_PNG } from './helpers/images.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -85,7 +85,7 @@ function makeRepository(parent) {
 /**
  * @param {string} source
  * @param {string} dir
- * @returns {import('../src/docs/sources.js').DocsConfig}
+ * @returns {import('../src/core/sources.js').DocsConfig}
  */
 function docsConfig(source, dir) {
   const checked = checkDocsConfig(
@@ -100,7 +100,7 @@ function docsConfig(source, dir) {
  * @param {string} url
  * @param {string} ref
  * @param {string} [guideDir]
- * @returns {import('../src/docs/sources.js').DocsConfig}
+ * @returns {import('../src/core/sources.js').DocsConfig}
  */
 function gitDocs(url, ref, guideDir = 'docs') {
   const checked = checkDocsConfig({ source: { git: url, ref }, guides: [{ dir: guideDir, order: ['getting-started.md'] }] }, { dir: root });
@@ -345,7 +345,7 @@ test('a reference is checked with the rest of the block; every problem is report
 });
 
 test('a project.yaml with a bad docs block names the file and the field', async () => {
-  const { parseProjectSource } = await import('../src/content/projects.js');
+  const { parseProjectSource } = await import('../src/plugins/projects/projects.js');
   const errors = /** @type {string[]} */ ([]);
   const file = join(root, 'p', 'project.yaml');
   parseProjectSource(
@@ -645,14 +645,14 @@ test('git is called with argument lists, the address after --, and the controlle
     /** @type {{ args: string[], env: Record<string, string>, cwd: string }[]} */
     const calls = [];
     const sha = 'a'.repeat(40);
-    const exec = async (/** @type {string[]} */ args, /** @type {import('../src/docs/sources.js').GitCall} */ call) => {
+    const exec = async (/** @type {string[]} */ args, /** @type {import('../src/core/sources.js').GitCall} */ call) => {
       calls.push({ args, env: call.env, cwd: call.cwd });
       if (args.includes('clone')) mkdirSync(join(args[args.length - 1], 'docs'), { recursive: true });
       return { code: 0, stdout: args.includes('rev-parse') ? `${sha}\n` : '', stderr: '', timedOut: false };
     };
     const url = 'https://user:secret@example.org/octo-org/widget.git';
     const result = await fetchDocsSources([{ slug: 'widget', docs: gitDocs(url, 'v1') }], { cacheDir: join(dir, 'repos'), exec });
-    const fetched = /** @type {import('../src/docs/sources.js').FetchedDocs} */ (result.get('widget'));
+    const fetched = /** @type {import('../src/core/sources.js').FetchedDocs} */ (result.get('widget'));
     assert.deepEqual(fetched.source, { type: 'git', git: 'https://example.org/octo-org/widget.git', ref: 'v1', sha });
     assert.equal(fetched.github, null);
     assert.doesNotMatch(describeFetched(fetched), /secret/);
@@ -824,7 +824,7 @@ test('git runs in a folder of the cache, never in the source folder, which is on
     assert.ok('value' in docs);
     /** @type {{ args: string[], cwd: string }[]} */
     const calls = [];
-    const exec = async (/** @type {string[]} */ args, /** @type {import('../src/docs/sources.js').GitCall} */ call) => {
+    const exec = async (/** @type {string[]} */ args, /** @type {import('../src/core/sources.js').GitCall} */ call) => {
       calls.push({ args, cwd: call.cwd });
       return { code: 0, stdout: args.includes('rev-parse') ? `${'d'.repeat(40)}\n` : '', stderr: '', timedOut: false };
     };
@@ -888,7 +888,7 @@ test('a git source is cloned from a file:// URL and its commit recorded (branch,
     for (const ref of ['main', 'light', 'v1', 'feature']) {
       const cache = join(dir, `cache-${ref}`);
       const fetched = await fetchDocsSources([{ slug: 'sample', docs: gitDocs(url, ref) }], { cacheDir: cache, timeoutMs: 60_000 });
-      const entry = /** @type {import('../src/docs/sources.js').FetchedDocs} */ (fetched.get('sample'));
+      const entry = /** @type {import('../src/core/sources.js').FetchedDocs} */ (fetched.get('sample'));
       assert.deepEqual(entry.source, { type: 'git', git: url, ref, sha: head }, ref);
       assert.equal(entry.root, join(cache, 'sample'));
       assert.ok(existsSync(join(entry.root, 'docs', 'getting-started.md')));
@@ -906,13 +906,13 @@ test('a second fetch after a new commit updates the checkout, and a changed ref 
     const url = pathToFileURL(repo).href;
     const cache = join(dir, 'cache');
     const first = await fetchDocsSources([{ slug: 'sample', docs: gitDocs(url, 'main') }], { cacheDir: cache });
-    const before = /** @type {import('../src/docs/sources.js').FetchedDocs} */ (first.get('sample'));
+    const before = /** @type {import('../src/core/sources.js').FetchedDocs} */ (first.get('sample'));
     writeFileSync(join(repo, 'docs', 'usage.md'), '# Usage\n\nChanged.\n');
     writeFileSync(join(repo, 'docs', 'extra.md'), '# Extra\n');
     git(repo, ['add', '-A']);
     git(repo, ['commit', '-q', '-m', 'second']);
     const second = await fetchDocsSources([{ slug: 'sample', docs: gitDocs(url, 'main') }], { cacheDir: cache });
-    const after = /** @type {import('../src/docs/sources.js').FetchedDocs} */ (second.get('sample'));
+    const after = /** @type {import('../src/core/sources.js').FetchedDocs} */ (second.get('sample'));
     assert.notEqual(before.source.type === 'git' && before.source.sha, after.source.type === 'git' && after.source.sha);
     assert.equal(after.source.type === 'git' && after.source.sha, git(repo, ['rev-parse', 'HEAD']));
     assert.match(readFileSync(join(after.root, 'docs', 'usage.md'), 'utf8'), /Changed\./);
@@ -922,7 +922,7 @@ test('a second fetch after a new commit updates the checkout, and a changed ref 
     assert.equal(existsSync(join(after.root, 'stray.txt')), false);
     // Following the tag moves the checkout back to the first commit.
     const tagged = await fetchDocsSources([{ slug: 'sample', docs: gitDocs(url, 'v1') }], { cacheDir: cache });
-    const back = /** @type {import('../src/docs/sources.js').FetchedDocs} */ (tagged.get('sample'));
+    const back = /** @type {import('../src/core/sources.js').FetchedDocs} */ (tagged.get('sample'));
     assert.equal(back.source.type === 'git' && back.source.sha, git(repo, ['rev-parse', 'v1^{commit}']));
     assert.equal(existsSync(join(back.root, 'docs', 'extra.md')), false);
   });
@@ -966,7 +966,7 @@ test('a cache left behind by a killed or failed update is replaced by a fresh cl
     const head = git(repo, ['rev-parse', 'HEAD']);
     const fetchOnce = async () => {
       const result = await fetchDocsSources([{ slug: 'sample', docs: gitDocs(url, 'main') }], { cacheDir: cache, timeoutMs: 60_000 });
-      const entry = /** @type {import('../src/docs/sources.js').FetchedDocs} */ (result.get('sample'));
+      const entry = /** @type {import('../src/core/sources.js').FetchedDocs} */ (result.get('sample'));
       assert.deepEqual(entry.source, { type: 'git', git: url, ref: 'main', sha: head });
       assert.ok(existsSync(join(entry.root, 'docs', 'usage.md')));
       return entry.root;
@@ -1017,7 +1017,7 @@ test(
       delete process.env.NoDefaultCurrentDirectoryInExePath; // The default of Windows: the current folder is searched first.
       try {
         const result = await fetchDocsSources([{ slug: 'inplace', docs: docs.value }], { cacheDir: join(dir, 'cache'), env: { ...process.env } });
-        const entry = /** @type {import('../src/docs/sources.js').FetchedDocs} */ (result.get('inplace'));
+        const entry = /** @type {import('../src/core/sources.js').FetchedDocs} */ (result.get('inplace'));
         assert.deepEqual(entry.source, { type: 'path', path: join('origin', 'docs'), sha: git(repo, ['rev-parse', 'HEAD']), dirty: true }); // dirty: the decoy is an untracked file
       } finally {
         if (saved !== undefined) process.env.NoDefaultCurrentDirectoryInExePath = saved;
@@ -1032,7 +1032,7 @@ test('a missing ref, a missing guide folder and an unreachable repository fail w
     const url = pathToFileURL(repo).href;
     const cache = join(dir, 'cache');
     /**
-     * @param {import('../src/docs/sources.js').DocsConfig} docs
+     * @param {import('../src/core/sources.js').DocsConfig} docs
      * @param {string} [slug]
      * @param {number} [timeoutMs]
      * @returns {Promise<string[]>}
@@ -1112,13 +1112,13 @@ test('a path source is read in place; its commit comes from the repository it is
     const docs = checkDocsConfig({ source: { path: join('origin', 'docs') }, guides: [{ dir: '.' }] }, { dir });
     assert.ok('value' in docs);
     const clean = await fetchDocsSources([{ slug: 'inplace', docs: docs.value }], { cacheDir: join(dir, 'cache') });
-    const entry = /** @type {import('../src/docs/sources.js').FetchedDocs} */ (clean.get('inplace'));
+    const entry = /** @type {import('../src/core/sources.js').FetchedDocs} */ (clean.get('inplace'));
     assert.equal(entry.root, join(repo, 'docs'));
     assert.deepEqual(entry.source, { type: 'path', path: join('origin', 'docs'), sha: git(repo, ['rev-parse', 'HEAD']), dirty: false });
     writeFileSync(join(repo, 'docs', 'usage.md'), '# changed\n');
     const dirty = await fetchDocsSources([{ slug: 'inplace', docs: docs.value }], { cacheDir: join(dir, 'cache') });
     assert.equal(/** @type {{ source: { dirty: boolean } }} */ (dirty.get('inplace')).source.dirty, true);
-    assert.match(describeFetched(/** @type {import('../src/docs/sources.js').FetchedDocs} */ (dirty.get('inplace'))), /uncommitted changes/);
+    assert.match(describeFetched(/** @type {import('../src/core/sources.js').FetchedDocs} */ (dirty.get('inplace'))), /uncommitted changes/);
 
     const plain = join(dir, 'plain');
     mkdirSync(join(plain, 'docs'), { recursive: true });
@@ -1126,7 +1126,7 @@ test('a path source is read in place; its commit comes from the repository it is
     assert.ok('value' in outside);
     const none = await fetchDocsSources([{ slug: 'plain', docs: outside.value }], { cacheDir: join(dir, 'cache') });
     assert.deepEqual(/** @type {{ source: unknown }} */ (none.get('plain')).source, { type: 'path', path: 'plain', sha: null, dirty: null });
-    assert.match(describeFetched(/** @type {import('../src/docs/sources.js').FetchedDocs} */ (none.get('plain'))), /not in a git repository/);
+    assert.match(describeFetched(/** @type {import('../src/core/sources.js').FetchedDocs} */ (none.get('plain'))), /not in a git repository/);
 
     const missingGuide = checkDocsConfig({ source: { path: 'plain' }, guides: [{ dir: 'nope' }] }, { dir });
     assert.ok('value' in missingGuide);
@@ -1395,12 +1395,12 @@ function twoSiteFiles(firstDocs, secondDocs) {
  * A replacement for git that clones nothing but makes a checkout with some folders; it counts the clones.
  *
  * @param {string[]} folders Folders the "clone" has.
- * @returns {{ exec: NonNullable<import('../src/docs/sources.js').FetchOptions['exec']>, clones: string[][] }}
+ * @returns {{ exec: NonNullable<import('../src/core/sources.js').FetchOptions['exec']>, clones: string[][] }}
  */
 function fakeGit(folders) {
   /** @type {string[][]} */
   const clones = [];
-  /** @type {NonNullable<import('../src/docs/sources.js').FetchOptions['exec']>} */
+  /** @type {NonNullable<import('../src/core/sources.js').FetchOptions['exec']>} */
   const exec = async (args) => {
     if (args.includes('clone')) {
       clones.push(args);

@@ -1,13 +1,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join, posix } from 'node:path';
 
-import { withoutMapPlaceholders } from '../geo/post-maps.js';
-import { excerptOf } from '../feeds.js';
-import { PROJECT_SCHEME, applyLinkRewrites, resolveProjectReference } from '../check/source-links.js';
-import { mapHtmlUrls } from '../html-urls.js';
-import { ALLOWED_SCHEMES, compact, decodeSafe, resolveInside, schemeOf } from '../core/repository-files.js';
-import { decodeEntities } from '../xml.js';
-import { GlobError, compileGlob, matchGlob } from './glob.js';
+import { ALLOWED_SCHEMES, GlobError, PROJECT_SCHEME, applyLinkRewrites, compact, compileGlob, decodeEntities, decodeSafe, excerptOf, mapHtmlUrls, matchGlob, resolveInside, resolveProjectReference, schemeOf, withoutMapPlaceholders } from '../../api.js';
 import { linkSymbolsInHtml, listCandidates } from './symbols.js';
 
 /**
@@ -84,7 +78,7 @@ export const DEFAULT_GITHUB_REF = 'main';
  */
 
 /**
- * @param {import('./sources.js').FetchedDocs} fetched
+ * @param {import('../../../core/sources.js').FetchedDocs} fetched
  * @returns {string} The name findings use: the folder name for a folder source, the GitHub repository name (else the project slug) for a git one.
  */
 export function repoLabelOf(fetched) {
@@ -100,7 +94,7 @@ export function repoLabelOf(fetched) {
  * a larger repository that merely holds the folder is not one of the GitHub
  * repository.
  *
- * @param {import('./sources.js').FetchedDocs} fetched
+ * @param {import('../../../core/sources.js').FetchedDocs} fetched
  * @returns {string}
  */
 export function githubRefOf(fetched) {
@@ -188,15 +182,15 @@ export const MARKDOWN_FILE = /\.(?:md|markdown)$/i;
  * candidate and is checked when the file is read.
  *
  * @param {string} guideReal Real path of the guide's folder.
- * @param {import('./sources.js').DocsGuide} guide
+ * @param {import('../../../core/sources.js').DocsGuide} guide
  * @param {(issue: GuideIssue) => void} report
  * @param {string} repo
  * @returns {string[]} Sorted by code point.
  */
 function selectFiles(guideReal, guide, report, repo) {
-  /** @type {import('./glob.js').CompiledGlob[]} */
+  /** @type {import('../../api.js').CompiledGlob[]} */
   let include;
-  /** @type {import('./glob.js').CompiledGlob[]} */
+  /** @type {import('../../api.js').CompiledGlob[]} */
   let exclude;
   try {
     include = guide.include.map((pattern) => compileGlob(pattern));
@@ -311,7 +305,7 @@ function slugFromPath(inGuide) {
  * docs index is the `index.md` (else `README.md`) in the folder of the first
  * guide, and comes first. A file selected by two guides belongs to the first.
  *
- * @param {import('./sources.js').FetchedDocs} fetched
+ * @param {import('../../../core/sources.js').FetchedDocs} fetched
  * @returns {GuidePlan}
  */
 export function planGuides(fetched) {
@@ -418,7 +412,7 @@ function hasAnchor(ids, fragment) {
  * What a rendered page tells the link check.
  *
  * @typedef {object} RenderedGuide
- * @property {import('../markdown/render.js').FoundLink[]} links
+ * @property {import('../../api.js').FoundLink[]} links
  * @property {string[]} ids
  */
 

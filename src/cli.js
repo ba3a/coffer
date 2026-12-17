@@ -9,8 +9,8 @@ import { runDeploy } from './deploy/command.js';
 import { DEFAULT_DEV_PORT, startDev } from './dev.js';
 import { HomeError } from './plugins/home/home.js';
 import { PostError } from './plugins/blogs/posts.js';
-import { loadProjects, ProjectError } from './content/projects.js';
-import { describeFetched, DocsSourceError, fetchDocsSources, planDocsFetch, redactUrl } from './docs/sources.js';
+import { loadProjects, ProjectError } from './plugins/projects/projects.js';
+import { describeFetched, DocsSourceError, fetchDocsSources, planDocsFetch, redactUrl } from './core/sources.js';
 import { SeriesError } from './plugins/blogs/series.js';
 import { TagsError } from './plugins/blogs/tags.js';
 import { FontError } from './font-metrics.js';
@@ -128,7 +128,7 @@ Run "coffer help" to see this message again.
  *
  * @typedef {object} Services
  * @property {import('./check/w3c.js').W3cOptions} [w3c] Replaces the network and the clock of `check --w3c`.
- * @property {Partial<Pick<import('./docs/sources.js').FetchOptions, 'exec' | 'timeoutMs' | 'env'>>} [docs] Replaces git, the time limit and the environment of `docs fetch`.
+ * @property {Partial<Pick<import('./core/sources.js').FetchOptions, 'exec' | 'timeoutMs' | 'env'>>} [docs] Replaces git, the time limit and the environment of `docs fetch`.
  * @property {{ signal?: AbortSignal, out?: string, watch?: boolean, openUrl?: import('./open-url.js').Opener }} [dev] Lets a test stop `dev` (the signal), keep its build elsewhere (`out`), not watch or replace what `--open` opens the browser with.
  * @property {Date} [now] Replaces the clock of `new` and `rebuild-needed`.
  * @property {import('./build-info.js').HttpOptions} [http] Replaces the limits (and `fetch`) of `rebuild-needed` and `deploy verify`.
@@ -648,7 +648,7 @@ const commands = {
     }
     try {
       const config = loadConfig({ configPath: parsed.configPath });
-      /** @type {import('./docs/sources.js').DocsEntry[]} */
+      /** @type {import('./core/sources.js').DocsEntry[]} */
       const entries = [];
       let projectCount = 0;
       for (const site of config.sites) {
@@ -660,7 +660,7 @@ const commands = {
           entries.push({
             site: site.id,
             slug: project.slug,
-            docs: /** @type {import('./docs/sources.js').DocsConfig} */ (project.fields.docs),
+            docs: /** @type {import('./core/sources.js').DocsConfig} */ (project.fields.docs),
           });
         }
       }
@@ -673,7 +673,7 @@ const commands = {
         io.err(`coffer: no project "${parsed.project}" with a docs source (${projectCount} project(s) read)${disabledNote(config.sites, 'projects')}\n`);
         return 1;
       }
-      /** @type {import('./docs/sources.js').FetchedDocs[]} */
+      /** @type {import('./core/sources.js').FetchedDocs[]} */
       const fetched = [];
       /** @type {string[]} */
       const failures = [];

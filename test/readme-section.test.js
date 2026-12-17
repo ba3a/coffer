@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 import { buildSites } from '../src/build.js';
 import { loadConfig } from '../src/config.js';
-import { findSection } from '../src/docs/readme.js';
+import { findSection } from '../src/plugins/projects/docs/readme.js';
 import { ReportError } from '../src/report.js';
 import { TINY_PNG } from './helpers/images.js';
 

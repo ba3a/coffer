@@ -1,7 +1,7 @@
 import { lstat, mkdir, readFile, rm } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
-import { compileGlob } from '../docs/glob.js';
+import { compileGlob } from '../core/glob.js';
 import { hashFile, removeQuietly, renameReplacing, temporaryNameFor, writeFileAtomic } from './fsutil.js';
 import { LockError, MAX_LOCK_BYTES, MAX_LOCK_ENTRIES, parseLock, renderLock } from './lock.js';
 import { checkMediaPath, collisionKey, compareBytes, matchesAny, resolveMediaFile, scanOriginals } from './paths.js';
@@ -60,7 +60,7 @@ const LIST_LIMIT = 20;
  * @typedef {object} MediaContext
  * @property {string} root The media root: the folder of the configuration file.
  * @property {import('./config.js').MediaConfig} media
- * @property {import('../docs/glob.js').CompiledGlob[]} globs The `include` patterns, compiled.
+ * @property {import('../core/glob.js').CompiledGlob[]} globs The `include` patterns, compiled.
  */
 
 /**

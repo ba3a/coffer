@@ -1,8 +1,8 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 
-import { tailOf } from '../docs/sources.js';
-import { compileGlob } from '../docs/glob.js';
+import { tailOf } from '../core/sources.js';
+import { compileGlob } from '../core/glob.js';
 import { isGeneratedHook } from '../hooks.js';
 import { MissingCredentialsError } from '../media/credentials.js';
 import { LockError } from '../media/lock.js';
