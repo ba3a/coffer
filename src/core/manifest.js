@@ -117,10 +117,6 @@ export function createBuildInfoCollector({ now }) {
       docs.set(slug, fetched);
       if (landing !== undefined) landings.set(slug, landing);
     },
-    /** Every post of a blog, whatever its state: those that wait for their date count. @param {readonly { draft: boolean, date: Date }[]} posts */
-    waiting(posts) {
-      for (const { draft, date } of posts) scheduled.push({ draft, date });
-    },
     /** A key of an external plugin. @param {string} key @param {unknown} value */
     set(key, value) {
       if (values.has(key)) throw new Error(`the build information key "${key}" is set twice`);

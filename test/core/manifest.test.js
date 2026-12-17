@@ -93,13 +93,10 @@ describe('build info', () => {
     });
   });
 
-  it('takes the earliest date after now from the waiting posts and rebuildAt', () => {
+  it('takes the earliest date after now from rebuildAt', () => {
     const info = createBuildInfoCollector({ now });
-    info.waiting([
-      { draft: true, date: new Date('2026-06-02T00:00:00Z') },
-      { draft: false, date: new Date('2026-05-01T00:00:00Z') },
-      { draft: false, date: new Date('2026-08-01T00:00:00Z') },
-    ]);
+    info.rebuildAt(new Date('2026-05-01T00:00:00Z'));
+    info.rebuildAt(new Date('2026-08-01T00:00:00Z'));
     info.rebuildAt(new Date('2026-07-01T00:00:00Z'));
     info.rebuildAt(new Date('2026-09-01T00:00:00Z'));
     inTemporary((dir) => assert.equal(info.write(dir, at).nextScheduledAt, '2026-07-01T00:00:00.000Z'));

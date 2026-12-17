@@ -255,7 +255,10 @@ export function createPluginMembers(core) {
     const free = (url, file) => {
       claimed(url);
       if (written.has(url)) fail(`writes ${url} twice`);
-      if (existsSync(join(outDir, ...file.split('/')))) fail(`writes ${url}, but ${file} is already in the output`);
+      // A built-in plugin may write after an external one, as the search page does. The check at the end of the build
+      // then names the external plugin, whose file was replaced.
+      const replaced = !external && files.has(file);
+      if (!replaced && existsSync(join(outDir, ...file.split('/')))) fail(`writes ${url}, but ${file} is already in the output`);
     };
 
     /** @param {string} url @param {string} file */
@@ -371,10 +374,19 @@ export function createPluginMembers(core) {
        * @param {unknown} options `file`, `tracks` (what `loadTracks` gave), `url` of the page and `enabled`.
        */
       renderMaps(rendered, options) {
-        const { file, tracks, url, enabled } = known(options, ['file', 'tracks', 'url', 'enabled'], 'ctx.media.renderMaps');
+        const {
+          file,
+          tracks,
+          url,
+          enabled,
+          viewerOffset = 0,
+          report = true,
+        } = known(options, ['file', 'tracks', 'url', 'enabled', 'viewerOffset', 'report'], 'ctx.media.renderMaps');
         const shown = shownPath(sourceFile(file, 'ctx.media.renderMaps: "file"'));
         if (!Array.isArray(tracks)) fail('ctx.media.renderMaps: "tracks" must be a list');
         if (typeof enabled !== 'boolean') fail('ctx.media.renderMaps: "enabled" must be true or false');
+        if (!(Number.isInteger(viewerOffset) && viewerOffset >= 0)) fail('ctx.media.renderMaps: "viewerOffset" must be a whole number, 0 or more');
+        if (typeof report !== 'boolean') fail('ctx.media.renderMaps: "report" must be true or false');
         const mapped = renderPostMaps({
           lang: site.lang,
           basePath: core.templates.basePath,
@@ -384,7 +396,10 @@ export function createPluginMembers(core) {
           tracks,
           url: address(url, 'ctx.media.renderMaps: "url"', 'directory'),
           enabled,
+          viewerOffset,
         });
+        // Without "report", the problems of this text were listed when it was drawn before.
+        if (!report) return { html: mapped.html, feedHtml: mapped.feedHtml, maps: mapped.maps };
         for (const { line, column, message } of mapped.problems) core.report.addError({ site: site.id, file: shown, line, column, message });
         for (const warning of mapped.warnings) core.warnings.push(`${shown}: ${warning}`);
         return { html: mapped.html, feedHtml: mapped.feedHtml, maps: mapped.maps };
@@ -474,6 +489,8 @@ export function createPluginMembers(core) {
     };
 
     const templates = {
+      /** The path of the site, which its addresses start with. */
+      basePath: core.templates.basePath,
       /** @param {string} name @param {Record<string, unknown>} [data] */
       render(name, data = {}) {
         if (!isPlain(data)) fail('ctx.templates.render: "data" must be an object');
@@ -484,9 +501,11 @@ export function createPluginMembers(core) {
     const urls = {
       /** @param {string} url @param {unknown} options */
       claim(url, options) {
-        // Only a built-in plugin reads a configuration that accepts an address below a name of the build.
-        const given = known(options, ['source', 'type', 'strength', 'message', 'warning', ...(external ? [] : ['inReserved'])], 'ctx.urls.claim');
+        // Only a built-in plugin reads a configuration that accepts an address below a name of the build or below
+        // the prefix of another instance of its own.
+        const given = known(options, ['source', 'type', 'strength', 'message', 'warning', ...(external ? [] : ['inReserved', 'inPrefix'])], 'ctx.urls.claim');
         if (given.inReserved !== undefined && typeof given.inReserved !== 'boolean') fail('ctx.urls.claim: "inReserved" must be true or false');
+        if (given.inPrefix !== undefined && typeof given.inPrefix !== 'boolean') fail('ctx.urls.claim: "inPrefix" must be true or false');
         notOfBuild(address(url, 'ctx.urls.claim: the address'), 'urls.claim');
         const source = text(given.source, 'ctx.urls.claim: "source"');
         const type = text(given.type, 'ctx.urls.claim: "type"');
@@ -553,7 +572,7 @@ export function createPluginMembers(core) {
     const output = {
       /** @param {unknown} options */
       page(options) {
-        const fields = ['url', 'type', 'template', 'data', 'sitemap', 'search', 'meta', 'modified', 'typography', 'assets'];
+        const fields = ['url', 'type', 'template', 'data', 'sitemap', 'search', 'meta', 'title', 'modified', 'typography', 'assets'];
         const {
           url,
           type,
@@ -565,6 +584,7 @@ export function createPluginMembers(core) {
           modified = null,
           typography = undefined,
           assets: found = true,
+          title: listedAs = undefined,
         } = known(options, fields, 'ctx.output.page');
         address(url, 'ctx.output.page: "url"', 'page');
         text(type, 'ctx.output.page: "type"');
@@ -579,13 +599,15 @@ export function createPluginMembers(core) {
         if (types.get(url) !== full) fail(`ctx.output.page: "type" of ${url} is "${type}", but its claim has another`);
         const about = known(meta, ['title', 'description', 'url', 'image', 'type', 'published', 'tags'], 'ctx.output.page: "meta"');
         const title = text(about.title, 'ctx.output.page: "meta.title"');
+        // The title in the manifest; the meta tags may say more, such as the number of the page.
+        const listedTitle = listedAs === undefined ? title : text(listedAs, 'ctx.output.page: "title"');
         if (!isPlain(data)) fail('ctx.output.page: "data" must be an object');
         for (const key of ['site', 'nav', 'meta']) {
           if (Object.hasOwn(data, key)) fail(`ctx.output.page: "data.${key}" is a variable that coffer gives`);
         }
         const filters = search === false || search === true ? [] : filtersOf(search);
         const variables = {
-          page: { title, description: about.description ?? '', content: '' },
+          page: { title: listedTitle, description: about.description ?? '', content: '' },
           ...data,
           site,
           nav: core.nav(),
@@ -612,7 +634,7 @@ export function createPluginMembers(core) {
           if (external && !html.includes('data-pagefind-body')) fail(`ctx.output.page: "search" is set, but the template of ${url} marks no text with data-pagefind-body`);
           html = withFilters(html, filters);
         }
-        core.sitePages.write({ url, file, type: /** @type {any} */ (full), title, html, sitemap, search: search !== false, lastModified: modified });
+        core.sitePages.write({ url, file, type: /** @type {any} */ (full), title: listedTitle, html, sitemap, search: search !== false, lastModified: modified });
         wrote(url, file);
       },
 
@@ -671,6 +693,43 @@ export function createPluginMembers(core) {
         });
         core.sitePages.writeFeed({ type: /** @type {any} */ (types.get(url)), blog: null, url, page, title, subtitle, entries: made, limit });
         wrote(url, file);
+      },
+
+      /**
+       * The feed of a list of a built-in plugin, whose entries it made with
+       * `createFeedEntry`. The manifest lists the instance as its blog.
+       *
+       * @param {string} url
+       * @param {unknown} feed
+       */
+      listFeed(url, feed) {
+        if (external) fail('ctx.output.listFeed is for built-in plugins; write a feed with ctx.output.feed');
+        const { kind, page, title, subtitle, entries, limit, tag, series } = known(feed, ['kind', 'page', 'title', 'subtitle', 'entries', 'limit', 'tag', 'series'], 'ctx.output.listFeed');
+        address(url, 'ctx.output.listFeed: the address', 'file');
+        const file = url.slice(1);
+        free(url, file);
+        if (!['blog', 'tag', 'series'].includes(kind)) fail(`ctx.output.listFeed: "kind" must be 'blog', 'tag' or 'series'`);
+        address(page, 'ctx.output.listFeed: "page"', 'page');
+        text(title, 'ctx.output.listFeed: "title"');
+        if (!Array.isArray(entries)) fail('ctx.output.listFeed: "entries" must be a list');
+        core.sitePages.writeFeed({ type: kind, blog: instance.id, url, page, title, subtitle, entries, limit, tag, series });
+        wrote(url, file);
+      },
+
+      /**
+       * A page that can only be written once every page of the full-text index
+       * is known.
+       *
+       * @param {(searchable: boolean) => void} writer `searchable` is false when the index is empty.
+       */
+      defer(writer) {
+        if (typeof writer !== 'function') fail('ctx.output.defer needs a function');
+        core.sitePages.defer(writer);
+      },
+
+      /** A warning of the build. @param {unknown} message */
+      warn(message) {
+        core.warnings.push(text(message, 'ctx.output.warn: the message'));
       },
 
       /** @param {string} from An address the instance claimed. @param {string} to */

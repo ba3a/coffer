@@ -35,10 +35,9 @@ describe('the output writer', () => {
 });
 
 describe('the public exports of build.js', () => {
-  it('keeps BuildError, NOT_FOUND_URL and postUrl', () => {
+  it('keeps BuildError and NOT_FOUND_URL', () => {
     assert.equal(build.BuildError, BuildError);
     assert.equal(new BuildError('x').name, 'BuildError');
     assert.equal(build.NOT_FOUND_URL, '/404.html');
-    assert.equal(build.postUrl(/** @type {import('../../src/config.js').BlogConfig} */ ({ prefix: 'journal' }), 'a'), '/journal/a/');
   });
 });

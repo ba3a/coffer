@@ -14,7 +14,9 @@ import { CARDS_CACHE_DIR, createCardMaker } from './cards.js';
 import { BuildError } from './core/errors.js';
 import { createFeedLinks } from './core/feed-links.js';
 import { createFindings } from './core/findings.js';
-import { NAV_RANK, createNav } from './core/nav.js';
+import { NAV_RANK, createNav, fillList } from './core/nav.js';
+import { resolveNow } from './core/dates.js';
+import { BUILT_INS } from './core/ids.js';
 import { fileForUrl, outputServes, posix, writeOutput } from './core/output.js';
 import { createPageImages } from './core/page-images.js';
 import { createPageHelpers } from './core/page-helpers.js';
@@ -33,10 +35,6 @@ import { cvFileStem, formatCvDate, formatLocation, formatPeriod } from './cv/for
 import { printPdf } from './cv/pdf.js';
 import { personJsonLd } from './cv/person.js';
 import { DEFAULT_LATEST_POSTS, loadHome } from './content/home.js';
-import { isPublished, resolveNow } from './plugins/blogs/posts.js';
-import { buildDataOf } from './plugins/blogs/prepare.js';
-import { blogUrl, postUrl } from './plugins/blogs/urls.js';
-import { postView } from './plugins/blogs/views.js';
 import { FONT_FILE_FORMATS, getProjectKind } from './content/project-kinds.js';
 import { PROJECT_BLOCK_POSTS, newestFirst, projectsOfPost, unknownProjectMessage } from './content/project-posts.js';
 import { projectStyle } from './content/project-style.js';
@@ -48,23 +46,8 @@ import { fillReadmeSections, readSection } from './docs/readme.js';
 import { SymbolIndexError, indexOfHtmlReference, indexOfView } from './docs/symbols.js';
 import { ReferenceFailure, backBarHtml, generateReference, publishReferenceFolder, viewOfReference } from './docs/reference.js';
 import { fetchDocsSources, manifestDocs } from './docs/sources.js';
-import {
-  FEED_FILE_NAME,
-  feedUrlFor,
-} from './feeds.js';
-import {
-  buildTagTree,
-  tagName,
-  tagPaths,
-  tagUrl,
-  unusedTagWarnings,
-} from './plugins/blogs/tags.js';
-import {
-  duplicatePositionWarnings,
-  seriesUrl,
-  unusedSeriesWarnings,
-} from './plugins/blogs/series.js';
-import { renderPostMaps, withoutMapPlaceholders } from './geo/post-maps.js';
+import { feedUrlFor } from './feeds.js';
+import { withoutMapPlaceholders } from './geo/post-maps.js';
 import { DOWNLOAD_FORMATS, IMAGES_CACHE_DIR, ImageError, createImagePipeline, imageFileUrl, stillStandIn } from './images/pipeline.js';
 import { inspectSvg } from './images/svg.js';
 import { DEPLOY_EXCLUDES, MANIFEST_FILE_NAME } from './output-files.js';
@@ -72,11 +55,10 @@ import { MarkdownError } from './markdown/render.js';
 import { typesetTitle } from './typography/title.js';
 import { createTemplates, siteUrl } from './render/templates.js';
 import { loadPluginStrings } from './render/i18n.js';
-import { PluginError, definePlugin } from './plugins/api.js';
+import { definePlugin } from './plugins/api.js';
 import { createHost } from './plugins/host.js';
 import { REPORT_DIR_NAME, REPORT_FILE_NAME, Report, ReportError, writeReport } from './report.js';
-import { PAGE_URL_NAME, firstPageAliases, pageUrl, paginate } from './pagination.js';
-import { BLOG_FILTER, SEARCH_DIR_NAME, SEARCH_URL_NAME, buildSearchIndex, searchPageUrl } from './search.js';
+import { buildSearchIndex } from './search.js';
 import { readVersion } from './version.js';
 import { VIDEO_CACHE_DIR, createVideoPreviews } from './video/previews.js';
 import { ANIMATED_POSTER, createTextMedia, renderText } from './core/text-media.js';
@@ -93,7 +75,6 @@ export const DEFAULT_OUT_DIR = 'dist';
 /** The plugin that stands for the features still in this file. */
 const FEATURES_PLUGIN = 'coffer-build';
 
-export { postUrl };
 export { BuildError, DEPLOY_EXCLUDES, ENGINE_ASSETS_DIR, MANIFEST_FILE_NAME, NOT_FOUND_URL, needsVideoScript };
 
 /** Version of the manifest format. */
@@ -102,9 +83,7 @@ export const MANIFEST_VERSION = 1;
 /**
  * @typedef {import('./config.js').CofferConfig} CofferConfig
  * @typedef {import('./config.js').SiteConfig} SiteConfig
- * @typedef {import('./config.js').BlogConfig} BlogConfig
- * @typedef {import('./plugins/blogs/posts.js').Post} Post
- * @typedef {import('./core/page-helpers.js').PageText} PageText
+ * @typedef {import('./check/source-links.js').SourceFile} SourceFile
  * @typedef {import('./core/text-media.js').ResolvedVideo} ResolvedVideo
  */
 
@@ -494,9 +473,8 @@ async function buildSite(config, site, options, outRoot, version, report) {
     }
   }
 
-  // The blogs and projects of a disabled plugin are not in `site`.
+  // The projects of a disabled plugin are not in `site`, and it has no instance of another one.
   const disabled = (/** @type {string} */ name) => site.disable?.includes(name) === true;
-  const rootBlog = site.blogs.find((blog) => blog.prefix === '');
   const rootPublished = publishesRoot(site);
 
   /** @type {string[]} */
@@ -506,8 +484,6 @@ async function buildSite(config, site, options, outRoot, version, report) {
   // The plugins that have an instance on this site; a disabled one has none.
   const plugins = config.plugins ?? [];
   const running = new Set((site.instances ?? []).map((instance) => instance.plugin));
-  const navFiller = plugins.find((plugin) => running.has(plugin.name) && Object.hasOwn(plugin.slots, 'nav'));
-  if (navFiller) throw new PluginError(`plugin "${navFiller.name}": the slot "nav" cannot be filled yet`);
   // Of every loaded plugin, so that a missing folder or a UI string of two plugins fails on each site.
   const folders = pluginFolders(plugins, config.pluginDirs);
   const runningFolders = folders.filter((folder) => running.has(folder.name));
@@ -536,7 +512,8 @@ async function buildSite(config, site, options, outRoot, version, report) {
     const first = site.urls.cv.split('/')[0];
     const taken = RESERVED_OUTPUT_NAMES.includes(first)
       ? 'a name the build writes itself'
-      : site.blogs.some((blog) => blog.prefix === site.urls.cv) || (site.projects && site.urls.projects === site.urls.cv)
+      : (site.instances ?? []).some((instance) => BUILT_INS.includes(instance.plugin) && /** @type {{ prefix?: unknown } | undefined} */ (instance.options)?.prefix === site.urls.cv) ||
+          (site.projects && site.urls.projects === site.urls.cv)
         ? 'the address of a blog or of the projects'
         : null;
     if (taken) throw new BuildError(`${posix(relative(config.dir, cv.file))}: the CV page /${site.urls.cv}/ is at ${taken}; set "urls.cv" of the site "${site.id}"`);
@@ -544,17 +521,11 @@ async function buildSite(config, site, options, outRoot, version, report) {
   const navigation = createNav();
   if (rootPublished) navigation.add(NAV_RANK.home, { key: 'nav.home', url: '/' });
   if (projectsIndexUrl) navigation.add(NAV_RANK.projects, { key: 'nav.projects', url: projectsIndexUrl });
-  for (const blog of site.blogs) navigation.add(NAV_RANK.blog, { label: blog.title, url: blogUrl(blog) });
   if (cvUrl) navigation.add(NAV_RANK.cv, { key: 'nav.cv', url: cvUrl });
-  for (const blog of site.blogs) {
-    navigation.add(NAV_RANK.search, {
-      label:
-        site.blogs.length > 1
-          ? templates.translator.t('nav.search_blog', { title: blog.title })
-          : templates.translator.t('nav.search'),
-      url: searchPageUrl(blogUrl(blog)),
-    });
-  }
+  /** @param {string} slot */
+  const listOf = (slot) =>
+    fillList({ plugins, instances: site.instances ?? [], slot, t: (key, values) => templates.translator.t(key, values) });
+  for (const { entry: { rank, ...entry } } of listOf('nav')) navigation.add(rank, entry);
   const nav = navigation.entries();
 
   const t = (/** @type {string} */ key, /** @type {Record<string, unknown>} */ params = {}) =>
@@ -569,14 +540,10 @@ async function buildSite(config, site, options, outRoot, version, report) {
   } = createPageHelpers({ site, templates });
   const { reportVideoWarnings, reportTypographyWarnings } = createFindings({ siteId: site.id, warnings, report });
   const feedLinks = createFeedLinks();
-  for (const blog of site.blogs) {
-    feedLinks.add(blog.id, { url: feedUrlFor(blogUrl(blog)), title: t('feeds.blog', { title: blog.title }) });
-  }
-  /**
-   * @param {BlogConfig | null} blog
-   * @param {FeedLink[]} [specific]
-   */
-  const feedLinksFor = (blog, specific) => feedLinks.linksFor(blog?.id ?? null, specific);
+  // By the instance whose pages advertise the feed first.
+  for (const { instance, entry } of listOf('core.feeds')) feedLinks.add(instance.id, entry);
+  /** The feeds of a page that belongs to no instance. @param {FeedLink[]} [specific] */
+  const feedLinksFor = (specific) => feedLinks.linksFor(null, specific);
   const urls = createUrlClaims({ warn: (message) => warnings.push(message) });
   const sitePages = createSitePages({ site, outDir, templates, urls, version, now, warn: (message) => warnings.push(message) });
 
@@ -662,18 +629,13 @@ async function buildSite(config, site, options, outRoot, version, report) {
     drafts,
   });
   const buildInfo = createBuildInfoCollector({ now });
-  /**
-   * The posts of the first blog, newest first, for the home page.
-   * @type {ReturnType<typeof postView>[]}
-   */
-  let firstBlogPosts = [];
-
-  // Every post of every blog is read and rendered first, in the phases of the plugin `blogs`, so that links
+  // Every post is read and rendered first, in the phases of the plugins that provide `posts`, so that links
   // between posts can be resolved before any page is written.
-  /** What the lists of each blog are written from. @type {Map<string, import('./plugins/blogs/prepare.js').BlogBuild>} */
-  const blogBuilds = new Map();
+  const postPlugins = plugins.filter((plugin) => plugin.provides.includes('posts')).map((plugin) => plugin.name);
+  /** The `posts` of each instance that provides them, in their order. @type {any[]} */
+  let postServices = [];
   /** What `projects` adds to the page of a post; known once the projects are read. */
-  let projectAdditions = /** @type {(url: string) => import('./plugins/blogs/extensions.js').PageAddition} */ (() => ({}));
+  let projectAdditions = /** @type {(url: string) => { data?: Record<string, unknown>, feedLinks?: FeedLink[] }} */ (() => ({}));
   // Stands for the features that are still here and use the posts, until they are plugins of their own.
   const features = definePlugin({
     name: FEATURES_PLUGIN,
@@ -684,7 +646,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
       for (const posts of ctx.services.extend('posts')) posts.page.add((/** @type {{ url: string }} */ post) => projectAdditions(post.url));
     },
     prepare: (ctx) => {
-      for (const posts of ctx.services.all('posts')) blogBuilds.set(posts.blog.id, buildDataOf(posts));
+      postServices = [...ctx.services.all('posts')];
     },
   });
   const links = createSourceLinks({ rootDir: config.dir, contentDir: site.contentDir });
@@ -711,12 +673,13 @@ async function buildSite(config, site, options, outRoot, version, report) {
     card: cardFor,
   });
   // What `ctx.site` holds: the core settings, without what belongs to the features.
-  const { blogs: _blogs, projects: _projects, disable: _disable, instances: _instances, configWarnings: _configWarnings, ...settings } = site;
+  const notSettings = new Set([...plugins.flatMap((plugin) => plugin.keys), 'projects', 'disable', 'instances', 'configWarnings']);
+  const settings = Object.fromEntries(Object.entries(site).filter(([key]) => !notSettings.has(key)));
   host = createHost([...plugins, features], { disable: site.disable }, {
     path: sitePath,
     instances: [...(site.instances ?? []), { plugin: FEATURES_PLUGIN, id: FEATURES_PLUGIN, options: undefined }],
-    // The blogs report what the build has always collected to its end.
-    collecting: ['blogs'],
+    // The plugins of the posts report what the build has always collected to its end.
+    collecting: postPlugins,
     context: {
       settings,
       paths: { configDir: config.dir, contentDir: site.contentDir, outDir, cacheDir: cacheRoot },
@@ -731,10 +694,11 @@ async function buildSite(config, site, options, outRoot, version, report) {
 
   // The order of the link sources is the order of the findings: the posts, then the projects, then the other plugins.
   pluginMembers.enter('prepare');
-  pluginMembers.addTargets(['blogs']);
+  pluginMembers.addTargets(postPlugins);
   const preparing = host.beginPhase('prepare');
-  await preparing.run(['blogs', FEATURES_PLUGIN]);
-  for (const blog of site.blogs) buildInfo.waiting(/** @type {import('./plugins/blogs/prepare.js').BlogBuild} */ (blogBuilds.get(blog.id)).found);
+  await preparing.run([...postPlugins, FEATURES_PLUGIN]);
+  // A blog at the site root: its index is the front page.
+  const rootBlog = postServices.map((posts) => posts.blog).find((blog) => blog.url === '/');
 
   /**
    * Makes one picture of a project (its card, logo or key art) through the
@@ -1624,7 +1588,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
     const cvImages = pageImages.pageImagesOf(cv.file, null, pageImages.createResolver(new Map(), null));
     pageImages.register(cv.file, cvImages);
     const cvMedia = textMedia.mediaFor('cv-page', { lookup: textMedia.contentLookup(cv.file), pageUrl: cvUrl, page: cvImages });
-    /** @type {Map<string, { post: Post, rendered: RenderedPost }>} */
+    /** @type {Map<string, { post: SourceFile, rendered: RenderedPost }>} */
     const cvFields = new Map();
     // The first pass renders a field, reports its warnings and hands it to the link check.
     const renderField = async (/** @type {string} */ source, /** @type {string} */ field) => {
@@ -1635,14 +1599,14 @@ async function buildSite(config, site, options, outRoot, version, report) {
       for (const warning of rendered.typographyWarnings) warnings.push(`${shown}: ${field}: ${warning.message}`);
       // The sections of the page are anchors that its own texts may link to.
       const checked = { ...rendered, ids: [...rendered.ids, ...CV_SECTIONS] };
-      const post = /** @type {Post} */ (/** @type {unknown} */ ({ slug: `cv-${field}`, kind: 'file', file: cv.file, dir: dirname(cv.file), draft: false }));
+      const post = /** @type {SourceFile} */ ({ slug: `cv-${field}`, kind: 'file', file: cv.file, dir: dirname(cv.file), draft: false });
       cvFields.set(field, { post, rendered: checked });
       links.add(post, cvUrl, checked);
       return onPage(rendered.html);
     };
     // The second pass takes the rendering of the first, with the links as the link check resolved them.
     const finishField = async (/** @type {string} */ _source, /** @type {string} */ field) => {
-      const entry = /** @type {{ post: Post, rendered: RenderedPost }} */ (cvFields.get(field));
+      const entry = /** @type {{ post: SourceFile, rendered: RenderedPost }} */ (cvFields.get(field));
       return onPage(links.rewrite(entry.post, entry.rendered.html));
     };
     const makeCv = async (/** @type {(source: string, field: string) => Promise<string>} */ render) => {
@@ -1751,37 +1715,30 @@ async function buildSite(config, site, options, outRoot, version, report) {
   /** The same by the address of the post. @type {Map<string, string[]>} */
   const aboutUrl = new Map();
   /**
-   * The slugs of the projects each built post is about, in the order of the projects page.
-   * @type {Map<Post, string[]>}
-   */
-  const aboutPost = new Map();
-  /**
    * The published posts about each project, newest first. A draft, or a post
    * dated after `now` that a preview build renders, is never listed.
    * @type {Map<string, import('./content/project-posts.js').ProjectPostRef[]>}
    */
   const publishedAbout = new Map(projectSlugs.map((slug) => [slug, []]));
-  for (const blog of site.blogs) {
-    const { selected, rendered } = /** @type {import('./plugins/blogs/prepare.js').BlogBuild} */ (blogBuilds.get(blog.id));
-    for (const post of selected) {
-      const about = projectsOfPost(post, projectRefs);
+  for (const posts of postServices) {
+    for (const view of posts.all()) {
+      const about = projectsOfPost(view, projectRefs);
       for (const slug of about.unknown) {
         report.addError({
           site: site.id,
-          file: posix(relative(config.dir, post.file)),
+          file: posix(relative(config.dir, view.file)),
           message: unknownProjectMessage(slug, projectSlugs),
         });
       }
-      aboutPost.set(post, about.slugs);
-      aboutUrl.set(postUrl(blog, post.slug), about.slugs);
-      if (!isPublished(post, { now })) continue;
+      aboutUrl.set(view.url, about.slugs);
+      if (!view.published) continue;
       for (const slug of about.slugs) {
         publishedAbout.get(slug)?.push({
-          url: postUrl(blog, post.slug),
-          title: post.title,
-          date: post.date,
-          summary: post.summary,
-          readingMinutes: rendered.get(post)?.readingMinutes ?? 0,
+          url: view.url,
+          title: view.title,
+          date: new Date(view.date),
+          summary: view.summary === '' ? null : view.summary,
+          readingMinutes: view.readingMinutes,
         });
       }
     }
@@ -1847,7 +1804,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
     });
   };
   /** A project has a feed when the site has a blog, which holds the posts the feed lists. */
-  const hasProjectFeeds = site.blogs.length > 0;
+  const hasProjectFeeds = postServices.length > 0;
   const latestProjectPosts = site.projects?.latestPosts ?? 0;
   const projectViews = preparedProjects.map(({ project, url, picture, media, pressKit, landing }) => {
     const feed = hasProjectFeeds ? { url: feedUrlFor(url), title: t('feeds.project', { title: project.name }) } : null;
@@ -1927,473 +1884,14 @@ async function buildSite(config, site, options, outRoot, version, report) {
     if (source !== null) rootIcons.push({ setting, source, file: ROOT_ICON_FILES[setting], bytes: checkRootIcon(site, outDir, setting, source) });
   }
 
-  // Around the pages of its posts, which the plugin `blogs` writes, each blog has
-  // what is still here: the checks before them and the lists and feeds after them.
-  for (const blog of site.blogs) {
-    const built = /** @type {import('./plugins/blogs/prepare.js').BlogBuild} */ (blogBuilds.get(blog.id));
-    const { selected, listRendered, tagMeta } = built;
-
-    const blogBase = blogUrl(blog);
-    /** @type {ReturnType<typeof buildTagTree>} */
-    let tagTree;
-    built.beforePages = () => {
-      const clash = selected.find((post) => post.slug === site.urls.tags);
-      if (clash) {
-        throw new BuildError(
-          `${clash.file}: slug: "${clash.slug}" is the address of the tag pages of the blog "${blog.id}" (${tagUrl(blogBase, site.urls.tags)}); rename the post or change "urls.tags"`,
-        );
-      }
-      if (selected.some((post) => post.slug === SEARCH_URL_NAME)) {
-        throw new BuildError(
-          `a post with the slug "${SEARCH_URL_NAME}" in the blog "${blog.id}" would collide with the blog's search page (${searchPageUrl(blogBase)}); rename the post`,
-        );
-      }
-      if (site.urls.tags === SEARCH_URL_NAME || site.urls.series === SEARCH_URL_NAME) {
-        throw new BuildError(
-          `"urls.${site.urls.tags === SEARCH_URL_NAME ? 'tags' : 'series'}" is "${SEARCH_URL_NAME}", the address of the search page of the blog "${blog.id}" (${searchPageUrl(blogBase)}); choose another name`,
-        );
-      }
-      if (selected.some((post) => post.slug === FEED_FILE_NAME)) {
-        throw new BuildError(
-          `a post with the slug "${FEED_FILE_NAME}" in the blog "${blog.id}" would collide with the blog's feed (${feedUrlFor(blogBase)}); rename the post`,
-        );
-      }
-      if (blog.index.pageSize !== null) {
-        const pageClash = selected.find((post) => post.slug === PAGE_URL_NAME);
-        if (pageClash) {
-          throw new BuildError(
-            `${pageClash.file}: slug: "${pageClash.slug}" is the address of the pages of the paginated index of the blog "${blog.id}" (${blogBase}${PAGE_URL_NAME}/2/); rename the post`,
-          );
-        }
-        if (site.urls.tags === PAGE_URL_NAME || site.urls.series === PAGE_URL_NAME) {
-          throw new BuildError(
-            `"urls.${site.urls.tags === PAGE_URL_NAME ? 'tags' : 'series'}" is "${PAGE_URL_NAME}", the address of the pages of the paginated index of the blog "${blog.id}" (${blogBase}${PAGE_URL_NAME}/2/); choose another name`,
-          );
-        }
-      }
-      tagTree = buildTagTree(selected);
-      const clashingTag = tagTree.all.find((node) => node.path.includes('/') && node.path.split('/').pop() === FEED_FILE_NAME);
-      if (clashingTag) {
-        throw new BuildError(
-          `the tag "${clashingTag.path}" of the blog "${blog.id}" would collide with the feed of its parent; rename the tag`,
-        );
-      }
-      if (blog.index.pageSize !== null) {
-        // The pages after the first of a tag page are at `{tag}/page/n/`, which a tag of that path would share.
-        const taken = new Set(tagTree.all.map((node) => node.path));
-        for (const node of tagTree.all) {
-          const pageCount = Math.ceil(node.posts.length / blog.index.pageSize);
-          if (pageCount < 2) continue;
-          for (let n = 1; n <= pageCount; n += 1) {
-            const path = `${node.path}/${PAGE_URL_NAME}/${n}`;
-            if (taken.has(path)) {
-              throw new BuildError(
-                `the tag "${path}" of the blog "${blog.id}" would collide with page ${n} of the tag "${node.path}" (${pageUrl(tagUrl(blogBase, site.urls.tags, node.path), n)}); rename the tag`,
-              );
-            }
-          }
-        }
-      }
-      if (tagMeta.file !== null) {
-        const shown = posix(relative(config.dir, tagMeta.file));
-        for (const warning of [
-          ...tagMeta.warnings,
-          ...unusedTagWarnings(tagMeta.file, tagMeta.meta, tagTree),
-        ]) {
-          warnings.push(warning.replace(tagMeta.file, shown));
-        }
-      }
-
-      const { meta: seriesMeta, list: seriesList } = built.series();
-      if (seriesMeta.file !== null) {
-        const shown = posix(relative(config.dir, seriesMeta.file));
-        for (const warning of [
-          ...seriesMeta.warnings,
-          ...unusedSeriesWarnings(seriesMeta.file, seriesMeta.meta, seriesList),
-        ]) {
-          warnings.push(warning.replace(seriesMeta.file, shown));
-        }
-      }
-      warnings.push(
-        ...duplicatePositionWarnings(seriesList, (file) => posix(relative(config.dir, file))),
-      );
-    };
-
-    built.afterPages = (written) => {
-      /** @param {string} path */
-      const nameOf = (path) => tagName(path, tagMeta.meta);
-      /** @param {string} path */
-      const urlOf = (path) => tagUrl(blogBase, site.urls.tags, path);
-      const { list: seriesList } = built.series();
-      /** @param {string} slug */
-      const seriesPageUrl = (slug) => seriesUrl(blogBase, site.urls.series, slug);
-      /** @param {string} slug */
-      const seriesNameOf = (slug) => seriesList.find((entry) => entry.slug === slug)?.name ?? slug;
-
-      /** @type {{ post: Post, url: string, readingMinutes: number, unpublished: boolean }[]} */
-      const entries = [];
-      /**
-       * The feed entries of the published posts.
-       * @type {Map<Post, import('./feeds.js').FeedEntry>}
-       */
-      const feedEntries = new Map();
-      /** @param {string} path */
-      const tagFeedLink = (path) => ({
-        url: feedUrlFor(urlOf(path)),
-        title: t('feeds.tag', { tag: nameOf(path) }),
-      });
-      /** @param {string} slug */
-      const seriesFeedLink = (slug) => ({
-        url: feedUrlFor(seriesPageUrl(slug)),
-        title: t('feeds.series', { title: seriesNameOf(slug) }),
-      });
-      const tagsIndexUrl = tagUrl(blogBase, site.urls.tags);
-      /**
-       * The post bodies that list pages show in full (`post.html`), by the address
-       * of the post. Neither the table of contents, the series box, the project
-       * blocks nor the share summary are part of them. Their videos show the
-       * titles and previews of the post page under the ids of the list render.
-       * @type {Map<string, { post: Post, url: string, rendered: RenderedPost, hasMap: boolean, videos: ResolvedVideo[] }>}
-       */
-      const listBodies = new Map();
-      for (const { post, hasMap, videos, feedEntry } of written) {
-        const url = postUrl(blog, post.slug);
-        const { readingMinutes } = /** @type {RenderedPost} */ (built.rendered.get(post));
-        entries.push({ post, url, readingMinutes, unpublished: !isPublished(post, { now }) });
-        const forLists = listRendered.get(post);
-        if (forLists) {
-          listBodies.set(url, {
-            post,
-            url,
-            rendered: forLists,
-            // The maps are the same as on the post page; their problems were reported there.
-            hasMap,
-            // The same body, so the same videos in the same order; nothing is fetched again.
-            videos: forLists.videos.map((video, index) => ({ ...videos[index], video })),
-          });
-        }
-        if (feedEntry) {
-          feedEntries.set(post, feedEntry);
-          for (const slug of aboutPost.get(post) ?? []) projectFeedEntries.get(slug)?.push(feedEntry);
-        }
-      }
-
-      const views = entries.map(({ post, url, readingMinutes, unpublished }) =>
-        postView(
-          post,
-          url,
-          readingMinutes,
-          unpublished,
-          post.tags.map((path) => ({ path, name: nameOf(path), url: urlOf(path) })),
-          null,
-          blog.index.type,
-        ),
-      );
-      if (blog === site.blogs[0]) firstBlogPosts = views;
-
-      /** The maps of a post body on a list page, by post address and number of images before it (a map is drawn once per place). */
-      const listMaps = new Map();
-      /**
-       * Puts the body into each post of a list page that shows its post in full
-       * and returns what the page needs for those bodies. The page has one viewer:
-       * the images of the bodies are listed in the order of the page, and the
-       * links and map markers of each body count on from the images before it.
-       * The result goes into the page's template variables.
-       *
-       * @template {{ url: string }} V
-       * @param {V[]} listed The posts of the page, in order.
-       * @returns {{ posts: (V & { html: string })[], scripts: string[], styles: string[], viewerData: string }}
-       */
-      const withBodies = (listed) => {
-        /** @type {PageText[]} */
-        const texts = [];
-        let offset = 0;
-        let withMap = false;
-        const posts = listed.map((view) => {
-          const body = listBodies.get(view.url);
-          if (!body) return { ...view, html: '' };
-          const key = `${view.url}@${offset}`;
-          let html = listMaps.get(key);
-          if (html === undefined) {
-            const mapped = renderPostMaps({
-              lang: site.lang,
-              basePath: templates.basePath,
-              tiles: site.map,
-              templates,
-              rendered: body.rendered,
-              tracks: built.tracks.get(body.post) ?? [],
-              url: body.url,
-              enabled: body.post.map !== false,
-              viewerOffset: offset,
-            }).html;
-            html = withVideos(mapped, body.videos);
-            listMaps.set(key, html);
-          }
-          texts.push(body.rendered);
-          offset += body.rendered.viewerImages.length;
-          withMap ||= body.hasMap;
-          return { ...view, html };
-        });
-        return { posts, ...pageAssetsFor(texts, withMap) };
-    };
-
-    const indexUrl = blogBase;
-    const blogFeedLink = /** @type {FeedLink} */ (feedLinks.own(blog.id));
-    // A blog with a page size splits its lists (the index, every tag page and
-    // every series page) into pages when they have more posts than fit on one.
-    // The first page stays at the address of the list and the non-canonical
-    // spelling of it redirects there. Feeds are never paginated.
-    /**
-     * @template T
-     * @param {object} list
-     * @param {string} list.url Address of the list, ending in a slash.
-     * @param {T[]} list.items
-     * @param {string} list.title Title of the list; pages after the first add "(Page n of m)" to the one in the meta tags.
-     * @param {'blog-index' | 'tag' | 'series'} list.type
-     * @param {string} list.source What the redirect of the first page is for, in messages.
-     * @param {(listPage: import('./pagination.js').ListPage<T>, metaTitle: string) => string} list.render
-     * @param {boolean} [list.sitemap] Whether the sitemap lists the first page.
-     */
-    const writeListPages = ({ url, items, title, type, source, render, sitemap = true }) => {
-      const listPages = paginate(items, blog.index.pageSize, url);
-      const firstAliases = firstPageAliases(url, listPages);
-      if (firstAliases.length > 0) sitePages.addAliases({ url, aliasUrls: firstAliases, source });
-      for (const listPage of listPages) {
-        const { pagination } = listPage;
-        const metaTitle =
-          pagination && pagination.page > 1
-            ? `${title} (${templates.translator.t('pagination.page', { page: pagination.page, pages: pagination.pages })})`
-            : title;
-        sitePages.write({ url: listPage.url, type, title, html: render(listPage, metaTitle), sitemap: sitemap || listPage.url !== url });
-      }
-    };
-
-    writeListPages({
-      url: indexUrl,
-      items: views,
-      title: blog.title,
-      type: 'blog-index',
-      source: `blog "${blog.id}"`,
-      render: (listPage, metaTitle) =>
-        templates.render('blog-index.njk', {
-          site,
-          nav,
-          blog,
-          feedLinks: feedLinksFor(blog),
-          meta: metaFor({ title: metaTitle, description: site.description, url: listPage.url, image: cardFor(blog.title) }),
-          pageFeed: blogFeedLink,
-          ...withBodies(listPage.items),
-          pagination: listPage.pagination,
-          tagsUrl: tagUrl(blogBase, site.urls.tags),
-          page: { title: blog.title, heading: typesetTitle(blog.title, site.resolvedTypography), description: site.description, content: '' },
-        }),
-    });
-
-    // The posts of a tag page are the same objects as on the blog index, found
-    // by their address.
-    const viewByUrl = new Map(views.map((view) => [view.url, view]));
-    const tagsTitle = templates.translator.t('tags.title');
-
-    /**
-     * @typedef {object} TagView
-     * @property {string} path
-     * @property {string} name
-     * @property {string} description
-     * @property {string} url
-     * @property {number} count
-     * @property {TagView[]} children
-     */
-
-    /**
-     * @param {import('./plugins/blogs/tags.js').TagNode} node
-     * @returns {TagView}
-     */
-    const treeView = (node) => ({
-      path: node.path,
-      name: nameOf(node.path),
-      description: tagMeta.meta.get(node.path)?.description ?? '',
-      url: urlOf(node.path),
-      count: node.count,
-      children: node.children.map(treeView),
-    });
-
-    const tagsIndexHtml = templates.render('tag-index.njk', {
-      site,
-      nav,
-      blog,
-      feedLinks: feedLinksFor(blog),
-      meta: metaFor({ title: tagsTitle, description: site.description, url: tagsIndexUrl, image: cardFor(tagsTitle) }),
-      tagsUrl: tagsIndexUrl,
-      tree: tagTree.roots.map(treeView),
-      page: { title: tagsTitle, description: '', content: '' },
-    });
-    sitePages.write({ url: tagsIndexUrl, type: 'tag-index', title: tagsTitle, html: tagsIndexHtml });
-
-    // The search page is written once every page that goes into the index is known: an index
-    // with nothing in it cannot be searched, so then the page says there is nothing yet.
-    sitePages.defer((searchable) => {
-      const searchUrl = searchPageUrl(blogBase);
-      const searchTitle = t('search.title');
-      const searchHtml = templates.render('search.njk', {
-        site,
-        nav,
-        blog,
-        feedLinks: feedLinksFor(blog),
-        meta: metaFor({
-          title: `${searchTitle}: ${blog.title}`,
-          description: site.description,
-          url: searchUrl,
-          image: cardFor(`${searchTitle}: ${blog.title}`),
-        }),
-        tagsUrl: tagsIndexUrl,
-        searchUrl,
-        searchable,
-        searchData: {
-          bundle: `${templates.basePath}/${SEARCH_DIR_NAME}/`,
-          filters: { [BLOG_FILTER]: blog.id },
-          text: {
-            searching: t('search.searching'),
-            found: t('search.found'),
-            none: t('search.none'),
-            error: t('search.error'),
-          },
-        },
-        scripts: searchable ? [`/${SEARCH_DIR_NAME}/pagefind-modular-ui.js`, '/assets/search.js'] : [],
-        page: { title: searchTitle, description: '', content: '' },
-      });
-      sitePages.write({ url: searchUrl, type: 'search', title: searchTitle, html: searchHtml, sitemap: false });
-    });
-
-    for (const node of tagTree.all) {
-      const view = treeView(node);
-      const tagPostUrls = node.posts.map((post) => postUrl(blog, post.slug));
-      const tagFeed = tagFeedLink(node.path);
-      const tagViews = tagPostUrls.flatMap((address) => viewByUrl.get(address) ?? []);
-      writeListPages({
-        sitemap: node.posts.some((post) => isPublished(post, { now })),
-        url: view.url,
-        items: tagViews,
-        title: view.name,
-        type: 'tag',
-        source: `tag "${node.path}" of blog "${blog.id}"`,
-        render: (listPage, metaTitle) =>
-          templates.render('tag.njk', {
-            site,
-            nav,
-            blog,
-            feedLinks: feedLinksFor(blog, [tagFeed]),
-            meta: metaFor({ title: metaTitle, description: view.description, url: listPage.url, image: cardFor(view.name) }),
-            pageFeed: tagFeed,
-            tagsUrl: tagsIndexUrl,
-            tag: view,
-            ancestors: tagPaths(node.path)
-              .slice(0, -1)
-              .map((path) => ({ path, name: nameOf(path), url: urlOf(path) })),
-            children: view.children,
-            ...withBodies(listPage.items),
-            pagination: listPage.pagination,
-            page: { title: view.name, description: view.description, content: '' },
-          }),
-      });
-      const file = fileForUrl(view.url);
-      manifest.add('tags', /** @type {ManifestTag} */ ({
-        blog: blog.id,
-        path: node.path,
-        url: view.url,
-        file,
-        name: view.name,
-        count: node.count,
-        posts: tagPostUrls,
-      }));
+  await paging.run(postPlugins);
+  for (const posts of postServices) {
+    for (const view of posts.all()) {
+      const entry = posts.feedEntry(view);
+      if (!entry) continue;
+      for (const slug of aboutUrl.get(view.url) ?? []) projectFeedEntries.get(slug)?.push(entry);
     }
-
-    for (const entry of seriesList) {
-      const url = seriesPageUrl(entry.slug);
-      const parts = entry.parts.flatMap((part) => {
-        const view = viewByUrl.get(postUrl(blog, part.post.slug));
-        return view ? [{ ...view, part: part.number }] : [];
-      });
-      const seriesFeed = seriesFeedLink(entry.slug);
-      writeListPages({
-        sitemap: entry.parts.some((part) => isPublished(part.post, { now })),
-        url,
-        items: parts,
-        title: entry.name,
-        type: 'series',
-        source: `series "${entry.slug}" of blog "${blog.id}"`,
-        render: (listPage, metaTitle) =>
-          templates.render('series.njk', {
-            site,
-            nav,
-            blog,
-            feedLinks: feedLinksFor(blog, [seriesFeed]),
-            meta: metaFor({ title: metaTitle, description: entry.description ?? '', url: listPage.url, image: cardFor(entry.name) }),
-            pageFeed: seriesFeed,
-            ...withBodies(listPage.items),
-            pagination: listPage.pagination,
-            series: {
-              slug: entry.slug,
-              name: entry.name,
-              description: entry.description ?? '',
-              url,
-              count: entry.count,
-            },
-            page: { title: entry.name, description: entry.description ?? '', content: '' },
-          }),
-      });
-      const file = fileForUrl(url);
-      manifest.add('series', /** @type {ManifestSeries} */ ({
-        blog: blog.id,
-        slug: entry.slug,
-        url,
-        file,
-        name: entry.name,
-        count: entry.count,
-        posts: entry.parts.map((part) => postUrl(blog, part.post.slug)),
-      }));
-    }
-
-    // Feeds. They list published posts only, so a draft or a future-dated post
-    // that a preview build renders never reaches them.
-    const blogTitle =
-      blog.title === site.title ? site.title : `${blog.title} | ${site.title}`;
-    const subscribed = [...feedEntries.values()];
-    sitePages.writeFeed({
-      type: 'blog',
-      blog: blog.id,
-      page: blogBase,
-      title: blogTitle,
-      subtitle: site.description,
-      entries: subscribed,
-      limit: site.feeds.limit,
-    });
-    for (const node of tagTree.all) {
-      sitePages.writeFeed({
-        type: 'tag',
-        blog: blog.id,
-        page: urlOf(node.path),
-        title: `${nameOf(node.path)} | ${blogTitle}`,
-        subtitle: tagMeta.meta.get(node.path)?.description ?? '',
-        entries: node.posts.flatMap((post) => feedEntries.get(post) ?? []),
-        limit: site.feeds.limit,
-        tag: node.path,
-      });
-    }
-    for (const entry of seriesList) {
-      sitePages.writeFeed({
-        type: 'series',
-        blog: blog.id,
-        page: seriesPageUrl(entry.slug),
-        title: `${entry.name} | ${blogTitle}`,
-        subtitle: entry.description ?? '',
-        entries: entry.parts.flatMap((part) => feedEntries.get(part.post) ?? []),
-        limit: null,
-        series: entry.slug,
-      });
-    }
-    };
   }
-  await paging.run(['blogs']);
 
   // The feed of each project: the published posts about it from every blog,
   // newest first, the latest `feeds.limit` of them. A project that no post is
@@ -2442,7 +1940,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
       const html = templates.render(kind.template, {
         site,
         nav,
-        feedLinks: feedLinksFor(null, view.feed ? [view.feed] : []),
+        feedLinks: feedLinksFor(view.feed ? [view.feed] : []),
         meta: metaFor({
           title: project.name,
           description: project.pitch,
@@ -2476,7 +1974,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
           const docsHtml = templates.render('docs.njk', {
             site,
             nav,
-            feedLinks: feedLinksFor(null, view.feed ? [view.feed] : []),
+            feedLinks: feedLinksFor(view.feed ? [view.feed] : []),
             meta: metaFor({
               title: isIndex ? `${t('docs.title')}: ${project.name}` : `${entry.title}: ${project.name}`,
               description: entry.description || project.pitch,
@@ -2565,7 +2063,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
     const indexHtml = templates.render('project-index.njk', {
       site,
       nav,
-      feedLinks: feedLinksFor(null),
+      feedLinks: feedLinksFor(),
       meta: metaFor({ title: projectsTitle, description: site.description, url: projectsIndexUrl, image: cardFor(projectsTitle) }),
       projects: projectViews,
       page: { title: projectsTitle, description: site.description, content: '' },
@@ -2586,7 +2084,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
     const html = templates.render('cv.njk', {
       site,
       nav,
-      feedLinks: feedLinksFor(null),
+      feedLinks: feedLinksFor(),
       meta: metaFor({ title, description: [cv.basics.name, cv.basics.label].filter(Boolean).join(', '), url: cvUrl, image: cardFor(cv.basics.name) }),
       cv: view,
       jsonLd,
@@ -2603,16 +2101,18 @@ async function buildSite(config, site, options, outRoot, version, report) {
 
   if (!rootBlog && !disabled('home')) {
     const rendered = homeRendered;
-    const firstBlog = site.blogs[0];
-    const latest = firstBlogPosts.slice(0, home?.latestPosts ?? DEFAULT_LATEST_POSTS);
+    // The posts of the first blog, newest first.
+    const first = postServices[0]?.forHome();
+    const firstBlog = first?.blog;
+    const latest = (first?.posts ?? []).slice(0, home?.latestPosts ?? DEFAULT_LATEST_POSTS);
     const title = home?.title ?? site.title;
     const homeHtml = templates.render('home.njk', {
       site,
       nav,
       blog: firstBlog,
-      feedLinks: feedLinksFor(null),
+      feedLinks: feedLinksFor(),
       meta: metaFor({ title, description: site.description, url: '/' }),
-      blogUrl: firstBlog ? blogUrl(firstBlog) : null,
+      blogUrl: postServices[0]?.blog.url ?? null,
       posts: latest,
       secondaryLinks: home?.secondaryLinks ?? [],
       showcase: showcaseOf(projectViews),
@@ -2630,7 +2130,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
     sitePages.write({ url: '/', type: 'home', title, html: homeHtml });
   }
 
-  sitePages.writeNotFound({ nav, feedLinks: feedLinksFor(null), metaFor });
+  sitePages.writeNotFound({ nav, feedLinks: feedLinksFor(), metaFor });
 
   // After the pages of the features, so that a plugin cannot take the file of one unnoticed.
   await paging.run();
@@ -2800,10 +2300,9 @@ async function buildSite(config, site, options, outRoot, version, report) {
  * @param {BuildOptions} [options]
  * @returns {Promise<SiteResult[]>}
  * @throws {BuildError} For an unknown site id, an invalid `--now`, an alias that collides with a live address or a post whose slug is the address of the tag pages.
- * @throws {import('./plugins/blogs/posts.js').PostError} When posts are invalid.
+ * @throws {Error} A `PostError` when posts are invalid.
  * @throws {import('./content/home.js').HomeError} When the home page file is invalid.
- * @throws {import('./plugins/blogs/tags.js').TagsError} When a blog's `tags.yaml` is invalid.
- * @throws {import('./plugins/blogs/series.js').SeriesError} When a blog's `series.yaml` is invalid.
+ * @throws {Error} A `TagsError` or `SeriesError` when a blog's `tags.yaml` or `series.yaml` is invalid.
  * @throws {import('./markdown/render.js').MarkdownError} When a post's Markdown is invalid.
  * @throws {import('./report.js').ReportError} When the sources have broken links, missing images or unknown project references; it lists them all.
  */

@@ -551,7 +551,6 @@ describe('what a plugin may not do', () => {
   /** @type {[string, string, (ctx: any) => unknown, string][]} */
   const refused = [
     ['write twice', '/x/', (ctx) => (page(ctx, '/x/'), page(ctx, '/x/')), 'plugin "bookshelf": writes /x/ twice'],
-    ['replace a page of the build', '/tags/', (ctx) => page(ctx, '/tags/'), 'plugin "bookshelf": writes /tags/, but tags/index.html is already in the output'],
     ['warn with a strong claim', '/x/', (ctx) => ctx.urls.claim('/y/', { source: 's', type: 't', warning: 'w' }), 'plugin "bookshelf": ctx.urls.claim: "warning" is for a \'fallback\' claim only'],
     ['leave the output', '/x/', (ctx) => ctx.urls.claim('/../x/', { source: 's', type: 't' }), 'plugin "bookshelf": ctx.urls.claim: the address "/../x/" is not a site path such as "/books/"'],
     ['claim the manifest', '/x/', (ctx) => ctx.urls.claim('/.coffer-manifest.json', { source: 's', type: 't' }), 'plugin "bookshelf": ctx.urls.claim: the address "/.coffer-manifest.json" is a file that coffer writes'],
@@ -565,10 +564,15 @@ describe('what a plugin may not do', () => {
   ];
   for (const [what, url, run, message] of refused) {
     it(what, async () => {
-      const built = await build([claiming(url, run)], url === '/tags/' ? ROOT_BLOG : {});
+      const built = await build([claiming(url, run)]);
       await failsWith(built.promise, message);
     });
   }
+
+  it('replace a page of the build', async () => {
+    const built = await build([claiming('/tags/', (ctx) => page(ctx, '/tags/'))], ROOT_BLOG);
+    await assert.rejects(built.promise, /^BuildError: coffer\.yaml: the address \/tags\/ is also written by content\/notes \(blogs\); change one of them$/);
+  });
 
   it('register a link target after "discover"', async () => {
     const built = await build([plugin({ prepare: /** @param {any} ctx */ (ctx) => ctx.links.target('a.md', '/a/') })]);

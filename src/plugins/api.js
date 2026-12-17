@@ -23,13 +23,16 @@ export {
   readText,
   rejectUnknownKeys,
 } from '../core/config-helpers.js';
+export { parseDateValue, resolveNow } from '../core/dates.js';
 export { BuildError } from '../core/errors.js';
 export { addressPath } from '../core/text-media.js';
 export { manifestVideoOf, withoutVideoPlaceholders } from '../core/videos.js';
-export { createFeedEntry, excerptOf, feedUrlFor } from '../feeds.js';
+export { FEED_FILE_NAME, createFeedEntry, excerptOf, feedUrlFor } from '../feeds.js';
 export { IMAGE_EXTENSIONS } from '../images/defaults.js';
 export { ImageError } from '../images/errors.js';
 export { stillStandIn } from '../images/pipeline.js';
+export { PAGE_URL_NAME, firstPageAliases, pageUrl, paginate } from '../pagination.js';
+export { BLOG_FILTER, SEARCH_DIR_NAME, SEARCH_URL_NAME, searchPageUrl } from '../search.js';
 export { SHARE_FILE_NAME, SHARE_SCRIPT, hashtagsFor, renderShareText, shareUrlFor } from '../share.js';
 export { parseAuthorYaml } from '../core/author-yaml.js';
 export { RESERVED_OUTPUT_NAMES } from '../core/urls.js';
