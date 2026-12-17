@@ -3,16 +3,18 @@
  * every page, makes the pictures, publishes the files of the projects and their press kits, and gives the page
  * sources to the link check.
  *
- * The documentation of the projects is still prepared by the build. It is reached through the service
- * `projects-build`, which the build provides for as long as it does; the prepared projects go back to the build
- * through the same service.
+ * The build still holds the core services of the site and the pages of the projects. They are reached through
+ * the service `projects-build`, which the build provides until the pages move (spec step 24); the prepared
+ * projects and their documentation go back to the build through the same service.
  */
 
 import { extname, join, relative } from 'node:path';
 
 import { posix } from '../api.js';
 import { readLanding } from './docs/landing.js';
+import { fillReadmeSections } from './docs/readme.js';
 import { claimThemeAssets, publishBrandFiles, resolveRepoPicture } from './docs/repo-assets.js';
+import { createDocs } from './prepare-docs.js';
 import { createPictures } from './pictures.js';
 import { createPressKits } from './press-kit.js';
 import { FONT_FILE_FORMATS, getProjectKind } from './project-kinds.js';
@@ -70,14 +72,27 @@ export const PROJECTS_BUILD_SERVICE = 'projects-build';
  */
 
 /**
- * The service of the build, while it still prepares the documentation.
+ * What the projects give back to the build.
+ *
+ * @typedef {object} TakenProjects
+ * @property {PreparedProject[]} projects
+ * @property {ReadonlyMap<string, import('../../core/sources.js').FetchedDocs>} docsFetched
+ * @property {ReadonlyMap<string, import('./prepare-docs.js').PreparedDocs>} docsPrepared
+ * @property {ReadonlyMap<string, import('./prepare-docs.js').PreparedReference>} referencePrepared
+ */
+
+/**
+ * The service of the build, until the pages of the projects move into the plugin.
  *
  * @typedef {object} ProjectsBuild
- * @property {any} core The core services of the site: `images`, `pageImages`, `textMedia`, `report`, `warnings`, `links`, `carouselLabels`, `reportVideoWarnings` and `reportTypographyWarnings`.
- * @property {(projects: readonly Project[]) => Promise<ReadonlyMap<string, import('../../core/sources.js').FetchedDocs>>} begin Fetches the documentation sources of the projects and generates their references.
- * @property {(entry: PreparedProject, landing: LandingPage | null, fetched: import('../../core/sources.js').FetchedDocs, resolver: unknown) => Promise<void>} prepareDocs Prepares the guides of one project.
- * @property {(projects: PreparedProject[]) => void} take Hands the prepared projects to the build.
+ * @property {import('./pictures.js').ProjectsCore} core The core services of the site.
+ * @property {string} cacheRoot The cache of the whole build, which holds the checkouts of the documentation sources and the generated references.
+ * @property {{ docsFetch?: import('../../core/sources.js').FetchOptions, reference?: { timeoutMs?: number, env?: Record<string, string | undefined> } }} docsOptions How tests replace the fetching of documentation sources and the running of reference commands.
+ * @property {(taken: TakenProjects) => void} take Hands the prepared projects to the build.
  */
+
+/** The projects prepared by each instance, for its `pages` hook. @type {WeakMap<object, PreparedProject[]>} */
+const preparedOf = new WeakMap();
 
 /** @param {any} ctx */
 export async function prepare(ctx) {
@@ -88,6 +103,7 @@ export async function prepare(ctx) {
   const configDir = /** @type {string} */ (ctx.paths.configDir);
   const outDir = /** @type {string} */ (ctx.paths.outDir);
   const env = { core, site, configDir, outDir };
+  const docs = createDocs({ core, site, configDir, cacheDir: build.cacheRoot, t: ctx.t, docsOptions: build.docsOptions });
   const { makeProjectPicture, publishProjectFile } = createPictures(env);
   const { preparePressKit } = createPressKits(env);
   const { dir } = /** @type {import('./config.js').ProjectsConfig} */ (ctx.instance.options);
@@ -95,7 +111,7 @@ export async function prepare(ctx) {
   const projectResolver = core.pageImages.createResolver(new Map(), null);
   const loaded = loadProjects(dir);
   // The documentation sources are fetched before anything is rendered, and a source that cannot be fetched fails the build: there is no fallback to empty documentation.
-  const docsFetched = await build.begin(loaded);
+  const docsFetched = await docs.begin(loaded);
   // The addresses the theme's assets already hold; the brand files of the projects must not take one of them.
   const outputClaims = claimThemeAssets(outDir);
   /** @type {PreparedProject[]} */
@@ -207,7 +223,7 @@ export async function prepare(ctx) {
     prepared.push(entry);
     /** @type {LandingPage | null} */
     const landingPage = landingText ? { page: landingText.page, rendered, html: null } : null;
-    if (fetchedDocs) await build.prepareDocs(entry, landingPage, fetchedDocs, projectResolver);
+    if (fetchedDocs) await docs.prepareProjectDocs(entry, landingPage, fetchedDocs, projectResolver);
     // The text of the landing file comes out of the guide pipeline with its links resolved there.
     if (landingPage?.html != null) entry.rendered = { ...rendered, html: landingPage.html };
   }
@@ -224,5 +240,47 @@ export async function prepare(ctx) {
       }
     }
   }
-  build.take(prepared);
+  preparedOf.set(ctx.instance, prepared);
+  build.take({ projects: prepared, docsFetched: docs.fetched(), docsPrepared: docs.docsPrepared, referencePrepared: docs.referencePrepared });
+}
+
+/**
+ * The phase `pages` of the projects, after the link check: the text of every page gets its links resolved, its
+ * README sections and its videos.
+ *
+ * @param {any} ctx
+ */
+export function pages(ctx) {
+  const [build] = /** @type {ProjectsBuild[]} */ (ctx.services.all(PROJECTS_BUILD_SERVICE));
+  const prepared = preparedOf.get(ctx.instance);
+  if (build === undefined || prepared === undefined) return;
+  const { links, withVideos, onPage } = build.core;
+  for (const entry of prepared) {
+    entry.rendered = {
+      ...entry.rendered,
+      html: withVideos(onPage(links.rewrite(entry.source, entry.rendered.html)), entry.videos),
+    };
+    if (entry.rendered.readmes.length > 0) {
+      // The sections come after the link rewrites of the page: their links were resolved from the file they come from.
+      entry.rendered = {
+        ...entry.rendered,
+        html: fillReadmeSections(entry.rendered.html, new Map([...entry.readmes].map(([index, section]) => [index, section.html]))),
+        carousels: entry.rendered.carousels + [...entry.readmes.values()].reduce((sum, section) => sum + section.carousels, 0),
+        animationVideos: entry.rendered.animationVideos + [...entry.readmes.values()].reduce((sum, section) => sum + section.animationVideos, 0),
+        videos: [...entry.rendered.videos, ...[...entry.readmes.values()].flatMap((section) => section.videos)],
+      };
+    }
+    for (const description of [entry.pressKit?.shortDescription, entry.pressKit?.longDescription]) {
+      if (description) {
+        description.html = withVideos(onPage(links.rewrite(description.source, description.html)), description.videos);
+        // The descriptions are part of the project's page, which then loads the video and carousel scripts.
+        entry.rendered = {
+          ...entry.rendered,
+          videos: [...entry.rendered.videos, ...description.rendered.videos],
+          carousels: entry.rendered.carousels + description.rendered.carousels,
+          animationVideos: entry.rendered.animationVideos + description.rendered.animationVideos,
+        };
+      }
+    }
+  }
 }

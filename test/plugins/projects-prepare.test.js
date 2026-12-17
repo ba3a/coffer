@@ -55,41 +55,37 @@ const hostOf = (root, service) => {
       paths: { configDir: root, contentDir: root, outDir: join(root, 'out'), cacheDir: join(root, '.cache') },
       mode: { drafts: false, now: new Date(0), dev: false, edit: false },
       watch: () => {},
+      t: (/** @type {string} */ key) => key,
       members: () => ({ urls: { claim: () => {} } }),
     },
   });
 };
 
 describe('the phase prepare of the projects', () => {
-  it('gives the build the projects it read, after the documentation is begun', async () => {
+  it('gives the build the projects it read, with the documentation it prepared', async () => {
     const root = siteDir();
-    /** @type {string[]} */
-    const log = [];
-    /** @type {unknown[]} */
-    let taken = [];
+    /** @type {any} */
+    let taken;
     const host = hostOf(root, {
-      core: { pageImages: { createResolver: () => 'resolver' }, links: {} },
-      begin: async (/** @type {unknown[]} */ loaded) => {
-        log.push(`begin ${loaded.length}`);
-        return new Map();
-      },
-      prepareDocs: async () => assert.fail('a project with no docs source has no guides'),
-      take: (/** @type {unknown[]} */ prepared) => {
-        log.push('take');
-        taken = prepared;
+      core: { pageImages: { createResolver: () => 'resolver' }, links: {}, buildInfo: {} },
+      cacheRoot: join(root, '.cache'), docsOptions: {},
+      take: (/** @type {unknown} */ value) => {
+        taken = value;
       },
     });
     await host.runPhase('discover');
     await host.runPhase('prepare');
-    assert.deepEqual(log, ['begin 0', 'take']);
-    assert.deepEqual(taken, []);
+    assert.deepEqual(taken.projects, []);
+    assert.equal(taken.docsFetched.size, 0);
+    assert.equal(taken.docsPrepared.size, 0);
+    assert.equal(taken.referencePrepared.size, 0);
   });
 
   it('fails with the error of the projects, as the build did', async () => {
     const root = siteDir();
     mkdirSync(join(root, 'projects', 'lathe'));
     writeFileSync(join(root, 'projects', 'lathe', 'project.yaml'), 'name: [\n');
-    const host = hostOf(root, { core: { pageImages: { createResolver: () => null } }, begin: async () => new Map(), take: () => {} });
+    const host = hostOf(root, { core: { pageImages: { createResolver: () => null }, buildInfo: {} }, cacheRoot: join(root, '.cache'), docsOptions: {}, take: () => {} });
     await host.runPhase('discover');
     await assert.rejects(host.runPhase('prepare'), (error) => error instanceof Error && error.name === 'ProjectError');
   });
@@ -101,8 +97,23 @@ describe('the phase prepare of the projects', () => {
   });
 });
 
+describe('the phase pages of the projects', () => {
+  it('runs without projects and without the service of the build', async () => {
+    const host = hostOf(siteDir(), null);
+    await host.runPhase('discover');
+    await host.runPhase('prepare');
+    await host.runPhase('pages');
+  });
+});
+
 describe('the build', () => {
   const source = readFileSync(fileURLToPath(new URL('../../src/build.js', import.meta.url)), 'utf8');
+
+  it('has no docs, reference or guide code', () => {
+    for (const word of ['prepareDocs', 'prepareReferences', 'fetchDocsSources', 'generateReference', 'planGuides', 'resolveGuideLinks', 'fillReadmeSections', 'readSection', 'renderText']) {
+      assert.ok(!source.includes(word), `src/build.js still has ${word}`);
+    }
+  });
 
   it('has no press kit and no project picture code', () => {
     for (const word of ['preparePressKit', 'makeProjectPicture', 'publishProjectFile', 'PRESS_KIT_DIR', 'publishBrandFiles', 'readLanding', 'loadProjects(']) {
