@@ -11,6 +11,7 @@ import { describe, it } from 'node:test';
 import { ConfigError, normalizeConfig } from '../../src/config.js';
 import { SURFACES } from '../../src/core/surfaces.js';
 import blogs from '../../src/plugins/blogs/index.js';
+import cv from '../../src/plugins/cv/index.js';
 import home from '../../src/plugins/home/index.js';
 import { definePlugin } from '../../src/plugins/api.js';
 
@@ -59,8 +60,8 @@ describe('the blogs plugin', () => {
 
   it('is loaded without being given, next to the plugins that are', () => {
     const other = definePlugin({ name: 'shelf', apiVersion: 1, instances: 'one' });
-    assert.deepEqual(configOf({}).plugins, [blogs, home]);
-    assert.deepEqual(configOf({}, [other]).plugins, [blogs, home, other]);
+    assert.deepEqual(configOf({}).plugins, [blogs, cv, home]);
+    assert.deepEqual(configOf({}, [other]).plugins, [blogs, cv, home, other]);
   });
 
   it('refuses a given plugin of its name', () => {

@@ -261,7 +261,9 @@ export function createPluginMembers(core) {
       // A built-in plugin may write after an external one, as the search page does. The check at the end of the build
       // then names the external plugin, whose file was replaced.
       const replaced = !external && files.has(file);
-      if (!replaced && existsSync(join(outDir, ...file.split('/')))) fail(`writes ${url}, but ${file} is already in the output`);
+      // A page that says what the build reports for a file of two pages is written over the page of the core that is there.
+      const reported = core.urls.claimOf(url)?.inFile !== undefined;
+      if (!replaced && !reported && existsSync(join(outDir, ...file.split('/')))) fail(`writes ${url}, but ${file} is already in the output`);
     };
 
     /** @param {string} url @param {string} file */
@@ -288,6 +290,10 @@ export function createPluginMembers(core) {
        * links resolved, videos filled in, addresses with the path of the site.
        * `feedHtml` is the same text as a feed entry takes it.
        *
+       * `field` names the part of the file that holds the text, such as a key of a YAML file: findings then name it
+       * and not a line. `anchors` are further ids that the page of the text has, such as the sections its template
+       * writes, so that a link to one of them passes the link check.
+       *
        * @param {string} surface
        * @param {string} source
        * @param {any} textMediaOf What `forText` gave.
@@ -295,13 +301,22 @@ export function createPluginMembers(core) {
        */
       async renderText(surface, source, textMediaOf, options = {}) {
         const made = medias.get(textMediaOf) ?? fail('ctx.media.renderText needs the media that ctx.media.forText gave');
-        const { finish = true, linkCheck = true, ...given } = known(options, [...RENDER_OPTIONS, 'finish', 'linkCheck'], 'ctx.media.renderText');
+        const { finish = true, linkCheck = true, field = null, anchors = [], ...given } = known(
+          options,
+          [...RENDER_OPTIONS, 'finish', 'linkCheck', 'field', 'anchors'],
+          'ctx.media.renderText',
+        );
         if (typeof finish !== 'boolean') fail('ctx.media.renderText: "finish" must be true or false');
         if (typeof linkCheck !== 'boolean') fail('ctx.media.renderText: "linkCheck" must be true or false');
+        if (field !== null && (typeof field !== 'string' || field === '')) fail('ctx.media.renderText: "field" must be a non-empty string');
+        if (!Array.isArray(anchors) || !anchors.every((id) => typeof id === 'string' && id !== '')) {
+          fail('ctx.media.renderText: "anchors" must be a list of ids');
+        }
         const file = sourceFile(given.file, 'ctx.media.renderText: "file", the source file of the text,');
         // A further rendering of a checked text shows its links and reports its findings no second time.
         // Each instance reports its own, as two blogs that read one folder do.
-        const render = JSON.stringify([owner, file, given.startLine ?? 1, source]);
+        // The texts of two fields of one file are two renderings, also when they are the same words.
+        const render = JSON.stringify([owner, file, given.startLine ?? 1, source, field]);
         if (!linkCheck && !reported.has(render)) fail('ctx.media.renderText: "linkCheck: false" is for a text that was rendered with the check before');
         const result = await renderText(/** @type {any} */ (surface), source, textMediaOf, {
           carousel: core.helpers.carouselLabels,
@@ -315,7 +330,7 @@ export function createPluginMembers(core) {
           reported.add(render);
           const shown = shownPath(file);
           core.findings.reportVideoWarnings(shown, result);
-          core.findings.reportTypographyWarnings(shown, result);
+          core.findings.reportTypographyWarnings(shown, result, field);
           for (const directive of surface === 'post-body' ? [] : result.maps) {
             core.warnings.push(`${shown}:${directive.line ?? given.startLine ?? 1}: the ::map directive is only for posts and is left out`);
           }
@@ -331,7 +346,7 @@ export function createPluginMembers(core) {
           checked.set(key, entry);
           const { links, ids } = asOnPage(result, given);
           for (const link of links) entry.links.set(JSON.stringify(link), link);
-          for (const id of ids) entry.ids.add(id);
+          for (const id of [...ids, ...anchors]) entry.ids.add(id);
           unjudged = true;
         }
         // Without "finish" the caller gets the text as rendered, and finishes it once the links are checked.
@@ -506,9 +521,11 @@ export function createPluginMembers(core) {
       claim(url, options) {
         // Only a built-in plugin reads a configuration that accepts an address below a name of the build or below
         // the prefix of another instance of its own.
-        const given = known(options, ['source', 'type', 'strength', 'message', 'warning', ...(external ? [] : ['inReserved', 'inPrefix'])], 'ctx.urls.claim');
+        const given = known(options, ['source', 'type', 'strength', 'message', 'warning', ...(external ? [] : ['inReserved', 'inPrefix', 'inFile', 'inClaim'])], 'ctx.urls.claim');
+        if (given.inClaim !== undefined && typeof given.inClaim !== 'function') fail('ctx.urls.claim: "inClaim" must be a function');
         if (given.inReserved !== undefined && typeof given.inReserved !== 'boolean') fail('ctx.urls.claim: "inReserved" must be true or false');
         if (given.inPrefix !== undefined && typeof given.inPrefix !== 'boolean') fail('ctx.urls.claim: "inPrefix" must be true or false');
+        if (given.inFile !== undefined && typeof given.inFile !== 'function') fail('ctx.urls.claim: "inFile" must be a function');
         notOfBuild(address(url, 'ctx.urls.claim: the address'), 'urls.claim');
         const source = text(given.source, 'ctx.urls.claim: "source"');
         const type = text(given.type, 'ctx.urls.claim: "type"');

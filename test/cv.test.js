@@ -8,8 +8,8 @@ import { inflateRawSync } from 'node:zlib';
 import { buildSites } from '../src/build.js';
 import { checkOutput } from '../src/check/index.js';
 import { loadConfig } from '../src/config.js';
-import { parseCvSource } from '../src/content/cv.js';
-import { findBrowser } from '../src/cv/pdf.js';
+import { parseCvSource } from '../src/plugins/cv/cv.js';
+import { findBrowser } from '../src/plugins/cv/pdf.js';
 
 const root = mkdtempSync(join(tmpdir(), 'coffer-cv-'));
 after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));

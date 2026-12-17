@@ -28,12 +28,13 @@ export { BuildError } from '../core/errors.js';
 export { readFrontMatter } from '../core/front-matter.js';
 export { addressPath } from '../core/text-media.js';
 export { manifestVideoOf, withoutVideoPlaceholders } from '../core/videos.js';
-export { FEED_FILE_NAME, createFeedEntry, excerptOf, feedUrlFor } from '../feeds.js';
+export { FEED_FILE_NAME, absoluteUrl, createFeedEntry, excerptOf, feedUrlFor } from '../feeds.js';
 export { IMAGE_EXTENSIONS } from '../images/defaults.js';
 export { ImageError } from '../images/errors.js';
 export { stillStandIn } from '../images/pipeline.js';
 export { PAGE_URL_NAME, firstPageAliases, pageUrl, paginate } from '../pagination.js';
 export { BLOG_FILTER, SEARCH_DIR_NAME, SEARCH_URL_NAME, searchPageUrl } from '../search.js';
+export { startServer } from '../serve.js';
 export { SHARE_FILE_NAME, SHARE_SCRIPT, hashtagsFor, renderShareText, shareUrlFor } from '../share.js';
 export { parseAuthorYaml } from '../core/author-yaml.js';
 export { RESERVED_OUTPUT_NAMES } from '../core/urls.js';
@@ -117,7 +118,8 @@ export class PluginConfigError extends PluginError {
  * @property {boolean} [shortForm] For `many`: the key may also be one mapping.
  * @property {readonly string[]} [keys] Site keys the plugin owns.
  * @property {readonly string[]} [urlKeys] Subkeys of `urls` it owns; built-ins only.
- * @property {'key' | 'always' | ((...args: any[]) => unknown)} [trigger] A function is for built-ins only.
+ * @property {'key' | 'always' | ((site: Record<string, any>, paths?: { configDir: string, contentDir: string }) => unknown)} [trigger] A function is for built-ins only.
+ *   It gets the mapping of the site and, in a configuration, the folders of the site (`contentDir` may be `undefined` when the site names none that is valid).
  * @property {readonly string[]} [provides] Services it provides.
  * @property {readonly ServiceUse[]} [uses] Services it needs.
  * @property {Readonly<Record<string, (ctx: any) => object>>} [extensions] For a provided service, what makes its

@@ -16,7 +16,6 @@ import { createFeedLinks } from './core/feed-links.js';
 import { createFindings } from './core/findings.js';
 import { NAV_RANK, createNav, fillList } from './core/nav.js';
 import { resolveNow } from './core/dates.js';
-import { BUILT_INS } from './core/ids.js';
 import { fileForUrl, outputServes, posix, writeOutput } from './core/output.js';
 import { createPageImages } from './core/page-images.js';
 import { createPageHelpers } from './core/page-helpers.js';
@@ -27,13 +26,8 @@ import { createBuildInfoCollector, createManifest } from './core/manifest.js';
 import { createSitePages } from './core/site-pages.js';
 import { ENGINE_ASSETS_DIR, ROOT_ICON_FILES, checkRootIcon, checkSitePicture, copyAssets, copyPluginAssets } from './core/site-files.js';
 import { createSurfaceRegistry } from './core/surfaces.js';
-import { NOT_FOUND_URL, RESERVED_OUTPUT_NAMES, createUrlClaims } from './core/urls.js';
+import { NOT_FOUND_URL, createUrlClaims } from './core/urls.js';
 import { manifestVideoOf, needsVideoScript } from './core/videos.js';
-import { CV_SECTIONS, loadCv } from './content/cv.js';
-import { renderCvDocx } from './cv/docx.js';
-import { cvFileStem, formatCvDate, formatLocation, formatPeriod } from './cv/format.js';
-import { printPdf } from './cv/pdf.js';
-import { personJsonLd } from './cv/person.js';
 import { FONT_FILE_FORMATS, getProjectKind } from './content/project-kinds.js';
 import { PROJECT_BLOCK_POSTS, newestFirst, projectsOfPost, unknownProjectMessage } from './content/project-posts.js';
 import { projectStyle } from './content/project-style.js';
@@ -312,7 +306,7 @@ export const MANIFEST_VERSION = 1;
  * @typedef {object} ManifestCv
  * @property {string} url Address of the CV page.
  * @property {string} file Path of the page in the output.
- * @property {string} source The `cv.yaml`, relative to the configuration file.
+ * @property {string} source The source file of the CV, relative to the configuration file.
  * @property {{ format: 'pdf' | 'docx', url: string, file: string }[]} downloads The files the CV can be downloaded as.
  */
 
@@ -506,24 +500,14 @@ async function buildSite(config, site, options, outRoot, version, report) {
   });
 
   const projectsIndexUrl = site.projects ? `/${site.urls.projects}/` : null;
-  const cv = disabled('cv') ? null : loadCv(site.contentDir);
-  const cvUrl = cv ? `/${site.urls.cv}/` : null;
-  if (cv) {
-    const first = site.urls.cv.split('/')[0];
-    const taken = RESERVED_OUTPUT_NAMES.includes(first)
-      ? 'a name the build writes itself'
-      : (site.instances ?? []).some((instance) => BUILT_INS.includes(instance.plugin) && /** @type {{ prefix?: unknown } | undefined} */ (instance.options)?.prefix === site.urls.cv) ||
-          (site.projects && site.urls.projects === site.urls.cv)
-        ? 'the address of a blog or of the projects'
-        : null;
-    if (taken) throw new BuildError(`${posix(relative(config.dir, cv.file))}: the CV page /${site.urls.cv}/ is at ${taken}; set "urls.cv" of the site "${site.id}"`);
-  }
   const navigation = createNav();
   if (projectsIndexUrl) navigation.add(NAV_RANK.projects, { key: 'nav.projects', url: projectsIndexUrl });
-  if (cvUrl) navigation.add(NAV_RANK.cv, { key: 'nav.cv', url: cvUrl });
+  // What `ctx.site` holds: the core settings, without what belongs to the features.
+  const notSettings = new Set([...plugins.flatMap((plugin) => plugin.keys), 'projects', 'disable', 'instances', 'configWarnings']);
+  const settings = Object.fromEntries(Object.entries(site).filter(([key]) => !notSettings.has(key)));
   /** @param {string} slot */
   const listOf = (slot) =>
-    fillList({ plugins, instances: site.instances ?? [], slot, t: (key, values) => templates.translator.t(key, values) });
+    fillList({ plugins, instances: site.instances ?? [], slot, t: (key, values) => templates.translator.t(key, values), site: settings });
   for (const { entry: { rank, ...entry } } of listOf('nav')) navigation.add(rank, entry);
   /** The entries of the navigation; known after `discover`, which decides the entry of the front page. @type {ReturnType<typeof navigation.entries>} */
   let nav = [];
@@ -637,7 +621,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
   /** What `projects` adds to the page of a post; known once the projects are read. */
   let projectAdditions = /** @type {(url: string) => { data?: Record<string, unknown>, feedLinks?: FeedLink[] }} */ (() => ({}));
   /** The services of the features that are still here, as the plugins that read them take them. */
-  const TEMPORARY_SERVICES = ['projects', 'person'];
+  const TEMPORARY_SERVICES = ['projects'];
   // The plugins that read them are prepared and written once these features have made their data.
   const afterFeatures = plugins
     .filter((plugin) => plugin.uses.some((use) => TEMPORARY_SERVICES.includes(use.name)))
@@ -650,26 +634,17 @@ async function buildSite(config, site, options, outRoot, version, report) {
     provides: TEMPORARY_SERVICES,
     uses: [{ name: 'posts', optional: true }],
     discover: (ctx) => {
+      // The address of the index is the projects', so that no other page takes it unnoticed.
+      if (projectsIndexUrl) ctx.urls.claim(projectsIndexUrl, { source: posix(relative(config.dir, /** @type {{ dir: string }} */ (site.projects).dir)), type: 'project-index' });
       for (const posts of ctx.services.extend('posts')) posts.page.add((/** @type {{ url: string }} */ post) => projectAdditions(post.url));
     },
     prepare: (ctx) => {
       postServices = [...ctx.services.all('posts')];
-      // The shapes of specs/plugins.md, sections 14.2 and 14.3. What they hold is made later in this function, and is read in "pages".
+      // The shape of specs/plugins.md, section 14.2. What it holds is made later in this function, and is read in "pages".
       if (projectsIndexUrl) {
         ctx.services.provide('projects', {
           section: Object.freeze({ id: 'projects', title: t('projects.title'), url: projectsIndexUrl }),
           showcase: () => showcaseOf(projectViews),
-        });
-      }
-      if (cvUrl) {
-        ctx.services.provide('person', {
-          url: cvUrl,
-          get view() {
-            return /** @type {NonNullable<typeof profile>} */ (profile).view;
-          },
-          get jsonLd() {
-            return /** @type {NonNullable<typeof profile>} */ (profile).jsonLd;
-          },
         });
       }
     },
@@ -697,9 +672,6 @@ async function buildSite(config, site, options, outRoot, version, report) {
     feedLinks: (owner, specific) => feedLinks.linksFor(owner, specific),
     card: cardFor,
   });
-  // What `ctx.site` holds: the core settings, without what belongs to the features.
-  const notSettings = new Set([...plugins.flatMap((plugin) => plugin.keys), 'projects', 'disable', 'instances', 'configWarnings']);
-  const settings = Object.fromEntries(Object.entries(site).filter(([key]) => !notSettings.has(key)));
   host = createHost([...plugins, features], { disable: site.disable }, {
     path: sitePath,
     instances: [...(site.instances ?? []), { plugin: FEATURES_PLUGIN, id: FEATURES_PLUGIN, options: undefined }],
@@ -708,7 +680,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
     context: {
       settings,
       paths: { configDir: config.dir, contentDir: site.contentDir, outDir, cacheDir: cacheRoot },
-      mode: { drafts, now, dev: options.dev === true, edit: sourceLines },
+      mode: { drafts, now, dev: options.dev === true, edit: sourceLines, ...(options.env !== undefined && { env: options.env }) },
       report,
       t,
       watch: options.watch ?? (() => {}),
@@ -1575,93 +1547,6 @@ async function buildSite(config, site, options, outRoot, version, report) {
   pluginMembers.addTargets(afterFeatures);
   await preparing.run(afterFeatures);
 
-  // The CV page: its fields are rendered here, before the link check, so that their links are checked like those of every text. The page is written later, from the same renderings.
-  /** @type {(() => Promise<{ view: Record<string, unknown>, jsonLd: string, downloads: { format: 'pdf' | 'docx', url: string, file: string }[] }>) | null} */
-  let buildCv = null;
-  if (cv && cvUrl) {
-    const shown = posix(relative(config.dir, cv.file));
-    const cvImages = pageImages.pageImagesOf(cv.file, null, pageImages.createResolver(new Map(), null));
-    pageImages.register(cv.file, cvImages);
-    const cvMedia = textMedia.mediaFor('cv-page', { lookup: textMedia.contentLookup(cv.file), pageUrl: cvUrl, page: cvImages });
-    /** @type {Map<string, { post: SourceFile, rendered: RenderedPost }>} */
-    const cvFields = new Map();
-    // The first pass renders a field, reports its warnings and hands it to the link check.
-    const renderField = async (/** @type {string} */ source, /** @type {string} */ field) => {
-      const rendered = await renderText('cv-page', source, cvMedia, { file: cv.file, typography: site.resolvedTypography });
-      // The loader of cv.yaml refuses a video in a field; a video here would be a bug of the loader.
-      if (rendered.videos.length > 0) report.addError({ site: site.id, file: shown, message: `${field}: a video is not allowed in a CV text` });
-      // A line of one text means nothing in the file, so a warning names the field.
-      for (const warning of rendered.typographyWarnings) warnings.push(`${shown}: ${field}: ${warning.message}`);
-      // The sections of the page are anchors that its own texts may link to.
-      const checked = { ...rendered, ids: [...rendered.ids, ...CV_SECTIONS] };
-      const post = /** @type {SourceFile} */ ({ slug: `cv-${field}`, kind: 'file', file: cv.file, dir: dirname(cv.file), draft: false });
-      cvFields.set(field, { post, rendered: checked });
-      links.add(post, cvUrl, checked);
-      return onPage(rendered.html);
-    };
-    // The second pass takes the rendering of the first, with the links as the link check resolved them.
-    const finishField = async (/** @type {string} */ _source, /** @type {string} */ field) => {
-      const entry = /** @type {{ post: SourceFile, rendered: RenderedPost }} */ (cvFields.get(field));
-      return onPage(links.rewrite(entry.post, entry.rendered.html));
-    };
-    const makeCv = async (/** @type {(source: string, field: string) => Promise<string>} */ render) => {
-      const optional = async (/** @type {string | undefined} */ source, /** @type {string} */ field) => (source ? render(source, field) : '');
-      // A highlight is one line of a list, so its paragraph is taken off.
-      const inline = async (/** @type {string} */ source, /** @type {string} */ field) => (await render(source, field)).trim().replace(/^<p>((?:(?!<\/?p>)[\s\S])*)<\/p>$/, '$1');
-      const entries = (/** @type {string} */ key, /** @type {import('./content/cv.js').CvEntry[]} */ list) =>
-        Promise.all(
-          list.map(async (entry, index) => ({
-            ...entry,
-            period: formatPeriod(entry, site.lang, t('cv.present')),
-            dateText: entry.date ? formatCvDate(entry.date, site.lang) : '',
-            rolesText: [entry.roles?.join(', '), entry.type].filter(Boolean).join(' · '),
-            summaryHtml: await optional(entry.summary, `${key}[${index}].summary`),
-            descriptionHtml: await optional(entry.description, `${key}[${index}].description`),
-            highlightsHtml: await Promise.all((entry.highlights ?? []).map((item, at) => inline(item, `${key}[${index}].highlights[${at}]`))),
-          })),
-        );
-
-      // The photo goes through the image pipeline, like a picture of a text.
-      const photo = cv.imageFile ? await render(`![${cv.basics.name.replace(/[\[\]\\]/g, '\\$&')}](<${posix(relative(dirname(cv.file), cv.imageFile))}>)`, 'basics.image') : '';
-      const photoSource = /<img\b[^>]*?\ssrc="([^"]+)"/.exec(photo)?.[1] ?? null;
-      const stem = cvFileStem(cv.basics.name);
-      const downloads = cv.downloads.map((format) => ({
-        format,
-        url: `${cvUrl}${stem}.${format}`,
-        file: `${site.urls.cv}/${stem}.${format}`,
-      }));
-      const view = {
-        url: cvUrl,
-        name: cv.basics.name,
-        label: cv.basics.label ?? '',
-        photo: photo.trim().replace(/^<p>|<\/p>$/g, ''),
-        email: cv.basics.email ?? '',
-        phone: cv.basics.phone ?? '',
-        website: cv.basics.url ?? '',
-        profiles: cv.basics.profiles ?? [],
-        location: formatLocation(cv.basics.location, site.lang),
-        availability: cv.basics.availability ?? '',
-        summaryHtml: await optional(cv.basics.summary, 'basics.summary'),
-        work: await entries('work', cv.work),
-        projects: await entries('projects', cv.projects),
-        education: await entries('education', cv.education),
-        skills: cv.skills,
-        languages: cv.languages,
-        certificates: await entries('certificates', cv.certificates),
-        downloads,
-      };
-      const jsonLd = personJsonLd(cv, {
-        baseUrl: site.baseUrl,
-        // The address of the person: the front page, or the CV where the site has none.
-        page: rootPublished ? '/' : /** @type {string} */ (cvUrl),
-        image: photoSource ? new URL(photoSource, site.baseUrl).href : null,
-      });
-      return { view, jsonLd, downloads };
-    };
-    await makeCv(renderField);
-    buildCv = () => makeCv(finishField);
-  }
-
   pluginMembers.addTargets();
   await preparing.run();
   preparing.end(() => {
@@ -2066,34 +1951,8 @@ async function buildSite(config, site, options, outRoot, version, report) {
     sitePages.write({ url: projectsIndexUrl, type: 'project-index', title: projectsTitle, html: indexHtml });
   }
 
-  // The CV page and its downloads, from `cv.yaml`.
-  /** @type {{ view: Record<string, unknown>, jsonLd: string } | null} */
-  let profile = null;
-  /** @type {ManifestCv | null} */
-  let manifestCv = null;
-  if (cv && cvUrl && buildCv) {
-    const shown = posix(relative(config.dir, cv.file));
-    const { view, jsonLd, downloads } = await buildCv();
-    profile = { view, jsonLd };
-    const title = t('cv.title');
-    const html = templates.render('cv.njk', {
-      site,
-      nav,
-      feedLinks: feedLinksFor(),
-      meta: metaFor({ title, description: [cv.basics.name, cv.basics.label].filter(Boolean).join(', '), url: cvUrl, image: cardFor(cv.basics.name) }),
-      cv: view,
-      jsonLd,
-      page: { title, heading: title, description: '', content: '' },
-    });
-    sitePages.write({ url: cvUrl, type: 'cv', title, html });
-    if (cv.downloads.includes('docx')) {
-      const docx = await renderCvDocx(cv, { lang: site.lang, baseUrl: site.baseUrl, t });
-      writeOutput(outDir, /** @type {{ file: string }} */ (downloads.find((entry) => entry.format === 'docx')).file, docx);
-    }
-    manifestCv = { url: cvUrl, file: fileForUrl(cvUrl), source: shown, downloads };
-    manifest.set('cv', manifestCv);
-  }
-
+  // The plugins that make the person, such as the CV, write their pages before the plugins that read it, such as the home page.
+  await paging.run(plugins.filter((plugin) => plugin.provides.includes('person')).map((plugin) => plugin.name));
   await paging.run(afterFeatures);
 
   sitePages.writeNotFound({ nav, feedLinks: feedLinksFor(), metaFor });
@@ -2119,9 +1978,11 @@ async function buildSite(config, site, options, outRoot, version, report) {
     for (const [file, entries] of byFile) {
       if (entries.length < 2) continue;
       for (const entry of entries) {
-        if (entry.type === 'cv') {
+        // A page that says what is reported for it, such as the CV page, gives its own message.
+        const claim = urls.claimOf(entry.url);
+        if (claim?.inFile !== undefined) {
           const others = entries.filter((other) => other !== entry).map((other) => `${other.type} ${other.url}`);
-          report.addError({ site: site.id, file: manifestCv?.source, message: `the CV page ${entry.url} is written to ${file}, which ${others.join(' and ')} also use${others.length > 1 ? '' : 's'}; set "urls.cv" or rename the other page` });
+          report.addError({ site: site.id, file: claim.source, message: claim.inFile({ url: entry.url, file, others }) });
         }
         if (entry.type !== 'project' && entry.type !== 'project-index' && entry.type !== 'docs') continue;
         const owner = preparedProjects.find((candidate) =>
@@ -2194,18 +2055,6 @@ async function buildSite(config, site, options, outRoot, version, report) {
   manifest.set('images', pageImages.manifestImages());
   const written = manifest.write(outDir);
 
-  // The PDF is a print of the finished page, so it is made last.
-  const pdf = manifestCv?.downloads.find((entry) => entry.format === 'pdf');
-  if (manifestCv && pdf) {
-    pluginMembers.checkNotWritten(pdf.file);
-    await printPdf({
-      outDir,
-      baseUrl: site.baseUrl,
-      pageUrl: `${templates.basePath}${manifestCv.url}`,
-      file: join(outDir, ...pdf.file.split('/')),
-      env: options.env,
-    });
-  }
   // Last, so that no file of the build is written after it.
   pluginMembers.checkFiles();
 

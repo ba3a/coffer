@@ -35,15 +35,16 @@ export function createNav() {
  * @param {readonly import('../plugins/host.js').Instance[]} options.instances
  * @param {string} options.slot
  * @param {(key: string, values?: Record<string, unknown>) => string} options.t
+ * @param {Record<string, unknown>} options.site The core settings of the site, as `ctx.site` of a hook has them.
  * @returns {{ instance: import('../plugins/host.js').Instance, entry: any }[]}
  */
-export function fillList({ plugins, instances, slot, t }) {
+export function fillList({ plugins, instances, slot, t, site }) {
   return instances.flatMap((instance) => {
     const plugin = plugins.find((candidate) => candidate.name === instance.plugin);
     if (!plugin || !Object.hasOwn(plugin.slots, slot)) return [];
     if (!BUILT_INS.includes(plugin.name)) throw new PluginError(`plugin "${plugin.name}": the slot "${slot}" cannot be filled yet`);
     const same = instances.filter((other) => other.plugin === plugin.name);
-    const entries = /** @type {any[]} */ (plugin.slots[slot](undefined, { instance, instances: same, t }));
+    const entries = /** @type {any[]} */ (plugin.slots[slot](undefined, { instance, instances: same, t, site }));
     return entries.map((entry) => ({ instance, entry }));
   });
 }

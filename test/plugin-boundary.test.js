@@ -208,6 +208,62 @@ describe('the build, and the home page', () => {
   });
 });
 
+/**
+ * What `build.js` must not say about the CV: its modules, its words and its name in a list.
+ *
+ * @param {string} file
+ * @param {string} source
+ * @returns {string[]}
+ */
+function namesOfCv(file, source) {
+  const found = importsOf(file, source)
+    .filter(({ specifier, literal }) => !literal || /plugins\/cv|content\/cv|\.\/cv\//.test(specifier))
+    .map(({ specifier }) => specifier);
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+  /** @param {ts.Node | undefined} node */
+  const isCv = (node) => node !== undefined && ts.isStringLiteralLike(node) && node.text === 'cv';
+  /** @param {ts.Node} node */
+  const visit = (node) => {
+    if (
+      (ts.isArrayLiteralExpression(node) && node.elements.some(isCv)) ||
+      (ts.isCallExpression(node) && node.arguments.some(isCv)) ||
+      (ts.isElementAccessExpression(node) && isCv(node.argumentExpression))
+    ) {
+      found.push(node.getText(tree));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(tree);
+  const text = source.match(/\b(?:loadCv|CvError|CV_SECTIONS|CV_FILE_NAME|renderCvDocx|printPdf|personJsonLd|cvFileStem|formatCvDate|formatLocation|formatPeriod|cv\.yaml|cv\.njk|cv-page|cvUrl)\b|plugins\/cv|content\/cv/g);
+  return [...found, ...(text ?? [])];
+}
+
+describe('the build, and the CV', () => {
+  it('has no CV code and names no CV module', async () => {
+    const file = fileURLToPath(new URL('../src/build.js', import.meta.url));
+    assert.deepEqual(namesOfCv(file, await readFile(file, 'utf8')), []);
+  });
+
+  it('is checked for each way to name it', () => {
+    for (const source of [
+      "import { loadCv } from './plugins/cv/cv.js';",
+      "import { x } from './content/cv.js';",
+      "import { printPdf } from './cv/pdf.js';",
+      "const later = await import('./plugins/cv/index.js');",
+      "run(['cv']);",
+      "disabled('cv');",
+      "site['cv'];",
+      'new CvError([]);',
+      "templates.render('cv.njk', {});",
+      'const cvUrl = null;',
+      '// reads cv.yaml',
+    ]) {
+      assert.notDeepEqual(namesOfCv('build.js', source), [], source);
+    }
+    assert.deepEqual(namesOfCv('build.js', "import { x } from './core/x.js';\n// The page of the plugin that claims the address.\nplugin.provides.includes('person');\n"), []);
+  });
+});
+
 describe('the plugin boundary', () => {
   /** @type {string[]} */
   const temporary = [];

@@ -64,7 +64,7 @@ describe('triggers', () => {
   });
 
   it('asks a trigger function, also of a plugin without a key', () => {
-    const made = plugin('cv', {
+    const made = plugin('resume', {
       keys: [],
       trigger: (/** @type {any} */ site) => site.lang === 'ru',
       config: () => {
@@ -72,7 +72,7 @@ describe('triggers', () => {
       },
     });
     assert.equal(load({}, [made]).instances, undefined);
-    fails(() => load({ lang: 'ru' }, [made]), ['sites[0]: is wrong']);
+    fails(() => load({ lang: 'ru' }, [made]), ['sites[0].resume: is wrong']);
   });
 
   it('gives the value as the options of a plugin without config', () => {

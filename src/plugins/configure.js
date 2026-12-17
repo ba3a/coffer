@@ -24,7 +24,6 @@ import { BUILT_INS, checkOwners, entriesOf, keyOf } from './host.js';
  */
 const FEATURES = {
   projects: { keys: ['projects'], urlKeys: ['projects', 'docs'] },
-  cv: { keys: [], urlKeys: ['cv'] },
 };
 
 /** @param {string} name A plugin may be named like a member of every object. */
@@ -198,7 +197,7 @@ export function configurePlugins({ plugins, disabled, site, path, settings, path
 
       /** @type {{ id: string, path: string, options: unknown }[]} */
       const made = [];
-      for (const { id, value, at, idProblem } of entriesOf(plugin, site, path, report)) {
+      for (const { id, value, at, idProblem } of entriesOf(plugin, site, path, report, paths)) {
         const earlier = made.map((entry) => Object.freeze({ path: `${base}${entry.path}`, options: entry.options }));
         let unreported = idProblem;
         const reportId = () => {

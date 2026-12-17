@@ -53,6 +53,7 @@ Templates in the engine refer to each other by plain names (`{% extends "base.nj
 | -------- | --------------------------------------------------------------------- |
 | `head`   | `<meta>` tags, the theme script, the stylesheet, the stylesheets in the page's `styles` list (the viewer's, on pages with images) and `<title>`; add stylesheets and feed links here |
 | `theme_script` | the inline script that applies the saved colour scheme (nested in `head`) |
+| `structured_data` | the JSON-LD of the page, and what plugins add to the head (the slot `head`, see below); nested in `head` |
 | `feed_links` | the `<link rel="alternate">` elements that advertise feeds (nested in `head`) |
 | `header` | the site title and the navigation (inside `<header>`)                 |
 | `nav`    | the navigation list; nested in `header`, so it can be replaced alone  |
@@ -61,6 +62,8 @@ Templates in the engine refer to each other by plain names (`{% extends "base.nj
 | `footer` | the content license and the credit line (inside `<footer>`)           |
 | `scripts`| scripts at the end of `<body>`; by default one `<script defer>` for each address in the page's `scripts` list, which holds the carousel script on pages with a carousel (see [Carousels](carousels.md)), the scripts of the image viewer on pages with images (see [The image viewer](viewer.md)) and `/assets/video.js` on any page whose text has a video (see [Videos](videos.md#without-javascript)); before them, a `<script type="application/json" id="coffer-viewer">` element with the list of images when the page's `viewerData` is not empty |
 | `analytics` | the analytics snippet, after `scripts`: `partials/analytics.njk`, empty unless the site configures analytics and the build is not a preview (see [Analytics](analytics.md)) |
+
+The slot `head` of `base.njk` is in the block `structured_data`, after the `jsonLd` script. It gets `{ url }`, the canonical address of the page (`meta.url`). The CV page gets its JSON-LD (the schema.org `Person`) there, from the `cv` plugin, and not in the variable `jsonLd`: `cv.njk` receives no `jsonLd`. A theme whose `base.njk` is a full copy of the default one must add `{% slot "head", { url: meta.url } %}` after the `jsonLd` script, or the CV page loses its JSON-LD without a message. The same holds for a `base.njk` that replaces the block `structured_data` or the whole `head` block without `{{ super() }}`. A custom `cv.njk` no longer gets `jsonLd`. The slot returns nothing on a page without `url`. The home page keeps the variable `jsonLd`.
 
 Besides the base templates, the theme layer has these for projects (see [Projects](projects.md#templates)): `project-index.njk`, `project.njk`, `project-tool.njk`, `project-game.njk`, `project-card.njk` and `project-picture.njk`.
 
