@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 
 import { CARDS_CACHE_DIR, createCardMaker } from './cards.js';
 import { BuildError } from './core/errors.js';
@@ -7,7 +7,7 @@ import { createFeedLinks } from './core/feed-links.js';
 import { createFindings } from './core/findings.js';
 import { NAV_RANK, createNav, fillList } from './core/nav.js';
 import { resolveNow } from './core/dates.js';
-import { fileForUrl, outputServes, posix, writeOutput } from './core/output.js';
+import { outputServes, posix, writeOutput } from './core/output.js';
 import { createPageImages } from './core/page-images.js';
 import { createPageHelpers } from './core/page-helpers.js';
 import { pluginFolders } from './core/plugin-folders.js';
@@ -19,24 +19,12 @@ import { ENGINE_ASSETS_DIR, ROOT_ICON_FILES, checkRootIcon, checkSitePicture, co
 import { createSurfaceRegistry } from './core/surfaces.js';
 import { NOT_FOUND_URL, createUrlClaims } from './core/urls.js';
 import { manifestVideoOf, needsVideoScript } from './core/videos.js';
-import { getProjectKind } from './plugins/projects/project-kinds.js';
-import { PROJECT_BLOCK_POSTS, newestFirst, projectsOfPost, unknownProjectMessage } from './plugins/projects/project-posts.js';
-import { PROJECTS_POST_FIELD, projectsNamedBy } from './plugins/projects/post-field.js';
-import { PROJECTS_BUILD_SERVICE } from './plugins/projects/prepare.js';
-import { backBarHtml, publishReferenceFolder } from './plugins/projects/docs/reference.js';
-import { githubUrl } from './plugins/projects/docs/guides.js';
-import { manifestDocs } from './core/sources.js';
 import { createTextMedia } from './core/text-media.js';
-import { projectStyle } from './plugins/projects/project-style.js';
-import { showcaseOf } from './plugins/projects/projects.js';
-import { feedUrlFor } from './feeds.js';
-import { withoutMapPlaceholders } from './geo/post-maps.js';
+import { projectsNamedBy, unknownProjectMessage } from './core/post-projects.js';
 import { IMAGES_CACHE_DIR, createImagePipeline } from './images/pipeline.js';
 import { DEPLOY_EXCLUDES, MANIFEST_FILE_NAME } from './output-files.js';
-import { typesetTitle } from './typography/title.js';
-import { createTemplates, siteUrl } from './render/templates.js';
+import { createTemplates } from './render/templates.js';
 import { loadPluginStrings } from './render/i18n.js';
-import { definePlugin } from './plugins/api.js';
 import { createHost } from './plugins/host.js';
 import { REPORT_DIR_NAME, REPORT_FILE_NAME, Report, ReportError, writeReport } from './report.js';
 import { buildSearchIndex } from './search.js';
@@ -46,8 +34,11 @@ import { VIDEO_CACHE_DIR, createVideoPreviews } from './video/previews.js';
 /** Output root used when none is given. */
 export const DEFAULT_OUT_DIR = 'dist';
 
-/** The plugin that stands for the features still in this file. */
-const FEATURES_PLUGIN = 'coffer-build';
+/**
+ * The service that the projects provide. The build orders the plugins that provide or read it as it always did: the
+ * plugins that read it, such as the home page, are prepared and written after the projects.
+ */
+const PROJECTS_SERVICE = 'projects';
 
 export { BuildError, DEPLOY_EXCLUDES, ENGINE_ASSETS_DIR, MANIFEST_FILE_NAME, NOT_FOUND_URL, needsVideoScript };
 
@@ -479,9 +470,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
     onMissing: (message) => warnings.push(message),
   });
 
-  const projectsIndexUrl = site.projects ? `/${site.urls.projects}/` : null;
   const navigation = createNav();
-  if (projectsIndexUrl) navigation.add(NAV_RANK.projects, { key: 'nav.projects', url: projectsIndexUrl });
   // What `ctx.site` holds: the core settings, without what belongs to the features.
   const notSettings = new Set([...plugins.flatMap((plugin) => plugin.keys), 'disable', 'instances', 'configWarnings']);
   const settings = Object.fromEntries(Object.entries(site).filter(([key]) => !notSettings.has(key)));
@@ -596,54 +585,11 @@ async function buildSite(config, site, options, outRoot, version, report) {
   // Every post is read and rendered first, in the phases of the plugins that provide `posts`, so that links
   // between posts can be resolved before any page is written.
   const postPlugins = plugins.filter((plugin) => plugin.provides.includes('posts')).map((plugin) => plugin.name);
-  /** The `posts` of each instance that provides them, in their order. @type {any[]} */
-  let postServices = [];
-  /** What `projects` adds to the page of a post; known once the projects are read. */
-  let projectAdditions = /** @type {(url: string) => { data?: Record<string, unknown>, feedLinks?: FeedLink[] }} */ (() => ({}));
-  /** The services of the features that are still here, as the plugins that read them take them. */
-  const TEMPORARY_SERVICES = ['projects'];
-  // The plugins that read them are prepared and written once these features have made their data.
+  // The plugins that provide the projects; the plugins that read them are prepared and written once these have made their data.
+  const projectPlugins = plugins.filter((plugin) => plugin.provides.includes(PROJECTS_SERVICE)).map((plugin) => plugin.name);
   const afterFeatures = plugins
-    .filter((plugin) => plugin.uses.some((use) => TEMPORARY_SERVICES.includes(use.name)))
+    .filter((plugin) => plugin.uses.some((use) => use.name === PROJECTS_SERVICE))
     .map((plugin) => plugin.name);
-  // Stands for the features that are still here and use the posts, until they are plugins of their own.
-  const features = definePlugin({
-    name: FEATURES_PLUGIN,
-    apiVersion: 1,
-    instances: 'one',
-    provides: [...TEMPORARY_SERVICES, PROJECTS_BUILD_SERVICE],
-    uses: [{ name: 'posts', optional: true }],
-    discover: (ctx) => {
-      for (const posts of ctx.services.extend('posts')) {
-        posts.page.add((/** @type {{ url: string }} */ post) => projectAdditions(post.url));
-        // A site without a projects section, or with the plugin disabled, has no instance of it that adds the field, and a post that names a project must still fail the build.
-        if (!running.has('projects')) posts.frontMatter.add(PROJECTS_POST_FIELD);
-      }
-    },
-    prepare: (ctx) => {
-      postServices = [...ctx.services.all('posts')];
-      // What the projects still take from the build, and give back to it. It goes with the pages (spec step 24).
-      ctx.services.provide(PROJECTS_BUILD_SERVICE, {
-        core: { images, pageImages, textMedia, report, warnings, links, carouselLabels, reportVideoWarnings, reportTypographyWarnings, withVideos, onPage, buildInfo },
-        // The caches of the documentation are in the cache of the site, which the plugin cache is not.
-        cacheRoot,
-        docsOptions: { docsFetch: options.docsFetch, reference: options.reference },
-        take: (/** @type {import('./plugins/projects/prepare.js').TakenProjects} */ taken) => {
-          preparedProjects.push(...taken.projects);
-          docsFetched = taken.docsFetched;
-          docsPrepared = taken.docsPrepared;
-          referencePrepared = taken.referencePrepared;
-        },
-      });
-      // The shape of specs/plugins.md, section 14.2. What it holds is made later in this function, and is read in "pages".
-      if (projectsIndexUrl) {
-        ctx.services.provide('projects', {
-          section: Object.freeze({ id: 'projects', title: t('projects.title'), url: projectsIndexUrl }),
-          showcase: () => showcaseOf(projectViews),
-        });
-      }
-    },
-  });
   const links = createSourceLinks({ rootDir: config.dir, contentDir: site.contentDir });
 
   const pluginMembers = createPluginMembers({
@@ -666,12 +612,14 @@ async function buildSite(config, site, options, outRoot, version, report) {
     nav: () => nav,
     feedLinks: (owner, specific) => feedLinks.linksFor(owner, specific),
     card: cardFor,
+    // The checkouts of the documentation sources and the generated references are kept in the cache of the build.
+    cache: { root: cacheRoot, docsFetch: options.docsFetch, reference: options.reference },
   });
-  host = createHost([...plugins, features], { disable: site.disable }, {
+  host = createHost(plugins, { disable: site.disable }, {
     path: sitePath,
-    instances: [...(site.instances ?? []), { plugin: FEATURES_PLUGIN, id: FEATURES_PLUGIN, options: undefined }],
+    instances: site.instances ?? [],
     // The plugins of the posts and of the projects report what the build has always collected to its end.
-    collecting: [...postPlugins, 'projects'],
+    collecting: [...postPlugins, ...projectPlugins],
     context: {
       settings,
       paths: { configDir: config.dir, contentDir: site.contentDir, outDir, cacheDir: cacheRoot },
@@ -696,20 +644,8 @@ async function buildSite(config, site, options, outRoot, version, report) {
   pluginMembers.addTargets(postPlugins);
   const preparing = host.beginPhase('prepare');
 
-  /** @typedef {import('./plugins/projects/prepare.js').PreparedProject} PreparedProject */
-  /** @typedef {import('./plugins/projects/pictures.js').ProjectMedium} ProjectMedium */
-  /** @typedef {import('./plugins/projects/press-kit.js').PreparedPressKit} PreparedPressKit */
-  /** @type {PreparedProject[]} */
-  const preparedProjects = [];
-  /** @type {ReadonlyMap<string, import('./core/sources.js').FetchedDocs>} */
-  let docsFetched = new Map();
-  /** @type {ReadonlyMap<string, import('./plugins/projects/prepare-docs.js').PreparedDocs>} */
-  let docsPrepared = new Map();
-  /** @type {ReadonlyMap<string, import('./plugins/projects/prepare-docs.js').PreparedReference>} */
-  let referencePrepared = new Map();
-
-  // The projects read, render and publish what they have in the plugin; the build gives them the documentation.
-  await preparing.run([...postPlugins, FEATURES_PLUGIN, 'projects']);
+  // The projects read, render and publish what they have in the plugin.
+  await preparing.run([...postPlugins, ...projectPlugins]);
 
   // The plugins that read the projects and the person, such as the home page, are prepared here, in the order of the build.
   pluginMembers.addTargets(afterFeatures);
@@ -721,178 +657,21 @@ async function buildSite(config, site, options, outRoot, version, report) {
     pluginMembers.registerTexts();
     for (const issue of links.check()) report.addError({ site: site.id, ...issue });
   });
-  // The pages of the features that are still here are of the same phase as those of the plugins.
-  pluginMembers.enter('pages');
-  const paging = host.beginPhase('pages');
-  // The projects finish the text of their pages: links resolved by the check, the README sections and the videos filled in.
-  await paging.run(['projects']);
-
-  // Which posts are about which project. A post is about a project when one of
-  // its tags is the project's tag or lies below it, or when its front matter
-  // lists the project (see `plugins/projects/project-posts.js`). This is decided before
-  // any page is written: a post ends with the blocks of its projects, and a
-  // project's page and feed list its posts, from every blog of the site.
-  const projectRefs = preparedProjects.map(({ project }) => ({ slug: project.slug, tag: project.tag }));
-  const projectSlugs = projectRefs.map((entry) => entry.slug);
-  /** The same by the address of the post. @type {Map<string, string[]>} */
-  const aboutUrl = new Map();
-  /**
-   * The published posts about each project, newest first. A draft, or a post
-   * dated after `now` that a preview build renders, is never listed.
-   * @type {Map<string, import('./plugins/projects/project-posts.js').ProjectPostRef[]>}
-   */
-  const publishedAbout = new Map(projectSlugs.map((slug) => [slug, []]));
-  for (const posts of postServices) {
-    for (const view of posts.all()) {
-      const about = projectsOfPost({ tags: view.tags, projects: projectsNamedBy(view.extra) }, projectRefs);
-      for (const slug of about.unknown) {
-        report.addError({
-          site: site.id,
-          file: posix(relative(config.dir, view.file)),
-          message: unknownProjectMessage(slug, projectSlugs),
-        });
-      }
-      aboutUrl.set(view.url, about.slugs);
-      if (!view.published) continue;
-      for (const slug of about.slugs) {
-        publishedAbout.get(slug)?.push({
-          url: view.url,
-          title: view.title,
-          date: new Date(view.date),
-          summary: view.summary === '' ? null : view.summary,
-          readingMinutes: view.readingMinutes,
-        });
+  // A post that names a project no project has fails the build, whichever plugin provides the projects, or none. This is reported
+  // before the icon and logo checks and before any page is written, so that no later error hides it. The field is never dropped silently.
+  {
+    const registered = new Set(host.services(PROJECTS_SERVICE).flatMap((service) => service.slugs()));
+    for (const posts of host.services('posts')) {
+      for (const view of posts.all()) {
+        for (const slug of projectsNamedBy(view.extra)) {
+          if (registered.has(slug)) continue;
+          report.addError({ site: site.id, file: posix(relative(config.dir, view.file)), message: unknownProjectMessage(slug, registered) });
+        }
       }
     }
   }
-  for (const [slug, list] of publishedAbout) publishedAbout.set(slug, newestFirst(list));
-
-  /** @param {string} kind */
-  const kindLabelOf = (kind) => (templates.translator.has(`projects.kind.${kind}`) ? t(`projects.kind.${kind}`) : kind);
-  /**
-   * The accent colour and display font of a project's page, as safe CSS.
-   *
-   * @param {import('./plugins/projects/projects.js').Project} project
-   * @param {Record<string, ProjectMedium | null>} media
-   */
-  const projectStyleOf = (project, media) => {
-    const accent = project.fields.accent;
-    const displayFont = project.fields.displayFont;
-    const font = media.displayFontFile;
-    return projectStyle({
-      accent: typeof accent === 'string' ? accent : null,
-      displayFont: typeof displayFont === 'string' ? displayFont : null,
-      font: font?.type === 'font' ? { url: font.url, format: font.format } : null,
-    });
-  };
-  /**
-   * What the template of a game shows as its press kit: the factsheet (the
-   * fields that are known, the game's own platforms and price standing in for
-   * ones the press kit does not give), the rendered descriptions and the
-   * assets to download.
-   *
-   * @param {import('./plugins/projects/projects.js').Project} project
-   * @param {PreparedPressKit | null} prepared
-   */
-  const pressKitViewOf = (project, prepared) => {
-    if (prepared === null) return null;
-    const { kit } = prepared;
-    const platforms = kit.platforms ?? /** @type {string[]} */ (project.fields.platforms ?? []);
-    const price = kit.price ?? /** @type {string | null | undefined} */ (project.fields.price) ?? null;
-    return {
-      developer: kit.developer,
-      releaseStatus: kit.releaseStatus ?? t(`projects.status.${project.status}`),
-      platforms: platforms.length > 0 ? platforms : null,
-      price,
-      shortDescription: prepared.shortDescription?.html ?? null,
-      longDescription: prepared.longDescription?.html ?? null,
-      logos: prepared.logos,
-      screenshots: prepared.screenshots,
-    };
-  };
-  /**
-   * The store buttons of a project: the links of `stores` that are set, itch
-   * first. Other store names are not shown.
-   *
-   * @param {import('./plugins/projects/projects.js').Project} project
-   * @returns {{ name: string, label: string, url: string }[]}
-   */
-  const storeLinksOf = (project) => {
-    const stores = /** @type {Record<string, unknown> | null | undefined} */ (project.fields.stores);
-    if (typeof stores !== 'object' || stores === null) return [];
-    return ['itch', 'steam'].flatMap((name) => {
-      const url = stores[name];
-      return typeof url === 'string' && url !== '' ? [{ name, label: t(`projects.game.${name}`), url }] : [];
-    });
-  };
-  /** A project has a feed when the site has a blog, which holds the posts the feed lists. */
-  const hasProjectFeeds = postServices.length > 0;
-  const latestProjectPosts = site.projects?.latestPosts ?? 0;
-  const projectViews = preparedProjects.map(({ project, url, picture, media, pressKit, landing }) => {
-    const feed = hasProjectFeeds ? { url: feedUrlFor(url), title: t('feeds.project', { title: project.name }) } : null;
-    return {
-      pressKit: pressKitViewOf(project, pressKit),
-      slug: project.slug,
-      url,
-      name: project.name,
-      heading: typesetTitle(project.name, site.resolvedTypography),
-      pitch: project.pitch,
-      kind: project.kind,
-      kindLabel: kindLabelOf(project.kind),
-      status: project.status,
-      statusLabel: t(`projects.status.${project.status}`),
-      featured: project.featured,
-      order: project.order,
-      license: project.license,
-      tag: project.tag,
-      fields: project.fields,
-      landing,
-      // The link is written only when the documentation pages are built, so that it never leads to a page that does not exist.
-      docsUrl: docsPrepared.get(project.slug)?.indexUrl ?? null,
-      storeLinks: storeLinksOf(project),
-      picture,
-      media,
-      style: projectStyleOf(project, media),
-      feed,
-      devlogUrl: feed?.url ?? null,
-      posts: (publishedAbout.get(project.slug) ?? []).slice(0, latestProjectPosts),
-    };
-  });
-  const projectViewBySlug = new Map(projectViews.map((view) => [view.slug, view]));
-  /**
-   * The block at the end of a post about a project, and the badge near its
-   * title: the project, its links and up to three other recent posts about it.
-   *
-   * @param {string} slug
-   * @param {string} pageUrl Site-relative URL of the post, which the block's list leaves out.
-   */
-  const projectBlockOf = (slug, pageUrl) => {
-    const view = /** @type {(typeof projectViews)[number]} */ (projectViewBySlug.get(slug));
-    return {
-      slug,
-      name: view.name,
-      pitch: view.pitch,
-      url: view.url,
-      kind: view.kind,
-      docsUrl: view.docsUrl,
-      storeLinks: view.storeLinks,
-      feed: view.feed,
-      posts: (publishedAbout.get(slug) ?? [])
-        .filter((other) => other.url !== pageUrl)
-        .slice(0, PROJECT_BLOCK_POSTS)
-        .map(({ url, title, date }) => ({ url, title, date })),
-    };
-  };
-  projectAdditions = (url) => {
-    const projectBlocks = (aboutUrl.get(url) ?? []).map((slug) => projectBlockOf(slug, url));
-    return { data: { projectBlocks }, feedLinks: projectBlocks.flatMap((block) => (block.feed ? [block.feed] : [])) };
-  };
-  /**
-   * The feed entries of the published posts about each project, from every
-   * blog; the project feeds are written after the blogs.
-   * @type {Map<string, import('./feeds.js').FeedEntry[]>}
-   */
-  const projectFeedEntries = new Map(projectSlugs.map((slug) => [slug, []]));
+  pluginMembers.enter('pages');
+  const paging = host.beginPhase('pages');
 
   // The pictures of the site settings `icon` and `logo` are checked once the
   // theme assets are in the output and before any feed is written.
@@ -907,191 +686,8 @@ async function buildSite(config, site, options, outRoot, version, report) {
   }
 
   await paging.run(postPlugins);
-  for (const posts of postServices) {
-    for (const view of posts.all()) {
-      const entry = posts.feedEntry(view);
-      if (!entry) continue;
-      for (const slug of aboutUrl.get(view.url) ?? []) projectFeedEntries.get(slug)?.push(entry);
-    }
-  }
-
-  // The feed of each project: the published posts about it from every blog,
-  // newest first, the latest `feeds.limit` of them. A project that no post is
-  // about still has a feed, with no entries, so the address a page links to
-  // always exists. The feed has the address `{projects}/{slug}/feed.xml`, which
-  // no file the build publishes for a project can have (those have names the
-  // build chooses); a kind that publishes such a file is reported.
-  if (hasProjectFeeds) {
-    const siteTitle = site.title;
-    for (const { project, url, files, pressKit } of preparedProjects) {
-      const feedUrl = feedUrlFor(url);
-      const taken = new Set([...files.map((file) => file.url), ...(pressKit?.downloads ?? []).map((file) => file.url)]);
-      // A blog whose prefix is the project's address has the same feed, but it has the project page's file too, and that clash is reported below.
-      if (taken.has(feedUrl) || sitePages.feeds.some((feed) => feed.type !== 'blog' && feed.url === feedUrl)) {
-        report.addError({
-          site: site.id,
-          file: posix(relative(config.dir, project.file)),
-          message: `the feed of the project (${feedUrl}) would be written over another file or feed of the site; rename the project folder`,
-        });
-        continue;
-      }
-      sitePages.writeFeed({
-        type: 'project',
-        blog: null,
-        page: url,
-        title: `${project.name} | ${siteTitle}`,
-        subtitle: project.pitch,
-        entries: projectFeedEntries.get(project.slug) ?? [],
-        limit: site.feeds.limit,
-        project: project.slug,
-      });
-    }
-  }
-
-  // The projects page and one page per project; the views of the projects were made before the posts.
-  if (projectsIndexUrl) {
-    for (const entry of preparedProjects) {
-      const { project, url, rendered, page, picture, files } = entry;
-      const shown = entry.pageLabel;
-      for (const directive of rendered.maps) {
-        warnings.push(`${shown}:${directive.line ?? 1}: the ::map directive is only for posts and is left out`);
-      }
-      pageImages.warnUnusedImageEntries(page);
-      const view = /** @type {(typeof projectViews)[number]} */ (projectViews.find((candidate) => candidate.slug === project.slug));
-      const kind = /** @type {import('./plugins/projects/project-kinds.js').ProjectKind} */ (getProjectKind(project.kind));
-      const html = templates.render(kind.template, {
-        site,
-        nav,
-        feedLinks: feedLinksFor(view.feed ? [view.feed] : []),
-        meta: metaFor({
-          title: project.name,
-          description: project.pitch,
-          url,
-          image: picture ? picture.stillSrc : cardFor(project.name),
-        }),
-        project: view,
-        projectsUrl: projectsIndexUrl,
-        ...pageAssetsFor(rendered),
-        page: { title: project.name, description: project.pitch, content: withoutMapPlaceholders(rendered.html) },
-      });
-      const file = sitePages.write({ url, type: 'project', title: project.name, html });
-
-      // The pages of the project's documentation.
-      const docs = docsPrepared.get(project.slug);
-      /** @type {ManifestDocsPage[]} */
-      const docsManifestPages = [];
-      /** @type {ManifestReference | null} */
-      let referenceManifest = null;
-      if (docs) {
-        const sidebar = docs.pages.map((entry) => ({ title: entry.title, url: entry.url }));
-        if (docs.reference) sidebar.push({ title: docs.reference.title, url: docs.reference.url });
-        for (const [position, entry] of docs.pages.entries()) {
-          const previous = docs.pages[position - 1];
-          const next = docs.pages[position + 1];
-          const isIndex = entry.url === docs.indexUrl;
-          const sourceUrl =
-            entry.page && docs.github
-              ? githubUrl({ github: docs.github, ref: docs.ref, kind: 'blob', path: entry.page.rel })
-              : null;
-          const docsHtml = templates.render('docs.njk', {
-            site,
-            nav,
-            feedLinks: feedLinksFor(view.feed ? [view.feed] : []),
-            meta: metaFor({
-              title: isIndex ? `${t('docs.title')}: ${project.name}` : `${entry.title}: ${project.name}`,
-              description: entry.description || project.pitch,
-              url: entry.url,
-              image: picture ? picture.stillSrc : cardFor(project.name),
-            }),
-            project: view,
-            projectsUrl: projectsIndexUrl,
-            toc: entry.rendered?.toc ?? [],
-            docs: {
-              isIndex,
-              generated: entry.page === null,
-              indexUrl: docs.indexUrl,
-              url: entry.url,
-              titleId: entry.titleId,
-              sidebar: sidebar.map((item) => ({ ...item, current: item.url === entry.url })),
-              previous: previous ? { title: previous.title, url: previous.url } : null,
-              next: next ? { title: next.title, url: next.url } : null,
-              sourceUrl,
-            },
-            ...pageAssetsFor(entry.rendered),
-            page: { title: entry.title, heading: typesetTitle(entry.title, site.resolvedTypography), description: entry.description, content: entry.html },
-          });
-          sitePages.write({ url: entry.url, file: entry.file, type: 'docs', title: entry.title, html: docsHtml, search: true });
-          docsManifestPages.push({
-            url: entry.url,
-            file: entry.file,
-            source: entry.page ? entry.page.rel : null,
-            title: entry.title,
-          });
-        }
-
-        // The generated reference: a folder of HTML copied as it is, or the page made of a json file. Both lead back to the site.
-        const generated = referencePrepared.get(project.slug);
-        if (generated) {
-          const bar = backBarHtml(
-            siteUrl(url, templates.basePath),
-            t('reference.back', { project: project.name, site: site.title }),
-          );
-          const referenceFile = fileForUrl(generated.url);
-          if (generated.result.format === 'html') {
-            const published = publishReferenceFolder(generated.result.dataDir, join(outDir, ...dirname(referenceFile).split('/')), bar);
-            referenceManifest = { url: generated.url, file: referenceFile, format: 'html', title: generated.title, files: published.files, items: null, undocumented: generated.undocumented, cached: generated.result.cached };
-          } else {
-            const view = /** @type {NonNullable<typeof generated.view>} */ (generated.view);
-            writeOutput(
-              outDir,
-              referenceFile,
-              templates.render('reference.njk', {
-                lang: site.lang,
-                heading: view.title ?? generated.title,
-                project: { name: project.name, url },
-                bar,
-                sections: view.sections,
-                itemCount: view.itemCount,
-                undocumentedCount: view.undocumented.length,
-              }),
-            );
-            referenceManifest = { url: generated.url, file: referenceFile, format: 'json', title: generated.title, files: 1, items: view.itemCount, undocumented: generated.undocumented, cached: generated.result.cached };
-          }
-        }
-      }
-      manifest.add('projects', /** @type {ManifestProject} */ ({
-        slug: project.slug,
-        url,
-        file,
-        source: posix(relative(config.dir, project.file)),
-        name: project.name,
-        pitch: project.pitch,
-        kind: project.kind,
-        status: project.status,
-        featured: project.featured,
-        order: project.order,
-        tag: project.tag,
-        posts: (publishedAbout.get(project.slug) ?? []).map((post) => post.url),
-        feed: view.feed ? view.feed.url : null,
-        card: project.cardRepo === null ? posix(relative(config.dir, project.card)) : `repo:${project.cardRepo}`,
-        files,
-        docs: docsFetched.has(project.slug)
-          ? { ...manifestDocs(/** @type {import('./core/sources.js').FetchedDocs} */ (docsFetched.get(project.slug)), config.dir, project.landing?.file ?? null), pages: docsManifestPages, reference: referenceManifest }
-          : null,
-        downloads: entry.pressKit?.downloads ?? [],
-      }));
-    }
-    const projectsTitle = t('projects.title');
-    const indexHtml = templates.render('project-index.njk', {
-      site,
-      nav,
-      feedLinks: feedLinksFor(),
-      meta: metaFor({ title: projectsTitle, description: site.description, url: projectsIndexUrl, image: cardFor(projectsTitle) }),
-      projects: projectViews,
-      page: { title: projectsTitle, description: site.description, content: '' },
-    });
-    sitePages.write({ url: projectsIndexUrl, type: 'project-index', title: projectsTitle, html: indexHtml });
-  }
+  // The projects after the posts, whose feed entries the feeds of the projects list.
+  await paging.run(projectPlugins);
 
   // The plugins that make the person, such as the CV, write their pages before the plugins that read it, such as the home page.
   await paging.run(plugins.filter((plugin) => plugin.provides.includes('person')).map((plugin) => plugin.name));
@@ -1110,9 +706,8 @@ async function buildSite(config, site, options, outRoot, version, report) {
   pluginMembers.checkTargets();
   const { pages } = sitePages;
 
-  // Two pages written to the same file overwrite each other without a trace.
-  // A project page is the one the author can move, so the error names its
-  // project.yaml.
+  // Two pages written to the same file overwrite each other without a trace. A page that says what is reported for it,
+  // such as the CV page and the pages of the projects, gives its own message, which names the file the author can change.
   {
     /** @type {Map<string, ManifestPage[]>} */
     const byFile = new Map();
@@ -1120,26 +715,13 @@ async function buildSite(config, site, options, outRoot, version, report) {
     for (const [file, entries] of byFile) {
       if (entries.length < 2) continue;
       for (const entry of entries) {
-        // A page that says what is reported for it, such as the CV page, gives its own message.
-        const claim = urls.claimOf(entry.url);
-        if (claim?.inFile !== undefined) {
+        // A page that says what is reported for it, such as the CV page and a page of a project, gives its own message.
+        const described = urls.describedOf(entry.url);
+        for (const found of [urls.claimOf(entry.url), described?.type === entry.type ? described : undefined]) {
+          if (found?.inFile === undefined) continue;
           const others = entries.filter((other) => other !== entry).map((other) => `${other.type} ${other.url}`);
-          report.addError({ site: site.id, file: claim.source, message: claim.inFile({ url: entry.url, file, others }) });
+          report.addError({ site: site.id, file: found.source, message: found.inFile({ url: entry.url, file, others }) });
         }
-        if (entry.type !== 'project' && entry.type !== 'project-index' && entry.type !== 'docs') continue;
-        const owner = preparedProjects.find((candidate) =>
-          entry.type === 'docs' ? entry.url.startsWith(candidate.url) : candidate.url === entry.url,
-        );
-        const source = owner
-          ? posix(relative(config.dir, owner.project.file))
-          : posix(relative(config.dir, /** @type {{ dir: string }} */ (site.projects).dir));
-        const others = entries.filter((other) => other !== entry).map((other) => `${other.type} ${other.url}`);
-        const what = entry.type === 'project' ? 'the project page' : entry.type === 'docs' ? 'the documentation page' : 'the projects index';
-        report.addError({
-          site: site.id,
-          file: source,
-          message: `${what} ${entry.url} is written to ${file}, which ${others.join(' and ')} also use${others.length > 1 ? '' : 's'}; rename the project folder or change "urls.projects" or the blog prefix`,
-        });
       }
     }
   }

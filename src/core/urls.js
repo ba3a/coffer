@@ -76,6 +76,9 @@ export function createUrlClaims({ warn }) {
   const prefixes = new Map();
   const CORE = 'core/core';
 
+  /** What a page says about the file it is written to, with no claim of its address. @type {Map<string, { type: string, source: string, inFile: (collision: FileCollision) => string }>} */
+  const described = new Map();
+
   /** The claims made with `claimPrefix`. @type {WeakSet<object>} */
   const prefixClaims = new WeakSet();
 
@@ -186,8 +189,21 @@ export function createUrlClaims({ warn }) {
     core: forOwner({ plugin: 'core', id: 'core' }),
     /** Whether anything writes the URL. @param {string} url */
     isClaimed: (url) => pages.has(url),
+    /**
+     * Says what is reported when another page is written to the file of a page that has no claim of its address, as
+     * the build has always reported it for the pages of the projects: each page is written, and the build then fails
+     * with every collision of two files, naming the file `source`.
+     *
+     * @param {string} url
+     * @param {{ type: string, source: string, inFile: (collision: FileCollision) => string }} what `type` is the page type of the page; a page of another type at the address has its own message.
+     */
+    describe(url, what) {
+      described.set(url, what);
+    },
     /** The claim that wins the URL, for the build to report a collision in its words. @param {string} url */
     claimOf: (url) => pages.get(url),
+    /** What a page that has no claim says about its file, for the build to report a collision in its words. @param {string} url */
+    describedOf: (url) => described.get(url),
   };
 }
 

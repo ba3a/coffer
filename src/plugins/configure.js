@@ -16,7 +16,7 @@ import { BUILT_INS, checkOwners, entriesOf, keyOf } from './host.js';
 /** @typedef {import('../core/config-helpers.js').ProblemSink} ProblemSink */
 
 /** The members of `ctx` that no plugin has while its configuration is read. */
-const NOT_IN_CONFIG = ['instance', 'instances', 'mode', 'media', 'images', 'templates', 't', 'urls', 'links', 'services', 'output', 'manifest', 'buildInfo', 'dev'];
+const NOT_IN_CONFIG = ['instance', 'instances', 'mode', 'media', 'images', 'templates', 't', 'urls', 'links', 'services', 'output', 'manifest', 'buildInfo', 'engine', 'dev'];
 
 /**
  * What is wrong with the loaded plugins as a set, for any site.

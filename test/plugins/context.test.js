@@ -256,8 +256,8 @@ describe('a plugin in a site', () => {
     const built = await build([watcher]);
     await built.promise;
     await buildSites(built.config, { out: join(built.dir, 'dist'), dev: true, watch: (path) => seen.push(path) });
-    // The blogs watch their folders too.
-    assert.deepEqual(seen, [false, join(built.dir, 'content'), true, join(built.dir, 'content', 'notes')]);
+    // The blogs watch their folders too, before a plugin that does not extend them.
+    assert.deepEqual(seen, [false, join(built.dir, 'content', 'notes'), join(built.dir, 'content'), true]);
   });
 
   it('a link of a post can lead to a page of a plugin', async () => {

@@ -166,7 +166,6 @@ describe('posts.page.add', () => {
   /** @type {[string, () => unknown, string][]} */
   const refused = [
     ['a variable of the blogs', () => ({ data: { post: 1 } }), 'posts.page.add: "data.post" is a variable that the blogs give'],
-    ['a variable twice', () => ({ data: { projectBlocks: [] } }), 'posts.page.add: "data.projectBlocks" is given twice'],
     ['a field that nothing reads', () => ({ date: 1 }), 'posts.page.add: the function must return nothing, or an object of "data" and "feedLinks"'],
   ];
   for (const [what, adder, message] of refused) {
@@ -174,6 +173,11 @@ describe('posts.page.add', () => {
       await failsWith(build([extending((posts) => posts.page.add(adder))], files).promise, message);
     });
   }
+
+  it('refuses a variable that two functions give', async () => {
+    const twice = extending((posts) => [1, 2].forEach(() => posts.page.add(() => ({ data: { shelf: 'top' } }))));
+    await failsWith(build([twice], files).promise, 'posts.page.add: "data.shelf" is given twice');
+  });
 });
 
 describe('the service "posts"', () => {
