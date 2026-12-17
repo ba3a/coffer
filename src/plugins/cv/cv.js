@@ -4,8 +4,7 @@ import { isAbsolute, join, relative, resolve } from 'node:path';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 
-import { isValidLinkUrl } from '../config.js';
-import { parseAuthorYaml } from '../core/author-yaml.js';
+import { isValidLinkUrl, parseAuthorYaml } from '../api.js';
 
 /** Name of the CV file, inside a site's content directory. */
 export const CV_FILE_NAME = 'cv.yaml';

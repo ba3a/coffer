@@ -85,6 +85,7 @@
 {% block structured_data %}
 {% if jsonLd %}<script type="application/ld+json">{{ jsonLd | safe }}</script>
 {% endif %}
+{% slot "head", { url: meta.url } %}
 {% endblock %}
 {% block feed_links %}
 {% for feed in feedLinks or [] %}
@@ -92,7 +93,6 @@
 {% endfor %}
 {% endblock %}
 {% endblock %}
-{% slot "head" %}
 </head>
 <body>
 <a class="skip-link" href="#main">{{ 'nav.skip' | t }}</a>

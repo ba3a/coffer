@@ -39,10 +39,20 @@ const DEFAULT_MESSAGE = '{source}: the address {url} is also written by {otherSo
  */
 
 /**
- * @typedef {PrefixClaimOptions & { type: string, strength?: 'strong' | 'fallback', warning?: string, inReserved?: boolean, inPrefix?: boolean }} ClaimOptions
+ * @typedef {{ url: string, file: string, others: string[] }} FileCollision Two pages of the site written to one file.
+ * `others` names the other pages, each as `{type} {url}`.
+ */
+
+/**
+ * @typedef {{ type?: string, prefix: boolean }} OtherClaim The claim that a collision is with: its page type, or `prefix` for a prefix claim.
+ * @typedef {PrefixClaimOptions & { type: string, strength?: 'strong' | 'fallback', warning?: string, inReserved?: boolean, inPrefix?: boolean, inFile?: (collision: FileCollision) => string, inClaim?: (other: OtherClaim, url: string) => string | undefined }} ClaimOptions
  * `type` is the page type of the manifest. A `fallback` claim yields to a strong one on the same URL, and `warning` is then reported.
  * `inReserved` allows an address below a name that the build writes itself, where the configuration accepts a blog.
  * `inPrefix` allows an address below the prefix of another instance of the same plugin; a page at the very address still collides.
+ * `inFile` says what the build reports when another page is written to the file of this page. A plugin that gives it
+ * writes its page over a page of the core that is in the file already, and the report fails the build.
+ * `inClaim` gives the message of a collision with another claim, with the same names as `message`, or nothing when the
+ * claim has no words for it. It applies whether this claim came first or second. A built-in plugin only.
  */
 
 /** @typedef {PrefixClaimOptions & Partial<ClaimOptions> & { owner: string, plugin: string }} Claim */
@@ -66,14 +76,25 @@ export function createUrlClaims({ warn }) {
   const prefixes = new Map();
   const CORE = 'core/core';
 
+  /** The claims made with `claimPrefix`. @type {WeakSet<object>} */
+  const prefixClaims = new WeakSet();
+
   /**
+   * The claim that came second gives the message (section 6.3). A built-in claim with `inClaim` also judges a
+   * collision in which it came first, so that the order of the plugins does not change what the build says.
+   *
    * @param {Claim} claim The claim that came second.
-   * @param {Pick<Claim, 'source' | 'plugin'>} other
+   * @param {Pick<Claim, 'source' | 'plugin'> & Partial<Pick<Claim, 'owner' | 'message' | 'type' | 'inClaim'>>} other
    * @param {string} url
    * @returns {never}
    */
   const fail = (claim, other, url) => {
-    throw new BuildError(fill(claim.message ?? DEFAULT_MESSAGE, claim, other, url));
+    const describe = (/** @type {{ type?: string }} */ c) => ({ type: c.type, prefix: prefixClaims.has(c) });
+    const own = claim.message ?? claim.inClaim?.(describe(other), url);
+    if (own !== undefined) throw new BuildError(fill(own, claim, other, url));
+    const theirs = other.inClaim?.(describe(claim), url);
+    if (theirs !== undefined) throw new BuildError(fill(theirs, other, claim, url));
+    throw new BuildError(fill(DEFAULT_MESSAGE, claim, other, url));
   };
 
   /**
@@ -143,6 +164,7 @@ export function createUrlClaims({ warn }) {
       claimPrefix(prefix, options) {
         /** @type {Claim} */
         const claim = { ...options, owner, plugin };
+        prefixClaims.add(claim);
         checkReserved(claim, prefix);
         const existing = prefixes.get(prefix);
         if (existing && existing.owner !== owner) fail(claim, existing, prefix);
@@ -164,6 +186,8 @@ export function createUrlClaims({ warn }) {
     core: forOwner({ plugin: 'core', id: 'core' }),
     /** Whether anything writes the URL. @param {string} url */
     isClaimed: (url) => pages.has(url),
+    /** The claim that wins the URL, for the build to report a collision in its words. @param {string} url */
+    claimOf: (url) => pages.get(url),
   };
 }
 

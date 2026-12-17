@@ -1,7 +1,7 @@
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 
-import { absoluteUrl } from '../feeds.js';
+import { absoluteUrl } from '../api.js';
 
 /** @param {any} node @returns {string} */
 const plain = (node) =>
@@ -10,7 +10,7 @@ const plain = (node) =>
 /**
  * The schema.org `Person` of a CV, as the text of a JSON-LD script element.
  *
- * @param {import('../content/cv.js').Cv} cv
+ * @param {import('./cv.js').Cv} cv
  * @param {{ baseUrl: string, image: string | null, page?: string }} options `image` is the absolute address of the published photo;
  *   `page` is the site-relative address of the page about the person (default `/`).
  * @returns {string}

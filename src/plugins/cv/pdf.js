@@ -1,9 +1,9 @@
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, dirname, join } from 'node:path';
+import { delimiter, join } from 'node:path';
 
-import { startServer } from '../serve.js';
+import { startServer } from '../api.js';
 
 /** Longest time one print may take. */
 const TIMEOUT_MS = 90_000;
@@ -75,10 +75,10 @@ function run(program, args, env) {
  * @param {string} options.outDir Output directory of the site.
  * @param {string} options.baseUrl
  * @param {string} options.pageUrl Address of the page, with the path of `baseUrl`.
- * @param {string} options.file Absolute path of the PDF file to write.
  * @param {Record<string, string | undefined>} [options.env]
+ * @returns {Promise<Buffer>} The PDF file.
  */
-export async function printPdf({ outDir, baseUrl, pageUrl, file, env = process.env }) {
+export async function printPdf({ outDir, baseUrl, pageUrl, env = process.env }) {
   const browser = findBrowser(env);
   const origin = new URL(baseUrl).origin;
   const server = await startServer({
@@ -89,9 +89,10 @@ export async function printPdf({ outDir, baseUrl, pageUrl, file, env = process.e
       type.startsWith('text/html') ? Buffer.from(content.toString('utf8').replace(/(<a\b[^>]*?\shref=")\/(?!\/)/g, `$1${origin}/`)) : content,
   });
   const profile = mkdtempSync(join(tmpdir(), 'coffer-pdf-'));
+  // The browser writes the file to a folder of its own; the caller writes it to the output.
+  const printed = mkdtempSync(join(tmpdir(), 'coffer-pdf-out-'));
+  const file = join(printed, 'page.pdf');
   try {
-    mkdirSync(dirname(file), { recursive: true });
-    rmSync(file, { force: true });
     const address = new URL(pageUrl, server.url);
     await run(
       browser,
@@ -112,12 +113,13 @@ export async function printPdf({ outDir, baseUrl, pageUrl, file, env = process.e
       ],
       env,
     );
-    if (!existsSync(file) || readFileSync(file).subarray(0, 5).toString('latin1') !== '%PDF-') {
-      throw new PdfError(`"${browser}" ended without writing a PDF`);
-    }
+    const bytes = existsSync(file) ? readFileSync(file) : Buffer.alloc(0);
+    if (bytes.subarray(0, 5).toString('latin1') !== '%PDF-') throw new PdfError(`"${browser}" ended without writing a PDF`);
+    return bytes;
   } finally {
     await server.close();
     // A browser may hold its profile for a moment after it ends.
     rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    rmSync(printed, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 }

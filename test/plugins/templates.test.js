@@ -187,7 +187,8 @@ describe('slots', () => {
     const marks = plugin('marks', { slots: Object.fromEntries(names.map((name) => [name, () => `<!--${name}-->`])) });
     const page = { site: { title: 'S' }, page: {} };
     const filled = templates([marks]).render('base.njk', page);
-    assert.match(filled, /<!--head--><\/head>/);
+    // In the head, with the structured data of the page.
+    assert.ok(filled.indexOf('<!--head-->') > filled.indexOf('<head>') && filled.indexOf('<!--head-->') < filled.indexOf('</head>'));
     assert.match(filled, /<!--footer--><\/footer>/);
     assert.match(filled, /<!--body-end--><\/body>/);
     assert.equal(filled.replace(/<!--(head|footer|body-end)-->/g, ''), createTemplates({ lang: 'en' }).render('base.njk', page));

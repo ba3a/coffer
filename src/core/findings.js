@@ -26,13 +26,16 @@ export function createFindings({ siteId, warnings, report }) {
    *
    * @param {string} shown How findings name the text's file.
    * @param {{ typographyWarnings: readonly import('../typography/rehype.js').TypographyWarning[], typographyHeadingChanges?: readonly import('../typography/rehype.js').HeadingChange[] }} rendered
+   * @param {string | null} [field] The field of the file that holds the text, such as `work[0].summary`. A warning
+   *   then names it as `{file}: {field}: {message}`, because a line of one text means nothing in the file.
    */
-  const reportTypographyWarnings = (shown, rendered) => {
+  const reportTypographyWarnings = (shown, rendered, field = null) => {
     for (const change of rendered.typographyHeadingChanges ?? []) {
       report.addHeadingChange({ site: siteId, file: shown, line: change.line, before: change.before, after: change.after });
     }
     for (const warning of rendered.typographyWarnings) {
-      warnings.push(`${shown}${warning.line === undefined ? '' : `:${warning.line}`}: ${warning.message}`);
+      if (field !== null) warnings.push(`${shown}: ${field}: ${warning.message}`);
+      else warnings.push(`${shown}${warning.line === undefined ? '' : `:${warning.line}`}: ${warning.message}`);
     }
   };
 

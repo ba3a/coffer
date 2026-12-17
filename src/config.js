@@ -224,6 +224,9 @@ export const DEFAULT_URLS = Object.freeze({
 
 export { RESERVED_OUTPUT_NAMES, isValidLinkUrl };
 
+/** The `urls` subkeys that a built-in plugin validates when it is loaded: `urls.cv`, by `cv`. */
+const URL_KEYS_OF_PLUGINS = Object.freeze([{ plugin: 'cv', key: 'cv' }]);
+
 /** Preview image used by pages without one, unless the site says otherwise. It ships with the default theme. */
 export const DEFAULT_IMAGE = '/assets/social-default.png';
 
@@ -454,9 +457,11 @@ function normalizeLinks(raw, path, problems) {
  * @param {Record<string, unknown> | undefined} raw
  * @param {string} path
  * @param {Problems} problems
+ * @param {readonly string[]} [ownedByPlugins] The subkeys that the plugin of each validates itself. They keep what was
+ *   written, trimmed when it is a string, for that plugin.
  * @returns {UrlsConfig}
  */
-function normalizeUrls(raw, path, problems) {
+function normalizeUrls(raw, path, problems, ownedByPlugins = []) {
   const urls = { ...DEFAULT_URLS };
   if (raw === undefined) return urls;
   rejectUnknownKeys(raw, Object.keys(DEFAULT_URLS), path, problems);
@@ -465,6 +470,11 @@ function normalizeUrls(raw, path, problems) {
   )) {
     const value = raw[key];
     if (value === undefined || value === null) continue;
+    if (ownedByPlugins.includes(key)) {
+      // A value that is not valid fails the configuration in the plugin, so it is never used.
+      urls[key] = /** @type {string} */ (typeof value === 'string' ? value.trim() : value);
+      continue;
+    }
     if (typeof value !== 'string') {
       problems.add(`${path}.${key}`, 'must be a string');
       continue;
@@ -1099,6 +1109,7 @@ function normalizeSite(raw, index, baseDir, registry, plugins, problems) {
     readMapping(raw, 'urls', path, problems),
     `${path}.urls`,
     problems,
+    URL_KEYS_OF_PLUGINS.filter((owned) => plugins.some((plugin) => plugin.name === owned.plugin)).map((owned) => owned.key),
   );
   const urlProblemsAt = problems.list.length;
   const location = normalizeLocation(
@@ -1200,6 +1211,7 @@ function normalizeSite(raw, index, baseDir, registry, plugins, problems) {
   // Before the return below, so that the problems of the plugins are listed with those of the core.
   const ofBlogs = problems.apart();
   const ofBlogUrls = problems.apart();
+  const ofCvUrls = problems.apart();
   const ofOthers = problems.apart();
   const { instances, configured } = configurePlugins({
     plugins,
@@ -1209,6 +1221,8 @@ function normalizeSite(raw, index, baseDir, registry, plugins, problems) {
     settings,
     paths: { configDir: baseDir, contentDir: settings.contentDir },
     sinkOf: (plugin, inUrls) => {
+      // The only problem of the CV plugin is `urls.cv`, listed where the core listed it.
+      if (plugin === 'cv') return ofCvUrls;
       if (plugin !== 'blogs') return ofOthers;
       return inUrls ? ofBlogUrls : ofBlogs;
     },
@@ -1216,6 +1230,7 @@ function normalizeSite(raw, index, baseDir, registry, plugins, problems) {
   });
   // The later place first, so that the earlier index stays right.
   problems.insert(urlProblemsAt, ofBlogUrls);
+  problems.insert(urlProblemsAt, ofCvUrls);
   problems.insert(blogProblemsAt, ofBlogs);
 
   // A disabled plugin claims no address.

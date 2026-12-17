@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { parseAuthorYaml } from '../src/core/author-yaml.js';
-import { parseCvSource } from '../src/content/cv.js';
+import { parseCvSource } from '../src/plugins/cv/cv.js';
 import { parseSeriesMeta } from '../src/plugins/blogs/series.js';
 import { parseTagMeta } from '../src/plugins/blogs/tags.js';
 

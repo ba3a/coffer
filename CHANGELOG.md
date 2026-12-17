@@ -22,6 +22,9 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 ### Changed
 
+- The CV is the built-in plugin `cv`. Its page, DOCX file and PDF file are the same. The JSON-LD of the CV page now comes from the slot `head` of `base.njk`, inside the block `structured_data`, and `cv.njk` no longer receives the variable `jsonLd`. A theme loses the JSON-LD of the CV page when its `base.njk` is a full copy without `{% slot "head", { url: meta.url } %}`, or replaces `structured_data` or `head` without `{{ super() }}`. Add the slot to such a file. A custom `cv.njk` that read `jsonLd` gets nothing now. Documented in `docs/themes.md`.
+- The CV plugin claims the address of the CV page and of its DOCX and PDF files, so a collision fails the build with a message that names `cv.yaml`. A CV address below the prefix of a blog now fails too, and a file of the CV that another page would replace fails the build instead of being overwritten.
+- On the home page and the CV page, `site` now holds the core settings only, without the keys of plugins (`blogs`, `projects`), `disable` and `instances`. A `home.njk` or `base.njk` that reads `site.blogs` or `site.projects` there gets nothing. Blog pages already worked so. Use the variables of the page, such as `blog` and `projectsUrl`.
 - The error for an unknown key of a site has a new text: `sites[0]: unknown key "titel" (no loaded plugin owns it; loaded plugins: blogs, projects, cv, home)`. Before, it listed the allowed keys.
 - In `home.njk`, `blog` now holds `id`, `title`, `url` and `lang` of the first blog. Before, it held every setting of the blog. A theme that reads another field of it needs a change; the default theme reads `title` only. Documented in `docs/home.md`.
 

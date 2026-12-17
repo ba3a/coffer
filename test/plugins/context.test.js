@@ -430,13 +430,17 @@ describe('the files of a plugin', () => {
     await failsWith((await build([taken], ROOT_BLOG)).promise, 'plugin "bookshelf": search/index.html is written by the plugin and again by the build; claim another address');
   });
 
-  it('are not replaced by the PDF of the CV', async () => {
+  it('are not replaced by a download of the CV', async () => {
+    // The CV plugin claims its downloads, so the second writer fails at the claim.
     const files = { 'content/cv.yaml': 'basics: { name: Tove Marlowe }\ndownloads: [pdf]\n' };
     const taken = pages((ctx) => {
       claim(ctx, '/cv/tove-marlowe-cv.pdf');
       ctx.output.file('/cv/tove-marlowe-cv.pdf', 'x');
     });
-    await failsWith((await build([taken], files)).promise, 'plugin "bookshelf": cv/tove-marlowe-cv.pdf is written by the plugin and again by the build; claim another address');
+    await assert.rejects(
+      (await build([taken], files)).promise,
+      /^BuildError: coffer\.yaml: the address \/cv\/tove-marlowe-cv\.pdf is also written by content\/cv\.yaml \(cv\); change one of them$/,
+    );
   });
 
   it('need a claim and a free address for a download', async () => {
@@ -568,6 +572,21 @@ describe('what a plugin may not do', () => {
       await failsWith(built.promise, message);
     });
   }
+
+  it('write a claimed file in "finish", and no page', async () => {
+    const file = plugin({
+      pages: /** @param {any} ctx */ (ctx) => ctx.urls.claim('/late.txt', { source: 'coffer.yaml', type: 'late' }),
+      finish: /** @param {any} ctx */ (ctx) => ctx.output.file('/late.txt', 'late'),
+    });
+    const built = await build([file]);
+    await built.promise;
+    assert.equal(built.read('late.txt'), 'late');
+    const page = plugin({
+      pages: /** @param {any} ctx */ (ctx) => ctx.urls.claim('/x/', { source: 'coffer.yaml', type: 'late' }),
+      finish: /** @param {any} ctx */ (ctx) => ctx.output.page({ url: '/x/', type: 'book', template: '404.njk', meta: { title: 'X' } }),
+    });
+    await failsWith((await build([page])).promise, 'plugin "bookshelf": ctx.output.page is not available in the phase "finish"');
+  });
 
   it('replace a page of the build', async () => {
     const built = await build([claiming('/tags/', (ctx) => page(ctx, '/tags/'))], ROOT_BLOG);

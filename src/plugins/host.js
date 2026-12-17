@@ -236,19 +236,21 @@ function instancesOf(plugin, site, path) {
  * @param {string} path
  * @param {(at: string, problem: string) => void} fail Gets each problem with its key path. When it
  *   returns, the other entries are read too; an entry that is no mapping is left out.
+ * @param {{ configDir: string, contentDir: string }} [paths] The folders of the site, for a trigger function that
+ *   looks for a file; without them, such a function is asked without folders.
  * @returns {Generator<{ id: string, value: unknown, at: string, idProblem?: string }, void, void>} `at` is the path of
  *   the entry below the key. `idProblem` is what is wrong with its `id`; the caller reports it, at the place it chooses.
  *   The other problems are reported as the entries are taken.
  * @throws {PluginError} For a `trigger` that does not return a boolean.
  */
-export function* entriesOf(plugin, site, path, fail) {
+export function* entriesOf(plugin, site, path, fail, paths) {
   const key = keyOf(plugin);
   // Own keys only: a plugin may be named like a member of every object.
   // A key with no value is `null` in YAML, and counts as absent, as in `src/config.js`.
   const value = key !== undefined && Object.hasOwn(site, key) ? (site[key] ?? undefined) : undefined;
   let triggered = plugin.trigger === 'always' || value !== undefined;
   if (typeof plugin.trigger === 'function') {
-    triggered = /** @type {boolean} */ (plugin.trigger(site));
+    triggered = /** @type {boolean} */ (plugin.trigger(site, paths === undefined ? undefined : Object.freeze({ ...paths })));
     if (typeof triggered !== 'boolean') {
       ignoreRejection(triggered);
       throw new PluginError(`plugin "${plugin.name}": "trigger" must return true or false`);

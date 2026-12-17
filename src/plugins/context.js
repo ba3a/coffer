@@ -30,7 +30,8 @@ import { PluginError } from './api.js';
  * @typedef {object} ContextSources
  * @property {Record<string, unknown>} [settings] The normalized core settings of the site: `ctx.site`.
  * @property {{ configDir: string, contentDir: string, outDir: string, cacheDir: string }} [paths] `cacheDir` is the cache of the whole build.
- * @property {{ drafts: boolean, now: Date, dev: boolean, edit: boolean }} [mode]
+ * @property {{ drafts: boolean, now: Date, dev: boolean, edit: boolean, env?: Record<string, string | undefined> }} [mode] `env`
+ *   is the environment the build was given, for a plugin that starts a program; `ctx.mode.env` is absent without it.
  * @property {import('../report.js').Report} [report] The report of the build.
  * @property {(key: string, values?: Record<string, unknown>) => string} [t] A UI string in the language of the site.
  * @property {(path: string) => void} [watch] Adds an absolute path to the watch list; does nothing in a build without one.
@@ -44,7 +45,9 @@ const INJECTED = ['media', 'images', 'templates', 'urls', 'links', 'output', 'ma
 const SOURCES = ['settings', 'paths', 'mode', 'report', 't', 'watch', 'members'];
 
 /**
- * The phases of each member that is not available in all of them.
+ * The phases of each member that is not available in all of them. A key can name one function of a member:
+ * `output.file` is also for `finish`, so that a plugin can write a file that it makes from the finished site, such as
+ * a PDF print of a page. Its address is claimed before, as every file is.
  *
  * @type {Readonly<Record<string, readonly Phase[]>>}
  */
@@ -60,6 +63,7 @@ const AVAILABLE = {
   'services.get': ['prepare', 'pages', 'finish'],
   'services.extend': ['discover'],
   output: ['pages'],
+  'output.file': ['pages', 'finish'],
   manifest: ['pages', 'finish'],
   buildInfo: ['pages', 'finish'],
   'dev.watch': ['discover'],
@@ -132,7 +136,8 @@ export function createContexts(runs, sources, collecting = []) {
 
     /** @param {string} member The key of `AVAILABLE`. @param {string} called What the message names. */
     const check = (member, called = member) => {
-      if (Object.hasOwn(AVAILABLE, member) && !AVAILABLE[member].includes(phase)) {
+      const key = Object.hasOwn(AVAILABLE, called) ? called : member;
+      if (Object.hasOwn(AVAILABLE, key) && !AVAILABLE[key].includes(phase)) {
         throw new PluginError(`plugin "${plugin.name}": ctx.${called} is not available in the phase "${phase}"`);
       }
     };
@@ -284,7 +289,15 @@ export function createContexts(runs, sources, collecting = []) {
           outDir: paths.outDir,
           cacheDir: join(paths.cacheDir, 'plugins', cacheName(settings?.id, plugin.name, instance.id)),
         }),
-      mode: mode && Object.freeze({ drafts: mode.drafts, now: new Date(mode.now), dev: mode.dev, edit: mode.edit }),
+      mode:
+        mode &&
+        Object.freeze({
+          drafts: mode.drafts,
+          now: new Date(mode.now),
+          dev: mode.dev,
+          edit: mode.edit,
+          ...(mode.env !== undefined && { env: Object.freeze({ ...mode.env }) }),
+        }),
       report,
       t: t && guard(t, 't', 't'),
       services: Object.freeze(

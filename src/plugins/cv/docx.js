@@ -2,7 +2,7 @@ import { Bookmark, Document, ExternalHyperlink, HeadingLevel, InternalHyperlink,
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 
-import { absoluteUrl } from '../feeds.js';
+import { absoluteUrl } from '../api.js';
 import { formatCvDate, formatLocation, formatPeriod } from './format.js';
 
 /**
@@ -16,7 +16,7 @@ import { formatCvDate, formatLocation, formatPeriod } from './format.js';
  * Builds the DOCX file of a CV. It uses the built-in heading and list styles, so
  * that programs that read CVs find the structure. The photo is not included.
  *
- * @param {import('../content/cv.js').Cv} cv
+ * @param {import('./cv.js').Cv} cv
  * @param {DocxOptions} options
  * @returns {Promise<Buffer>}
  */

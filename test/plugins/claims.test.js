@@ -48,6 +48,45 @@ describe('two strong claims', () => {
   });
 });
 
+describe('a claim with a judgement of its own', () => {
+  it('gives the message whichever claim comes first, and is told what the other claim is', () => {
+    /** @param {import('../../src/core/urls.js').OtherClaim} other */
+    const inClaim = (other) => (other.type === 'post' ? '{source}: the page {url} is taken by {otherSource}' : undefined);
+    const first = setup();
+    first.home.claim('/a/', { source: 'home.md', type: 'home', inClaim });
+    fails(() => first.blog.claim('/a/', { source: 'a.md', type: 'post' }), 'home.md: the page /a/ is taken by a.md');
+    const second = setup();
+    second.blog.claim('/a/', { source: 'a.md', type: 'post' });
+    fails(() => second.home.claim('/a/', { source: 'home.md', type: 'home', inClaim }), 'home.md: the page /a/ is taken by a.md');
+  });
+
+  it('has no say when it has no words, and the message of the first claim is not used', () => {
+    const { blog, home } = setup();
+    home.claim('/a/', { source: 'home.md', type: 'home', message: 'not this one', inClaim: () => undefined });
+    fails(
+      () => blog.claim('/a/', { source: 'a.md', type: 'post' }),
+      'a.md: the address /a/ is also written by home.md (home); change one of them',
+    );
+  });
+
+  it('is told that the other claim is a prefix', () => {
+    const { blog, home } = setup();
+    blog.claimPrefix('/b/', { source: 'b' });
+    fails(
+      () => home.claim('/b/x/', { source: 'home.md', type: 'home', inClaim: (other) => (other.prefix ? 'prefix' : 'page') }),
+      'prefix',
+    );
+  });
+
+  it('keeps what the claim says about its file for the build', () => {
+    const { home, claims } = setup();
+    const inFile = () => 'x';
+    home.claim('/a/', { source: 'home.md', type: 'home', inFile });
+    assert.equal(claims.claimOf('/a/')?.inFile, inFile);
+    assert.equal(claims.claimOf('/b/'), undefined);
+  });
+});
+
 describe('a strong claim over a fallback claim', () => {
   const warning = 'content/home.md: not used';
 
