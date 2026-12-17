@@ -28,7 +28,6 @@ import { RESERVED_OUTPUT_NAMES } from './core/urls.js';
 import {
   canonicalLang,
   checkUrlPath,
-  isInsideDir,
   isMapping,
   isValidLinkUrl,
   readList,
@@ -107,13 +106,7 @@ export const CONFIG_FILE_NAME = 'coffer.yaml';
  * @property {number} maxZoom The deepest zoom level the tile server serves.
  */
 
-/**
- * Where a site keeps its projects.
- *
- * @typedef {object} ProjectsConfig
- * @property {string} dir Absolute path of the directory holding one folder per project.
- * @property {number} latestPosts How many of its latest devlog posts a project's page lists, from 0 to 50; 0 leaves the list out.
- */
+/** @typedef {import('./plugins/projects/config.js').ProjectsConfig} ProjectsConfig */
 
 /**
  * The author named in the site's feeds.
@@ -224,20 +217,11 @@ export const DEFAULT_URLS = Object.freeze({
 
 export { RESERVED_OUTPUT_NAMES, isValidLinkUrl };
 
-/** The `urls` subkeys that a built-in plugin validates when it is loaded: `urls.cv`, by `cv`. */
-const URL_KEYS_OF_PLUGINS = Object.freeze([{ plugin: 'cv', key: 'cv' }]);
-
 /** Preview image used by pages without one, unless the site says otherwise. It ships with the default theme. */
 export const DEFAULT_IMAGE = '/assets/social-default.png';
 
 /** Number of entries in a blog or tag feed unless the site says otherwise. */
 export const DEFAULT_FEED_LIMIT = 20;
-
-/** Number of devlog posts a project's page lists unless the site says otherwise. */
-export const DEFAULT_PROJECT_LATEST_POSTS = 5;
-
-/** The most posts `projects.latestPosts` may ask for. */
-export const MAX_PROJECT_LATEST_POSTS = 50;
 
 const IMAGE_KEYS = ['widths', 'viewerMaxEdge', 'webpQuality', 'jpegQuality', 'maxAnimationPixels', 'animationToVideoBytes', 'sizes', 'carouselSizes'];
 const SITE_KEYS = [
@@ -264,7 +248,6 @@ const SITE_KEYS = [
   'tracks',
   'map',
   'analytics',
-  'projects',
   'video',
   'typography',
   'deploy',
@@ -459,12 +442,15 @@ function normalizeLinks(raw, path, problems) {
  * @param {Problems} problems
  * @param {readonly string[]} [ownedByPlugins] The subkeys that the plugin of each validates itself. They keep what was
  *   written, trimmed when it is a string, for that plugin.
+ * @param {{ start: number }} [at] Receives where the problems of the keys start, after those of unknown keys.
  * @returns {UrlsConfig}
  */
-function normalizeUrls(raw, path, problems, ownedByPlugins = []) {
+function normalizeUrls(raw, path, problems, ownedByPlugins = [], at = { start: 0 }) {
   const urls = { ...DEFAULT_URLS };
+  at.start = problems.list.length;
   if (raw === undefined) return urls;
   rejectUnknownKeys(raw, Object.keys(DEFAULT_URLS), path, problems);
+  at.start = problems.list.length;
   for (const key of /** @type {(keyof UrlsConfig)[]} */ (
     Object.keys(DEFAULT_URLS)
   )) {
@@ -1105,11 +1091,13 @@ function normalizeSite(raw, index, baseDir, registry, plugins, problems) {
   // The blogs are checked below, when the settings are known; their problems are listed here.
   const blogProblemsAt = problems.list.length;
   const typography = readTypographyInput(raw.typography, `${path}.typography`, (key, message) => problems.add(key, message));
+  const urlKeysAt = { start: problems.list.length };
   const urls = normalizeUrls(
     readMapping(raw, 'urls', path, problems),
     `${path}.urls`,
     problems,
-    URL_KEYS_OF_PLUGINS.filter((owned) => plugins.some((plugin) => plugin.name === owned.plugin)).map((owned) => owned.key),
+    plugins.flatMap((plugin) => plugin.urlKeys),
+    urlKeysAt,
   );
   const urlProblemsAt = problems.list.length;
   const location = normalizeLocation(
@@ -1138,45 +1126,11 @@ function normalizeSite(raw, index, baseDir, registry, plugins, problems) {
   const deploy = normalizeDeploy(readMapping(raw, 'deploy', path, problems), `${path}.deploy`, registry, problems);
   const maxMediaFileBytes = normalizeMaxMediaFileBytes(raw, path, deploy === undefined ? undefined : registry[deploy.strategy], problems);
 
-  /** @type {ProjectsConfig | null} */
-  let projects = null;
-  const projectsRaw = readMapping(raw, 'projects', path, problems);
-  if (projectsRaw !== undefined) {
-    rejectUnknownKeys(projectsRaw, ['dir', 'latestPosts'],`${path}.projects`, problems);
-    const dir = readPath(projectsRaw, 'dir', `${path}.projects`, baseDir, problems, {
-      required: true,
-    });
-    let latestPosts = DEFAULT_PROJECT_LATEST_POSTS;
-    const rawLatest = projectsRaw.latestPosts;
-    if (rawLatest !== undefined && rawLatest !== null) {
-      if (
-        typeof rawLatest === 'number' &&
-        Number.isInteger(rawLatest) &&
-        rawLatest >= 0 &&
-        rawLatest <= MAX_PROJECT_LATEST_POSTS
-      ) {
-        latestPosts = rawLatest;
-      } else {
-        problems.add(`${path}.projects.latestPosts`, `must be a whole number from 0 to ${MAX_PROJECT_LATEST_POSTS}`);
-      }
-    }
-    if (typeof dir === 'string') {
-      projects = { dir, latestPosts };
-      if (typeof contentDir !== 'string' || !isInsideDir(contentDir, dir)) {
-        problems.add(
-          `${path}.projects.dir`,
-          'must be a folder inside contentDir: the links and images of a project page are resolved against the content directory, and a folder outside it cannot be reached',
-        );
-      }
-      const first = urls.projects.split('/')[0];
-      if (RESERVED_OUTPUT_NAMES.includes(first)) {
-        problems.add(
-          `${path}.urls.projects`,
-          `"${first}" is a name the build writes itself (${RESERVED_OUTPUT_NAMES.join(', ')}); choose another prefix`,
-        );
-      }
-    }
-  }
+  // The list form of the projects sections is not accepted yet: it would be one section of an id. Until then the key
+  // is one mapping, and the plugin does not see a value that is not.
+  const projectsMapping = readMapping(raw, 'projects', path, problems);
+  const { projects: projectsWritten, ...withoutProjects } = raw;
+  const forPlugins = projectsMapping === undefined && projectsWritten !== undefined && projectsWritten !== null ? withoutProjects : raw;
 
   const settings = {
     id: id ?? '',
@@ -1212,17 +1166,21 @@ function normalizeSite(raw, index, baseDir, registry, plugins, problems) {
   const ofBlogs = problems.apart();
   const ofBlogUrls = problems.apart();
   const ofCvUrls = problems.apart();
+  const ofProjects = problems.apart();
+  const ofProjectUrls = problems.apart();
   const ofOthers = problems.apart();
   const { instances, configured } = configurePlugins({
     plugins,
     disabled,
-    site: raw,
+    site: forPlugins,
     path,
     settings,
     paths: { configDir: baseDir, contentDir: settings.contentDir },
-    sinkOf: (plugin, inUrls) => {
+    sinkOf: (plugin, inUrls, hook) => {
       // The only problem of the CV plugin is `urls.cv`, listed where the core listed it.
       if (plugin === 'cv') return ofCvUrls;
+      // The section is listed after the other settings of the site; the checks of `urls.projects` and `urls.docs` come first among those of `urls`.
+      if (plugin === 'projects') return hook === 'config' ? ofProjects : ofProjectUrls;
       if (plugin !== 'blogs') return ofOthers;
       return inUrls ? ofBlogUrls : ofBlogs;
     },
@@ -1231,7 +1189,10 @@ function normalizeSite(raw, index, baseDir, registry, plugins, problems) {
   // The later place first, so that the earlier index stays right.
   problems.insert(urlProblemsAt, ofBlogUrls);
   problems.insert(urlProblemsAt, ofCvUrls);
+  // `urls.projects` and `urls.docs` come first among the keys of `urls`, after the unknown ones.
+  problems.insert(urlKeysAt.start, ofProjectUrls);
   problems.insert(blogProblemsAt, ofBlogs);
+  problems.insert(problems.list.length, ofProjects);
 
   // A disabled plugin claims no address.
   const claiming = disabled.includes('projects') ? [] : /** @type {Partial<BlogConfig>[]} */ (configured.get('blogs') ?? []);
@@ -1263,7 +1224,7 @@ function normalizeSite(raw, index, baseDir, registry, plugins, problems) {
   return {
     ...settings,
     blogs: instances.filter((instance) => instance.plugin === 'blogs').map((instance) => /** @type {BlogConfig} */ (instance.options)),
-    projects: disabled.includes('projects') ? null : projects,
+    projects: disabled.includes('projects') ? null : /** @type {ProjectsConfig | null} */ (configured.get('projects')?.[0] ?? null),
     ...(disabled.length === 0 ? {} : { disable: disabled }),
     ...(instances.length === 0 ? {} : { instances }),
     ...(warnings.length === 0 ? {} : { configWarnings: warnings }),

@@ -97,12 +97,12 @@ describe('the unknown site key', () => {
   });
 
   it('refuses a plugin that takes a key of the core', () => {
-    // "projects" is a key of the core too, except for the plugin of that name.
-    for (const key of ['title', 'disable', 'urls', 'projects']) {
+    for (const key of ['title', 'disable', 'urls']) {
       fails(() => load({}, [plugin('shelf', { keys: [key] })]), [`plugin "shelf": the site key "${key}" is a key of the core`]);
     }
-    // "blogs" is the key of a built-in plugin.
+    // "blogs" and "projects" are the keys of built-in plugins.
     fails(() => load({}, [plugin('shelf', { keys: ['blogs'] })]), ['the plugins "blogs" and "shelf" both own the site key "blogs"']);
+    fails(() => load({}, [plugin('shelf', { keys: ['projects'] })]), ['the plugins "projects" and "shelf" both own the site key "projects"']);
   });
 
   it('takes a plugin named like a member of every object', () => {
@@ -209,13 +209,13 @@ describe('configAll', () => {
 
 describe('config', () => {
   it('takes a path below urls that the plugin owns', () => {
-    const projects = plugin('projects', {
+    const shelf = plugin('shelf', {
       urlKeys: ['projects'],
       config: () => {
         throw new PluginConfigError('urls.projects', 'is taken');
       },
     });
-    fails(() => load({ projects: { dir: 'content/projects' } }, [projects]), ['sites[0].urls.projects: is taken']);
+    fails(() => load({ shelf: {} }, [shelf]), ['sites[0].urls.projects: is taken']);
     // A plugin that owns no such address means a key of its own.
     const other = plugin('shelf', {
       config: () => {

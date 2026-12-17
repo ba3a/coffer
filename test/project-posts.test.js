@@ -8,6 +8,7 @@ import { buildSites } from '../src/build.js';
 import { checkOutput } from '../src/check/index.js';
 import { loadConfig } from '../src/config.js';
 import { parsePostSource } from '../src/plugins/blogs/posts.js';
+import { PROJECTS_POST_FIELD, projectsNamedBy, validateProjects } from '../src/plugins/projects/post-field.js';
 import { projectsOfPost, tagInProjectTag, unknownProjectMessage } from '../src/plugins/projects/project-posts.js';
 import { validateFeed } from '../src/check/feed-validator.js';
 import { TINY_PNG } from './helpers/images.js';
@@ -187,15 +188,24 @@ test('a post is about a project when a tag equals the project tag or lies below 
   assert.equal(unknownProjectMessage('ghost', []), "projects: unknown project 'ghost' (the site has no projects)");
 });
 
-test('the front matter key projects is a list of project slugs without duplicates', () => {
+test('the post field projects is a list of project slugs, and the plugin keeps each slug once', () => {
+  assert.equal(PROJECTS_POST_FIELD.key, 'projects');
+  assert.deepEqual([PROJECTS_POST_FIELD.type, PROJECTS_POST_FIELD.of], ['list', 'string']);
+  assert.deepEqual(projectsNamedBy({}), []);
+  assert.deepEqual(projectsNamedBy({ projects: ['lathe', 'tumble', 'lathe'] }), ['lathe', 'tumble']);
+  assert.deepEqual(projectsNamedBy({ projects: [' lathe '] }), ['lathe']);
+  assert.equal(validateProjects(['lathe', ' tumble ']), undefined);
+  assert.equal(validateProjects('lathe'), 'must be a list');
+  assert.deepEqual(validateProjects(['Lathe']), ['[0]: "Lathe" must be the slug of a project (lower-case letters, digits, "-" and "_", starting with a letter or a digit)']);
+  assert.deepEqual(validateProjects(['ok', 'a/b'])?.length, 1);
+  assert.deepEqual(validateProjects([3, 'Bad Slug', 4]), ['[0]: must be a string', '[2]: must be a string']);
+});
+
+test('posts.js leaves the key projects to the plugin', () => {
   const read = (/** @type {string} */ yaml) => parsePostSource({ file: 'x.md', slug: 'x', text: `---\ntitle: T\ndate: 2026-01-01\n${yaml}\n---\n\nBody\n` });
-  assert.deepEqual(read('').projects, []);
-  assert.deepEqual(read('projects: [lathe, tumble, lathe]').projects, ['lathe', 'tumble']);
-  assert.deepEqual(read('projects:\n  - " lathe "').projects, ['lathe']);
-  assert.throws(() => read('projects: lathe'), /^PostError: x\.md: projects: must be a list$/);
-  assert.throws(() => read('projects: [Lathe]'), /x\.md: projects\[0\]: "Lathe" must be the slug of a project/);
-  assert.throws(() => read('projects: [a/b]'), /x\.md: projects\[0\]: "a\/b" must be the slug of a project/);
-  assert.throws(() => read('projects: [3]'), /x\.md: projects\[0\]: must be a string/);
+  // A value that the plugin would refuse is no error of the parser, and the key stays in the front matter.
+  assert.equal('projects' in read('projects: [Lathe, 3]'), false);
+  assert.deepEqual(read('projects: [Lathe, 3]').frontMatter.projects, ['Lathe', 3]);
 });
 
 // ---------------------------------------------------------------------------
@@ -626,7 +636,7 @@ test('projects: on a site without projects fails the build, and a malformed slug
   await inSite({ ...SITE, ...post('p', '2026-02-01', ['misc'], 'projects: [Not A Slug]\n') }, async (root) => {
     const errors = await buildErrors(root);
     assert.equal(errors.length, 1);
-    assert.match(errors[0], /content[\\/]journal[\\/]p[\\/]index\.md: projects\[0\]: "Not A Slug" must be the slug of a project/);
+    assert.match(errors[0], /content[\\/]journal[\\/]p[\\/]index\.md projects\[0\]: "Not A Slug" must be the slug of a project/);
   });
 });
 

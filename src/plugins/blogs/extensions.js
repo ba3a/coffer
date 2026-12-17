@@ -9,7 +9,10 @@ import { PluginError, isMapping } from '../api.js';
 
 /**
  * Says what is wrong with a value of an added front-matter key: nothing
- * (`undefined` or `null`), or one message or several. It is not async.
+ * (`undefined` or `null`), or one message or several. It is not async. The
+ * report names the key before a message: `mood: must be a word`. A message that
+ * starts with `[` names a place inside the value, and follows the key without
+ * the colon: `[1]: must be a string` is reported as `mood[1]: must be a string`.
  *
  * @typedef {(value: any, post: ValidatedPost) => string | string[] | null | undefined} FrontMatterValidator
  */
@@ -52,7 +55,7 @@ import { PluginError, isMapping } from '../api.js';
 const TYPES = ['string', 'text', 'markdown', 'date', 'datetime', 'number', 'boolean', 'url', 'image', 'file', 'enum', 'list'];
 
 /** The front-matter keys that the blogs read themselves. */
-const OWN_KEYS = ['title', 'date', 'tags', 'summary', 'cover', 'index', 'series', 'seriesPosition', 'location', 'camera', 'images', 'draft', 'map', 'tracks', 'lang', 'typography', 'aliases', 'projects'];
+const OWN_KEYS = ['title', 'date', 'tags', 'summary', 'cover', 'index', 'series', 'seriesPosition', 'location', 'camera', 'images', 'draft', 'map', 'tracks', 'lang', 'typography', 'aliases'];
 
 /** The variables of `post.njk` that the blogs and the core give. */
 const OWN_VARIABLES = ['site', 'nav', 'blog', 'feedLinks', 'meta', 'post', 'series', 'toc', 'scripts', 'styles', 'viewerData', 'share', 'page'];
@@ -139,7 +142,7 @@ export function fieldProblems(fields, frontMatter, post) {
       Promise.resolve(found).catch(() => {});
       fail('frontMatter.add', `"validate" of "${key}" must return nothing, a message or a list of messages`);
     }
-    return problems.map((problem) => ({ key, message: `${key}: ${problem}` }));
+    return problems.map((problem) => ({ key, message: problem.startsWith('[') ? `${key}${problem}` : `${key}: ${problem}` }));
   });
 }
 
