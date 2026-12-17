@@ -32,9 +32,9 @@ test('the CV, series and tag files refuse a split text', () => {
 });
 
 test('every reader of an author file parses it with parseAuthorYaml', () => {
-  const sources = ['../src/content/', '../src/plugins/'].flatMap((folder) => {
+  const sources = ['../src/plugins/'].flatMap((folder) => {
     const root = new URL(folder, import.meta.url);
-    return readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.js')).map((name) => new URL(name.replaceAll('\\', '/'), root));
+    return readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.js') && !/^projects[\\/]docs[\\/]/.test(name)).map((name) => new URL(name.replaceAll('\\', '/'), root));
   });
   const files = [...sources, new URL('../src/config.js', import.meta.url)];
   for (const file of files) assert.doesNotMatch(readFileSync(file, 'utf8'), /\bparse(Document|Yaml)?\b[^\n]*from 'yaml'|\bparseDocument\(/, file.pathname);

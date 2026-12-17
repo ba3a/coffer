@@ -3,7 +3,7 @@ import { accessSync, constants, lstatSync, mkdirSync, mkdtempSync, rmSync, statS
 import { tmpdir } from 'node:os';
 import { delimiter, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-import { MAX_GUIDE_PATH_LENGTH, cleanRelativePath, isInside, resolveInside } from '../core/repository-files.js';
+import { MAX_GUIDE_PATH_LENGTH, cleanRelativePath, isInside, resolveInside } from './repository-files.js';
 import { checkGlobPattern } from './glob.js';
 import { checkReferenceConfig } from './reference-config.js';
 

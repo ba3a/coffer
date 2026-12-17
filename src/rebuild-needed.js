@@ -1,6 +1,6 @@
 import { BUILD_INFO_FILE_NAME, checkBuildInfoUrl, compareBuildInfo, fetchBuildInfo } from './build-info.js';
-import { loadProjects } from './content/projects.js';
-import { displayAddress, readRemoteCommits, redactUrl } from './docs/sources.js';
+import { loadProjects } from './plugins/projects/projects.js';
+import { displayAddress, readRemoteCommits, redactUrl } from './core/sources.js';
 import { PLACEHOLDER_URL } from './init/command.js';
 
 /**
@@ -44,7 +44,7 @@ export class RebuildUsageError extends Error {
  * @property {string} [site] Id of the site; may be left out when the configuration has one site.
  * @property {Date} [now] The moment to judge scheduled posts against (default the clock).
  * @property {import('./build-info.js').HttpOptions} [http] How the deployed file is fetched (limits; tests).
- * @property {Pick<import('./docs/sources.js').FetchOptions, 'timeoutMs' | 'exec' | 'env'>} [git] How git is run (tests).
+ * @property {Pick<import('./core/sources.js').FetchOptions, 'timeoutMs' | 'exec' | 'env'>} [git] How git is run (tests).
  */
 
 /**
@@ -91,7 +91,7 @@ function configuredSources(site) {
   /** @type {{ slug: string, source: { git: string, ref: string }, landing: string | null }[]} */
   const sources = [];
   for (const project of loadProjects(site.projects.dir)) {
-    const docs = /** @type {import('./docs/sources.js').DocsConfig | null | undefined} */ (project.fields.docs);
+    const docs = /** @type {import('./core/sources.js').DocsConfig | null | undefined} */ (project.fields.docs);
     if (docs && 'git' in docs.source) sources.push({ slug: project.slug, source: docs.source, landing: project.landing?.file ?? null });
   }
   return sources;
@@ -109,8 +109,8 @@ function configuredSources(site) {
  * @param {RebuildOptions} options
  * @returns {Promise<RebuildAnswer>}
  * @throws {RebuildUsageError} For a site that cannot be chosen or an address that cannot be used.
- * @throws {import('./docs/sources.js').DocsSourceError} When a configured source cannot be asked for its commit.
- * @throws {import('./content/projects.js').ProjectError} When the projects cannot be read.
+ * @throws {import('./core/sources.js').DocsSourceError} When a configured source cannot be asked for its commit.
+ * @throws {import('./plugins/projects/projects.js').ProjectError} When the projects cannot be read.
  */
 export async function rebuildNeeded({ config, url, site: siteId, now = new Date(), http, git }) {
   const site = pickSite(config, siteId);

@@ -1,4 +1,4 @@
-import { redactUrl, tailOf } from './docs/sources.js';
+import { redactUrl, tailOf } from './core/sources.js';
 import { TYPOGRAPHY_RULES_VERSION } from './typography/version.js';
 
 /**
@@ -10,7 +10,7 @@ import { TYPOGRAPHY_RULES_VERSION } from './typography/version.js';
  * that came from outside ({@link checkBuildInfo}), fetches the deployed copy
  * ({@link fetchBuildInfo}) and decides whether a new build is needed
  * ({@link compareBuildInfo}). Reading the commits of the remote repositories
- * is done by `docs/sources.js`, which has the git safety layer.
+ * is done by `core/sources.js`, which has the git safety layer.
  */
 
 /** Name of the file at the root of a site's output. */
@@ -103,7 +103,7 @@ export function nextScheduledAt(posts, now) {
  * @param {object} input
  * @param {Date} input.builtAt The moment of the build, from the clock.
  * @param {string} input.engineVersion
- * @param {ReadonlyMap<string, import('./docs/sources.js').FetchedDocs>} input.docs The documentation sources the build used, by project slug; folders are left out.
+ * @param {ReadonlyMap<string, import('./core/sources.js').FetchedDocs>} input.docs The documentation sources the build used, by project slug; folders are left out.
  * @param {ReadonlyMap<string, string>} [input.landings] The landing file of each project that has one, by project slug.
  * @param {readonly { draft: boolean, date: Date }[]} input.posts Every post of the site.
  * @param {Date} input.now The build's "now".

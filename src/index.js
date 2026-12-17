@@ -154,7 +154,7 @@ export {
   readKindFields,
   registerProjectKind,
   unregisterProjectKind,
-} from './content/project-kinds.js';
+} from './plugins/projects/project-kinds.js';
 export {
   PROJECT_FILE_NAME,
   PROJECT_PAGE_FILE_NAME,
@@ -165,7 +165,7 @@ export {
   parseProjectSource,
   projectUrl,
   showcaseOf,
-} from './content/projects.js';
+} from './plugins/projects/projects.js';
 export { checkOutput, checkSite } from './check/index.js';
 export { checkImages } from './check/output-images.js';
 export { W3C_VALIDATOR_URL, parseW3cResponse, validateFeedsOnline } from './check/w3c.js';

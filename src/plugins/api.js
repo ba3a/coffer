@@ -43,6 +43,23 @@ export { normalizeImageKey } from '../images/policy.js';
 export { slugify } from '../slugify.js';
 export { canonicalTag, readTypographyInput, resolvePostTypography, resolveTypography } from '../typography/settings.js';
 export { typesetMeta, typesetTitle } from '../typography/title.js';
+export { PROJECT_SLUG_RE, SLUG_RE, normalizeTag } from '../core/tags.js';
+export { checkReferenceConfig } from '../core/reference-config.js';
+export { GlobError, compileGlob, matchGlob } from '../core/glob.js';
+export { ALLOWED_SCHEMES, compact, decodeSafe, resolveInside, schemeOf } from '../core/repository-files.js';
+export { checkDocsConfig, cleanRelativePath, findExecutable, killTree, tailOf } from '../core/sources.js';
+export { PROJECT_SCHEME, applyLinkRewrites, resolveProjectReference } from '../check/source-links.js';
+export { withoutMapPlaceholders } from '../geo/post-maps.js';
+export { mapHtmlUrls } from '../html-urls.js';
+export { inspectSvg } from '../images/svg.js';
+export { README_PLACEHOLDER_ATTRIBUTE } from '../markdown/directives/readme.js';
+export { MediaSizeError, assertMediaFileSize } from '../media-limit.js';
+export { decodeEntities } from '../xml.js';
+
+/** @typedef {import('../core/glob.js').CompiledGlob} CompiledGlob */
+/** @typedef {import('../markdown/render.js').FoundLink} FoundLink */
+/** @typedef {import('../core/reference-config.js').ReferenceConfig} ReferenceConfig */
+
 /** Escapes text for HTML, in an element or in a quoted attribute. */
 export { escapeXmlAttribute as escapeHtml } from '../xml.js';
 

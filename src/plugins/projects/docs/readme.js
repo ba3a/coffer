@@ -5,9 +5,8 @@ import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 
-import { README_PLACEHOLDER_ATTRIBUTE } from '../markdown/directives/readme.js';
+import { README_PLACEHOLDER_ATTRIBUTE, resolveInside } from '../../api.js';
 import { MARKDOWN_FILE, readGuideFile, repoLabelOf } from './guides.js';
-import { resolveInside } from './sources.js';
 
 /**
  * Sections of the README (or another Markdown file) of a project's repository,
@@ -136,7 +135,7 @@ export function exactCase(root, path) {
 /**
  * Reads a section of a file of the fetched source.
  *
- * @param {import('./sources.js').FetchedDocs} fetched
+ * @param {import('../../../core/sources.js').FetchedDocs} fetched
  * @param {{ file: string | null, section: string }} request The file as written in the directive (null for the README of the repository) and the heading.
  * @returns {{ ok: true, found: ReadmeSection } | { ok: false, message: string }} A failure carries the reason, written for the author of the page that asked.
  */

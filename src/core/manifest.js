@@ -96,7 +96,7 @@ export function createManifest(header) {
  * @param {{ now: Date }} options `now` is the moment that decided which posts are published.
  */
 export function createBuildInfoCollector({ now }) {
-  /** @type {Map<string, import('../docs/sources.js').FetchedDocs>} */
+  /** @type {Map<string, import('./sources.js').FetchedDocs>} */
   const docs = new Map();
   /** @type {Map<string, string>} */
   const landings = new Map();
@@ -110,7 +110,7 @@ export function createBuildInfoCollector({ now }) {
      * A documentation source the build used.
      *
      * @param {string} slug
-     * @param {import('../docs/sources.js').FetchedDocs} fetched
+     * @param {import('./sources.js').FetchedDocs} fetched
      * @param {string} [landing] The landing file of the project.
      */
     source(slug, fetched, landing) {

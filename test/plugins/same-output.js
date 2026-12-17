@@ -147,7 +147,7 @@ const videoFetch = async (input) => {
  * (the example's is inside this repository), and the output would then carry
  * its commit and whether it has changes.
  *
- * @type {import('../../src/docs/sources.js').FetchOptions['exec']}
+ * @type {import('../../src/core/sources.js').FetchOptions['exec']}
  */
 const noRepository = async () => ({ code: 128, stdout: '', stderr: '', timedOut: false });
 

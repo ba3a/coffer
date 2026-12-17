@@ -21,7 +21,7 @@ import { checkOutput } from '../src/check/index.js';
 import { TYPOGRAPHY_RULES_VERSION } from '../src/typography/version.js';
 import { parseRebuildNeededArgs, run } from '../src/cli.js';
 import { loadConfig, RESERVED_OUTPUT_NAMES } from '../src/config.js';
-import { commitFromLsRemote, readRemoteCommits } from '../src/docs/sources.js';
+import { commitFromLsRemote, readRemoteCommits } from '../src/core/sources.js';
 import { readVersion } from '../src/version.js';
 import { TINY_PNG } from './helpers/images.js';
 
@@ -483,7 +483,7 @@ test('fetchBuildInfo only fetches http and https addresses without credentials',
 test('readRemoteCommits asks git ls-remote through the safety layer', async () => {
   /** @type {{ args: string[], env: Record<string, string>, cwd: string }[]} */
   const calls = [];
-  const exec = async (/** @type {string[]} */ args, /** @type {import('../src/docs/sources.js').GitCall} */ call) => {
+  const exec = async (/** @type {string[]} */ args, /** @type {import('../src/core/sources.js').GitCall} */ call) => {
     calls.push({ args, env: call.env, cwd: call.cwd });
     return { code: 0, stdout: `${SHA_A}\trefs/heads/main\n`, stderr: '', timedOut: false };
   };

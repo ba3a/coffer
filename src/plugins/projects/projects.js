@@ -2,8 +2,6 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { LineCounter } from 'yaml';
 
-import { IMAGE_EXTENSIONS } from '../images/defaults.js';
-import { cleanRelativePath } from '../docs/sources.js';
 import {
   checkRepoPicture,
   COMMON_PROJECT_KEYS,
@@ -12,8 +10,7 @@ import {
   listProjectKinds,
   readKindFields,
 } from './project-kinds.js';
-import { normalizeTag, PROJECT_SLUG_RE } from '../plugins/blogs/posts.js';
-import { parseAuthorYaml } from '../core/author-yaml.js';
+import { IMAGE_EXTENSIONS, PROJECT_SLUG_RE, cleanRelativePath, normalizeTag, parseAuthorYaml } from '../api.js';
 
 /** Name of the file in a project's folder that declares the project. */
 export const PROJECT_FILE_NAME = 'project.yaml';

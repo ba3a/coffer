@@ -8,7 +8,7 @@ import { buildSites } from '../src/build.js';
 import { checkOutput } from '../src/check/index.js';
 import { loadConfig } from '../src/config.js';
 import { parsePostSource } from '../src/plugins/blogs/posts.js';
-import { projectsOfPost, tagInProjectTag, unknownProjectMessage } from '../src/content/project-posts.js';
+import { projectsOfPost, tagInProjectTag, unknownProjectMessage } from '../src/plugins/projects/project-posts.js';
 import { validateFeed } from '../src/check/feed-validator.js';
 import { TINY_PNG } from './helpers/images.js';
 
@@ -446,7 +446,7 @@ test('the generic project page and the game page list the posts too', async () =
       ...post('d', '2026-01-04', ['projects/plain']),
     },
     async (root) => {
-      const { registerProjectKind, unregisterProjectKind } = await import('../src/content/project-kinds.js');
+      const { registerProjectKind, unregisterProjectKind } = await import('../src/plugins/projects/project-kinds.js');
       registerProjectKind({ name: 'podcast', template: 'project.njk', fields: {} });
       try {
         await build(root);

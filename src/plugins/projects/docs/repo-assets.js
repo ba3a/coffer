@@ -1,10 +1,9 @@
 import { copyFileSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { MediaSizeError, assertMediaFileSize } from '../media-limit.js';
+import { MediaSizeError, assertMediaFileSize, resolveInside } from '../../api.js';
 import { exactCase } from './readme.js';
 import { repoLabelOf } from './guides.js';
-import { resolveInside } from './sources.js';
 
 /**
  * Files of a project's docs source that are published or used as pictures:
@@ -21,7 +20,7 @@ export const MAX_BRAND_FILES = 500;
 /**
  * Finds a picture written `repo:path` in the fetched source.
  *
- * @param {import('./sources.js').FetchedDocs} fetched
+ * @param {import('../../../core/sources.js').FetchedDocs} fetched
  * @param {string} rel Path of the picture inside the source, with `/`.
  * @returns {{ ok: true, file: string } | { ok: false, message: string }} The real path of the picture, or what is wrong with it.
  */
@@ -90,7 +89,7 @@ export function claimThemeAssets(outDir) {
  * Lists the files of a folder of the source, with their real paths. Symbolic
  * links are followed only when the target is a file inside the source.
  *
- * @param {import('./sources.js').FetchedDocs} fetched
+ * @param {import('../../../core/sources.js').FetchedDocs} fetched
  * @param {string} dir Folder inside the source, with `/`.
  * @param {string[]} problems Receives what is wrong.
  * @returns {{ rel: string, path: string }[] | null} Null when the folder cannot be used.
@@ -168,7 +167,7 @@ function listBrandFiles(fetched, dir, problems) {
  * the build and the message names both.
  *
  * @param {object} options
- * @param {import('./sources.js').FetchedDocs} options.fetched
+ * @param {import('../../../core/sources.js').FetchedDocs} options.fetched
  * @param {string} options.dir The brand folder inside the source, with `/`.
  * @param {string} options.slug The project's slug.
  * @param {string} options.outDir Absolute path of the site's output.

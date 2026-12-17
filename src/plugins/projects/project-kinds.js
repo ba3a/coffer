@@ -1,9 +1,7 @@
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 
-import { checkDocsConfig, cleanRelativePath } from '../docs/sources.js';
-import { IMAGE_EXTENSIONS } from '../images/defaults.js';
-import { inspectSvg } from '../images/svg.js';
+import { IMAGE_EXTENSIONS, checkDocsConfig, cleanRelativePath, inspectSvg } from '../api.js';
 
 /**
  * The kinds of project a site can have, and the fields each kind adds to the
