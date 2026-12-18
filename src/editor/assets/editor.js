@@ -18,7 +18,7 @@ import { imageWidgetExtensions, setImages } from './image-widgets.js';
 const config = JSON.parse(document.getElementById('coffer-config').textContent);
 const page = document.getElementById('editor');
 const api = page.dataset.api;
-// Only a post has the form and Publish; their routes are below this address.
+// Only a post has the form; its route is below this address.
 const postsApi = page.dataset.postsApi;
 const sourceParent = document.getElementById('source');
 const status = document.getElementById('status');
@@ -428,17 +428,18 @@ try {
   if (publishButton) publishButton.disabled = false;
   publishButton?.addEventListener('click', () =>
     openPublishDialog({
+      noun: document.getElementById('deck').dataset.noun,
       flush: async () => {
         await form.flush();
         await autosave.flush();
         if (autosave.stopped) throw new Error('The file changed on disk. Resolve that first, then publish.');
       },
       checks: async () => {
-        const response = await fetch(`${postsApi}/publish`, { credentials: 'same-origin' });
+        const response = await fetch(`${api}/publish`, { credentials: 'same-origin' });
         return { status: response.status, body: await response.json().catch(() => ({})) };
       },
       publish: async (request, onProgress) => {
-        const response = await fetch(`${postsApi}/publish`, {
+        const response = await fetch(`${api}/publish`, {
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json', 'X-Coffer-Editor': '1' },

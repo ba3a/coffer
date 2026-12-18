@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
-import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 
 import { tailOf } from '../core/sources.js';
 import { compileGlob } from '../core/glob.js';
@@ -11,11 +11,13 @@ import { createStore } from '../media/stores.js';
 import { formatLock, formatPush, lockMedia, MediaError, pushMedia } from '../media/sync.js';
 import { setFrontMatterKey } from './front-matter.js';
 import { git } from './git.js';
-import { checkPublish } from './publish-checks.js';
-import { decode, savePost, versionOf } from './save.js';
+import { inspectPublish } from './publish-checks.js';
+import { isThere, postDocument } from './publish-document.js';
+import { frozen, indexFile, misnamed, real, repositoryPath, restoreIndex, unstaged } from './publish-names.js';
+import { decode, saveText, versionOf } from './save.js';
 
 /**
- * Publish: commits the files of one post and pushes the branch. The checks
+ * Publish: commits the files of one document and pushes the branch. The checks
  * of {@link checkPublish} come first; then, in this order, the draft key is
  * removed (when asked), the media originals are locked, the commit is made
  * with `git commit --only`, the originals are pushed and `git push` runs.
@@ -34,7 +36,8 @@ import { decode, savePost, versionOf } from './save.js';
 
 /**
  * @typedef {object} PublishOptions
- * @property {import('./save.js').PostSource} source
+ * @property {import('./publish-document.js').PublishDocument} [document] The document; or `source`.
+ * @property {import('./save.js').PostSource} [source] A post.
  * @property {string} root Folder of the configuration file.
  * @property {string} message The commit message.
  * @property {boolean} [removeDraft] Remove `draft` from the front matter before the commit.
@@ -48,18 +51,6 @@ import { decode, savePost, versionOf } from './save.js';
  * @property {import('../build.js').BuildOptions} [buildOptions]
  * @property {(step: string, text: string) => void} [onProgress] Called with a step name (`check`, `draft`, `lock`, `commit`, `media`, `push`) and a line of text.
  */
-
-/**
- * @param {string} path
- * @returns {string}
- */
-function real(path) {
-  try {
-    return realpathSync.native(path);
-  } catch {
-    return path;
-  }
-}
 
 /**
  * @param {import('./git.js').GitResult} result
@@ -92,7 +83,7 @@ async function hooksInstalled(run, toplevel) {
 }
 
 /**
- * Publishes one post.
+ * Publishes one document.
  *
  * @param {PublishOptions} options
  * @returns {Promise<{ status: number, body: Record<string, unknown> }>}
@@ -101,12 +92,14 @@ async function hooksInstalled(run, toplevel) {
  *   500 with `step` and `error` when the lock, the commit or the media push failed.
  */
 export async function runPublish(options) {
-  const { source, root, media, env, onProgress = () => {} } = options;
+  const { root, media, env, onProgress = () => {} } = options;
+  const document = options.document ?? postDocument(/** @type {import('./save.js').PostSource} */ (options.source), options.timezone);
+  const { file, noun } = document;
   const message = options.message.trim();
   if (message === '') return { status: 400, body: { error: 'The commit message is empty.' } };
 
-  const checks = await checkPublish({
-    source,
+  const { result: checks, paths: own = [] } = await inspectPublish({
+    document,
     root,
     media,
     timezone: options.timezone,
@@ -121,10 +114,11 @@ export async function runPublish(options) {
     return { status: 409, body: { refused: code, error: text, ...rest } };
   }
 
-  const current = readFileSync(source.file);
+  const current = readFileSync(file);
   const currentVersion = versionOf(current);
+  const changed = `The ${noun} changed on disk. Reload it and publish again.`;
   if (currentVersion !== options.baseVersion) {
-    return { status: 409, body: { refused: 'conflict', error: 'The post changed on disk. Reload it and publish again.', version: currentVersion } };
+    return { status: 409, body: { refused: 'conflict', error: changed, version: currentVersion } };
   }
 
   onProgress('check', `Checked: branch ${checks.branch}, upstream ${checks.upstream}.`);
@@ -133,7 +127,8 @@ export async function runPublish(options) {
   const top = await run(['rev-parse', '--show-toplevel']);
   const toplevel = real(top.stdout.trim());
   /** @param {string} path @returns {string} */
-  const rel = (path) => relative(toplevel, join(real(dirname(path)), basename(path))).split(sep).join('/');
+  const rel = (path) => repositoryPath(toplevel, path);
+  const lockBefore = media !== undefined && existsSync(media.lockFile) ? readFileSync(media.lockFile) : null;
 
   // The draft key goes first, so the commit holds the text that is published.
   if (options.removeDraft === true) {
@@ -143,8 +138,8 @@ export async function runPublish(options) {
       return { status: 409, body: { refused: 'draft-edit', error: 'The front matter cannot be edited here. Remove "draft" in the editor, save, and publish again.' } };
     }
     if (edited !== text) {
-      const saved = savePost(source, edited, currentVersion, { timezone: options.timezone });
-      if (!saved.ok) return { status: 409, body: { refused: 'conflict', error: 'The post changed on disk. Reload it and publish again.', version: saved.version } };
+      const saved = saveText(file, edited, currentVersion, () => []);
+      if (!saved.ok) return { status: 409, body: { refused: 'conflict', error: changed, version: saved.version } };
     }
     onProgress('draft', 'Removed "draft" from the front matter.');
   }
@@ -169,12 +164,62 @@ export async function runPublish(options) {
     }
   }
 
-  // Stage the post (and the lock file); `--only` then commits just these paths.
-  const postPath = source.kind === 'folder' ? rel(source.dir) : rel(source.file);
-  const paths = [postPath];
-  if (media !== undefined && existsSync(media.lockFile)) paths.push(rel(media.lockFile));
-  const added = await run(['add', '-A', '--', ...paths], toplevel);
-  if (added.code !== 0) return { status: 500, body: { step: 'commit', error: `git add failed: ${tailOf(said(added))}` } };
+  // Stage the document (and the lock file); `--only` then commits just these paths.
+  // git refuses a path that it knows nothing about, such as an empty folder.
+  /** @param {string} path @param {string[]} [tree] */
+  const known = async (path, tree = []) => {
+    const listed = await run(['ls-files', '-z', ...tree, '--', path], toplevel);
+    if (listed.code !== 0) throw new Error(`git ls-files failed: ${listed.stderr.trim()}`);
+    return listed.stdout !== '';
+  };
+  const lock = media !== undefined && existsSync(media.lockFile) ? [rel(media.lockFile)] : [];
+  /** @type {string[]} */
+  const staged = [];
+  for (const path of own) {
+    if (isThere(path) || (await known(rel(path)))) staged.push(rel(path));
+  }
+  const index = await indexFile(run, toplevel);
+  const indexBefore = readFileSync(index);
+  // Puts the working copy and the index back as they were.
+  const undo = () => {
+    if (options.removeDraft === true) writeFileSync(file, current);
+    if (media !== undefined) {
+      if (lockBefore === null) rmSync(media.lockFile, { force: true });
+      else writeFileSync(media.lockFile, lockBefore);
+    }
+    return restoreIndex(index, indexBefore)
+      ? ''
+      : ' The git index could not be put back, because "index.lock" exists. Check "git status".';
+  };
+  /** @type {string[]} */
+  const paths = [];
+  try {
+    const added = await run(['add', '-A', '--', ...staged, ...lock], toplevel);
+    if (added.code !== 0) {
+      const left = undo();
+      return { status: 500, body: { step: 'commit', error: `git add failed: ${tailOf(said(added))}${left}` } };
+    }
+    // The checks tried this on a copy of the index. The files may have changed since.
+    const specs = own.map(rel);
+    const problem =
+      (await misnamed(run, toplevel, [...specs, ...lock])) ??
+      (await frozen(run, toplevel, specs)) ??
+      (await unstaged(run, toplevel, specs, rel(file)));
+    if (problem !== null) {
+      const left = undo();
+      return { status: 409, body: { refused: problem.code, error: `${problem.message}${left}` } };
+    }
+    // With the files of HEAD, a staged deletion is known too. A path that is not known holds no file for git
+    // (see `unstaged`). The document is among the paths, so the list is not empty.
+    for (const path of [...specs, ...lock]) {
+      if (await known(path, ['--with-tree=HEAD'])) paths.push(path);
+    }
+  } catch (error) {
+    undo();
+    throw error;
+  }
+  // Without a path, git would look at all that is staged.
+  if (paths.length === 0) return { status: 500, body: { step: 'commit', error: `git add failed: nothing of the ${noun} can be committed.` } };
 
   onProgress('commit', 'Committing.');
   const pending = await run(['diff', '--cached', '--quiet', '--', ...paths], toplevel);

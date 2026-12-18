@@ -55,7 +55,7 @@ function sitePolicyOnly(file, text) {
  * @returns {{ mediaDir: string, prefix: string }}
  * @throws {UnsafePathError}
  */
-function mediaFolder(file, mediaDir) {
+export function mediaFolder(file, mediaDir) {
   const refused = new UnsafePathError('The media folder is outside the folder of the document.');
   if (!isAbsolute(mediaDir)) throw refused;
   const folder = dirname(file);

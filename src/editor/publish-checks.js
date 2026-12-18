@@ -1,10 +1,14 @@
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, relative, sep } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 
 import { buildSites } from '../build.js';
-import { PostError, parsePostSource, resolveNow } from '../plugins/blogs/posts.js';
+import { compileGlob } from '../core/glob.js';
+import { matchesAny, scanOriginals } from '../media/paths.js';
+import { resolveNow } from '../plugins/api.js';
 import { git, parseStatus } from './git.js';
+import { holds, isThere, postDocument } from './publish-document.js';
+import { dryRun, linkedAway, misnamed, real, repositoryPath } from './publish-names.js';
 
 /**
  * The checks the editor makes before Publish writes anything: the state of
@@ -26,13 +30,13 @@ export const GITHUB_FILE_LIMIT = 100 * 1024 * 1024;
  * @property {string} branch
  * @property {string} upstream Such as `origin/main`.
  * @property {string} remote
- * @property {PublishFile[]} files The files of the post (and the lock file) that Publish commits.
+ * @property {PublishFile[]} files The files of the document (and the lock file) that Publish commits.
  * @property {PublishFile[]} others Other changes that Publish does not commit.
  * @property {'Publish' | 'Update'} prefix
  * @property {string} message The suggested commit message.
  * @property {import('../report.js').ReportIssue[]} warnings Warnings of the production build; they need one more click.
- * @property {boolean} draft True when the post has `draft: true`.
- * @property {string | null} scheduled The date of the post (ISO 8601) when it lies after now, else null.
+ * @property {boolean} draft True when the kind says so, as for a post with `draft: true`.
+ * @property {string | null} scheduled The date of the document (ISO 8601) when it lies after now, else null.
  */
 
 /**
@@ -52,59 +56,81 @@ export const GITHUB_FILE_LIMIT = 100 * 1024 * 1024;
 const refuse = (code, message) => ({ ok: false, code, message });
 
 /**
- * @param {string} path
- * @returns {string}
+ * @typedef {object} PublishCheckOptions
+ * @property {import('./publish-document.js').PublishDocument} [document] The document; or `source`.
+ * @property {import('./save.js').PostSource} [source] A post.
+ * @property {string} root Folder of the configuration file: git runs here.
+ * @property {import('../media/config.js').MediaConfig} [media] The `media` block, when the site has one.
+ * @property {string} [timezone]
+ * @property {NodeJS.ProcessEnv} [env]
+ * @property {import('../config.js').CofferConfig} [config] When given, the site is built as `coffer build` does (see {@link checkBuild}).
+ * @property {string} [siteId] The site to build.
+ * @property {Date} [now]
+ * @property {import('../build.js').BuildOptions} [buildOptions] Extra options of the build; used by tests.
  */
-function real(path) {
-  try {
-    return realpathSync.native(path);
-  } catch {
-    // A file that does not exist yet (the lock file): resolve its nearest existing folder.
-    const parent = dirname(path);
-    return parent === path ? path : join(real(parent), basename(path));
-  }
-}
 
 /**
- * Checks that Publish may go on for one post, and says what it would commit.
+ * Checks that Publish may go on for one document, and says what it would commit.
  * Nothing is written to the working copy or the index; `git fetch` only
  * updates remote-tracking references.
  *
- * @param {object} options
- * @param {import('./save.js').PostSource} options.source The post.
- * @param {string} options.root Folder of the configuration file: git runs here.
- * @param {import('../media/config.js').MediaConfig} [options.media] The `media` block, when the site has one.
- * @param {string} [options.timezone]
- * @param {NodeJS.ProcessEnv} [options.env]
- * @param {import('../config.js').CofferConfig} [options.config] When given, the site is built as `coffer build` does (see {@link checkBuild}).
- * @param {string} [options.siteId] The site to build.
- * @param {Date} [options.now]
- * @param {import('../build.js').BuildOptions} [options.buildOptions] Extra options of the build; used by tests.
+ * @param {PublishCheckOptions} options
  * @returns {Promise<PublishChecks | PublishRefusal>}
  */
-export async function checkPublish({ source, root, media, timezone, env, config, siteId, now, buildOptions }) {
+export async function checkPublish(options) {
+  return (await inspectPublish(options)).result;
+}
+
+/**
+ * {@link checkPublish}, with the paths that git gets.
+ *
+ * @param {PublishCheckOptions} options
+ * @returns {Promise<{ result: PublishChecks, paths: string[] } | { result: PublishRefusal, paths?: undefined }>}
+ */
+export async function inspectPublish(options) {
+  const { root, media, timezone, env, config, siteId, now, buildOptions } = options;
+  const document = options.document ?? postDocument(/** @type {import('./save.js').PostSource} */ (options.source), timezone);
+  const { file: documentFile, noun } = document;
+  /** @param {string} code @param {string} message */
+  const stop = (code, message) => ({ result: refuse(code, message) });
   const run = (/** @type {string[]} */ args, /** @type {string} */ cwd = root) =>
     git(args, { cwd, env, literal: args[0] !== 'check-ignore' });
 
   const top = await run(['rev-parse', '--show-toplevel']);
   if (top.missing) {
-    return refuse('no-git', 'git was not found. Install git and make sure it is on the PATH of the process that runs "coffer dev".');
+    return stop('no-git', 'git was not found. Install git and make sure it is on the PATH of the process that runs "coffer dev".');
   }
   if (top.code !== 0) {
-    return refuse(
+    return stop(
       'not-repository',
       'The folder of the configuration file is not in a git repository. In a terminal, run "git init" there, add a remote and push once.',
     );
   }
   const toplevel = real(top.stdout.trim());
-  const postDir = source.kind === 'folder' ? source.dir : dirname(source.file);
-  const inPost = await run(['rev-parse', '--show-toplevel'], postDir);
-  if (inPost.code !== 0 || real(inPost.stdout.trim()) !== toplevel) {
-    return refuse('not-repository', 'The post is not in the git repository of the configuration file. Move it into that repository, or publish it from a terminal.');
+  /** @param {string} path @returns {boolean} */
+  const isFolder = (path) => {
+    try {
+      return statSync(path).isDirectory();
+    } catch {
+      return false;
+    }
+  };
+  /** @param {string} path @returns {string} The folder of a file, or the nearest one that is there. */
+  const folderOf = (path) => {
+    let folder = isFolder(path) ? path : dirname(path);
+    while (!isFolder(folder) && dirname(folder) !== folder) folder = dirname(folder);
+    return folder;
+  };
+  const outside = `The ${noun} is not in the git repository of the configuration file. Move it into that repository, or publish it from a terminal.`;
+  for (const folder of new Set([dirname(documentFile), ...document.paths.map(folderOf)])) {
+    const found = await run(['rev-parse', '--show-toplevel'], folder);
+    if (found.code !== 0 || real(found.stdout.trim()) !== toplevel) return stop('not-repository', outside);
   }
+  // The whole repository is never one document, and a link may lead out of it.
+  if (document.paths.some((path) => real(path) === toplevel || !holds(toplevel, real(path)))) return stop('not-repository', outside);
 
   /** @param {string} path @returns {string} */
-  const rel = (path) => relative(toplevel, real(path)).split(sep).join('/');
+  const rel = (path) => repositoryPath(toplevel, path);
 
   // A merge, rebase, cherry-pick or bisect in progress.
   const gitDirResult = await run(['rev-parse', '--absolute-git-dir']);
@@ -120,27 +146,51 @@ export async function checkPublish({ source, root, media, timezone, env, config,
     ];
     for (const [name, what] of states) {
       if (existsSync(join(gitDir, name))) {
-        const finish = what === 'bisect' ? 'git bisect reset' : `git ${what} --abort`;
-        return refuse('in-progress', `A ${what} is in progress. In a terminal, finish it or run "${finish}", then publish again.`);
+        // "--abort" throws away staged changes, so no command is given for it.
+        const finish = what === 'bisect' ? 'finish it or run "git bisect reset"' : 'finish or abort it';
+        return stop('in-progress', `A ${what} is in progress. In a terminal, ${finish}, then publish again.`);
       }
     }
   }
 
   const head = await run(['symbolic-ref', '--quiet', '--short', 'HEAD']);
   if (head.code !== 0) {
-    return refuse('detached-head', 'No branch is checked out (detached HEAD). In a terminal, run "git switch <branch>" and publish again.');
+    return stop('detached-head', 'No branch is checked out (detached HEAD). In a terminal, run "git switch <branch>" and publish again.');
   }
   const branch = head.stdout.trim();
 
-  const ignored = await run(['check-ignore', '-q', '--', rel(source.file)]);
-  if (ignored.code === 0) {
-    return refuse('ignored', 'git ignores the files of this post. In a terminal, run "git check-ignore -v" on the post folder and change .gitignore.');
+  // At the top of the repository, where the paths are relative to. "./" keeps a name that starts with ":" a name.
+  const ignore = (/** @type {string} */ path) => run(['check-ignore', '-q', '--', `./${rel(path)}`], toplevel);
+  const ignoredMessage = `git ignores the files of this ${noun}. In a terminal, run "git check-ignore -v" on the ${noun} folder and change .gitignore.`;
+  if ((await ignore(documentFile)).code === 0) return stop('ignored', ignoredMessage);
+  // Each other path of the kind. git cannot commit an ignored one, so only a media original may be left to the store.
+  const globs = media?.include?.map((pattern) => compileGlob(pattern)) ?? [];
+  /** @type {Set<string> | undefined} */
+  let originals;
+  /** @type {string[]} */
+  const paths = [];
+  for (const path of document.paths) {
+    if (!holds(path, documentFile)) {
+      const { code } = await ignore(path);
+      const name = repositoryPath(real(root), path);
+      if (code === 0 && media !== undefined && !isFolder(path) && matchesAny(globs, name)) {
+        originals ??= new Set((await scanOriginals(root, media.include, globs)).files.map((file) => file.path));
+        // The store leaves out links, hidden files and node_modules: nothing would keep such a file.
+        if (!isThere(path) || originals.has(name)) continue;
+      }
+      if (code !== 1) return stop('ignored', ignoredMessage);
+    }
+    paths.push(path);
   }
 
   const upstreamResult = await run(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}']);
   if (upstreamResult.code !== 0) {
-    const setUp = ['git', 'push', '--set-upstream', 'origin', branch].join(' ');
-    return refuse('no-upstream', `The branch "${branch}" has no upstream. In a terminal, run "${setUp}".`);
+    // The command has no quotes, so the name must be one that no shell reads anything into.
+    const setUp =
+      /^[\p{L}\p{M}\p{N}._/-]+$/u.test(branch)
+        ? `In a terminal, run "${['git', 'push', '--set-upstream', 'origin', branch].join(' ')}".`
+        : 'Push it once in a terminal and set the upstream.';
+    return stop('no-upstream', `The branch "${branch}" has no upstream. ${setUp}`);
   }
   const upstream = upstreamResult.stdout.trim();
   const remoteResult = await run(['config', '--get', `branch.${branch}.remote`]);
@@ -149,31 +199,42 @@ export async function checkPublish({ source, root, media, timezone, env, config,
   const fetched = await run(['fetch', '--quiet', remote]);
   if (fetched.code !== 0) {
     const reason = fetched.stderr.trim().split('\n')[0] || 'git fetch failed';
-    return refuse(
+    return stop(
       'fetch-failed',
       `"git fetch ${remote}" failed: ${reason}. Check the network, and set up a credential helper or an SSH key; the editor cannot type a password.`,
     );
   }
   const behind = await run(['rev-list', '--count', 'HEAD..@{upstream}']);
   if (behind.code === 0 && Number.parseInt(behind.stdout.trim(), 10) > 0) {
-    return refuse('behind', `The branch "${branch}" is behind ${upstream}. Pull first; the editor never merges. In a terminal, run "git pull".`);
+    return stop('behind', `The branch "${branch}" is behind ${upstream}. Pull first; the editor never merges. In a terminal, run "git pull --ff-only".`);
   }
 
-  // What would be committed.
-  const postPath = source.kind === 'folder' ? rel(source.dir) : rel(source.file);
+  // What would be committed, under which names.
+  const specs = paths.map(rel);
   const lockPath = media === undefined ? undefined : rel(media.lockFile);
-  const statusOf = async (/** @type {string[]} */ pathspec) =>
-    parseStatus((await run(['status', '--porcelain', '-z', '--untracked-files=all', ...pathspec], toplevel)).stdout);
+  if (media !== undefined && (await ignore(media.lockFile)).code === 0) {
+    return stop('ignored', `git ignores "${lockPath}", the lock file of the media originals. Change .gitignore.`);
+  }
+  const problem =
+    linkedAway(toplevel, documentFile, paths) ??
+    (await misnamed(run, toplevel, lockPath === undefined ? specs : [...specs, lockPath])) ??
+    (await dryRun({ run, toplevel, specs, file: rel(documentFile), env }));
+  if (problem !== null) return stop(problem.code, problem.message);
+  const statusOf = async (/** @type {string[]} */ pathspec) => {
+    const status = await run(['status', '--porcelain', '-z', '--untracked-files=all', ...pathspec], toplevel);
+    // An empty list here would say that there is nothing to commit.
+    if (status.code !== 0) throw new Error(`git status failed: ${status.stderr.trim()}`);
+    return parseStatus(status.stdout);
+  };
   /** @type {PublishFile[]} */
-  const files = (await statusOf(['--', postPath])).map((entry) => ({ path: entry.path, status: entry.status }));
+  const files = (await statusOf(['--', ...specs])).map((entry) => ({ path: entry.path, status: entry.status }));
   if (lockPath !== undefined && !files.some((file) => file.path === lockPath)) {
     const lockStatus = await statusOf(['--', lockPath]);
     files.push(lockStatus.length > 0 ? { path: lockPath, status: lockStatus[0].status } : { path: lockPath, status: 'lock' });
   }
-  const isPost = (/** @type {string} */ path) =>
-    source.kind === 'folder' ? path === postPath || path.startsWith(`${postPath}/`) : path === postPath;
+  const isOwn = (/** @type {string} */ path) => specs.some((spec) => path === spec || path.startsWith(`${spec}/`));
   const others = (await statusOf([]))
-    .filter((entry) => !isPost(entry.path) && entry.path !== lockPath)
+    .filter((entry) => !isOwn(entry.path) && entry.path !== lockPath)
     .map((entry) => ({ path: entry.path, status: entry.status }));
 
   // GitHub refuses files over 100 MB; with a `media` block the originals leave git.
@@ -189,9 +250,9 @@ export async function checkPublish({ source, root, media, timezone, env, config,
         }
       });
       if (big !== undefined) {
-        return refuse(
+        return stop(
           'large-file',
-          `"${big.path}" is over 100 MB and the remote is on GitHub, which refuses it. In a terminal, set up media originals (see docs/media.md) or move the file out of the post folder.`,
+          `"${big.path}" is over 100 MB and the remote is on GitHub, which refuses it. In a terminal, set up media originals (see docs/media.md) or move the file out of the ${noun} folder.`,
         );
       }
     }
@@ -202,33 +263,26 @@ export async function checkPublish({ source, root, media, timezone, env, config,
   if (config !== undefined) {
     const built = await checkBuild({ config, siteId, now, buildOptions });
     if (built.errors.length > 0) {
-      return {
-        ok: false,
-        code: 'build-errors',
-        message: `The build of the site has ${built.errors.length} error(s). Fix them and publish again.`,
-        errors: built.errors,
-        warnings: built.warnings,
-      };
+      const message = `The build of the site has ${built.errors.length} error(s). Fix them and publish again.`;
+      return { result: { ok: false, code: 'build-errors', message, errors: built.errors, warnings: built.warnings } };
     }
     warnings = built.warnings;
   }
 
-  // The prefix: has the post file ever been committed?
-  const log = await run(['log', '-1', '--format=%H', '--', rel(source.file)]);
+  // The checks of the kind come after those of the editor, so none of them is replaced.
+  const checks = document.checks();
+  const refusals = checks.flatMap((check) => (check.refuse === undefined ? [] : [check.refuse]));
+  if (refusals.length > 0) return stop('kind-check', refusals.join('\n'));
+
+  // The prefix: has the file ever been committed?
+  const log = await run(['log', '-1', '--format=%H', '--', rel(documentFile)]);
   const prefix = log.code === 0 && log.stdout.trim() !== '' ? 'Update' : 'Publish';
-  let title = source.slug;
-  let draft = false;
-  /** @type {string | null} */
-  let scheduled = null;
-  try {
-    const post = parsePostSource({ ...source, text: readFileSync(source.file, 'utf8') }, { timezone });
-    title = post.title || title;
-    draft = post.draft === true;
-    if (post.date.getTime() > (now ?? resolveNow({ env, timezone })).getTime()) scheduled = post.date.toISOString();
-  } catch (error) {
-    if (!(error instanceof PostError)) throw error;
-  }
-  return { ok: true, branch, upstream, remote, files, others, prefix, message: `${prefix}: ${title}`, warnings, draft, scheduled };
+  const title = checks.find((check) => check.title)?.title ?? document.id;
+  const draft = checks.some((check) => check.draft === true);
+  const moment = now ?? resolveNow({ env, timezone });
+  const later = checks.flatMap((check) => (check.date === undefined ? [] : [new Date(check.date)])).find((date) => date > moment);
+  const scheduled = later?.toISOString() ?? null;
+  return { result: { ok: true, branch, upstream, remote, files, others, prefix, message: `${prefix}: ${title}`, warnings, draft, scheduled }, paths };
 }
 
 /**

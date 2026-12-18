@@ -52,6 +52,7 @@ export const MULTILINE_TYPES = new Set(['text', 'markdown']);
  * @property {string | null} coverField
  * @property {((id: string, text: string) => import('../plugins/api.js').EditorPolicy | null) | undefined} policy
  * @property {((id: string) => { id: string }) | undefined} convert
+ * @property {(id: string) => import('../plugins/api.js').PublishCheck[]} publishChecks
  */
 
 /**
@@ -110,7 +111,7 @@ export function editorKinds({ site, config, root, outDir, now = new Date() }) {
         if (problem !== undefined) fail(`${of}: ${problem}`);
         return { id };
       };
-      const { policy, convert } = kind;
+      const { policy, convert, publishChecks } = kind;
       return {
         plugin: instance.plugin,
         instance: instance.id,
@@ -124,6 +125,8 @@ export function editorKinds({ site, config, root, outDir, now = new Date() }) {
         policy:
           policy === undefined ? undefined : (/** @type {string} */ id, /** @type {string} */ text) => checkPolicy(synchronous(policy(ectx(), id, text), 'policy'), fail),
         convert: convert === undefined ? undefined : (/** @type {string} */ id) => madeId(synchronous(convert(ectx(), id), 'convert'), 'convert'),
+        publishChecks: (id) =>
+          publishChecks === undefined ? [] : checkPublishChecks(synchronous(publishChecks(ectx(), id), 'publishChecks'), fail),
         list: () => checkEntries(synchronous(kind.list(ectx()), 'list'), fail, `plugin "${instance.plugin}": the editor kind "${name}"`),
         /** @param {string} id */
         locate: (id) => {
@@ -372,6 +375,39 @@ function checkPolicy(policy, fail) {
     fail('policy must return { tags, tagPolicies, location, camera, images } or null');
   }
   return /** @type {any} */ (policy);
+}
+
+/** The members of a `PublishCheck`. The type check fails when it gets one that is not here. */
+const PUBLISH_CHECK_MEMBERS = /** @type {Record<keyof import('../plugins/api.js').PublishCheck, true>} */ ({
+  refuse: true,
+  title: true,
+  draft: true,
+  date: true,
+});
+
+/**
+ * A member that the host does not know is refused, so that no check is skipped.
+ *
+ * @param {unknown} checks
+ * @param {(problem: string) => never} fail
+ * @returns {import('../plugins/api.js').PublishCheck[]}
+ */
+function checkPublishChecks(checks, fail) {
+  if (!Array.isArray(checks)) fail('publishChecks must return a list');
+  for (const check of Array.from(/** @type {unknown[]} */ (checks))) {
+    // A member of a prototype would not be seen below.
+    if (!isObject(check) || ![Object.prototype, null].includes(Object.getPrototypeOf(check))) {
+      fail('publishChecks: every check must be a plain object');
+    }
+    const unknown = Reflect.ownKeys(/** @type {object} */ (check)).find((member) => !Object.hasOwn(PUBLISH_CHECK_MEMBERS, member));
+    if (unknown !== undefined) fail(`publishChecks: a check has the unknown member "${String(unknown)}"`);
+    const { refuse, title, draft, date } = /** @type {Record<string, unknown>} */ (check);
+    if (refuse !== undefined && (typeof refuse !== 'string' || refuse.trim() === '')) fail('publishChecks: "refuse" must be a non-empty string');
+    if (!isText(title)) fail('publishChecks: "title" must be a string');
+    if (draft !== undefined && typeof draft !== 'boolean') fail('publishChecks: "draft" must be true or false');
+    if (date !== undefined && (typeof date !== 'string' || Number.isNaN(Date.parse(date)))) fail('publishChecks: "date" must be an ISO 8601 date');
+  }
+  return /** @type {any} */ (checks);
 }
 
 /** @param {unknown} type @returns {type is string} */

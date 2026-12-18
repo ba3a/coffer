@@ -7,6 +7,7 @@ import { postUrl } from '../urls.js';
 import { createPostDocument } from './api-posts.js';
 import { listEditorPosts } from './list.js';
 import { resolvePostFile } from './posts.js';
+import { postPublishChecks } from './publish.js';
 
 /**
  * The editing address of a post before addresses named the plugin and the kind:
@@ -54,6 +55,11 @@ export const postKind = {
       body: 'required',
       files: () => [found.kind === 'folder' ? found.dir : found.file],
     };
+  },
+
+  publishChecks(ectx, id) {
+    const { file, slug, kind, dir } = postFile(ectx, id);
+    return postPublishChecks({ file, slug, kind, dir }, ectx.site.timezone);
   },
 
   cover: { field: 'cover' },

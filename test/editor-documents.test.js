@@ -188,9 +188,10 @@ test('the page of a test kind gives its API address, hides the source pane and h
   assert.ok(html.includes('&lt;Dune&gt;'));
   assert.ok(html.includes('id="deck" class="deck" aria-label="Deck" data-noun="document">'));
   assert.ok(html.includes('data-deck-insert disabled hidden>'), 'no body to insert into');
-  for (const gone of ['data-posts-api', 'id="front-matter"', 'id="publish"', 'Problems of this post']) {
+  for (const gone of ['data-posts-api', 'id="front-matter"', 'Problems of this post']) {
     assert.ok(!html.includes(gone), gone);
   }
+  assert.ok(html.includes('<button type="button" id="publish" disabled>Publish</button>'), 'every document can be published');
   const post = await (await call('blogs/devlog/post/live')).text();
   assert.ok(post.includes('data-posts-api="/__coffer/edit/api/posts/devlog/live" data-body="required">'));
   assert.ok(post.includes('<div class="panes" data-pane="source">'));

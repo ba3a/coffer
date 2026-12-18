@@ -48,7 +48,7 @@ function post(options = {}) {
     Origin: `http://127.0.0.1:${port}`,
   };
   const body = options.body ?? { message: 'Publish: Dovetails', removeDraft: false, baseVersion: versionOf(readFileSync(postFile())) };
-  return fetch(`http://127.0.0.1:${port}/__coffer/edit/api/posts/journal/dovetails/publish`, {
+  return fetch(`http://127.0.0.1:${port}/__coffer/edit/api/blogs/journal/post/dovetails/publish`, {
     method: 'POST',
     headers: options.headers ?? defaults,
     body: JSON.stringify(body),
