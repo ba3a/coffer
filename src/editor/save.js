@@ -62,17 +62,32 @@ export function decode(bytes) {
 }
 
 /**
- * Reads a post file for the editor. The text has LF line ends and no BOM; the
+ * The problems of a text, as the document's own check finds them.
+ *
+ * @typedef {(text: string) => string[]} TextCheck
+ */
+
+/**
+ * Reads a document for the editor. The text has LF line ends and no BOM; the
  * save puts both back as the file had them.
  *
+ * @param {string} file
+ * @param {TextCheck} check
+ * @returns {{ text: string, version: string, problems: string[] }}
+ */
+export function loadText(file, check) {
+  const bytes = readFileSync(file);
+  const { text } = decode(bytes);
+  return { text, version: versionOf(bytes), problems: check(text) };
+}
+
+/**
  * @param {PostSource} source
  * @param {string} [timezone]
  * @returns {{ text: string, version: string, problems: string[] }}
  */
 export function loadPost(source, timezone) {
-  const bytes = readFileSync(source.file);
-  const { text } = decode(bytes);
-  return { text, version: versionOf(bytes), problems: problemsOf(source, text, timezone) };
+  return loadText(source.file, (text) => problemsOf(source, text, timezone));
 }
 
 /**
@@ -82,25 +97,26 @@ export function loadPost(source, timezone) {
  */
 
 /**
- * Saves the text of a post if the file still has the version the text is
+ * Saves the text of a document if the file still has the version the text is
  * based on. The write is atomic: a temporary file in the same folder, then a
  * rename. A text with errors is saved too.
  *
- * @param {PostSource} source
+ * @param {string} file
  * @param {string} text Text from the editor.
  * @param {string} baseVersion
- * @param {SaveOptions} [options]
+ * @param {TextCheck} check
+ * @param {Pick<SaveOptions, 'rename'>} [options]
  * @returns {{ ok: true, version: string, problems: string[] } | { ok: false, version: string }}
  */
-export function savePost(source, text, baseVersion, options = {}) {
-  const target = realpathSync(source.file);
+export function saveText(file, text, baseVersion, check, options = {}) {
+  const target = realpathSync(file);
   const current = readFileSync(target);
   const currentVersion = versionOf(current);
   if (currentVersion !== baseVersion) return { ok: false, version: currentVersion };
 
   const old = decode(current);
   const normalized = text.replace(/\r\n/g, '\n');
-  const problems = problemsOf(source, normalized, options.timezone);
+  const problems = check(normalized);
   // Same text: keep the exact bytes, also for a file with mixed line ends.
   if (normalized === old.text) return { ok: true, version: currentVersion, problems };
 
@@ -122,23 +138,33 @@ export function savePost(source, text, baseVersion, options = {}) {
 }
 
 /**
- * Writes the text of a post whose file is gone back to its place. It never
- * replaces a file that exists: then the caller gets the version on disk.
- *
  * @param {PostSource} source
  * @param {string} text Text from the editor.
- * @param {{ timezone?: string }} [options]
+ * @param {string} baseVersion
+ * @param {SaveOptions} [options]
+ */
+export function savePost(source, text, baseVersion, options = {}) {
+  return saveText(source.file, text, baseVersion, (next) => problemsOf(source, next, options.timezone), options);
+}
+
+/**
+ * Writes the text of a document whose file is gone back to its place. It never
+ * replaces a file that exists: then the caller gets the version on disk.
+ *
+ * @param {string} file
+ * @param {string} text Text from the editor.
+ * @param {TextCheck} check
  * @returns {{ ok: true, version: string, problems: string[] } | { ok: false, version: string }}
  */
-export function restorePost(source, text, options = {}) {
-  if (existsSync(source.file)) return { ok: false, version: versionOf(readFileSync(source.file)) };
+export function restoreText(file, text, check) {
+  if (existsSync(file)) return { ok: false, version: versionOf(readFileSync(file)) };
   const normalized = text.replace(/\r\n/g, '\n');
   const bytes = Buffer.from(normalized, 'utf8');
-  mkdirSync(dirname(source.file), { recursive: true });
-  const temp = join(dirname(source.file), `.${basename(source.file)}.${randomBytes(6).toString('hex')}.tmp`);
+  mkdirSync(dirname(file), { recursive: true });
+  const temp = join(dirname(file), `.${basename(file)}.${randomBytes(6).toString('hex')}.tmp`);
   try {
     writeFileSync(temp, bytes, { flag: 'wx' });
-    renameSync(temp, source.file);
+    renameSync(temp, file);
   } catch (error) {
     try {
       unlinkSync(temp);
@@ -147,5 +173,5 @@ export function restorePost(source, text, options = {}) {
     }
     throw error;
   }
-  return { ok: true, version: versionOf(bytes), problems: problemsOf(source, normalized, options.timezone) };
+  return { ok: true, version: versionOf(bytes), problems: check(normalized) };
 }

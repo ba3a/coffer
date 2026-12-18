@@ -49,6 +49,7 @@ const complete = {
     kinds: {
       book: { label: 'bookshelf.kind.book', list: hook, locate: hook, fields: hook, create: hook, convert: hook, publishChecks: hook, cover: { field: 'picture' } },
     },
+    redirect: hook,
   },
 };
 
@@ -193,6 +194,7 @@ describe('definePlugin', () => {
     [{ editor: [] }, '"editor" must be an object'],
     [{ editor: { kind: {} } }, '"editor.kind" is not a field of a plugin'],
     [{ editor: { kinds: [] } }, '"editor.kinds" must be an object'],
+    [{ editor: { redirect: 'x' } }, '"editor.redirect" must be a function'],
     [{ editor: { kinds: { book: hook } } }, '"editor.kinds.book" must be an object'],
   ];
 

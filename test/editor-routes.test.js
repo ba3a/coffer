@@ -264,7 +264,7 @@ test('the editor page of a post has the header, the source pane and both conflic
   assert.match(html, /The file changed on disk\./);
   assert.match(html, /Load the version on disk/);
   assert.match(html, /Overwrite it with mine/);
-  assert.match(html, /data-blog="devlog" data-slug="wip"/);
+  assert.match(html, /data-api="\/__coffer\/edit\/api\/blogs\/devlog\/post\/wip"/);
   for (const asset of ['editor.js', 'autosave.js']) {
     const script = await fetch(`${url}/__coffer/edit/assets/${asset}`, { headers: { Cookie: cookie } });
     assert.equal(script.status, 200, asset);

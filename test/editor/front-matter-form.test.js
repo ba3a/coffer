@@ -235,7 +235,7 @@ test('a merged text with errors is saved', async () => {
     })
   ).json());
   assert.ok(merged.problems.length >= 2);
-  const saved = await fetch(base, { method: 'PUT', headers, body: JSON.stringify({ text: merged.text, baseVersion: versionOf(readFileSync(file)) }) });
+  const saved = await fetch(`${base.replace('/api/posts/devlog/live', '/api/blogs/devlog/post/live')}/document`, { method: 'PUT', headers, body: JSON.stringify({ text: merged.text, baseVersion: versionOf(readFileSync(file)) }) });
   assert.equal(saved.status, 200);
   const body = /** @type {any} */ (await saved.json());
   assert.ok(body.problems.length >= 2);

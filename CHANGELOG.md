@@ -25,6 +25,7 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 ### Changed
 
+- The editing page of a post has a new address, `/__coffer/edit/blogs/{blog}/post/{slug}`. The old address, `/__coffer/edit/{blog}/{slug}`, redirects there, so bookmarks keep working. The addresses that the editor's page calls to open, save and restore a post changed too; they are internal. Documented in `docs/editor.md`.
 - The post list of the editor has one group for each blog, with a heading. Before, the posts of all blogs were in one list. The posts are newest first in their group, and a post with broken front matter is at the end of its group. Documented in `docs/editor.md`.
 - The CV is the built-in plugin `cv`. Its page, DOCX file and PDF file are the same. The JSON-LD of the CV page now comes from the slot `head` of `base.njk`, inside the block `structured_data`, and `cv.njk` no longer receives the variable `jsonLd`. A theme loses the JSON-LD of the CV page when its `base.njk` is a full copy without `{% slot "head", { url: meta.url } %}`, or replaces `structured_data` or `head` without `{{ super() }}`. Add the slot to such a file. A custom `cv.njk` that read `jsonLd` gets nothing now. Documented in `docs/themes.md`.
 - The CV plugin claims the address of the CV page and of its DOCX and PDF files, so a collision fails the build with a message that names `cv.yaml`. A CV address below the prefix of a blog now fails too, and a file of the CV that another page would replace fails the build instead of being overwritten.

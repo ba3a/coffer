@@ -15,15 +15,14 @@ import { MULTILINE_TYPES } from './kinds.js';
 /** @typedef {{ target: KindTarget, entries: ListedEntry[], error?: string }} Group */
 
 /**
- * The editing page of a document, when it has one. Only posts have one so far.
+ * The editing page of a document.
  *
  * @param {Pick<KindTarget, 'plugin' | 'kind' | 'instance'>} target
  * @param {string} id
- * @returns {string | undefined}
+ * @returns {string}
  */
 export function pageHref(target, id) {
-  if (target.plugin !== 'blogs' || target.kind !== 'post') return undefined;
-  return `${EDIT_PATH}/${encodeURIComponent(target.instance)}/${encodeURIComponent(id)}`;
+  return `${EDIT_PATH}/${[target.plugin, target.instance, target.kind, id].map(encodeURIComponent).join('/')}`;
 }
 
 /** @param {unknown} error */
@@ -67,8 +66,7 @@ ${lines}</li>`;
   }
   const filter = escapeHtml(`${entry.title} ${tags.join(' ')}`.toLowerCase());
   const text = escapeHtml(entry.title);
-  const href = problems.length === 0 ? pageHref(target, entry.id) : undefined;
-  const title = href === undefined ? `<span>${text}</span>` : `<a href="${href}">${text}</a>`;
+  const title = problems.length === 0 ? `<a href="${pageHref(target, entry.id)}">${text}</a>` : `<span>${text}</span>`;
   const badge = entry.badge ? `<span class="badge">${escapeHtml(entry.badge)}</span>` : '';
   const where = entry.id === '' ? '' : `${escapeHtml(target.instance)} / ${escapeHtml(entry.id)}`;
   const meta = [escapeHtml((entry.updated ?? '').slice(0, 10)), where, file, escapeHtml(tags.join(', '))];

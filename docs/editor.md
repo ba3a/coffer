@@ -31,6 +31,8 @@ The first page lists every post of the site, in one group for each blog, newest 
 
 A post with broken front matter is listed with its error. Open it to fix it.
 
+The address of a post's editing page is `/__coffer/edit/blogs/{blog}/post/{slug}`. An address of the older form, `/__coffer/edit/{blog}/{slug}`, leads there, so bookmarks keep working.
+
 ## Writing
 
 The left pane is the Markdown file. What you see is what is in the file: coffer never changes your quotes, dashes or `...` in the source. The preview shows them typeset, as the [typography](typography.md) rules of the post's language make them.

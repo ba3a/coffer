@@ -6,6 +6,18 @@ import { createPostDocument } from './api-posts.js';
 import { listEditorPosts } from './list.js';
 import { resolvePostFile } from './posts.js';
 
+/**
+ * The editing address of a post before addresses named the plugin and the kind:
+ * `/__coffer/edit/{blog}/{slug}`. Bookmarks and links of that form keep working.
+ *
+ * @param {string[]} segments
+ */
+export function oldPostAddress(segments) {
+  if (segments.length !== 2) return undefined;
+  const [instance, id] = segments;
+  return { instance, kind: 'post', id };
+}
+
 /** @type {import('../../api.js').EditorKind} */
 export const postKind = {
   label: 'editor.kind.post',
