@@ -1055,6 +1055,8 @@ function highlightCode({ themes }) {
         lang: block.lang,
         themes: { light: themes.light, dark: themes.dark },
         defaultColor: false,
+        // Shiki's default stops a line after 500 ms and leaves the rest uncoloured, so the output depends on the load.
+        tokenizeTimeLimit: 0,
       });
       const pre = root.children[0];
       if (pre) {

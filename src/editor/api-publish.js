@@ -1,4 +1,4 @@
-import { resolvePostFile } from './posts.js';
+import { resolvePostFile } from '../plugins/blogs/editor/posts.js';
 import { runPublish } from './publish.js';
 import { checkPublish } from './publish-checks.js';
 
@@ -7,7 +7,7 @@ import { checkPublish } from './publish-checks.js';
  * A refusal answers 409 with `refused` (a code) and `error` (what to do).
  *
  * @param {object} options
- * @param {import('./list.js').ListSite} options.site
+ * @param {import('../plugins/blogs/editor/list.js').ListSite} options.site
  * @param {string} options.blogId
  * @param {string} options.slug
  * @param {string} options.root Folder of the configuration file.
@@ -17,7 +17,7 @@ import { checkPublish } from './publish-checks.js';
  * @param {import('../build.js').BuildOptions} [options.buildOptions]
  * @param {Date} [options.now]
  * @returns {Promise<{ status: number, body: unknown }>}
- * @throws {import('./posts.js').NotFoundError}
+ * @throws {import('../plugins/blogs/editor/posts.js').NotFoundError}
  */
 export async function publishChecksApi({ site, blogId, slug, root, media, env, config, buildOptions, now }) {
   const found = resolvePostFile({ timezone: site.timezone, blogs: site.blogs ?? [] }, blogId, slug);
@@ -44,7 +44,7 @@ export async function publishChecksApi({ site, blogId, slug, root, media, env, c
  * Handles `POST api/posts/{blog}/{slug}/publish`: `{ message, removeDraft, baseVersion }`.
  *
  * @param {object} options
- * @param {import('./list.js').ListSite} options.site
+ * @param {import('../plugins/blogs/editor/list.js').ListSite} options.site
  * @param {string} options.blogId
  * @param {string} options.slug
  * @param {unknown} options.data The parsed body.
@@ -55,7 +55,7 @@ export async function publishChecksApi({ site, blogId, slug, root, media, env, c
  * @param {import('../build.js').BuildOptions} [options.buildOptions]
  * @param {(step: string, text: string) => void} [options.onProgress]
  * @returns {Promise<{ status: number, body: Record<string, unknown> }>}
- * @throws {import('./posts.js').NotFoundError}
+ * @throws {import('../plugins/blogs/editor/posts.js').NotFoundError}
  */
 export async function publishApi({ site, blogId, slug, data, root, media, env, config, buildOptions, onProgress }) {
   const body = /** @type {Record<string, unknown>} */ (data ?? {});

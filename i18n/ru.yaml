@@ -13,6 +13,17 @@ nav:
   search: Поиск
   search_blog: "Поиск: {title}"
   feeds: Ленты
+editor:
+  kind:
+    post: "Записи"
+    post_new: "Новая запись"
+    post_instance: "Блог"
+    post_create: "Создать запись"
+  field:
+    date: "Дата"
+    tags: "Теги"
+    slug: "Slug"
+
 post:
   published: "Опубликовано {date}"
   updated: "Обновлено {date}"

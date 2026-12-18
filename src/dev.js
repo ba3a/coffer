@@ -324,9 +324,10 @@ export async function startDev(options = {}) {
       // The configuration is read again on every build: a removed blog must show.
       site: () => {
         const current = config.sites.find((site) => site.id === siteId);
-        return current ?? { ...initial, id: siteId, blogs: [] };
+        return current ?? { ...initial, id: siteId, blogs: [], instances: [] };
       },
       root: config.dir,
+      outDir: join(out, siteId),
       media: config.media,
       config: () => config,
     });

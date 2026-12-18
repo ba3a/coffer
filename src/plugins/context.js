@@ -452,7 +452,7 @@ function missing(plugin, service) {
  * @param {string} plugin
  * @param {string} id
  */
-function cacheName(site, plugin, id) {
+export function cacheName(site, plugin, id) {
   const hash = createHash('sha256').update(JSON.stringify([site, plugin, id])).digest('hex').slice(0, 8);
   return `${plugin}~${id}~${hash}`;
 }
@@ -463,7 +463,7 @@ function cacheName(site, plugin, id) {
  * @param {any} value
  * @returns {any}
  */
-function readOnly(value) {
+export function readOnly(value) {
   if (Array.isArray(value)) return Object.freeze(value.map(readOnly));
   if (!isPlain(value)) return value;
   return Object.freeze(Object.fromEntries(Object.entries(value).map(([key, item]) => [key, readOnly(item)])));

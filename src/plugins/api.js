@@ -47,6 +47,9 @@ export { slugify } from '../slugify.js';
 export { canonicalTag, readTypographyInput, resolvePostTypography, resolveTypography } from '../typography/settings.js';
 export { typesetMeta, typesetTitle } from '../typography/title.js';
 export { PROJECT_SLUG_RE, SLUG_RE, normalizeTag } from '../core/tags.js';
+export { basePathOf, withBasePath } from '../base-path.js';
+export { UnsafePathError, assertInside, assertSafeName } from '../editor/safe-path.js';
+export { Translator, formatDate } from '../render/i18n.js';
 export { checkReferenceConfig } from '../core/reference-config.js';
 export { GlobError, compileGlob, matchGlob } from '../core/glob.js';
 export { ALLOWED_SCHEMES, compact, decodeSafe, resolveInside, schemeOf } from '../core/repository-files.js';
@@ -60,6 +63,7 @@ export { README_PLACEHOLDER_ATTRIBUTE } from '../markdown/directives/readme.js';
 export { MediaSizeError, assertMediaFileSize } from '../media-limit.js';
 export { decodeEntities } from '../xml.js';
 
+/** @typedef {import('../core/fields.js').FieldSpec} FieldSpec */
 /** @typedef {import('../core/glob.js').CompiledGlob} CompiledGlob */
 /** @typedef {import('../markdown/render.js').FoundLink} FoundLink */
 /** @typedef {import('../core/reference-config.js').ReferenceConfig} ReferenceConfig */
@@ -95,6 +99,31 @@ export class PluginConfigError extends PluginError {
   }
 }
 
+/** Thrown by the editor kinds for a document that does not exist. */
+export class NotFoundError extends Error {
+  /**
+   * @param {string} message
+   */
+  constructor(message) {
+    super(message);
+    this.name = 'NotFoundError';
+  }
+}
+
+/** Thrown by `create` of an editor kind for input it refuses. The editor shows the messages. */
+export class EditorInputError extends Error {
+  /**
+   * @param {string[]} errors At least one message.
+   * @param {{ conflict?: boolean }} [options] `conflict` for a document that exists already (status 409, else 400).
+   */
+  constructor(errors, { conflict = false } = {}) {
+    super(errors.join('\n'));
+    this.name = 'EditorInputError';
+    this.errors = errors;
+    this.status = conflict ? 409 : 400;
+  }
+}
+
 /**
  * @typedef {object} SurfaceOptions How a text of a surface shows media (section 8).
  * @property {false} [text] `false` for a file that is not a text, such as a cover; it then has no other option.
@@ -120,14 +149,61 @@ export class PluginConfigError extends PluginError {
  */
 
 /**
- * @typedef {object} EditorKind One kind of editable document (section 11).
- * @property {string} label UI string key.
- * @property {(ectx: any) => unknown} list
- * @property {(ectx: any, id: string) => unknown} locate
- * @property {(ectx: any, id: string) => unknown} fields
- * @property {(ectx: any, input: { title: string, values: Record<string, unknown> }) => unknown} [create]
- * @property {(ectx: any, id: string) => unknown} [convert]
- * @property {(ectx: any, id: string) => unknown} [publishChecks]
+ * What the functions of an editor kind get (`ectx`).
+ *
+ * @typedef {object} EditorContext
+ * @property {Readonly<Record<string, any>>} site The core settings of the site, as `ctx.site`.
+ * @property {Readonly<{ plugin: string, id: string, options: any }>} instance
+ * @property {Readonly<{ configDir: string, contentDir: string, outDir: string, cacheDir: string }>} paths As `ctx.paths`, of the dev build.
+ * @property {Readonly<{ drafts: boolean, now: Date, dev: boolean, edit: boolean }>} mode As `ctx.mode`, of the dev build.
+ */
+
+/**
+ * One row of the list page. An entry that cannot be read has `error`.
+ *
+ * @typedef {object} EditorEntry
+ * @property {string} id One plain path segment; it may be empty only with `error`.
+ * @property {string} [title] Required without `error`.
+ * @property {string | null} [badge] Such as "Draft".
+ * @property {string} [updated] ISO 8601; the list shows its date.
+ * @property {string} [file] The file, relative to the folder of the configuration file.
+ * @property {string[]} [tags] Shown, and found by the filter of the list.
+ * @property {string} [error] What is wrong with the document.
+ */
+
+/**
+ * @typedef {object} EditorDocument
+ * @property {string} file The Markdown file with front matter.
+ * @property {string} mediaDir Where uploads go.
+ * @property {string} pageUrl The page in the dev build, with the base path of the site.
+ * @property {string} surface Its media surface, as the plugin declares it.
+ * @property {'required' | 'optional' | 'none'} body `none` hides the Markdown pane.
+ * @property {() => string[]} files What Publish commits.
+ */
+
+/**
+ * A field of the form that creates a document; the title is always asked.
+ * `default` fills the control, and is the value of a request without one. A
+ * `required` field must not stay empty. `placeholder` is for typed fields only.
+ * A member that is not of this type is refused.
+ *
+ * @typedef {FieldSpec & { placeholder?: string }} CreateField
+ */
+
+/**
+ * @typedef {object} EditorKind One kind of editable document (section 11). Experimental.
+ * @property {string} label UI string key of the heading of its documents. The keys `{label}_new`,
+ *   `{label}_instance` and `{label}_create` word the form that creates one.
+ * @property {(ectx: EditorContext) => EditorEntry[]} list
+ * @property {(ectx: EditorContext, id: string) => EditorDocument} locate Throws `NotFoundError`.
+ * @property {(ectx: EditorContext, id: string) => FieldSpec[]} fields
+ * @property {(ectx: EditorContext, input: { title: string, values: Record<string, unknown> }) => { id: string }} [create]
+ *   `values` have the types of `createFields`: a `number` is a number, a `list` is a list
+ *   (the form sends it with commas between the items), a `boolean` is a boolean, and each
+ *   other type is a string. An empty string is a field left empty. Throws `EditorInputError`.
+ * @property {(ectx: EditorContext) => CreateField[]} [createFields] The fields of the form beside the title.
+ * @property {(ectx: EditorContext, id: string) => { id: string }} [convert]
+ * @property {(ectx: EditorContext, id: string) => unknown} [publishChecks]
  * @property {{ field: string }} [cover]
  */
 
@@ -259,6 +335,7 @@ export function definePlugin(definition) {
       locate: fn,
       fields: fn,
       create: fn,
+      createFields: fn,
       convert: fn,
       publishChecks: fn,
       cover: shape({ field: string }, { required: ['field'] }),
@@ -326,6 +403,10 @@ export function definePlugin(definition) {
     if (!isSlotName(slot)) fail(`slots.${slot}`, SLOT_PROBLEM);
   }
   if (plugin.shortForm && plugin.instances !== 'many') fail('shortForm', `needs "instances" to be 'many'`);
+  // The name of a kind is a segment of its addresses.
+  for (const name of Object.keys(plugin.editor.kinds ?? {})) {
+    if (!/^[a-z][a-z0-9-]*$/.test(name)) fail(`editor.kinds.${name}`, 'is not a kind name; it must match [a-z][a-z0-9-]*');
+  }
   for (const service of Object.keys(plugin.extensions)) {
     if (!plugin.provides.includes(service)) fail(`extensions.${service}`, 'is not a service in "provides"');
   }

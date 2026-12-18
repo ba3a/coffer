@@ -3,6 +3,7 @@
 import { definePlugin } from '../api.js';
 import { config, configAll } from './config.js';
 import { discover } from './discover.js';
+import { postKind } from './editor/kind.js';
 import { postExtensions } from './extensions.js';
 import { feedLinks, navEntries } from './nav.js';
 import { pages } from './pages.js';
@@ -25,4 +26,5 @@ export default definePlugin({
   discover,
   prepare,
   pages,
+  editor: { kinds: { post: postKind } },
 });

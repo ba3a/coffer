@@ -82,7 +82,7 @@ export function setCover({ source, name, baseVersion, timezone }) {
  * @param {object} options
  * @param {import('./save.js').PostSource} options.source
  * @param {string} options.name Path of the image below the post folder.
- * @param {import('./list.js').ListSite & { location?: { default: string, camera: string } }} [options.site]
+ * @param {import('../plugins/blogs/editor/list.js').ListSite & { location?: { default: string, camera: string } }} [options.site]
  * @param {string} [options.blogDir]
  * @param {string} [options.root]
  * @returns {Promise<{ name: string }>}
