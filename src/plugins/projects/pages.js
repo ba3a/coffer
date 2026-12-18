@@ -130,6 +130,8 @@ export function pages(ctx) {
           }),
           project: view,
           projectsUrl: projectsIndexUrl,
+          // Absent without a title of the section: the breadcrumb then has the UI string of the nav entry.
+          projectsTitle: /** @type {import('./config.js').ProjectsConfig} */ (ctx.instance.options).title ?? null,
           toc: entry.rendered?.toc ?? [],
           docs: {
             isIndex,
@@ -206,7 +208,7 @@ export function pages(ctx) {
       downloads: entry.pressKit?.downloads ?? [],
     }));
   }
-  const projectsTitle = t('projects.title');
+  const projectsTitle = /** @type {import('./config.js').ProjectsConfig} */ (ctx.instance.options).title ?? t('projects.title');
   const indexHtml = ctx.templates.render('project-index.njk', {
     site,
     nav: core.nav(),

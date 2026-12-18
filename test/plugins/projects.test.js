@@ -72,9 +72,10 @@ describe('the projects plugin', () => {
     ]);
   });
 
-  it('refuses a list of sections, and drops no entry silently', () => {
-    assert.deepEqual(errorsOf({ projects: [{ id: 'made', dir: 'content/projects' }] }), ['sites[0].projects: must be a mapping']);
-    assert.deepEqual(errorsOf({ projects: [] }), ['sites[0].projects: must be a mapping']);
+  it('refuses a list of two sections, and drops no entry silently', () => {
+    assert.deepEqual(errorsOf({ projects: [{ id: 'made', dir: 'content/projects' }, { id: 'games', dir: 'content/games' }] }), [
+      'sites[0].projects: a list of 2 projects sections is not supported yet; give one section',
+    ]);
   });
 
   it('lists the problems of the section before those of the blogs that it collides with', () => {

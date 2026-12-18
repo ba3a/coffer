@@ -12,6 +12,7 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 ### Added
 
+- The `projects` key also takes a list of sections, each with `id`, `dir` and, optionally, `prefix` (default: the `id`), `title` and `latestPosts`. With a list, `urls.projects` is an error: give the section a `prefix`. Only a list of one section is supported for now; a list of two or more fails with a message, so no section is left out. An empty list (`projects: []`) is accepted and means no projects. The short form is unchanged.
 - The site key `disable` turns off `blogs`, `home`, `projects` or `cv` and keeps their settings and files. The build warns about each setting of a disabled feature, and warns when nothing is published at `/`. On such a site, the default theme links to no page at `/`, and `coffer deploy verify` does not request the home page. Templates get the variable `rootPublished`; a `base.njk` or `404.njk` of a theme that still links to `/` fails `coffer check` there. Documented in `docs/configuration.md`.
 
 ### Fixed

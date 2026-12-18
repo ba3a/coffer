@@ -74,7 +74,7 @@ export async function prepare(ctx) {
   const site = ctx.site;
   const state = stateOf(ctx);
   ctx.services.provide('projects', {
-    section: Object.freeze({ id: 'projects', title: ctx.t('projects.title'), url: `/${site.urls.projects}/` }),
+    section: Object.freeze({ id: ctx.instance.id, title: /** @type {import('./config.js').ProjectsConfig} */ (ctx.instance.options).title ?? ctx.t('projects.title'), url: `/${site.urls.projects}/` }),
     showcase: () => showcaseOf(viewsOf(ctx).views),
     // The slugs of the projects, for the check of `projects:` in posts, which runs before the pages.
     slugs: () => state.prepared.map(({ project }) => project.slug),

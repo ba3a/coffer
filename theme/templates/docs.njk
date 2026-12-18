@@ -1,4 +1,4 @@
-{# A page of a project's documentation: breadcrumbs back to the project, a sidebar listing the pages in their order, the page (the title is its first heading, with a table of contents when it is long), previous and next, and a link to the source file when the repository is known. Extends the base page; every part is a block a theme can replace. Expects `project`, `projectsUrl`, `docs` and `toc`. #}
+{# A page of a project's documentation: breadcrumbs back to the project, a sidebar listing the pages in their order, the page (the title is its first heading, with a table of contents when it is long), previous and next, and a link to the source file when the repository is known. Extends the base page; every part is a block a theme can replace. Expects `project`, `projectsUrl`, `projectsTitle` (the title of the projects section, or null), `docs` and `toc`. #}
 {% extends "base.njk" %}
 
 {% block main %}
@@ -6,7 +6,7 @@
 {% block docs_breadcrumbs %}
 <nav class="docs-breadcrumbs" aria-label="{{ 'docs.breadcrumbs' | t }}">
 <ol>
-<li><a href="{{ projectsUrl | url }}">{{ 'nav.projects' | t }}</a></li>
+<li><a href="{{ projectsUrl | url }}">{% if projectsTitle %}{{ projectsTitle }}{% else %}{{ 'nav.projects' | t }}{% endif %}</a></li>
 <li><a href="{{ project.url | url }}">{{ project.name }}</a></li>
 {% if docs.isIndex %}<li><a href="{{ docs.indexUrl | url }}" aria-current="page">{{ 'docs.title' | t }}</a></li>
 {% else %}<li><a href="{{ docs.indexUrl | url }}">{{ 'docs.title' | t }}</a></li>

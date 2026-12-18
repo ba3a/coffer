@@ -29,9 +29,10 @@ const siteDir = () => {
 
 /**
  * @param {string} root
- * @param {{ instances?: number }} [options] How many instances of the plugin the host makes.
+ * @param {{ instances?: number, section?: Record<string, string> }} [options] How many instances of the plugin the host
+ * makes, and the keys that a section of the list form adds to their options.
  */
-const hostOf = (root, { instances = 1 } = {}) => {
+const hostOf = (root, { instances = 1, section = {} } = {}) => {
   /** What the plugin gave to the build. @type {{ pages: any[], manifest: [string, unknown][], claims: [string, any][], rendered: string[] }} */
   const given = { pages: [], manifest: [], claims: [], rendered: [] };
   const site = {
@@ -60,7 +61,7 @@ const hostOf = (root, { instances = 1 } = {}) => {
     hasString: () => false,
     feeds: [],
   };
-  const options = { dir: join(root, 'projects'), latestPosts: 5 };
+  const options = { dir: join(root, 'projects'), latestPosts: 5, ...section };
   const host = createHost([projects], {}, {
     path: 'sites[0]',
     instances: Array.from({ length: instances }, (_, index) => ({ plugin: 'projects', id: index === 0 ? 'projects' : `more${index}`, options })),
@@ -110,6 +111,17 @@ describe('the phase prepare of the projects', () => {
     assert.equal(
       claim.inFile({ url, file: 'projects/index.html', others: ['post /projects/'] }),
       'the projects index /projects/ is written to projects/index.html, which post /projects/ also uses; rename the project folder or change "urls.projects" or the blog prefix',
+    );
+  });
+
+  it('names the prefix of a section of a list in the collision of its index', async () => {
+    // Every page of a blog claims its address, so no build writes a second page over the index: the claim is asked.
+    const { host, given } = hostOf(siteDir(), { section: { id: 'games', prefix: 'projects' } });
+    await host.runPhase('discover');
+    const [[url, claim]] = given.claims;
+    assert.equal(
+      claim.inFile({ url, file: 'projects/index.html', others: ['post /projects/'] }),
+      'the projects index /projects/ is written to projects/index.html, which post /projects/ also uses; rename the project folder or change the "prefix" of the projects section "games" or the blog prefix',
     );
   });
 });
