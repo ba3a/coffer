@@ -172,7 +172,7 @@ Prefixes of generated sections. All four are optional.
 | `series`   | `series`  | Segment under a blog that holds the series pages.                |
 | `cv`       | `cv`      | Address of the [CV](cv.md) page, on a site with a `cv.yaml`.      |
 
-Values are single or nested path segments without a slash at either end. `tags` and `series` must differ, and `projects` must not equal the prefix of a blog. When the site has projects, `projects` must also not start with a name the build writes itself: `assets`, `img`, `cards`, `404.html`, `_redirects`, `robots.txt`, `sitemap.xml`, `feed.xml` or `build-info.json`. A project page that would be written to the same file as another page (for example the folder `journal` under `made` when a blog has the prefix `made/journal`) fails the build and the message names the `project.yaml`.
+Values are single or nested path segments without a slash at either end. `tags` and `series` must differ, and `projects` must not equal the prefix of a blog. With a list of projects sections, `urls.projects` is an error: each section has its own [`prefix`](#projects). When the site has projects, `projects` must also not start with a name the build writes itself: `assets`, `img`, `cards`, `404.html`, `_redirects`, `robots.txt`, `sitemap.xml`, `feed.xml` or `build-info.json`. A project page that would be written to the same file as another page (for example the folder `journal` under `made` when a blog has the prefix `made/journal`) fails the build and the message names the `project.yaml`.
 
 ## `images`
 
@@ -331,8 +331,25 @@ The other keys are the settings of the strategy; see [Deployment](deploy.md). Se
 
 ## `projects`
 
+One mapping (one section, at the prefix `urls.projects`):
+
+```yaml
+projects: { dir: content/projects }
+```
+
+Or a list of [several sections](projects.md#several-sections):
+
+```yaml
+projects:
+  - { id: made, dir: content/made, title: Things I made }
+  - { id: games, dir: content/games, prefix: play, latestPosts: 3 }
+```
+
 | Key           | Required | Default | Description                                                                     |
 | ------------- | -------- | ------- | ------------------------------------------------------------------------------- |
+| `id`          | in a list | -      | Name of the section: letters, digits, `.`, `_` and `-`, unique in the list.     |
+| `prefix`      | no       | the `id` | List only. Address of the section's projects page and project pages. It follows the rules of `urls.projects` and must differ from the prefixes of the blogs and of the other sections, also in letter case between sections. |
+| `title`       | no       | "Projects" | List only. Title of the section's projects page and navigation entry.         |
 | `dir`         | yes      | -       | Directory that holds one folder per project, relative to the configuration file. Must be inside the content directory, so that the pictures and links in a project's text are found; a folder outside it is a configuration error. |
 | `latestPosts` | no       | `5`     | How many of its latest devlog posts a project's page lists, a whole number from 0 to 50. With `0` the list is left out. It does not limit the project's feed or the list in the manifest. See [Posts about a project](projects.md#posts-about-a-project). |
 

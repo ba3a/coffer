@@ -87,6 +87,14 @@ describe('triggers', () => {
 });
 
 describe('instances', () => {
+  it('are new objects in each host, also from one configured list', () => {
+    const configured = [{ plugin: 'shelf', id: 'a', options: { dir: 'a' } }];
+    const made = () => createHost([many('shelf')], {}, { path: 'sites[0]', instances: configured }).instances[0];
+    const [first, second] = [made(), made()];
+    assert.deepEqual(first, configured[0]);
+    assert.ok(first !== second && first !== configured[0] && Object.isFrozen(first));
+  });
+
   it('of one plugin have the plugin name and the value of the key as options', () => {
     const built = host([plugin('bookshelf', { keys: ['shelf'], trigger: 'key' })], { shelf: { file: 'books.yaml' } });
     assert.deepEqual(built.instances, [{ plugin: 'bookshelf', id: 'bookshelf', options: { file: 'books.yaml' } }]);

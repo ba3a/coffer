@@ -1067,7 +1067,7 @@ function png(width, height) {
  *
  * @param {string} settings Extra site settings, one line each, indented by four spaces.
  * @param {Record<string, Buffer | string>} brand File name to content.
- * @returns {Promise<import('../src/config.js').SiteConfig>}
+ * @returns {Promise<string>} A feed of the built site.
  */
 async function buildWithBrand(settings, brand) {
   const yaml = configYaml().replace('    lang: en\n', `    lang: en\n    theme: theme\n${settings}`);
@@ -1077,24 +1077,23 @@ async function buildWithBrand(settings, brand) {
       writeFileSync(join(root, 'theme', 'assets', 'brand', name), content);
     }
     const config = loadConfig({ configPath: join(root, 'coffer.yaml') });
-    await buildSites(config, { out: join(root, 'out'), now: NOW });
-    return config.sites[0];
+    const [result] = await buildSites(config, { out: join(root, 'out'), now: NOW });
+    return readFileSync(join(result.outDir, result.manifest.feeds[0].file), 'utf8');
   });
 }
 
-test('a square PNG icon of 128 px or more and a PNG logo are accepted and their addresses kept', async () => {
-  const site = await buildWithBrand('    icon: assets/brand/icon.png\n    logo: assets/brand/logo.png\n', {
+test('a square PNG icon of 128 px or more and a PNG logo are accepted and their addresses are in the feeds', async () => {
+  const feed = await buildWithBrand('    icon: assets/brand/icon.png\n    logo: assets/brand/logo.png\n', {
     'icon.png': await png(128, 128),
     'logo.png': await png(400, 200),
   });
-  assert.equal(site.iconUrl, 'https://demo.example/assets/brand/icon.png');
-  assert.equal(site.logoUrl, 'https://demo.example/assets/brand/logo.png');
+  assert.match(feed, /<icon>https:\/\/demo\.example\/assets\/brand\/icon\.png<\/icon>/);
+  assert.match(feed, /<logo>https:\/\/demo\.example\/assets\/brand\/logo\.png<\/logo>/);
 });
 
 test('a site without icon and logo has no addresses for them', async () => {
-  const site = await buildWithBrand('', {});
-  assert.equal(site.iconUrl, undefined);
-  assert.equal(site.logoUrl, undefined);
+  const feed = await buildWithBrand('', {});
+  assert.doesNotMatch(feed, /<icon>|<logo>/);
 });
 
 test('an icon that is missing, not a PNG, not square or smaller than 128 px fails the build and names the setting and the site', async () => {

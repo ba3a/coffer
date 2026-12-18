@@ -294,6 +294,7 @@ export const MANIFEST_VERSION = 1;
  *
  * @typedef {object} ManifestProject
  * @property {string} slug
+ * @property {string} [section] The `id` of the projects section, on a site with the list form of `projects`.
  * @property {string} url Site-relative URL of the project's page, ending in a slash.
  * @property {string} file Path of the HTML file, relative to the site's output directory.
  * @property {string} source Path of `project.yaml`, relative to the configuration file.
@@ -412,14 +413,16 @@ export const MANIFEST_VERSION = 1;
 
 /**
  * @param {import('./config.js').CofferConfig} config
- * @param {SiteConfig} site
+ * @param {SiteConfig} loaded
  * @param {BuildOptions} options
  * @param {string} outRoot
  * @param {string} version
  * @param {Report} report Receives the errors found in the sources.
  * @returns {Promise<SiteResult>}
  */
-async function buildSite(config, site, options, outRoot, version, report) {
+async function buildSite(config, loaded, options, outRoot, version, report) {
+  // What the build adds to the settings, such as `iconUrl`, is not written to the configuration, which is built again.
+  const site = { ...loaded };
   const outDir = join(outRoot, site.id);
   const drafts = options.drafts === true;
   // Internal: only `coffer dev --edit` marks the blocks of a post with their source lines.
@@ -444,7 +447,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
 
   /** @type {string[]} */
   const warnings = [...(site.configWarnings ?? [])];
-  const sitePath = `sites[${config.sites.indexOf(site)}]`;
+  const sitePath = `sites[${config.sites.indexOf(loaded)}]`;
   // The warning comes first among those of the build, and is known after `discover`.
   const rootWarningAt = warnings.length;
   // The plugins that have an instance on this site; a disabled one has none.

@@ -72,7 +72,7 @@ Miss one step, and a reader finds it before you do. coffer does these steps the 
 - **🥾 Hikers and travellers.** Stories with many photos, and maps of where you walked.
 - **🔨 Makers with a journal.** Woodworking or any other craft, one post per project. [my.ba3a.dev](https://my.ba3a.dev) is a journal of this kind, written in Russian.
 - **📷 Careful photographers.** You choose what each photo tells about where you were and which camera you used.
-- **💻 Developers.** A devlog, a CV, a page for each project, press kits for games and documentation pulled from your repositories.
+- **💻 Developers.** A devlog, a CV, a page for each project (in releases after 0.5.3, also in separate groups), press kits for games and documentation pulled from your repositories.
 
 **Not for you** if you want to sign up and start in a browser, pick from thousands of designs or ask a large community for help.
 
@@ -132,6 +132,7 @@ coffer is a static site engine. It turns a folder of Markdown and photos into pl
 - **Location and camera policy.** `location` is `strip`, `coarse` or `keep`, and `camera` is `strip` or `keep`. Both default to `strip`. When tags disagree, the strictest wins. `location` applies to local videos too.
 - **Originals out of git.** A lock file goes into git, the content into an S3-compatible store such as Cloudflare R2, and git hooks keep them in step.
 - **Project documentation.** Guides pulled from the project's own repository, plus a reference generated from its source.
+- **Several project sections.** In releases after 0.5.3, `projects` can be a list, such as `made` and `games`. Each section has its own address, page of projects and navigation entry. The home page shows the featured projects of the first one.
 - **Features off by name.** In releases after 0.5.3, `disable: [home, cv]` on a site turns off `blogs`, `home`, `projects` or `cv`. Their settings and files stay.
 - **Blogs and feeds.** A tag tree with a page for every subtree, series, full-post index pages if you want them, and Atom feeds per blog, tag, series and project.
 - **Animations.** In releases after 0.4.0, animated GIF, APNG and WebP originals are published as animated WebP with every frame, delay and the loop count. GIF, APNG and lossless WebP stay lossless. A press kit download of an APNG stays a PNG file. They are never resized. `images.maxAnimationPixels` limits their size. Under `prefers-reduced-motion: reduce`, pages show a still of the first frame, without JavaScript.

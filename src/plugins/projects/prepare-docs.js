@@ -13,7 +13,6 @@ import { finishGuidePage, githubRefOf, planGuides, resolveGuideLinks } from './d
 import { readSection } from './docs/readme.js';
 import { ReferenceFailure, generateReference, viewOfReference } from './docs/reference.js';
 import { SymbolIndexError, indexOfHtmlReference, indexOfView } from './docs/symbols.js';
-import { projectUrl } from './projects.js';
 
 /** Folder of the cache that holds the checkouts of documentation sources, `{cache}/repos/{slug}`. */
 export const DOCS_REPOS_CACHE_DIR = 'repos';
@@ -69,10 +68,11 @@ export const DOCS_REFERENCE_CACHE_DIR = 'reference';
 /**
  * @typedef {object} DocsEnv
  * @property {import('./pictures.js').ProjectsCore} core
- * @property {{ id: string, urls: { projects: string, docs: string }, resolvedTypography: NonNullable<Parameters<import('./pictures.js').ProjectsCore['textMedia']['renderText']>[3]>['typography'] }} site
+ * @property {{ id: string, urls: { docs: string }, resolvedTypography: NonNullable<Parameters<import('./pictures.js').ProjectsCore['textMedia']['renderText']>[3]>['typography'] }} site
  * @property {string} configDir
  * @property {string} cacheDir The cache of the site.
  * @property {(key: string) => string} t
+ * @property {ReadonlyMap<string, string>} projectPages The page of every project of the site by slug, of every section.
  * @property {{ docsFetch?: Partial<import('../../core/sources.js').FetchOptions>, reference?: { timeoutMs?: number, env?: Record<string, string | undefined> } }} docsOptions
  */
 
@@ -80,7 +80,7 @@ export const DOCS_REFERENCE_CACHE_DIR = 'reference';
  * @param {DocsEnv} env
  */
 export function createDocs(env) {
-  const { core, site, configDir, cacheDir, t, docsOptions } = env;
+  const { core, site, configDir, cacheDir, t, projectPages, docsOptions } = env;
   const { pageImages, textMedia, report, warnings, buildInfo, carouselLabels, reportVideoWarnings, reportTypographyWarnings, withVideos, onPage } = core;
   /** @type {Map<string, FetchedDocs>} */
   let docsFetched = new Map();
@@ -88,8 +88,6 @@ export function createDocs(env) {
   const docsPrepared = new Map();
   /** @type {Map<string, PreparedReference>} */
   const referencePrepared = new Map();
-  /** The page of each registered project by slug, for `project:slug` links; filled before any text is prepared. @type {Map<string, string>} */
-  const projectPages = new Map();
 
   /**
    * Splits the location off a Markdown error, which carries it in its message.
@@ -336,7 +334,7 @@ export function createDocs(env) {
         if (!view?.undocumented.some((entry) => entry.name === name)) warnings.push(`${shown}: docs.reference: "${name}" has no documentation`);
       }
       for (const name of result.skipped) warnings.push(`${shown}: docs.reference: the link "${name}" in the generated folder is not published`);
-      const referenceUrl = `${projectUrl(site.urls.projects, project.slug)}${site.urls.docs}/reference/`;
+      const referenceUrl = `${projectPages.get(project.slug)}${site.urls.docs}/reference/`;
       /** @type {import('./docs/symbols.js').SymbolIndex | null} */
       let symbols = null;
       try {
@@ -366,7 +364,6 @@ export function createDocs(env) {
    * @returns {Promise<ReadonlyMap<string, FetchedDocs>>}
    */
   const begin = async (loaded) => {
-    for (const project of loaded) projectPages.set(project.slug, projectUrl(site.urls.projects, project.slug));
     // The documentation sources are fetched before anything is rendered, and a source that cannot be fetched fails the build: there is no fallback to empty documentation.
     docsFetched = await fetchDocsSources(
       loaded.flatMap((project) =>

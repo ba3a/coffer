@@ -71,7 +71,8 @@ export function config(entry, ctx) {
       else problems.add('prefix', problem);
     }
     if (sectionPrefix !== undefined) {
-      const first = ctx.earlier.find((/** @type {any} */ other) => other.options?.prefix === sectionPrefix);
+      // Without the letter case: where the file system ignores it, the two would be one folder of the output.
+      const first = ctx.earlier.find((/** @type {any} */ other) => other.options?.prefix?.toLowerCase() === sectionPrefix?.toLowerCase());
       if (first) problems.add('prefix', `duplicates ${first.path}.prefix`);
       const name = sectionPrefix.split('/')[0];
       if (RESERVED_OUTPUT_NAMES.includes(name)) {
