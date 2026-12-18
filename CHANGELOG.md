@@ -10,6 +10,10 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 ## Unreleased
 
+### Added
+
+- Initials for posts. `typography: { initials: true }`, at the site, blog or post level, marks the first letter of each post, on its page and in a full blog index. It is off by default, so no site changes on update. The letter is wrapped in `<span class="initial">` and its paragraph gets the class `has-initial`. An opening quote or bracket goes into the same span, as `<span class="initial-mark">`, instead of hanging. A post that starts with a digit, dash, code, picture, list or quote gets none. The default theme floats the letter; a site theme that replaces the stylesheet needs its own `.initial` rules. Feeds have none of this markup. The example site turns it on. Documented in `docs/typography.md` and `docs/themes.md`.
+
 ## 0.5.3 - 2026-12-12
 
 ### Added

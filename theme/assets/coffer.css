@@ -186,6 +186,27 @@ ol {
   list-style-position: outside;
 }
 
+/* Initials. With `initials` the engine wraps the first letter of a post, with any
+   opening mark before it, in <span class="initial">. The float works for a
+   letter inside <em> or a link too, unlike initial-letter. The paragraph holds
+   it, so a short first paragraph does not push the next one aside. */
+.has-initial {
+  display: flow-root;
+}
+
+.initial {
+  float: inline-start;
+  margin-inline-end: 0.1em;
+  font-family: var(--coffer-font-heading);
+  font-size: 3.2em;
+  line-height: 0.9;
+}
+
+.initial-mark {
+  font-size: 0.5em;
+  vertical-align: top;
+}
+
 @supports (hanging-punctuation: first) {
   .hang {
     margin-inline-start: 0;

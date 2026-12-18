@@ -203,15 +203,19 @@ export function rfc3339(date) {
 
 const HANG_SPAN_RE = /<span class="hang"(?: data-m="[^"]*")?>([^<]*)<\/span>/g;
 
+const INITIAL_MARK_RE = /<span class="initial-mark">([^<]*)<\/span>/g;
+const INITIAL_SPAN_RE = /<span class="initial">([^<]*)<\/span>/g;
+
 /**
- * Removes the hanging-punctuation spans the renderer wrote, keeping their
+ * Removes the hanging-punctuation and initial markup the renderer wrote, keeping its
  * text: feed readers have no style for them.
  *
  * @param {string} html
  * @returns {string}
  */
-export function withoutHangSpans(html) {
-  return html.replace(HANG_SPAN_RE, '$1');
+export function withoutTypographySpans(html) {
+  // The mark stands inside the initial, so it goes first.
+  return html.replace(HANG_SPAN_RE, '$1').replace(INITIAL_MARK_RE, '$1').replace(INITIAL_SPAN_RE, '$1').replaceAll('<p class="has-initial">', '<p>');
 }
 
 /**
@@ -232,7 +236,7 @@ export function withoutHangSpans(html) {
  */
 export function createFeedEntry({ baseUrl, url, title, date, summary, html, excerptHtml, tags, tagsIndexUrl, typography }) {
   const permalink = absoluteUri(baseUrl, url);
-  const full = absolutizeHtml(withoutHangSpans(simplifyPictures(html)), permalink, baseUrl);
+  const full = absolutizeHtml(withoutTypographySpans(simplifyPictures(html)), permalink, baseUrl);
   const text = typography && typography.feeds !== false ? (/** @type {string} */ value) => typesetMeta(value, typography) : (/** @type {string} */ value) => value;
   return {
     url: permalink,

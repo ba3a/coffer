@@ -152,6 +152,96 @@ function isBareLink(node) {
   return href === text || href === `mailto:${text}` || href === `http://${text}` || href === `https://${text}`;
 }
 
+/** Blocks of text: when one comes before the first paragraph, there is no initial. */
+const NO_INITIAL_AFTER = new Set(['ul', 'ol', 'dl', 'blockquote', 'table', 'pre', 'details']);
+/** Inline elements that the first letter of a paragraph may stand in. */
+const INITIAL_INSIDE = new Set(['a', 'b', 'del', 'em', 'i', 'mark', 'span', 'strong']);
+/** A letter with its combining marks. */
+const LETTER = /^\p{L}\p{M}*/u;
+
+/**
+ * @param {import('hast').ElementContent} node
+ * @returns {boolean} The node holds text that a reader sees.
+ */
+function hasText(node) {
+  if (node.type === 'text') return node.value.trim() !== '';
+  return node.type === 'element' && node.children.some(hasText);
+}
+
+/**
+ * Wraps the first letter of `parent` in `<span class="initial">`. Opening
+ * quotes and brackets before the letter go into the same span, in
+ * `<span class="initial-mark">`: a mark left outside would stand beside a
+ * floated letter on the wrong side.
+ *
+ * @param {import('hast').Element} parent
+ * @param {string} marks Opening marks already read, not yet written back.
+ * @returns {boolean} False when the text does not start with a letter; nothing changes then.
+ */
+function wrapInitial(parent, marks) {
+  const first = parent.children[0];
+  if (!first) return false;
+  if (first.type === 'element') {
+    const classes = first.properties?.className;
+    const [mark] = first.children;
+    if (Array.isArray(classes) && classes.includes('hang')) {
+      // A dash that starts a line of dialogue is not part of an initial.
+      if (first.properties.dataM === 'dash' || mark?.type !== 'text') return false;
+      parent.children.shift();
+      if (wrapInitial(parent, marks + mark.value)) return true;
+      parent.children.unshift(first);
+      return false;
+    }
+    if (!INITIAL_INSIDE.has(first.tagName) || isOff(first) || isBareLink(first)) return false;
+    return wrapInitial(first, marks);
+  }
+  if (first.type !== 'text') return false;
+  let start = 0;
+  for (const char of first.value) {
+    const kind = HANGING.get(char);
+    if (kind !== 'quote' && kind !== 'bracket') break;
+    start += char.length;
+  }
+  const opening = marks + first.value.slice(0, start);
+  if (start === first.value.length) {
+    // Only marks here, such as a quote before <em>: the letter is further on.
+    if (start === 0 || parent.children.length === 1) return false;
+    parent.children.shift();
+    if (wrapInitial(parent, opening)) return true;
+    parent.children.unshift(first);
+    return false;
+  }
+  const letter = LETTER.exec(first.value.slice(start))?.[0];
+  if (!letter) return false;
+  /** @type {import('hast').ElementContent[]} */
+  const content = [{ type: 'text', value: letter }];
+  if (opening) {
+    content.unshift({ type: 'element', tagName: 'span', properties: { className: ['initial-mark'] }, children: [{ type: 'text', value: opening }] });
+  }
+  /** @type {import('hast').ElementContent[]} */
+  const replacement = [{ type: 'element', tagName: 'span', properties: { className: ['initial'] }, children: content }];
+  const rest = first.value.slice(start + letter.length);
+  if (rest) replacement.push({ type: 'text', value: rest });
+  parent.children.splice(0, 1, ...replacement);
+  return true;
+}
+
+/**
+ * Marks the initial of a text: the first letter of its first paragraph. Headings
+ * and pictures before the paragraph are passed over.
+ *
+ * @param {import('hast').Root} tree
+ */
+function markInitial(tree) {
+  for (const node of tree.children) {
+    if (node.type !== 'element') continue;
+    if (NO_INITIAL_AFTER.has(node.tagName) || node.properties?.dataTypography === 'off') return;
+    if (node.tagName !== 'p' || !hasText(node)) continue;
+    if (wrapInitial(node, '')) node.properties.className = ['has-initial'];
+    return;
+  }
+}
+
 /**
  * @typedef {object} Entry
  * @property {import('hast').Text | null} node Text node to write back to; null for content that stays.
@@ -215,10 +305,13 @@ function headingText(heading) {
  * the heading case of the locale applies, and each changed heading is reported
  * to `onHeadingChanges`.
  *
- * @param {{ settings: Pick<TypographySettings, 'enabled' | 'locale' | 'dashStyle'> & Partial<Pick<TypographySettings, 'headings' | 'keep' | 'hanging' | 'hangLines' | 'widows'>>, plain?: boolean, file?: string, lineOffset?: number, onWarnings?: (warnings: TypographyWarning[]) => void, onHeadingChanges?: (changes: HeadingChange[]) => void }} options
+ * `initial` says that the text is one that may open with an initial (a post
+ * body); the `initials` setting then marks it.
+ *
+ * @param {{ settings: Pick<TypographySettings, 'enabled' | 'locale' | 'dashStyle'> & Partial<Pick<TypographySettings, 'headings' | 'keep' | 'hanging' | 'hangLines' | 'initials' | 'widows'>>, initial?: boolean, plain?: boolean, file?: string, lineOffset?: number, onWarnings?: (warnings: TypographyWarning[]) => void, onHeadingChanges?: (changes: HeadingChange[]) => void }} options
  * @returns {(tree: import('hast').Root) => void}
  */
-export function rehypeTypography({ settings, plain = false, file, lineOffset = 0, onWarnings, onHeadingChanges }) {
+export function rehypeTypography({ settings, initial = false, plain = false, file, lineOffset = 0, onWarnings, onHeadingChanges }) {
   return (tree) => {
     /** @type {TypographyWarning[]} */
     const warnings = [];
@@ -347,6 +440,7 @@ export function rehypeTypography({ settings, plain = false, file, lineOffset = 0
         if (BLOCKS.has(node.tagName)) typesetBlock(node);
         return undefined;
       });
+      if (initial && !plain && settings.initials === true) markInitial(tree);
     }
     onWarnings?.(warnings);
     onHeadingChanges?.(headingChanges);

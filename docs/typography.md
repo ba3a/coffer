@@ -54,6 +54,7 @@ typography:
   locale: ru             # optional: override the typography locale
   hanging: true          # hanging punctuation
   hangLines: false       # also hang a mark that starts a line inside a paragraph (needs the theme script)
+  initials: false        # decorative first letter of each post
   headings: locale       # locale | keep
   widows: true           # keep the last two words together
   feeds: true            # also typeset feed titles and summaries
@@ -109,6 +110,20 @@ An opening quote, bracket or sentence dash at the start of a paragraph, heading,
 A bracket or quote in the middle of a paragraph can also start a line. Only the browser knows where lines break, so this needs a small script. Set `hangLines: true` at the site level to turn it on. The build then wraps each opening quote or bracket that follows a space in `<span class="hang-l" data-m="bracket">`, and the default theme loads `/assets/hang-lines.js` on pages with text. The script marks the ones that start a line, and the stylesheet moves each into the margin, so the text after it lines up with the other lines. The line becomes a little shorter, so a word can move up from the next line; the script then drops the mark that no longer starts a line. Without JavaScript the page is correct and nothing hangs.
 
 A blog or a post can set `hangLines: false` to leave its marks as they are. The script loads only when the site setting is on. `hangLines` has no effect when `hanging` is `false`. A mark after a no-break space, in code or in a block with `data-typography="off"` is never marked. See [Themes](themes.md#hanging-punctuation).
+
+## Initials
+
+`initials: true` marks the first letter of each post, so the theme can show it as a large initial. It is off by default. Like every setting, a site, a blog or a post can set it.
+
+The letter is the first one of the first paragraph of the post body. Headings and pictures before that paragraph are passed over. The build wraps the letter in `<span class="initial">` and adds the class `has-initial` to the paragraph. Opening quotes and brackets before the letter go into the same span, in `<span class="initial-mark">`, and do not hang.
+
+A post gets no initial when:
+
+- a list, quote, table or code block comes before its first paragraph;
+- the paragraph starts with a digit, a dash, code, a picture or a bare URL;
+- typography is off for the post, or for the paragraph (`data-typography="off"`, `:::verbatim`).
+
+Pages, project pages and guides get no initial. Feeds have no initial markup. See [Themes](themes.md#initials).
 
 ## Where it applies
 

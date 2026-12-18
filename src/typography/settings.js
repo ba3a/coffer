@@ -11,6 +11,7 @@
  * @property {string} [locale] Canonical language tag that overrides the typography locale only.
  * @property {boolean} [hanging] Hanging punctuation.
  * @property {boolean} [hangLines] Also hang an opening quote or bracket that starts a line inside a paragraph (needs the theme script).
+ * @property {boolean} [initials] Mark the first letter of a post for a decorative initial.
  * @property {'locale' | 'keep'} [headings] `keep` turns heading case off.
  * @property {boolean} [widows] Keep the last two words together.
  * @property {boolean} [feeds] Also typeset feed titles and summaries.
@@ -26,6 +27,7 @@
  * @property {string} locale Typography locale: `typography.locale`, else the content language.
  * @property {boolean} hanging
  * @property {boolean} hangLines
+ * @property {boolean} initials
  * @property {'locale' | 'keep'} headings
  * @property {boolean} widows
  * @property {boolean} feeds
@@ -39,6 +41,7 @@ export const TYPOGRAPHY_KEYS = Object.freeze([
   'locale',
   'hanging',
   'hangLines',
+  'initials',
   'headings',
   'widows',
   'feeds',
@@ -46,7 +49,7 @@ export const TYPOGRAPHY_KEYS = Object.freeze([
   'keep',
 ]);
 
-const BOOLEAN_KEYS = ['enabled', 'hanging', 'hangLines', 'widows', 'feeds'];
+const BOOLEAN_KEYS = ['enabled', 'hanging', 'hangLines', 'initials', 'widows', 'feeds'];
 const CHOICES = { headings: ['locale', 'keep'], dashStyle: ['locale', 'spaced-en'] };
 
 /**
@@ -146,6 +149,7 @@ export function resolveTypography(site, blog, post) {
     locale: lang,
     hanging: true,
     hangLines: false,
+    initials: false,
     headings: 'locale',
     widows: true,
     feeds: true,

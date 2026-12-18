@@ -164,6 +164,16 @@ With `hangLines`, the engine also wraps an opening mark that follows a space ins
 
 Lists keep `list-style-position: outside`, so bullets and numbers already hang. A theme that replaces the stylesheet should keep these rules, or style `.hang` itself. Without any style the span does nothing and the page is correct. Feeds, the search index and meta text have no `hang` spans. See [Typography](typography.md#hanging-punctuation).
 
+### Initials
+
+With [`initials`](typography.md#initials), the first paragraph of a post has the class `has-initial` and starts with:
+
+```html
+<span class="initial"><span class="initial-mark">“</span>W</span>
+```
+
+`initial-mark` is there only when the post opens with a quote or bracket. The default theme floats `.initial` at 3.2 times the text size in the heading font. A theme changes the look with `.initial` and `.initial-mark` rules. A theme that replaces the stylesheet and keeps the option needs its own rules; without them the letter looks like the rest of the text.
+
 ## Title cards
 
 Posts without a cover and the tag, series and blog index pages are shown in link previews with a generated card (see [SEO and link previews](seo.md#title-cards)). A theme can restyle the card with three optional things in its directory:

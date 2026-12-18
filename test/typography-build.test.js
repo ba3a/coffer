@@ -283,3 +283,15 @@ test('hangLines marks line-start candidates and loads the script only when the s
     },
   );
 });
+
+test('initials mark posts, also in a full blog index, and leave pages and feeds alone', async () => {
+  const full = config('    typography: { initials: true }').replace('title: Notes }', 'title: Notes, index: full }');
+  const files = { 'coffer.yaml': full, 'notes/a.md': post('Wood moves.'), 'notes/pages/about.md': '---\ntitle: About\n---\n\nAbout me.\n' };
+  await inTree(files, async (root) => {
+    const { out } = await build(root);
+    assert.match(read(out, 'log', 'a', 'index.html'), /<span class="initial">W<\/span>ood/);
+    assert.match(read(out, 'log', 'index.html'), /<span class="initial">W<\/span>ood/);
+    const feed = read(out, 'log', 'feed.xml');
+    assert.ok(feed.includes('Wood') && !feed.includes('initial'), feed);
+  });
+});

@@ -1402,7 +1402,7 @@ async function buildSite(config, site, options, outRoot, version, report) {
         reportTypographyWarnings(shownFile, result);
         return result;
       };
-      const options = { file: post.file, startLine: post.bodyLine, carousel: carouselLabels, typography };
+      const options = { file: post.file, startLine: post.bodyLine, carousel: carouselLabels, typography, initial: true };
       rendered.set(post, reportPostVideoWarnings(await renderText('post-body', post.body, media, { ...options, sourceLines })));
       // A full post is rendered twice, as a page and for list pages.
       if ((post.index ?? blog.index.type) !== 'full') continue;
