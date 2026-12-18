@@ -85,10 +85,10 @@ async function start() {
  * @param {string} cookie
  * @param {string} [post]
  */
-async function listen(url, cookie, post = 'devlog/live') {
+async function listen(url, cookie, post = 'devlog/post/live') {
   const abort = new AbortController();
   aborts.push(abort);
-  const response = await fetch(`${url}/__coffer/edit/api/posts/${post}/events`, { headers: { Cookie: cookie }, signal: abort.signal });
+  const response = await fetch(`${url}/__coffer/edit/api/blogs/${post}/events`, { headers: { Cookie: cookie }, signal: abort.signal });
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-type') ?? '', /text\/event-stream/);
   const reader = /** @type {ReadableStreamDefaultReader<Uint8Array>} */ (response.body?.getReader());
@@ -128,7 +128,7 @@ test('the stream starts with the version on disk', async () => {
 
 test('the stream needs the cookie', async () => {
   const { url } = await start();
-  const response = await fetch(`${url}/__coffer/edit/api/posts/devlog/live/events`);
+  const response = await fetch(`${url}/__coffer/edit/api/blogs/devlog/post/live/events`);
   assert.equal(response.status, 403);
 });
 
@@ -143,11 +143,11 @@ test('an external edit is reported with the new version, without a save', async 
 
 test('the editor own save reports the version the save returned', async () => {
   const { url, cookie, headers } = await start();
-  const api = `${url}/__coffer/edit/api/posts/devlog/live`;
-  const loaded = /** @type {any} */ (await (await fetch(api, { headers })).json());
+  const api = `${url}/__coffer/edit/api/blogs/devlog/post/live`;
+  const loaded = /** @type {any} */ (await (await fetch(`${api}/document`, { headers })).json());
   const events = await listen(url, cookie);
   await events.next();
-  const put = await fetch(api, { method: 'PUT', headers, body: JSON.stringify({ text: `${LF}Mine.\n`, baseVersion: loaded.version }) });
+  const put = await fetch(`${api}/document`, { method: 'PUT', headers, body: JSON.stringify({ text: `${LF}Mine.\n`, baseVersion: loaded.version }) });
   const saved = /** @type {any} */ (await put.json());
   const report = await events.next();
   // The page ignores a report whose version it already holds.
@@ -156,8 +156,8 @@ test('the editor own save reports the version the save returned', async () => {
 
 test('a deleted post is reported as missing and Save as new file writes it back', async () => {
   const { url, cookie, headers } = await start();
-  const api = `${url}/__coffer/edit/api/posts/devlog/live`;
-  await fetch(api, { headers });
+  const api = `${url}/__coffer/edit/api/blogs/devlog/post/live`;
+  await fetch(`${api}/document`, { headers });
   const events = await listen(url, cookie);
   await events.next();
   rmSync(file);
@@ -174,21 +174,21 @@ test('a deleted post is reported as missing and Save as new file writes it back'
 
 test('Save as new file never replaces a file that exists, and needs the write guard', async () => {
   const { url, headers } = await start();
-  const api = `${url}/__coffer/edit/api/posts/devlog/live`;
-  await fetch(api, { headers });
+  const api = `${url}/__coffer/edit/api/blogs/devlog/post/live`;
+  await fetch(`${api}/document`, { headers });
   const clash = await fetch(`${api}/restore`, { method: 'POST', headers, body: JSON.stringify({ text: 'x' }) });
   assert.equal(clash.status, 409);
   assert.equal(readFileSync(file, 'utf8'), LF);
   const { 'X-Coffer-Editor': _drop, ...noHeader } = headers;
   assert.equal((await fetch(`${api}/restore`, { method: 'POST', headers: noHeader, body: '{"text":"x"}' })).status, 403);
-  const unknown = await fetch(`${url}/__coffer/edit/api/posts/devlog/never/restore`, { method: 'POST', headers, body: '{"text":"x"}' });
+  const unknown = await fetch(`${url}/__coffer/edit/api/blogs/devlog/post/never/restore`, { method: 'POST', headers, body: '{"text":"x"}' });
   assert.equal(unknown.status, 404);
 });
 
 test('a folder post is restored with its folder', async () => {
   const { url, cookie, headers } = await start();
-  const api = `${url}/__coffer/edit/api/posts/devlog/live`;
-  await fetch(api, { headers });
+  const api = `${url}/__coffer/edit/api/blogs/devlog/post/live`;
+  await fetch(`${api}/document`, { headers });
   const events = await listen(url, cookie);
   await events.next();
   rmSync(join(dir, 'content/devlog/live'), { recursive: true });

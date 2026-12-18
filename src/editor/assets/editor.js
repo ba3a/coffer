@@ -17,7 +17,9 @@ import { imageWidgetExtensions, setImages } from './image-widgets.js';
 
 const config = JSON.parse(document.getElementById('coffer-config').textContent);
 const page = document.getElementById('editor');
-const api = `/__coffer/edit/api/posts/${encodeURIComponent(page.dataset.blog)}/${encodeURIComponent(page.dataset.slug)}`;
+const api = page.dataset.api;
+// Only a post has the form, the deck and Publish; their routes are below this address.
+const postsApi = page.dataset.postsApi;
 const sourceParent = document.getElementById('source');
 const status = document.getElementById('status');
 const notice = document.getElementById('conflict');
@@ -27,13 +29,13 @@ const goneReason = document.getElementById('gone-reason');
 const mineText = document.getElementById('mine-text');
 
 async function load() {
-  const response = await fetch(api, { credentials: 'same-origin' });
+  const response = await fetch(`${api}/document`, { credentials: 'same-origin' });
   if (!response.ok) throw new Error(`the server answered ${response.status}`);
   return response.json();
 }
 
 async function save(text, baseVersion, options) {
-  const response = await fetch(api, {
+  const response = await fetch(`${api}/document`, {
     method: 'PUT',
     credentials: 'same-origin',
     keepalive: options.keepalive,
@@ -56,7 +58,7 @@ async function renameImage(name, to) {
   await form.flush();
   await autosave.flush();
   if (autosave.stopped) throw new Error('The file changed on disk. Resolve that first, then rename.');
-  const response = await fetch(`${api}/images/${encodeURIComponent(name)}/rename`, {
+  const response = await fetch(`${postsApi}/images/${encodeURIComponent(name)}/rename`, {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', 'X-Coffer-Editor': '1' },
@@ -80,7 +82,7 @@ async function setCover(name) {
   await form.flush();
   await autosave.flush();
   if (autosave.stopped) throw new Error('The file changed on disk. Resolve that first.');
-  const response = await fetch(`${api}/cover`, {
+  const response = await fetch(`${postsApi}/cover`, {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', 'X-Coffer-Editor': '1' },
@@ -101,7 +103,7 @@ async function convertPost() {
   await form.flush();
   await autosave.flush();
   if (autosave.stopped) throw new Error('The file changed on disk. Resolve that first.');
-  const response = await fetch(`${api}/convert`, {
+  const response = await fetch(`${postsApi}/convert`, {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', 'X-Coffer-Editor': '1' },
@@ -122,7 +124,7 @@ async function convertPost() {
 async function deleteImage(name) {
   await form.flush();
   await autosave.flush();
-  const response = await fetch(`${api}/images/${encodeURIComponent(name)}`, {
+  const response = await fetch(`${postsApi}/images/${encodeURIComponent(name)}`, {
     method: 'DELETE',
     credentials: 'same-origin',
     headers: { 'X-Coffer-Editor': '1' },
@@ -132,7 +134,7 @@ async function deleteImage(name) {
 }
 
 async function loadLocation(name) {
-  const response = await fetch(`${api}/images/${encodeURIComponent(name)}/location`, { credentials: 'same-origin' });
+  const response = await fetch(`${postsApi}/images/${encodeURIComponent(name)}/location`, { credentials: 'same-origin' });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body.error ?? `The server answered ${response.status}`);
   return body;
@@ -149,7 +151,7 @@ async function saveLocation(name, setting, value) {
   await form.flush();
   await autosave.flush();
   if (autosave.stopped) throw new Error('The file changed on disk. Resolve that first.');
-  const response = await fetch(`${api}/images/${encodeURIComponent(name)}/location`, {
+  const response = await fetch(`${postsApi}/images/${encodeURIComponent(name)}/location`, {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', 'X-Coffer-Editor': '1' },
@@ -163,7 +165,7 @@ async function saveLocation(name, setting, value) {
 }
 
 async function frontMatter(request) {
-  const response = await fetch(`${api}/front-matter`, {
+  const response = await fetch(`${postsApi}/front-matter`, {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', 'X-Coffer-Editor': '1' },
@@ -308,7 +310,7 @@ try {
     parent: sourceParent,
     doc: initial.text,
     extensions: [
-      ...imageWidgetExtensions({ thumbUrl: (name) => thumbUrl(api, name) }),
+      ...(postsApi ? imageWidgetExtensions({ thumbUrl: (name) => thumbUrl(postsApi, name) }) : []),
       ...directiveExtensions({
       known: config.directives,
       isVideoAddress: (paragraph) => isBareVideoAddress(paragraph, config.videoRules),
@@ -320,18 +322,20 @@ try {
     },
     onBlur: () => void autosave.flush(),
   });
-  form = mountFrontMatterForm({
-    root: document.getElementById('front-matter'),
-    call: frontMatter,
-    getText: source.getText,
-    replaceText: source.replaceText,
-    onError: (error) => {
-      status.textContent = `Front matter: ${error.message}`;
-    },
-  });
+  form = postsApi
+    ? mountFrontMatterForm({
+        root: document.getElementById('front-matter'),
+        call: frontMatter,
+        getText: source.getText,
+        replaceText: source.replaceText,
+        onError: (error) => {
+          status.textContent = `Front matter: ${error.message}`;
+        },
+      })
+    : { load: async () => {}, flush: async () => {}, docChanged: () => {} };
   void form.load();
-  deckView = mountDeck({
-    api,
+  if (postsApi) deckView = mountDeck({
+    api: postsApi,
     root: document.getElementById('deck'),
     frame,
     onCover: setCover,
@@ -348,7 +352,7 @@ try {
     onInsert: (cards) =>
       openInsertDialog({
         cards,
-        thumbUrl: (card) => thumbUrl(api, card.name),
+        thumbUrl: (card) => thumbUrl(postsApi, card.name),
         onRename: renameImage,
         onInsert: (markdown) => source.insertBlock(markdown),
       }),
@@ -419,8 +423,8 @@ try {
     }
   });
   const publishButton = document.getElementById('publish');
-  publishButton.disabled = false;
-  publishButton.addEventListener('click', () =>
+  if (publishButton) publishButton.disabled = false;
+  publishButton?.addEventListener('click', () =>
     openPublishDialog({
       flush: async () => {
         await form.flush();
@@ -428,11 +432,11 @@ try {
         if (autosave.stopped) throw new Error('The file changed on disk. Resolve that first, then publish.');
       },
       checks: async () => {
-        const response = await fetch(`${api}/publish`, { credentials: 'same-origin' });
+        const response = await fetch(`${postsApi}/publish`, { credentials: 'same-origin' });
         return { status: response.status, body: await response.json().catch(() => ({})) };
       },
       publish: async (request, onProgress) => {
-        const response = await fetch(`${api}/publish`, {
+        const response = await fetch(`${postsApi}/publish`, {
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json', 'X-Coffer-Editor': '1' },

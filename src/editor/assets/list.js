@@ -34,9 +34,7 @@ if (forms) {
       });
       const answer = await response.json();
       if (!response.ok) throw new Error(answer.error ?? `The server answered ${response.status}.`);
-      // A kind without an editing page yet: the list shows the new document.
-      if (answer.page) location.href = answer.page;
-      else location.reload();
+      location.href = answer.page;
     } catch (error) {
       errorBox.textContent = error instanceof Error ? error.message : String(error);
       errorBox.hidden = false;

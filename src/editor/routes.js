@@ -1,11 +1,12 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { contentTypeFor } from '../serve.js';
 import { EditorInputError, NotFoundError } from '../plugins/api.js';
 import { resolvePostFile } from '../plugins/blogs/editor/posts.js';
-import { createKindDocument, editorKinds, editorWords } from './kinds.js';
+import { createKindDocument, editorKinds, editorWords, redirectTarget } from './kinds.js';
+import { findDocumentTarget, isPost, openDocument, realFolder } from './documents.js';
 import { listGroups, listPage, pageHref } from './list-page.js';
 import { createDiskEvents } from './events.js';
 import { listDeck } from './deck.js';
@@ -21,7 +22,7 @@ import { THUMB_VERSION, resolveDeckFile, thumbnailOf } from './thumbs.js';
 import { problemsOfPost } from './problems.js';
 import { typesetTitleOf } from './title-preview.js';
 import { fieldProblems, mergeFrontMatter, readFrontMatter } from './front-matter.js';
-import { loadPost, problemsOf as textProblems, restorePost, savePost, versionOf } from './save.js';
+import { loadText, problemsOf as textProblems, restoreText, saveText, versionOf } from './save.js';
 import { UnsafePathError, assertInside, assertSafeName } from './safe-path.js';
 import {
   EDIT_PATH,
@@ -33,6 +34,7 @@ import {
 } from './guard.js';
 import { tokensEqual } from './token.js';
 import { findVendorFile, vendorImportMap } from './vendor.js';
+import { BUILT_IN_PLUGINS } from '../plugins/builtin.js';
 import { configJson, editorConfig, findEngineFile } from './page-config.js';
 
 /**
@@ -114,86 +116,100 @@ function json(response, status, value) {
 }
 
 /**
- * Answers `GET` and `PUT` of `api/posts/{blog}/{slug}`.
+ * Where an opened document lives, kept for **Save as new file**.
  *
- * @param {import('../plugins/blogs/editor/list.js').ListSite} site
- * @param {string} method
- * @param {string[]} parts Blog id and slug, still encoded.
- * @param {import('node:http').IncomingMessage} request
- * @param {import('node:http').ServerResponse} response
- * @param {string} root
- * @param {Map<string, import('./save.js').PostSource>} known Where each opened post lives, kept for **Save as new file**.
+ * @typedef {{ file: string, folder: string, check: (text: string) => string[] }} KnownPlace
  */
-async function postApi(site, method, parts, request, response, root, known) {
+
+/**
+ * @param {Map<string, KnownPlace>} known
+ * @param {import('./documents.js').DocumentAddress} address
+ * @param {import('./documents.js').OpenDocument} open
+ */
+function remember(known, address, { document, check }) {
+  known.set(JSON.stringify(address), { file: document.file, folder: realFolder(dirname(document.file)), check });
+}
+
+/**
+ * @param {import('node:http').IncomingMessage} request
+ * @returns {Promise<any>}
+ */
+async function jsonBody(request) {
   try {
-    const [blogId, slug] = parts.map((part) => decodeURIComponent(part));
-    const found = resolvePostFile({ timezone: site.timezone, blogs: site.blogs ?? [] }, blogId, slug);
-    const source = { file: found.file, slug: found.slug, kind: found.kind, dir: found.dir };
-    known.set(`${blogId}/${slug}`, source);
-    const shownFile = relative(root, found.file).split(sep).join('/');
-    if (method === 'GET') {
-      json(response, 200, { file: shownFile, ...loadPost(source, site.timezone) });
-      return;
-    }
-    let data;
-    try {
-      data = JSON.parse((await readBody(request)).toString('utf8'));
-    } catch (error) {
-      if (error instanceof BodyError) throw error;
-      throw new BodyError(400, 'The body is not valid JSON.');
-    }
-    if (typeof data?.text !== 'string' || typeof data?.baseVersion !== 'string') {
-      throw new BodyError(400, 'The body needs "text" and "baseVersion" as strings.');
-    }
-    const result = savePost(source, data.text, data.baseVersion, { timezone: site.timezone });
-    if (!result.ok) {
-      json(response, 409, { version: result.version });
-      return;
-    }
-    json(response, 200, { version: result.version, problems: result.problems });
+    return JSON.parse((await readBody(request)).toString('utf8'));
   } catch (error) {
-    if (error instanceof NotFoundError) json(response, 404, { error: error.message });
-    else if (error instanceof UnsafePathError || error instanceof URIError) json(response, 400, { error: error.message });
-    else if (error instanceof BodyError) json(response, error.status, { error: error.message });
-    else json(response, 500, { error: error instanceof Error ? error.message : String(error) });
+    if (error instanceof BodyError) throw error;
+    throw new BodyError(400, 'The body is not valid JSON.');
   }
 }
 
 /**
- * Answers `POST api/posts/{blog}/{slug}/restore`: writes the text of a post
- * that is gone from disk back to where it was.
+ * Answers `GET` and `PUT` of `api/{plugin}/{instance}/{kind}/{id}/document`.
  *
- * @param {import('../plugins/blogs/editor/list.js').ListSite} site
- * @param {string[]} parts Blog id and slug, still encoded.
+ * @param {() => import('./documents.js').OpenDocument} open
+ * @param {import('./documents.js').DocumentAddress} address
  * @param {import('node:http').IncomingMessage} request
  * @param {import('node:http').ServerResponse} response
- * @param {Map<string, import('./save.js').PostSource>} known
+ * @param {string} root
+ * @param {Map<string, KnownPlace>} known
  */
-async function restoreApi(site, parts, request, response, known) {
+async function documentApi(open, address, request, response, root, known) {
   try {
-    const [blogId, slug] = parts.map((part) => decodeURIComponent(part));
-    assertSafeName(slug);
-    let data;
-    try {
-      data = JSON.parse((await readBody(request)).toString('utf8'));
-    } catch (error) {
-      if (error instanceof BodyError) throw error;
-      throw new BodyError(400, 'The body is not valid JSON.');
+    const found = open();
+    remember(known, address, found);
+    const { file, pageUrl } = found.document;
+    if (request.method === 'GET') {
+      const shownFile = relative(root, file).split(sep).join('/');
+      json(response, 200, { file: shownFile, pageUrl, ...loadText(file, found.check) });
+      return;
     }
-    if (typeof data?.text !== 'string') throw new BodyError(400, 'The body needs "text" as a string.');
-    const source = known.get(`${blogId}/${slug}`);
-    if (source === undefined) throw new NotFoundError(`Post "${slug}" was never opened here, so its place is not known.`);
-    const result = restorePost(source, data.text, { timezone: site.timezone });
+    const data = await jsonBody(request);
+    if (typeof data?.text !== 'string' || typeof data?.baseVersion !== 'string') {
+      throw new BodyError(400, 'The body needs "text" and "baseVersion" as strings.');
+    }
+    const result = saveText(file, data.text, data.baseVersion, found.check);
     if (!result.ok) {
       json(response, 409, { version: result.version });
       return;
     }
     json(response, 200, { version: result.version, problems: result.problems });
   } catch (error) {
-    if (error instanceof NotFoundError) json(response, 404, { error: error.message });
-    else if (error instanceof UnsafePathError || error instanceof URIError) json(response, 400, { error: error.message });
-    else if (error instanceof BodyError) json(response, error.status, { error: error.message });
-    else json(response, 500, { error: error instanceof Error ? error.message : String(error) });
+    sendActionError(response, error);
+  }
+}
+
+/**
+ * Answers `POST api/{plugin}/{instance}/{kind}/{id}/restore`: writes the text of
+ * a document that is gone from disk back to where it was.
+ *
+ * @param {import('./documents.js').DocumentAddress} address
+ * @param {import('node:http').IncomingMessage} request
+ * @param {import('node:http').ServerResponse} response
+ * @param {Map<string, KnownPlace>} known
+ */
+async function restoreApi(address, request, response, known) {
+  try {
+    const [plugin, , kind, id] = address;
+    assertSafeName(id);
+    const data = await jsonBody(request);
+    if (typeof data?.text !== 'string') throw new BodyError(400, 'The body needs "text" as a string.');
+    const place = known.get(JSON.stringify(address));
+    if (place === undefined) {
+      const name = isPost(plugin, kind) ? `Post "${id}"` : `"${id}"`;
+      throw new NotFoundError(`${name} was never opened here, so its place is not known.`);
+    }
+    // A link put in place of the folder must not move the write elsewhere.
+    if (!existsSync(place.file) && realFolder(dirname(place.file)) !== place.folder) {
+      throw new UnsafePathError(`The folder of "${id}" now leads elsewhere, so the text was not written.`);
+    }
+    const result = restoreText(place.file, data.text, place.check);
+    if (!result.ok) {
+      json(response, 409, { version: result.version });
+      return;
+    }
+    json(response, 200, { version: result.version, problems: result.problems });
+  } catch (error) {
+    sendActionError(response, error);
   }
 }
 
@@ -382,7 +398,7 @@ async function createRoute(targets, request, response) {
     const data = await createBody(request, 'The body needs "plugin", "instance", "kind" and "title".');
     const { target, id } = createKindDocument(targets(), data);
     const page = pageHref(target, id);
-    json(response, 201, { plugin: target.plugin, instance: target.instance, kind: target.kind, id, ...(page === undefined ? {} : { page }) });
+    json(response, 201, { plugin: target.plugin, instance: target.instance, kind: target.kind, id, page });
   } catch (error) {
     sendActionError(response, error);
   }
@@ -579,6 +595,18 @@ function sendActionError(response, error) {
 }
 
 /**
+ * The error of an editing page, as text.
+ *
+ * @param {import('node:http').ServerResponse} response
+ * @param {unknown} error
+ */
+function sendPageError(response, error) {
+  if (error instanceof NotFoundError) reply(response, 404, 'text/plain; charset=utf-8', 'Not Found\n');
+  else if (error instanceof UnsafePathError || error instanceof URIError) reply(response, 400, 'text/plain; charset=utf-8', 'Bad Request\n');
+  else reply(response, 500, 'text/plain; charset=utf-8', `${error instanceof Error ? error.message : String(error)}\n`);
+}
+
+/**
  * Answers `GET api/posts/{blog}/{slug}/images/{name}/thumb`: the thumbnail as WebP.
  *
  * @param {import('../plugins/blogs/editor/list.js').ListSite} site
@@ -619,18 +647,24 @@ async function thumbApi(site, parts, response, root, head) {
 const ASSETS_DIR = fileURLToPath(new URL('./assets/', import.meta.url));
 
 /**
- * The editor page of one post: header, the CodeMirror pane for the source, and
- * the conflict notice. The script loads the text through the API.
+ * The editor page of one document: header, the CodeMirror pane for the source,
+ * and the conflict notice. The script loads the text through the API, whose
+ * address the page gives. A post also has the front-matter form, the deck and
+ * Publish. `body: 'none'` hides the source pane.
  *
- * @param {string} blog
- * @param {string} slug
+ * @param {import('./documents.js').DocumentAddress} address
  * @param {string} title
  * @param {string | null} badge
  * @param {import('./page-config.js').EditorConfig} config
- * @param {string} previewUrl Site-relative address of the post's page.
+ * @param {import('../plugins/api.js').EditorDocument} document
  * @returns {string}
  */
-function editorPage(blog, slug, title, badge, config, previewUrl) {
+function editorPage(address, title, badge, config, { pageUrl: previewUrl, body }) {
+  const [plugin, instance, kind, id] = address;
+  const post = isPost(plugin, kind);
+  const api = `${EDIT_PATH}/api/${address.map(encodeURIComponent).join('/')}`;
+  // The routes of a post that are not yet below its new address.
+  const postsApi = post ? ` data-posts-api="${escapeHtml(`${EDIT_PATH}/api/posts/${encodeURIComponent(instance)}/${encodeURIComponent(id)}`)}"` : '';
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -643,15 +677,14 @@ function editorPage(blog, slug, title, badge, config, previewUrl) {
 </head>
 <body class="editor-page">
 <script type="application/json" id="coffer-config">${configJson(config)}</script>
-<div id="editor" data-blog="${escapeHtml(blog)}" data-slug="${escapeHtml(slug)}">
+<div id="editor" data-api="${escapeHtml(api)}"${postsApi} data-body="${body}">
 <header class="bar">
 <a href="${EDIT_PATH}/" class="back">\u2039 Posts</a>
 <span class="bar-title">${escapeHtml(title)}</span>
 ${badge ? `<span class="badge">${escapeHtml(badge)}</span>` : ''}
 <span id="status" class="status" role="status" aria-live="polite"></span>
-<button type="button" id="publish" disabled>Publish</button>
-</header>
-<section id="front-matter" class="front-matter" aria-label="Front matter">
+${post ? '<button type="button" id="publish" disabled>Publish</button>\n' : ''}</header>
+${post ? `<section id="front-matter" class="front-matter" aria-label="Front matter">
 <ul data-fm-errors class="fm-errors" role="alert" aria-label="Problems of the front matter" hidden></ul>
 <div class="fm-fields">
 <label class="fm-field fm-title">Title <input type="text" data-field="title" autocomplete="off" disabled><span class="fm-typeset" data-typeset-title aria-label="Title as the page shows it" hidden></span><span class="fm-error" data-error-for="title" hidden></span></label>
@@ -666,13 +699,13 @@ ${badge ? `<span class="badge">${escapeHtml(badge)}</span>` : ''}
 <span class="fm-error" data-error-for="more" hidden></span>
 </details>
 </section>
-<div id="conflict" class="conflict" role="alert" hidden>
+` : ''}<div id="conflict" class="conflict" role="alert" hidden>
 <strong>The file changed on disk.</strong>
 <button type="button" id="load-disk">Load the version on disk</button>
 <button type="button" id="overwrite">Overwrite it with mine</button>
 </div>
 <div id="gone" class="conflict" role="alert" hidden>
-<strong id="gone-reason">The post file is gone.</strong>
+<strong id="gone-reason">The ${post ? 'post ' : ''}file is gone.</strong>
 <span>Your text is kept.</span>
 <button type="button" id="save-new">Save as new file</button>
 </div>
@@ -680,12 +713,12 @@ ${badge ? `<span class="badge">${escapeHtml(badge)}</span>` : ''}
 <button type="button" data-pane-tab="source" aria-pressed="true">Source</button>
 <button type="button" data-pane-tab="preview" aria-pressed="false">Preview</button>
 </div>
-<div class="panes" data-pane="source">
+<div class="panes" data-pane="${body === 'none' ? 'preview' : 'source'}">
 <div id="source" class="source"></div>
 <div id="splitter" class="splitter" role="separator" aria-orientation="vertical" aria-label="Resize the panes" tabindex="0"></div>
 <section id="preview-pane" class="preview-pane" aria-label="Preview">
 <iframe id="preview" class="preview" title="The page as built" src="${escapeHtml(previewUrl)}"></iframe>
-<section id="problems" class="problems" aria-label="Problems of this post" hidden>
+<section id="problems" class="problems" aria-label="Problems of this ${post ? 'post' : 'document'}" hidden>
 <h2 id="problems-title" class="problems-title"></h2>
 <ul id="problems-list" class="problems-list"></ul>
 </section>
@@ -695,13 +728,13 @@ ${badge ? `<span class="badge">${escapeHtml(badge)}</span>` : ''}
 <textarea id="mine-text" readonly aria-label="Your text, kept to copy from"></textarea>
 </aside>
 </div>
-<section id="deck" class="deck" aria-label="Deck">
+${post ? `<section id="deck" class="deck" aria-label="Deck">
 <div class="deck-head"><strong>Deck</strong> <button type="button" data-deck-add>+ Add images</button> <button type="button" data-deck-insert disabled>Insert</button><input type="file" data-deck-input multiple hidden accept="${ACCEPT_ATTRIBUTE}"></div>
 <ul data-deck-refusals class="deck-refusals" role="alert" hidden></ul>
 <ul data-deck-cards class="deck-cards"></ul>
 <ul data-deck-videos class="deck-videos" aria-label="Videos" hidden></ul>
 </section>
-</div>
+` : ''}</div>
 <script type="module" src="${EDIT_PATH}/assets/editor.js"></script>
 </body>
 </html>
@@ -751,46 +784,60 @@ export function createEditorHandler(options) {
   /** The kinds of the site, made anew for each request. */
   const kindsOf = (/** @type {Record<string, any>} */ site) =>
     editorKinds({ site, config: options.config?.(), root, outDir: options.outDir });
-  /** @type {Map<string, import('./save.js').PostSource>} */
+  /** @type {Map<string, KnownPlace>} */
   const known = new Map();
   /** @type {import('../report.js').ReportData | null} */
   let lastReport = null;
   /**
-   * The problems of one post in the last dev build: only findings whose file is that post.
+   * @param {Record<string, any>} site
+   * @param {import('./documents.js').DocumentAddress} address
+   */
+  const open = (site, address) => openDocument(site, kindsOf(site), address);
+  /**
+   * The problems of one document in the last dev build: only findings whose file is that document.
    *
-   * @param {string} blogId
-   * @param {string} slug
+   * @param {...string} parts The address of the document.
    * @returns {import('./problems.js').Problem[]}
    */
-  const problemsOf = (blogId, slug) => {
+  const problemsOf = (...parts) => {
     const site = currentSite();
     try {
-      const found = resolvePostFile({ timezone: site.timezone, blogs: site.blogs ?? [] }, blogId, slug);
-      return problemsOfPost(lastReport, relative(root, found.file).split(sep).join('/'), site.id);
+      const { document } = open(site, /** @type {import('./documents.js').DocumentAddress} */ (parts));
+      return problemsOfPost(lastReport, relative(root, document.file).split(sep).join('/'), site.id);
     } catch (error) {
       if (error instanceof NotFoundError) return [];
       throw error;
     }
   };
-  const events = createDiskEvents((blogId, slug) => {
+  /**
+   * What the disk holds for a document.
+   *
+   * @param {...string} parts The address of the document.
+   * @returns {import('./events.js').DiskState}
+   */
+  const diskState = (...parts) => {
     const site = currentSite();
+    const address = /** @type {import('./documents.js').DocumentAddress} */ (parts);
+    const [plugin, instance, kind] = address;
+    const post = isPost(plugin, kind);
+    /** @type {import('./events.js').DiskState} */
+    const deleted = { state: 'missing', reason: post ? 'The post file was deleted.' : 'The file was deleted.' };
     try {
-      const found = resolvePostFile({ timezone: site.timezone, blogs: site.blogs ?? [] }, blogId, slug);
-      known.set(`${blogId}/${slug}`, { file: found.file, slug: found.slug, kind: found.kind, dir: found.dir });
-      return { state: 'file', version: versionOf(readFileSync(found.file)) };
+      const found = open(site, address);
+      remember(known, address, found);
+      return { state: 'file', version: versionOf(readFileSync(found.document.file)) };
     } catch (error) {
       if (error instanceof NotFoundError) {
-        const blogGone = !(site.blogs ?? []).some((blog) => blog.id === blogId);
-        return {
-          state: 'missing',
-          reason: blogGone ? `The blog "${blogId}" is no longer in the configuration.` : 'The post file was deleted.',
-        };
+        const here = kindsOf(site).some((other) => other.plugin === plugin && other.instance === instance && other.kind === kind);
+        if (here) return deleted;
+        return { state: 'missing', reason: `${post ? 'The blog ' : ''}"${instance}" is no longer in the configuration.` };
       }
       // The file vanished between the lookup and the read.
-      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return { state: 'missing', reason: 'The post file was deleted.' };
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return deleted;
       throw error;
     }
-  }, problemsOf);
+  };
+  const events = createDiskEvents(diskState, problemsOf);
   const handler = (/** @type {import('node:http').IncomingMessage} */ request, /** @type {import('node:http').ServerResponse} */ response, /** @type {URL} */ url) => {
     if (!isEditorPath(url.pathname)) return false;
     const site = currentSite();
@@ -871,31 +918,25 @@ export function createEditorHandler(options) {
       void createPostRoute(() => kindsOf(site), request, response);
       return true;
     }
-    const apiEvents = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/events$`));
-    if (apiEvents !== null && readOnly) {
-      try {
-        const blogId = decodeURIComponent(apiEvents[1]);
-        const slug = decodeURIComponent(apiEvents[2]);
-        assertSafeName(slug);
-        events.subscribe(response, blogId, slug);
-      } catch (error) {
-        if (error instanceof UnsafePathError || error instanceof URIError) json(response, 400, { error: error.message });
-        else throw error;
+    const apiDocument = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/([^/]+)/([^/]+)/([^/]+)/([^/]+)/(document|restore|events|problems)$`));
+    if (apiDocument !== null) {
+      const action = apiDocument[5];
+      const allowed = action === 'document' ? method === 'GET' || method === 'PUT' : action === 'restore' ? method === 'POST' : readOnly;
+      if (allowed) {
+        try {
+          const address = /** @type {import('./documents.js').DocumentAddress} */ (apiDocument.slice(1, 5).map((part) => decodeURIComponent(part)));
+          if (action === 'document') void documentApi(() => open(site, address), address, request, response, root, known);
+          else if (action === 'restore') void restoreApi(address, request, response, known);
+          else {
+            assertSafeName(address[3]);
+            if (action === 'events') events.subscribe(response, ...address);
+            else json(response, 200, { problems: problemsOf(...address) });
+          }
+        } catch (error) {
+          sendActionError(response, error);
+        }
+        return true;
       }
-      return true;
-    }
-    const apiProblems = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/problems$`));
-    if (apiProblems !== null && readOnly) {
-      try {
-        const blogId = decodeURIComponent(apiProblems[1]);
-        const slug = decodeURIComponent(apiProblems[2]);
-        assertSafeName(slug);
-        json(response, 200, { problems: problemsOf(blogId, slug) });
-      } catch (error) {
-        if (error instanceof UnsafePathError || error instanceof URIError) json(response, 400, { error: error.message });
-        else throw error;
-      }
-      return true;
     }
     const apiImages = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/images$`));
     if (apiImages !== null && readOnly) {
@@ -945,37 +986,21 @@ export function createEditorHandler(options) {
       void convertRoute(site, [apiConvert[1], apiConvert[2]], request, response);
       return true;
     }
-    const apiRestore = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/restore$`));
-    if (apiRestore !== null && method === 'POST') {
-      void restoreApi(site, [apiRestore[1], apiRestore[2]], request, response, known);
-      return true;
-    }
     const apiFrontMatter = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/front-matter$`));
     if (apiFrontMatter !== null && method === 'POST') {
       void frontMatterApi(site, [apiFrontMatter[1], apiFrontMatter[2]], request, response);
       return true;
     }
-    const apiPost = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)$`));
-    if (apiPost !== null && (method === 'GET' || method === 'PUT')) {
-      void postApi(site, method, [apiPost[1], apiPost[2]], request, response, root, known);
-      return true;
-    }
-    const page = url.pathname.match(new RegExp(`^${EDIT_PATH}/([^/]+)/([^/]+)$`));
+    const page = url.pathname.match(new RegExp(`^${EDIT_PATH}/([^/]+)/([^/]+)/([^/]+)/([^/]+)$`));
     if (readOnly && page !== null && page[1] !== 'assets' && page[1] !== 'api') {
       try {
-        const blogId = decodeURIComponent(page[1]);
-        const slug = decodeURIComponent(page[2]);
-        assertSafeName(slug);
-        const target = kindsOf(site).find((other) => other.plugin === 'blogs' && other.kind === 'post' && other.instance === blogId);
-        if (target === undefined) throw new NotFoundError(`Blog "${blogId}" not found.`);
-        const { pageUrl } = target.locate(slug);
-        const listed = target.list().find((entry) => entry.id === slug);
-        const html = editorPage(blogId, slug, listed?.title ?? slug, listed?.badge ?? null, editorConfig(site), pageUrl);
+        const address = /** @type {import('./documents.js').DocumentAddress} */ (page.slice(1).map((part) => decodeURIComponent(part)));
+        const { target, document } = open(site, address);
+        const listed = target.list().find((entry) => entry.id === address[3]);
+        const html = editorPage(address, listed?.title ?? address[3], listed?.badge ?? null, editorConfig(site), document);
         reply(response, 200, 'text/html; charset=utf-8', method === 'HEAD' ? '' : html);
       } catch (error) {
-        if (error instanceof NotFoundError) reply(response, 404, 'text/plain; charset=utf-8', 'Not Found\n');
-        else if (error instanceof UnsafePathError || error instanceof URIError) reply(response, 400, 'text/plain; charset=utf-8', 'Bad Request\n');
-        else throw error;
+        sendPageError(response, error);
       }
       return true;
     }
@@ -989,6 +1014,26 @@ export function createEditorHandler(options) {
       if (file !== undefined) {
         const content = readFileSync(file);
         reply(response, 200, contentTypeFor(file), method === 'HEAD' ? '' : content);
+        return true;
+      }
+    }
+    // An address of an older form. It comes last, so that no route and no asset is taken for one.
+    if (readOnly && url.pathname.startsWith(`${EDIT_PATH}/`)) {
+      try {
+        const segments = url.pathname.slice(`${EDIT_PATH}/`.length).split('/');
+        if (segments.every((segment) => segment !== '')) {
+          const to = redirectTarget(
+            options.config?.()?.plugins ?? BUILT_IN_PLUGINS,
+            kindsOf(site),
+            segments.map((segment) => decodeURIComponent(segment)),
+          );
+          if (to !== undefined) {
+            reply(response, 302, 'text/plain; charset=utf-8', 'Found\n', { Location: `${pageHref(to.target, to.id)}${url.search}` });
+            return true;
+          }
+        }
+      } catch (error) {
+        sendPageError(response, error);
         return true;
       }
     }

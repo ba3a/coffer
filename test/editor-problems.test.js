@@ -125,7 +125,7 @@ test('the editor shows a typography and a video warning of the open post only, a
   const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0];
 
   const get = async (/** @type {string} */ slug) => {
-    const response = await fetch(`${url}/__coffer/edit/api/posts/devlog/${slug}/problems`, { headers: { Cookie: cookie } });
+    const response = await fetch(`${url}/__coffer/edit/api/blogs/devlog/post/${slug}/problems`, { headers: { Cookie: cookie } });
     assert.equal(response.status, 200, await response.clone().text());
     return /** @type {any} */ (await response.json()).problems;
   };
@@ -141,7 +141,7 @@ test('the editor shows a typography and a video warning of the open post only, a
 
   const page = await (await fetch(`${url}/__coffer/edit/devlog/mine`, { headers: { Cookie: cookie } })).text();
   assert.match(page, /id="problems"/);
-  const stream = await fetch(`${url}/__coffer/edit/api/posts/devlog/mine/events`, { headers: { Cookie: cookie } });
+  const stream = await fetch(`${url}/__coffer/edit/api/blogs/devlog/post/mine/events`, { headers: { Cookie: cookie } });
   const reader = /** @type {ReadableStream<Uint8Array>} */ (stream.body).getReader();
   let text = '';
   while (!text.includes('event: problems')) text += new TextDecoder().decode((await reader.read()).value);
@@ -150,7 +150,7 @@ test('the editor shows a typography and a video warning of the open post only, a
   assert.equal(JSON.parse(frame).length, 2);
 
   assert.equal(existsSync(join(dir, '.coffer', 'report.json')), false);
-  const denied = await fetch(`${url}/__coffer/edit/api/posts/devlog/mine/problems`);
+  const denied = await fetch(`${url}/__coffer/edit/api/blogs/devlog/post/mine/problems`);
   assert.equal(denied.status, 403);
 });
 

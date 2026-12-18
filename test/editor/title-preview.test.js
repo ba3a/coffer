@@ -127,7 +127,7 @@ test('the source is never typeset on save', async () => {
   const answer = await ask(base, headers, 'en-post', EN);
   assert.notEqual(answer.typesetTitle, EN_TITLE);
   assert.equal(readFileSync(file, 'utf8'), EN);
-  const saved = await fetch(`${base}/en-post`, { method: 'PUT', headers, body: JSON.stringify({ text: EN, baseVersion: versionOf(readFileSync(file)) }) });
+  const saved = await fetch(`${base.replace('/api/posts/notes', '/api/blogs/notes/post')}/en-post/document`, { method: 'PUT', headers, body: JSON.stringify({ text: EN, baseVersion: versionOf(readFileSync(file)) }) });
   assert.equal(saved.status, 200);
   assert.equal(readFileSync(file, 'utf8'), EN);
   assert.deepEqual(readdirSync(join(dir, 'content/notes/en-post')), ['index.md']);

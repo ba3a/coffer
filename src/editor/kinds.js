@@ -126,6 +126,34 @@ export function editorKinds({ site, config, root, outDir, now = new Date() }) {
 }
 
 /**
+ * Where an old editing address leads: the first plugin whose `editor.redirect`
+ * names a kind of one of its instances. The answer is checked, and can lead
+ * only to a document that its kind locates.
+ *
+ * @param {readonly import('../plugins/api.js').Plugin[]} plugins
+ * @param {KindTarget[]} targets
+ * @param {string[]} segments The address below `/__coffer/edit/`, decoded.
+ * @returns {{ target: KindTarget, id: string } | undefined}
+ * @throws {NotFoundError | UnsafePathError | PluginError}
+ */
+export function redirectTarget(plugins, targets, segments) {
+  for (const plugin of plugins) {
+    const to = /** @type {any} */ (plugin.editor.redirect?.([...segments]));
+    if (to === undefined) continue;
+    if (typeof to?.then === 'function') ignoreRejection(to);
+    const { instance, kind, id } = to ?? {};
+    if (![instance, kind, id].every((part) => typeof part === 'string')) {
+      throw new PluginError(`plugin "${plugin.name}": "editor.redirect" must return { instance, kind, id } or undefined, and not be async`);
+    }
+    const target = targets.find((other) => other.plugin === plugin.name && other.instance === instance && other.kind === kind);
+    if (target === undefined) continue;
+    target.locate(id);
+    return { target, id };
+  }
+  return undefined;
+}
+
+/**
  * Creates a document. A key or value the kind does not ask for is refused, not
  * dropped. The values reach `create` as their field types say.
  *
@@ -278,11 +306,12 @@ function checkEntries(entries, fail, source) {
     if (!isObject(entry)) fail('list: every entry must be an object');
     const { id, title, badge, updated, file, tags, error } = /** @type {Record<string, unknown>} */ (entry);
     if (typeof id !== 'string' || (id === '' && error === undefined)) fail('list: an entry needs an "id"');
+    if (Object.hasOwn(entry, 'refusal')) fail(`list: the entry "${id}" has a "refusal", which only the editor sets`);
     if (error === undefined && typeof title !== 'string') fail(`list: the entry "${id}" needs a "title"`);
     if (![title, badge ?? undefined, updated, file, error].every(isText)) fail(`list: the entry "${id}" has a value that is not a string`);
     if (tags !== undefined && !isTexts(tags)) fail(`list: the "tags" of the entry "${id}" must be a list of strings`);
   }
-  return /** @type {ListedEntry[]} */ (entries).map(({ refusal: _, ...entry }) => {
+  return /** @type {ListedEntry[]} */ (entries).map((entry) => {
     // A broken entry has no page anyway, and may have an empty id.
     const problem = entry.error === undefined ? nameProblem(entry.id) : undefined;
     return problem === undefined ? entry : { ...entry, refusal: `${source}: ${problem}` };

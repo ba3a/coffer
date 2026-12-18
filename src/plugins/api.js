@@ -208,6 +208,13 @@ export class EditorInputError extends Error {
  */
 
 /**
+ * Sends an editing address of an older form to a document of the plugin:
+ * `segments` are the parts below `/__coffer/edit/`, decoded. Not async.
+ *
+ * @typedef {(segments: string[]) => { instance: string, kind: string, id: string } | undefined} EditorRedirect
+ */
+
+/**
  * @typedef {object} PluginDefinition
  * @property {string} name `[a-z][a-z0-9-]*`, unique among loaded plugins.
  * @property {number} apiVersion The version of this API the plugin is written for.
@@ -235,7 +242,7 @@ export class EditorInputError extends Error {
  * @property {PluginHook} [finish]
  * @property {Readonly<Record<string, PluginCommand>>} [commands]
  * @property {{ routes?: (router: any, ctx: any) => unknown }} [dev]
- * @property {{ kinds?: Readonly<Record<string, EditorKind>> }} [editor]
+ * @property {{ kinds?: Readonly<Record<string, EditorKind>>, redirect?: EditorRedirect }} [editor]
  */
 
 /** @typedef {Readonly<PluginDefinition & Required<Pick<PluginDefinition, 'shortForm' | 'keys' | 'urlKeys' | 'trigger' | 'provides' | 'uses' | 'extensions' | 'extendedBy' | 'surfaces' | 'slots' | 'commands' | 'dev' | 'editor'>>>} Plugin */
@@ -373,7 +380,7 @@ export function definePlugin(definition) {
       finish: fn,
       commands: record(command),
       dev: shape({ routes: fn }),
-      editor: shape({ kinds: record(kind) }),
+      editor: shape({ kinds: record(kind), redirect: fn }),
     },
     {
       required: ['instances'],
@@ -406,6 +413,10 @@ export function definePlugin(definition) {
   // The name of a kind is a segment of its addresses.
   for (const name of Object.keys(plugin.editor.kinds ?? {})) {
     if (!/^[a-z][a-z0-9-]*$/.test(name)) fail(`editor.kinds.${name}`, 'is not a kind name; it must match [a-z][a-z0-9-]*');
+  }
+  // The editor serves its own routes below these two names.
+  if (plugin.editor.kinds !== undefined && (name === 'api' || name === 'assets')) {
+    fail('editor.kinds', `needs another plugin name: "${name}" is an address of the editor`);
   }
   for (const service of Object.keys(plugin.extensions)) {
     if (!plugin.provides.includes(service)) fail(`extensions.${service}`, 'is not a service in "provides"');

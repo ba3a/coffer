@@ -144,7 +144,7 @@ async function start() {
 test('GET and PUT of a post over HTTP', async () => {
   write(LF);
   const { url, headers } = await start();
-  const api = `${url}/__coffer/edit/api/posts/devlog/live`;
+  const api = `${url}/__coffer/edit/api/blogs/devlog/post/live/document`;
   const got = await fetch(api, { headers });
   assert.equal(got.status, 200);
   const body = /** @type {any} */ (await got.json());
@@ -174,20 +174,21 @@ test('GET and PUT of a post over HTTP', async () => {
 test('the post API answers 404 and 400 for bad names and 400 for a bad body', async () => {
   write(LF);
   const { url, headers } = await start();
-  const base = `${url}/__coffer/edit/api/posts`;
-  assert.equal((await fetch(`${base}/devlog/nope`, { headers })).status, 404);
-  assert.equal((await fetch(`${base}/nope/live`, { headers })).status, 404);
-  assert.equal((await fetch(`${base}/devlog/.hidden`, { headers })).status, 400);
-  assert.equal((await fetch(`${base}/devlog/a%2Fb`, { headers })).status, 400);
-  assert.equal((await fetch(`${base}/devlog/live`, { method: 'PUT', headers, body: '{' })).status, 400);
-  assert.equal((await fetch(`${base}/devlog/live`, { method: 'PUT', headers, body: '{"text":1}' })).status, 400);
+  const base = `${url}/__coffer/edit/api/blogs`;
+  const at = (/** @type {string} */ path) => `${base}/${path.replace('/', '/post/')}/document`;
+  assert.equal((await fetch(at('devlog/nope'), { headers })).status, 404);
+  assert.equal((await fetch(at('nope/live'), { headers })).status, 404);
+  assert.equal((await fetch(at('devlog/.hidden'), { headers })).status, 400);
+  assert.equal((await fetch(at('devlog/a%2Fb'), { headers })).status, 400);
+  assert.equal((await fetch(at('devlog/live'), { method: 'PUT', headers, body: '{' })).status, 400);
+  assert.equal((await fetch(at('devlog/live'), { method: 'PUT', headers, body: '{"text":1}' })).status, 400);
   assert.equal(readFileSync(file, 'utf8'), LF);
 });
 
 test('a post with broken front matter can be loaded and fixed', async () => {
   write('---\ntitle: [oops\n---\n\nText.\n');
   const { url, headers } = await start();
-  const api = `${url}/__coffer/edit/api/posts/devlog/live`;
+  const api = `${url}/__coffer/edit/api/blogs/devlog/post/live/document`;
   const body = /** @type {any} */ (await (await fetch(api, { headers })).json());
   assert.ok(body.problems.length > 0);
   const put = await fetch(api, { method: 'PUT', headers, body: JSON.stringify({ text: LF, baseVersion: body.version }) });

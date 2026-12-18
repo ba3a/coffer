@@ -142,6 +142,10 @@ h1 { font-size: 1.4rem; }
 @media (prefers-color-scheme: dark) { .publish-refusal, .publish-errors { color: #ff8a80; } .publish-warnings { color: #ffcc66; } }
 
 /* Narrow screens: the front matter, source and deck stack; the preview sits behind a tab. */
+/* A document without a body: the preview takes the whole width, also after Ctrl+\\. */
+#editor[data-body="none"] .source, #editor[data-body="none"] .splitter, #editor[data-body="none"] .pane-tabs { display: none; }
+#editor[data-body="none"] .panes { --source-share: 0; }
+#editor[data-body="none"] .panes.no-preview > .preview-pane { display: flex; }
 .pane-tabs { display: none; }
 @media (max-width: 40rem) {
   html, body { overflow-x: hidden; }

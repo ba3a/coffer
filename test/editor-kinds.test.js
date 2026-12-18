@@ -120,9 +120,9 @@ test('the list page shows each instance in its own group, a test kind too, all t
   assert.equal(status, 200);
   const groups = [...text.matchAll(/<h2 class="group-title">(.*?)<\/h2>/g)].map((match) => match[1]);
   assert.deepEqual(groups, ['devlog \u00b7 Posts', 'notes \u00b7 Posts', 'books \u00b7 Books &lt;all&gt;']);
-  assert.ok(text.includes('<a href="/__coffer/edit/devlog/live">A post</a>'));
+  assert.ok(text.includes('<a href="/__coffer/edit/blogs/devlog/post/live">A post</a>'));
   assert.ok(text.includes('2026-01-10 \u00b7 devlog / live \u00b7 <code>content/devlog/live/index.md</code></div>'));
-  assert.ok(text.includes('<span>&lt;b&gt;A&lt;/b&gt;</span><span class="badge">&lt;i&gt;</span>'));
+  assert.ok(text.includes('<a href="/__coffer/edit/shelf/books/book/a">&lt;b&gt;A&lt;/b&gt;</a><span class="badge">&lt;i&gt;</span>'));
   assert.ok(text.includes('2026-02-03 \u00b7 books / a</div>'));
   assert.ok(!text.includes('<b>A</b>'));
 });
@@ -170,7 +170,8 @@ test('a kind gets the site, its instance, the paths and the mode of the dev buil
 test('api/documents creates through the kind and refuses what the kind does not ask', async () => {
   seen.length = 0;
   const body = { plugin: 'shelf', instance: 'books', kind: 'book', title: 'T', values: { author: 'me', read: true } };
-  assert.deepEqual(await post('api/documents', body), { status: 201, body: { plugin: 'shelf', instance: 'books', kind: 'book', id: 'made' } });
+  const page = '/__coffer/edit/shelf/books/book/made';
+  assert.deepEqual(await post('api/documents', body), { status: 201, body: { plugin: 'shelf', instance: 'books', kind: 'book', id: 'made', page } });
   assert.deepEqual(seen.at(-1), { title: 'T', values: { author: 'me', read: true } });
   const unknown = await post('api/documents', { ...body, values: { isbn: '1' } });
   assert.equal(unknown.status, 400);
@@ -185,7 +186,7 @@ test('api/documents creates a post, with the address of its page', async () => {
   const made = await post('api/documents', { plugin: 'blogs', instance: 'notes', kind: 'post', title: 'First note', values: { date: '', tags: 'a', slug: '' } });
   assert.deepEqual(made, {
     status: 201,
-    body: { plugin: 'blogs', instance: 'notes', kind: 'post', id: 'first-note', page: '/__coffer/edit/notes/first-note' },
+    body: { plugin: 'blogs', instance: 'notes', kind: 'post', id: 'first-note', page: '/__coffer/edit/blogs/notes/post/first-note' },
   });
   assert.ok(existsSync(join(dir, 'content/notes/first-note/index.md')));
   rmSync(join(dir, 'content/notes'), { recursive: true, force: true });
@@ -360,6 +361,14 @@ test('an id that is not one plain segment is named, and its row stays', () => {
   assert.throws(() => target.create({ title: 't', values: {} }), /the editor kind "book": create: "..\/x" is not a plain name/);
 });
 
+test('an entry with a "refusal" of its own is refused, not dropped', () => {
+  const site = { id: 'pro', instances: [{ plugin: 'shelf', id: 'books', options: {} }] };
+  const kind = { ...book, list: () => /** @type {any} */ ([{ id: 'a', title: 'A', refusal: 'No.' }]) };
+  const plugin = definePlugin({ name: 'shelf', apiVersion: 1, instances: 'many', editor: { kinds: { book: kind } } });
+  const [target] = editorKinds({ site, config: { plugins: [plugin] }, root: dir });
+  assert.throws(() => target.list(), /the entry "a" has a "refusal", which only the editor sets/);
+});
+
 test('api/documents refuses an unknown body key, a slug with "..", and a write without the editor header', async () => {
   const body = { plugin: 'blogs', instance: 'devlog', kind: 'post', title: 'T' };
   const extra = await post('api/documents', { ...body, slug: 'x' });
@@ -388,7 +397,7 @@ test('an existing post with ".." in its name keeps its row, without a link and w
     const page = (await get('')).text;
     const rowOf = (/** @type {string} */ slug) =>
       page.split('</li>').find((row) => row.includes(`devlog / ${slug} \u00b7`))?.split('<li ')[1] ?? '';
-    assert.ok(rowOf('live').includes('<a href="/__coffer/edit/devlog/live">A post</a>'));
+    assert.ok(rowOf('live').includes('<a href="/__coffer/edit/blogs/devlog/post/live">A post</a>'));
     for (const [slug, file] of [['wait...done', 'content/devlog/wait...done/index.md'], ['wait..', 'content/devlog/wait...md']]) {
       const row = rowOf(slug);
       assert.ok(row.startsWith('class="post" data-filter="wait joinery">'), row);
@@ -410,7 +419,8 @@ test('an existing post with ".." in its name keeps its row, without a link and w
 
     // Still not opened.
     assert.equal((await get('devlog/wait...done')).status, 400);
-    assert.equal((await get('api/posts/devlog/wait...done')).status, 400);
+    assert.equal((await get('blogs/devlog/post/wait...done')).status, 400);
+    assert.equal((await get('api/blogs/devlog/post/wait...done/document')).status, 400);
   } finally {
     rmSync(folder, { recursive: true, force: true });
     rmSync(flat, { force: true });

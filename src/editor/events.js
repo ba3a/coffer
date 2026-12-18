@@ -1,11 +1,11 @@
 /**
- * Server-Sent Events that tell an open editor when its post changes on disk
+ * Server-Sent Events that tell an open editor when its document changes on disk
  * (or is gone). The editor page compares the version in the event with its
  * own, so its own saves do not show a notice.
  */
 
 /**
- * What the disk holds for a post right now.
+ * What the disk holds for a document right now.
  *
  * @typedef {{ state: 'file', version: string } | { state: 'missing', reason: string }} DiskState
  */
@@ -30,37 +30,37 @@ data: ${JSON.stringify(problems)}
 }
 
 /**
- * @param {(blog: string, slug: string) => DiskState} check Reads the current state of a post.
- * @param {(blog: string, slug: string) => import('./problems.js').Problem[]} [problemsOf] The problems of a post in the last dev build.
+ * A document is named by the parts of its address; the stream does not read them.
+ *
+ * @param {(...key: any[]) => DiskState} check Reads the current state of a document.
+ * @param {(...key: any[]) => import('./problems.js').Problem[]} [problemsOf] The problems of a document in the last dev build.
  */
 export function createDiskEvents(check, problemsOf = () => []) {
-  /** @type {Set<{ response: import('node:http').ServerResponse, blog: string, slug: string, last: string, problems: string }>} */
+  /** @type {Set<{ response: import('node:http').ServerResponse, key: string[], last: string, problems: string }>} */
   const clients = new Set();
 
   /**
-   * A post that cannot be read (an unsafe path, no permission) sends no event;
+   * A document that cannot be read (an unsafe path, no permission) sends no event;
    * it must never end the dev server.
    *
-   * @param {string} blog
-   * @param {string} slug
+   * @param {string[]} key
    * @returns {string | undefined}
    */
-  function safeFrame(blog, slug) {
+  function safeFrame(key) {
     try {
-      return frame(check(blog, slug));
+      return frame(check(...key));
     } catch {
       return undefined;
     }
   }
 
   /**
-   * @param {string} blog
-   * @param {string} slug
+   * @param {string[]} key
    * @returns {string | undefined}
    */
-  function safeProblems(blog, slug) {
+  function safeProblems(key) {
     try {
-      return problemsFrame(problemsOf(blog, slug));
+      return problemsFrame(problemsOf(...key));
     } catch {
       return undefined;
     }
@@ -68,38 +68,37 @@ export function createDiskEvents(check, problemsOf = () => []) {
 
   return {
     /**
-     * Opens a stream for one post and sends its state at once.
+     * Opens a stream for one document and sends its state at once.
      *
      * @param {import('node:http').ServerResponse} response
-     * @param {string} blog
-     * @param {string} slug
+     * @param {...string} key
      */
-    subscribe(response, blog, slug) {
+    subscribe(response, ...key) {
       response.writeHead(200, {
         'Content-Type': 'text/event-stream; charset=utf-8',
         'Cache-Control': 'no-store',
         Connection: 'keep-alive',
       });
-      const state = safeFrame(blog, slug);
-      const problems = safeProblems(blog, slug);
+      const state = safeFrame(key);
+      const problems = safeProblems(key);
       response.write(`retry: 500\n${state ?? ''}${problems ?? ''}`);
-      const client = { response, blog, slug, last: state ?? '', problems: problems ?? '' };
+      const client = { response, key, last: state ?? '', problems: problems ?? '' };
       clients.add(client);
       response.once('close', () => clients.delete(client));
     },
-    /** Reads every open post again and sends the ones that changed. */
+    /** Reads every open document again and sends the ones that changed. */
     recheck() {
       for (const client of clients) {
-        const state = safeFrame(client.blog, client.slug);
+        const state = safeFrame(client.key);
         if (state === undefined || state === client.last) continue;
         client.last = state;
         client.response.write(state);
       }
     },
-    /** Sends the problems of each open post again, where they changed (after a build). */
+    /** Sends the problems of each open document again, where they changed (after a build). */
     sendProblems() {
       for (const client of clients) {
-        const frameText = safeProblems(client.blog, client.slug);
+        const frameText = safeProblems(client.key);
         if (frameText === undefined || frameText === client.problems) continue;
         client.problems = frameText;
         client.response.write(frameText);
