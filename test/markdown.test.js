@@ -69,6 +69,15 @@ test('highlights fenced code with both a light and a dark colour', async () => {
   assert.match(html, /answer/);
 });
 
+test('highlighting does not depend on how fast the machine is', async (t) => {
+  const source = '```js\nconst s = "a" -- \'b\'...;\n```\n';
+  const fast = await renderMarkdown(source);
+  let clock = 0;
+  t.mock.method(Date, 'now', () => (clock += 60_000));
+  const slow = await renderMarkdown(source);
+  assert.equal(slow.html, fast.html);
+});
+
 test('code without a language and with an unknown language still renders', async () => {
   const plain = await renderMarkdown('```\n<b>not html</b>\n```\n');
   assert.match(plain.html, /&#x3C;b>|&lt;b>/);

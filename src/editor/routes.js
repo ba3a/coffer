@@ -2,15 +2,15 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { basePathOf, withBasePath } from '../base-path.js';
 import { contentTypeFor } from '../serve.js';
-import { listEditorPosts } from './list.js';
-import { NotFoundError, resolvePostFile } from './posts.js';
-import { postUrl } from '../plugins/blogs/urls.js';
+import { EditorInputError, NotFoundError } from '../plugins/api.js';
+import { resolvePostFile } from '../plugins/blogs/editor/posts.js';
+import { createKindDocument, editorKinds, editorWords } from './kinds.js';
+import { listGroups, listPage, pageHref } from './list-page.js';
 import { createDiskEvents } from './events.js';
 import { listDeck } from './deck.js';
 import { coverApi, deleteImageApi, locationApi, renameImageApi, setLocationApi, uploadImage } from './api-images.js';
-import { convertApi, createPostApi } from './api-posts.js';
+import { convertApi } from './api-convert.js';
 import { publishApi, publishChecksApi } from './api-publish.js';
 import { ConvertError } from './convert.js';
 import { ImageActionError } from './image-actions.js';
@@ -116,7 +116,7 @@ function json(response, status, value) {
 /**
  * Answers `GET` and `PUT` of `api/posts/{blog}/{slug}`.
  *
- * @param {import('./list.js').ListSite} site
+ * @param {import('../plugins/blogs/editor/list.js').ListSite} site
  * @param {string} method
  * @param {string[]} parts Blog id and slug, still encoded.
  * @param {import('node:http').IncomingMessage} request
@@ -163,7 +163,7 @@ async function postApi(site, method, parts, request, response, root, known) {
  * Answers `POST api/posts/{blog}/{slug}/restore`: writes the text of a post
  * that is gone from disk back to where it was.
  *
- * @param {import('./list.js').ListSite} site
+ * @param {import('../plugins/blogs/editor/list.js').ListSite} site
  * @param {string[]} parts Blog id and slug, still encoded.
  * @param {import('node:http').IncomingMessage} request
  * @param {import('node:http').ServerResponse} response
@@ -204,7 +204,7 @@ async function restoreApi(site, parts, request, response, known) {
  * answer with the problems of the text, found by `parsePostSource`, sorted by
  * field. Nothing is written to disk: the save is the editor's own.
  *
- * @param {import('./list.js').ListSite} site
+ * @param {import('../plugins/blogs/editor/list.js').ListSite} site
  * @param {string[]} parts Blog id and slug, still encoded.
  * @param {import('node:http').IncomingMessage} request
  * @param {import('node:http').ServerResponse} response
@@ -247,7 +247,7 @@ async function frontMatterApi(site, parts, request, response) {
  * Answers `GET api/posts/{blog}/{slug}/images`: the deck of the post, as
  * `{ images, videos }`.
  *
- * @param {import('./list.js').ListSite & { location?: { default: string, camera: string } }} site
+ * @param {import('../plugins/blogs/editor/list.js').ListSite & { location?: { default: string, camera: string } }} site
  * @param {string[]} parts Blog id and slug, still encoded.
  * @param {import('node:http').ServerResponse} response
  * @param {string} root
@@ -274,7 +274,7 @@ async function deckApi(site, parts, response, root, head) {
 /**
  * Answers `POST api/posts/{blog}/{slug}/images`: one uploaded image.
  *
- * @param {import('./list.js').ListSite} site
+ * @param {import('../plugins/blogs/editor/list.js').ListSite} site
  * @param {string[]} parts Blog id and slug, still encoded.
  * @param {import('node:http').IncomingMessage} request
  * @param {import('node:http').ServerResponse} response
@@ -298,7 +298,7 @@ async function uploadApi(site, parts, request, response, root, maxBytes) {
 /**
  * Answers `POST api/posts/{blog}/{slug}/images/{name}/rename`: `{ to, baseVersion }`.
  *
- * @param {import('./list.js').ListSite} site
+ * @param {import('../plugins/blogs/editor/list.js').ListSite} site
  * @param {string[]} parts Blog id, slug and image name, still encoded.
  * @param {import('node:http').IncomingMessage} request
  * @param {import('node:http').ServerResponse} response
@@ -328,7 +328,7 @@ async function renameApi(site, parts, request, response) {
 /**
  * Answers `POST api/posts/{blog}/{slug}/convert`: `{ baseVersion }` is optional.
  *
- * @param {import('./list.js').ListSite} site
+ * @param {import('../plugins/blogs/editor/list.js').ListSite} site
  * @param {string[]} parts Blog id and slug, still encoded.
  * @param {import('node:http').IncomingMessage} request
  * @param {import('node:http').ServerResponse} response
@@ -352,24 +352,58 @@ async function convertRoute(site, parts, request, response) {
 }
 
 /**
- * Answers `POST api/posts`: `{ blog, title, date?, tags?, slug? }`.
+ * Reads the body of a create request.
  *
- * @param {import('./list.js').ListSite} site
+ * @param {import('node:http').IncomingMessage} request
+ * @param {string} missing The message for a body that is not an object.
+ * @returns {Promise<Record<string, unknown>>}
+ */
+async function createBody(request, missing) {
+  let data;
+  try {
+    data = JSON.parse((await readBody(request)).toString('utf8'));
+  } catch (error) {
+    if (error instanceof BodyError) throw error;
+    throw new BodyError(400, 'The body is not valid JSON.');
+  }
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) throw new BodyError(400, missing);
+  return data;
+}
+
+/**
+ * Answers `POST api/documents`: `{ plugin, instance, kind, title, values? }`.
+ *
+ * @param {() => import('./kinds.js').KindTarget[]} targets
  * @param {import('node:http').IncomingMessage} request
  * @param {import('node:http').ServerResponse} response
  */
-async function createRoute(site, request, response) {
+async function createRoute(targets, request, response) {
   try {
-    let data;
-    try {
-      data = JSON.parse((await readBody(request)).toString('utf8'));
-    } catch (error) {
-      if (error instanceof BodyError) throw error;
-      throw new BodyError(400, 'The body is not valid JSON.');
-    }
-    if (data === null || typeof data !== 'object' || Array.isArray(data)) throw new BodyError(400, 'The body needs "blog" and "title".');
-    const { status, body } = createPostApi({ site, data });
-    json(response, status, body);
+    const data = await createBody(request, 'The body needs "plugin", "instance", "kind" and "title".');
+    const { target, id } = createKindDocument(targets(), data);
+    const page = pageHref(target, id);
+    json(response, 201, { plugin: target.plugin, instance: target.instance, kind: target.kind, id, ...(page === undefined ? {} : { page }) });
+  } catch (error) {
+    sendActionError(response, error);
+  }
+}
+
+/**
+ * Answers `POST api/posts`: `{ blog, title, date?, tags?, slug? }`, a new post.
+ *
+ * @param {() => import('./kinds.js').KindTarget[]} targets
+ * @param {import('node:http').IncomingMessage} request
+ * @param {import('node:http').ServerResponse} response
+ */
+async function createPostRoute(targets, request, response) {
+  try {
+    const { blog, title, date, tags, slug } = await createBody(request, 'The body needs "blog" and "title".');
+    if (typeof blog !== 'string') throw new EditorInputError(['The body needs "blog" as a string.']);
+    if (typeof title !== 'string') throw new EditorInputError(['The body needs "title" as a string.']);
+    const target = targets().find((other) => other.plugin === 'blogs' && other.kind === 'post' && other.instance === blog);
+    if (target === undefined) throw new NotFoundError(`Blog "${blog}" not found.`);
+    const { id } = target.create({ title, values: { date, tags, slug } });
+    json(response, 201, { blog, slug: id });
   } catch (error) {
     sendActionError(response, error);
   }
@@ -378,7 +412,7 @@ async function createRoute(site, request, response) {
 /**
  * Answers `GET api/posts/{blog}/{slug}/publish`: the checks before Publish.
  *
- * @param {import('./list.js').ListSite} site
+ * @param {import('../plugins/blogs/editor/list.js').ListSite} site
  * @param {string[]} parts Blog id and slug, still encoded.
  * @param {import('node:http').ServerResponse} response
  * @param {string} root
@@ -400,7 +434,7 @@ async function publishRoute(site, parts, response, root, media, config) {
  * Server-Sent Events once the checks have passed (`progress`, then `result`);
  * a refusal before that answers plain JSON with its status.
  *
- * @param {import('./list.js').ListSite} site
+ * @param {import('../plugins/blogs/editor/list.js').ListSite} site
  * @param {string[]} parts Blog id and slug, still encoded.
  * @param {import('node:http').IncomingMessage} request
  * @param {import('node:http').ServerResponse} response
@@ -457,7 +491,7 @@ async function publishPostRoute(site, parts, request, response, root, media, con
 /**
  * Answers `POST api/posts/{blog}/{slug}/cover`: `{ name, baseVersion }`.
  *
- * @param {import('./list.js').ListSite} site
+ * @param {import('../plugins/blogs/editor/list.js').ListSite} site
  * @param {string[]} parts Blog id and slug, still encoded.
  * @param {import('node:http').IncomingMessage} request
  * @param {import('node:http').ServerResponse} response
@@ -483,7 +517,7 @@ async function coverRoute(site, parts, request, response) {
 /**
  * Answers `GET` and `POST api/posts/{blog}/{slug}/images/{name}/location`.
  *
- * @param {import('./list.js').ListSite} site
+ * @param {import('../plugins/blogs/editor/list.js').ListSite} site
  * @param {string[]} parts Blog id, slug and image name, still encoded.
  * @param {import('node:http').IncomingMessage} request
  * @param {import('node:http').ServerResponse} response
@@ -515,7 +549,7 @@ async function locationRoute(site, parts, request, response, root) {
 /**
  * Answers `DELETE api/posts/{blog}/{slug}/images/{name}`.
  *
- * @param {import('./list.js').ListSite} site
+ * @param {import('../plugins/blogs/editor/list.js').ListSite} site
  * @param {string[]} parts Blog id, slug and image name, still encoded.
  * @param {import('node:http').ServerResponse} response
  * @param {string} root
@@ -536,6 +570,7 @@ async function deleteRoute(site, parts, response, root) {
  */
 function sendActionError(response, error) {
   if (error instanceof ImageActionError) json(response, error.status, { error: error.message, ...error.extra });
+  else if (error instanceof EditorInputError) json(response, error.status, { error: error.message, errors: error.errors });
   else if (error instanceof ConvertError) json(response, error.status, { error: error.message });
   else if (error instanceof NotFoundError) json(response, 404, { error: error.message });
   else if (error instanceof UnsafePathError || error instanceof URIError) json(response, 400, { error: error.message });
@@ -546,7 +581,7 @@ function sendActionError(response, error) {
 /**
  * Answers `GET api/posts/{blog}/{slug}/images/{name}/thumb`: the thumbnail as WebP.
  *
- * @param {import('./list.js').ListSite} site
+ * @param {import('../plugins/blogs/editor/list.js').ListSite} site
  * @param {string[]} parts Blog id, slug and image name, still encoded.
  * @param {import('node:http').ServerResponse} response
  * @param {string} root Folder of the configuration file; the cache is below it.
@@ -582,83 +617,6 @@ async function thumbApi(site, parts, response, root, head) {
 
 /** Folder of the editor's own script and styles. */
 const ASSETS_DIR = fileURLToPath(new URL('./assets/', import.meta.url));
-
-/**
- * The **New post** form. The script sends it; it does nothing without scripts.
- *
- * @param {{ id: string }[]} blogs
- * @returns {string}
- */
-function newPostForm(blogs) {
-  if (blogs.length === 0) return '';
-  const options = blogs.map((blog) => `<option value="${escapeHtml(blog.id)}">${escapeHtml(blog.id)}</option>`).join('');
-  return `<details id="new-post" class="new-post">
-<summary>New post</summary>
-<form id="new-post-form" class="new-post-form">
-<label>Blog <select name="blog">${options}</select></label>
-<label>Title <input type="text" name="title" required autocomplete="off"></label>
-<label>Date <input type="text" name="date" placeholder="YYYY-MM-DD HH:mm (default now)" autocomplete="off"></label>
-<label>Tags <input type="text" name="tags" placeholder="woodworking/boxes, joinery" autocomplete="off"></label>
-<label>Slug <input type="text" name="slug" placeholder="made from the title" autocomplete="off"></label>
-<button type="submit">Create post</button>
-<p id="new-post-error" class="new-post-error" role="alert" hidden></p>
-</form>
-</details>`;
-}
-
-/**
- * The post list page. Rows are made on the server, so the list reads without
- * scripts; the script only adds the filter.
- *
- * @param {string} siteId
- * @param {import('./list.js').ListedPost[]} posts
- * @param {{ id: string }[]} blogs
- * @returns {string}
- */
-function listPage(siteId, posts, blogs) {
-  const rows = posts
-    .map((post) => {
-      const tags = post.tags ?? [];
-      const filter = escapeHtml(`${post.title ?? ''} ${tags.join(' ')}`.toLowerCase());
-      const where = post.slug === '' ? '' : `${escapeHtml(post.blog)} / ${escapeHtml(post.slug)} \u00b7 `;
-      const file = `<code>${escapeHtml(post.file)}</code>`;
-      if (post.error !== undefined) {
-        return `<li class="post post-broken" data-filter="${escapeHtml(post.file.toLowerCase())}">
-<div class="post-title">${file}</div>
-<div class="post-error">${escapeHtml(post.error)}</div>
-</li>`;
-      }
-      const title = `<a href="${EDIT_PATH}/${encodeURIComponent(post.blog)}/${encodeURIComponent(post.slug)}">${escapeHtml(post.title ?? post.slug)}</a>`;
-      const badge = post.badge ? `<span class="badge">${escapeHtml(post.badge)}</span>` : '';
-      const date = escapeHtml((post.date ?? '').slice(0, 10));
-      const tagText = tags.length > 0 ? ` \u00b7 ${escapeHtml(tags.join(', '))}` : '';
-      return `<li class="post" data-filter="${filter}">
-<div class="post-title">${title}${badge}</div>
-<div class="post-meta">${date} \u00b7 ${where}${file}${tagText}</div>
-</li>`;
-    })
-    .join('\n');
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
-<title>Posts - coffer editor</title>
-<link rel="stylesheet" href="${EDIT_PATH}/assets/editor.css">
-</head>
-<body>
-<h1>Posts of ${escapeHtml(siteId)}</h1>
-${newPostForm(blogs)}
-<input id="filter" class="filter" type="search" placeholder="Filter by title or tag" aria-label="Filter by title or tag" autocomplete="off">
-<ul class="posts">
-${rows}
-</ul>
-<script type="module" src="${EDIT_PATH}/assets/list.js"></script>
-</body>
-</html>
-`;
-}
 
 /**
  * The editor page of one post: header, the CodeMirror pane for the source, and
@@ -771,10 +729,11 @@ function findAsset(rest) {
 /**
  * @typedef {object} EditorOptions
  * @property {string} token The token of this run.
- * @property {(import('./list.js').ListSite & { id: string, baseUrl?: string }) | (() => import('./list.js').ListSite & { id: string, baseUrl?: string })} site The site this server serves; the routes only reach its blogs. A function is called on every request, so a changed configuration is seen.
+ * @property {(import('../plugins/blogs/editor/list.js').ListSite & { id: string, baseUrl?: string }) | (() => import('../plugins/blogs/editor/list.js').ListSite & { id: string, baseUrl?: string })} site The site this server serves; the routes only reach its documents. A function is called on every request, so a changed configuration is seen.
  * @property {string} [root] Folder that file paths in the list are shown relative to (the folder of the configuration file).
+ * @property {string} [outDir] Output folder of the site in the dev build, for the editor kinds.
  * @property {import('../media/config.js').MediaConfig} [media] The `media` block of the configuration, when it has one.
- * @property {() => import('../config.js').CofferConfig} [config] Gives the current configuration; Publish builds the site with it.
+ * @property {() => import('../config.js').CofferConfig} [config] Gives the current configuration; Publish builds the site with it, and its plugins give the editor kinds.
  * @property {number} [maxUpload] Largest image upload in bytes; 100 MB when missing.
  */
 
@@ -789,6 +748,9 @@ function findAsset(rest) {
 export function createEditorHandler(options) {
   const { token, root = process.cwd() } = options;
   const currentSite = () => (typeof options.site === 'function' ? options.site() : options.site);
+  /** The kinds of the site, made anew for each request. */
+  const kindsOf = (/** @type {Record<string, any>} */ site) =>
+    editorKinds({ site, config: options.config?.(), root, outDir: options.outDir });
   /** @type {Map<string, import('./save.js').PostSource>} */
   const known = new Map();
   /** @type {import('../report.js').ReportData | null} */
@@ -863,17 +825,50 @@ export function createEditorHandler(options) {
 
     const readOnly = method === 'GET' || method === 'HEAD';
     if (readOnly && url.pathname === `${EDIT_PATH}/`) {
-      const page = listPage(site.id, listEditorPosts(site, { root }), site.blogs ?? []);
-      reply(response, 200, 'text/html; charset=utf-8', method === 'HEAD' ? '' : page);
+      try {
+        const page = listPage(site.id, kindsOf(site), editorWords(site, options.config?.()));
+        reply(response, 200, 'text/html; charset=utf-8', method === 'HEAD' ? '' : page);
+      } catch (error) {
+        sendActionError(response, error);
+      }
+      return true;
+    }
+    if (readOnly && url.pathname === `${EDIT_PATH}/api/documents`) {
+      try {
+        const groups = listGroups(kindsOf(site)).map(({ target, entries, error }) => {
+          const { plugin, instance, kind, label } = target;
+          return { plugin, instance, kind, label, entries, ...(error === undefined ? {} : { error }) };
+        });
+        json(response, 200, method === 'HEAD' ? {} : { groups });
+      } catch (error) {
+        sendActionError(response, error);
+      }
+      return true;
+    }
+    if (method === 'POST' && url.pathname === `${EDIT_PATH}/api/documents`) {
+      void createRoute(() => kindsOf(site), request, response);
       return true;
     }
     if (readOnly && url.pathname === `${EDIT_PATH}/api/posts`) {
-      const body = JSON.stringify({ posts: listEditorPosts(site, { root }) });
-      reply(response, 200, 'application/json; charset=utf-8', method === 'HEAD' ? '' : body);
+      try {
+        const targets = kindsOf(site).filter((target) => target.plugin === 'blogs' && target.kind === 'post');
+        const posts = targets.flatMap((target) =>
+          // The rows of this route are those of the posts: without the `refusal` of the host.
+          target.list().map(({ id, updated, refusal: _, ...entry }) => ({
+            blog: target.instance,
+            slug: id,
+            ...(updated === undefined ? {} : { date: updated }),
+            ...entry,
+          })),
+        );
+        json(response, 200, method === 'HEAD' ? {} : { posts });
+      } catch (error) {
+        sendActionError(response, error);
+      }
       return true;
     }
     if (method === 'POST' && url.pathname === `${EDIT_PATH}/api/posts`) {
-      void createRoute(site, request, response);
+      void createPostRoute(() => kindsOf(site), request, response);
       return true;
     }
     const apiEvents = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/events$`));
@@ -970,9 +965,12 @@ export function createEditorHandler(options) {
       try {
         const blogId = decodeURIComponent(page[1]);
         const slug = decodeURIComponent(page[2]);
-        const found = resolvePostFile({ timezone: site.timezone, blogs: site.blogs ?? [] }, blogId, slug);
-        const listed = listEditorPosts(site, { root }).find((post) => post.blog === blogId && post.slug === slug);
-        const html = editorPage(blogId, found.slug, listed?.title ?? found.slug, listed?.badge ?? null, editorConfig(site), withBasePath(postUrl(/** @type {import('../config.js').BlogConfig} */ ({ prefix: found.blog.prefix ?? '' }), found.slug), basePathOf(site.baseUrl)));
+        assertSafeName(slug);
+        const target = kindsOf(site).find((other) => other.plugin === 'blogs' && other.kind === 'post' && other.instance === blogId);
+        if (target === undefined) throw new NotFoundError(`Blog "${blogId}" not found.`);
+        const { pageUrl } = target.locate(slug);
+        const listed = target.list().find((entry) => entry.id === slug);
+        const html = editorPage(blogId, slug, listed?.title ?? slug, listed?.badge ?? null, editorConfig(site), pageUrl);
         reply(response, 200, 'text/html; charset=utf-8', method === 'HEAD' ? '' : html);
       } catch (error) {
         if (error instanceof NotFoundError) reply(response, 404, 'text/plain; charset=utf-8', 'Not Found\n');

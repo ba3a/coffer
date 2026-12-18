@@ -1,23 +1,14 @@
 import { existsSync } from 'node:fs';
 
-import { discoverPosts, listPostFiles } from '../plugins/blogs/posts.js';
-import { assertInside, assertSafeName } from './safe-path.js';
+import { NotFoundError, assertInside, assertSafeName } from '../../api.js';
+import { discoverPosts, listPostFiles } from '../posts.js';
+
+export { NotFoundError };
 
 /**
  * Finds posts for the editor by blog id and slug. The browser never gives a
  * path.
  */
-
-/** Error for an unknown blog or post. */
-export class NotFoundError extends Error {
-  /**
-   * @param {string} message
-   */
-  constructor(message) {
-    super(message);
-    this.name = 'NotFoundError';
-  }
-}
 
 /**
  * @typedef {object} EditorSite
@@ -32,8 +23,8 @@ export class NotFoundError extends Error {
  * @param {EditorSite} site
  * @param {string} blogId
  * @param {string} slug
- * @returns {{ blog: { id: string, dir: string }, post: import('../plugins/blogs/posts.js').Post, file: string }}
- * @throws {import('./safe-path.js').UnsafePathError} For an unsafe slug.
+ * @returns {{ blog: { id: string, dir: string }, post: import('../posts.js').Post, file: string }}
+ * @throws {import('../../api.js').UnsafePathError} For an unsafe slug.
  * @throws {NotFoundError} For an unknown blog or slug.
  */
 export function resolvePost(site, blogId, slug) {
@@ -59,7 +50,7 @@ export function resolvePost(site, blogId, slug) {
  * @param {string} blogId
  * @param {string} slug
  * @returns {{ blog: { id: string, dir: string, prefix?: string }, slug: string, kind: 'folder' | 'file', file: string, dir: string }}
- * @throws {import('./safe-path.js').UnsafePathError} For an unsafe slug.
+ * @throws {import('../../api.js').UnsafePathError} For an unsafe slug.
  * @throws {NotFoundError} For an unknown blog or slug.
  */
 export function resolvePostFile(site, blogId, slug) {

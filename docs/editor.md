@@ -25,7 +25,7 @@ To use the editor from a phone or a tablet, for example to drop photos straight 
 
 ## The post list
 
-The first page lists every post of every blog of the site, newest first. Drafts and scheduled posts are included and marked. A box filters the list by title and tags.
+The first page lists every post of the site, in one group for each blog, newest first in the group. Drafts and scheduled posts are included and marked. A box filters the list by title and tags.
 
 **New post** asks for a blog and a title, and optionally a date, tags and a slug. It does what [`coffer new`](authoring.md#new-posts-coffer-new) does, and always makes a folder post (`{slug}/index.md`), because only a folder post has a place for its images.
 

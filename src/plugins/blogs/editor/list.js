@@ -1,8 +1,8 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { relative, sep } from 'node:path';
 
-import { PostError, listPostFiles, parsePostSource } from '../plugins/blogs/posts.js';
-import { Translator, formatDate } from '../render/i18n.js';
+import { Translator, formatDate } from '../../api.js';
+import { PostError, listPostFiles, parsePostSource } from '../posts.js';
 
 /**
  * The post list of the editor: every post of every blog of a site, drafts and
@@ -30,7 +30,7 @@ import { Translator, formatDate } from '../render/i18n.js';
  * @property {string} [timezone]
  * @property {string | null} [theme]
  * @property {{ id: string, dir: string, lang?: string }[]} [blogs]
- * @property {import("./../video/rules.js").SiteVideoConfig} [video]
+ * @property {import('../../../video/rules.js').SiteVideoConfig} [video]
  */
 
 /**

@@ -2,7 +2,7 @@ import { join } from 'node:path';
 
 import { MediaSizeError, assertMediaFileSize } from '../media-limit.js';
 import { listDeck } from './deck.js';
-import { resolvePostFile } from './posts.js';
+import { resolvePostFile } from '../plugins/blogs/editor/posts.js';
 import { ImageActionError, deleteImage, setCover } from './image-actions.js';
 import { describeLocation, setImagePolicy } from './location.js';
 import { renameImage } from './rename.js';
@@ -17,7 +17,7 @@ import { saveUpload } from './upload.js';
  * is saved and the entry has a `warning`, because the build will refuse it.
  *
  * @param {object} options
- * @param {import('./list.js').ListSite & { location?: { default: string, camera: string }, images?: { maxAnimationPixels?: number }, maxMediaFileBytes?: number | null }} options.site
+ * @param {import('../plugins/blogs/editor/list.js').ListSite & { location?: { default: string, camera: string }, images?: { maxAnimationPixels?: number }, maxMediaFileBytes?: number | null }} options.site
  * @param {string} options.blogId
  * @param {string} options.slug
  * @param {import('node:http').IncomingMessage} options.request
@@ -79,7 +79,7 @@ export async function uploadImage({ site, blogId, slug, request, root, maxBytes 
  * and rewrites every reference to it in the post, in one save.
  *
  * @param {object} options
- * @param {import('./list.js').ListSite} options.site
+ * @param {import('../plugins/blogs/editor/list.js').ListSite} options.site
  * @param {string} options.blogId
  * @param {string} options.slug
  * @param {string} options.name Path of the image below the post folder.
@@ -107,7 +107,7 @@ export function renameImageApi({ site, blogId, slug, name, data }) {
  * cover; `name: null` removes it.
  *
  * @param {object} options
- * @param {import('./list.js').ListSite} options.site
+ * @param {import('../plugins/blogs/editor/list.js').ListSite} options.site
  * @param {string} options.blogId
  * @param {string} options.slug
  * @param {{ name?: unknown, baseVersion?: unknown }} options.data The parsed body.
@@ -131,7 +131,7 @@ export function coverApi({ site, blogId, slug, data }) {
  * Handles `DELETE api/posts/{blog}/{slug}/images/{name}`.
  *
  * @param {object} options
- * @param {import('./list.js').ListSite & { location?: { default: string, camera: string } }} options.site
+ * @param {import('../plugins/blogs/editor/list.js').ListSite & { location?: { default: string, camera: string } }} options.site
  * @param {string} options.blogId
  * @param {string} options.slug
  * @param {string} options.name Path of the image below the post folder.
@@ -159,7 +159,7 @@ export async function deleteImageApi({ site, blogId, slug, name, root }) {
  * image carries.
  *
  * @param {object} options
- * @param {import('./list.js').ListSite & { location?: { default: string, camera: string } }} options.site
+ * @param {import('../plugins/blogs/editor/list.js').ListSite & { location?: { default: string, camera: string } }} options.site
  * @param {string} options.blogId
  * @param {string} options.slug
  * @param {string} options.name Path of the image below the post folder.
@@ -186,7 +186,7 @@ export async function locationApi({ site, blogId, slug, name, root }) {
  * `{ setting, value, baseVersion }`; `value: null` uses the post's policy.
  *
  * @param {object} options
- * @param {import('./list.js').ListSite} options.site
+ * @param {import('../plugins/blogs/editor/list.js').ListSite} options.site
  * @param {string} options.blogId
  * @param {string} options.slug
  * @param {string} options.name

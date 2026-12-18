@@ -2,6 +2,9 @@
 body { margin: 0 auto; max-width: 56rem; padding: 1rem; line-height: 1.4; }
 h1 { font-size: 1.4rem; }
 .filter { display: block; width: 100%; box-sizing: border-box; padding: 0.5rem; margin: 0 0 1rem; font: inherit; }
+.group-title { font-size: 1rem; margin: 1.2rem 0 0.2rem; }
+/* The filter hides every row of a group: hide its heading too. */
+.group:has(.post):not(:has(.post:not([hidden]))) { display: none; }
 .posts { list-style: none; margin: 0; padding: 0; }
 .post { padding: 0.6rem 0; border-top: 1px solid #8884; }
 .post[hidden] { display: none; }

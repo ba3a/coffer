@@ -14,6 +14,17 @@ nav:
   search: Search
   search_blog: "Search: {title}"
   feeds: Feeds
+editor:
+  kind:
+    post: "Posts"
+    post_new: "New post"
+    post_instance: "Blog"
+    post_create: "Create post"
+  field:
+    date: "Date"
+    tags: "Tags"
+    slug: "Slug"
+
 post:
   published: "Published {date}"
   updated: "Updated {date}"

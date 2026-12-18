@@ -1,0 +1,378 @@
+/**
+ * The documents the editor can show (specs/plugins.md, sections 11.2 and 11.3):
+ * the `editor.kinds` of the enabled instances of a site. What a kind returns is
+ * checked here, so that a wrong plugin is named, not half shown.
+ */
+
+import { join, resolve } from 'node:path';
+
+import { FIELD_TYPES } from '../core/fields.js';
+import { pluginFolders } from '../core/plugin-folders.js';
+import { EditorInputError, NotFoundError, PluginError } from '../plugins/api.js';
+import { BUILT_IN_PLUGINS } from '../plugins/builtin.js';
+import { cacheName, ignoreRejection, readOnly } from '../plugins/context.js';
+import { keyOf } from '../plugins/host.js';
+import { Translator, loadPluginStrings } from '../render/i18n.js';
+import { UnsafePathError, assertSafeName } from './safe-path.js';
+
+/**
+ * The members of a field of the create form. The form and `createKindDocument`
+ * apply each one; any other member is refused. The type check fails when
+ * `CreateField` gets a member that is not here.
+ *
+ * @type {Record<keyof import('../plugins/api.js').CreateField, true>}
+ */
+const CREATE_FIELD_MEMBERS = { key: true, type: true, required: true, default: true, values: true, of: true, label: true, placeholder: true };
+
+/** The types that the form shows in a text area, so that line breaks stay. */
+export const MULTILINE_TYPES = new Set(['text', 'markdown']);
+
+/**
+ * An entry of a list, as the host gives it. `refusal` says why the editor cannot
+ * open a document; unlike `error`, the document itself is not at fault.
+ *
+ * @typedef {import('../plugins/api.js').EditorEntry & { refusal?: string }} ListedEntry
+ */
+
+/**
+ * One kind of one instance, with what its functions get bound.
+ *
+ * @typedef {object} KindTarget
+ * @property {string} plugin
+ * @property {string} instance The id of the instance.
+ * @property {string} kind
+ * @property {string} label
+ * @property {boolean} canCreate
+ * @property {() => ListedEntry[]} list
+ * @property {(id: string) => import('../plugins/api.js').EditorDocument} locate
+ * @property {() => import('../plugins/api.js').CreateField[]} createFields
+ * @property {(input: { title: string, values: Record<string, unknown> }) => { id: string }} create
+ */
+
+/**
+ * @typedef {object} KindOptions
+ * @property {Record<string, any>} site The normalized site. Without `instances`, its `blogs` are the instances of `blogs`.
+ * @property {{ plugins?: readonly import('../plugins/api.js').Plugin[] }} [config] The configuration, for its loaded plugins.
+ * @property {string} root Folder of the configuration file.
+ * @property {string} [outDir] Output folder of the site in the dev build (default `dist/{id}` below `root`).
+ * @property {Date} [now]
+ */
+
+/**
+ * @param {KindOptions} options
+ * @returns {KindTarget[]} In the order of the instances, then of the kinds of the plugin.
+ */
+export function editorKinds({ site, config, root, outDir, now = new Date() }) {
+  const plugins = config?.plugins ?? BUILT_IN_PLUGINS;
+  /** @type {{ plugin: string, id: string, options: unknown }[]} */
+  const instances =
+    site.instances ?? (site.blogs ?? []).map((/** @type {{ id: string }} */ blog) => ({ plugin: 'blogs', id: blog.id, options: blog }));
+  const notSettings = new Set([...plugins.map(keyOf), 'disable', 'instances', 'configWarnings']);
+  const settings = readOnly(Object.fromEntries(Object.entries(site).filter(([key]) => !notSettings.has(key))));
+
+  return instances.flatMap((instance) => {
+    const plugin = plugins.find((candidate) => candidate.name === instance.plugin);
+    return Object.entries(plugin?.editor.kinds ?? {}).map(([name, kind]) => {
+      const ectx = () =>
+        Object.freeze({
+          site: settings,
+          instance: Object.freeze({ ...instance }),
+          paths: Object.freeze({
+            configDir: root,
+            contentDir: site.contentDir,
+            outDir: outDir ?? resolve(root, 'dist', site.id ?? ''),
+            cacheDir: join(root, '.cache', 'plugins', cacheName(site.id, instance.plugin, instance.id)),
+          }),
+          mode: Object.freeze({ drafts: true, now: new Date(now), dev: true, edit: true }),
+        });
+      /** @type {(problem: string) => never} */
+      const fail = (problem) => {
+        throw new PluginError(`plugin "${instance.plugin}": the editor kind "${name}": ${problem}`);
+      };
+      /** @param {unknown} result @param {string} of */
+      const synchronous = (result, of) => {
+        if (typeof (/** @type {any} */ (result)?.then) === 'function') {
+          ignoreRejection(result);
+          fail(`${of} must not be async`);
+        }
+        return /** @type {any} */ (result);
+      };
+      return {
+        plugin: instance.plugin,
+        instance: instance.id,
+        kind: name,
+        label: kind.label,
+        canCreate: kind.create !== undefined,
+        list: () => checkEntries(synchronous(kind.list(ectx()), 'list'), fail, `plugin "${instance.plugin}": the editor kind "${name}"`),
+        /** @param {string} id */
+        locate: (id) => {
+          assertSafeName(id);
+          return checkDocument(synchronous(kind.locate(ectx(), id), 'locate'), fail);
+        },
+        createFields: () =>
+          kind.createFields === undefined ? [] : checkCreateFields(synchronous(kind.createFields(ectx()), 'createFields'), fail),
+        /** @param {{ title: string, values: Record<string, unknown> }} input */
+        create: (input) => {
+          if (kind.create === undefined) throw new NotFoundError(`The kind "${name}" cannot create a document.`);
+          const made = synchronous(kind.create(ectx(), input), 'create');
+          if (typeof made?.id !== 'string' || made.id === '') fail('create must return { id }');
+          const problem = nameProblem(made.id);
+          if (problem !== undefined) fail(`create: ${problem}`);
+          return { id: made.id };
+        },
+      };
+    });
+  });
+}
+
+/**
+ * Creates a document. A key or value the kind does not ask for is refused, not
+ * dropped. The values reach `create` as their field types say.
+ *
+ * @param {KindTarget[]} targets
+ * @param {Record<string, unknown>} data `{ plugin, instance, kind, title, values? }`.
+ * @returns {{ target: KindTarget, id: string }}
+ * @throws {EditorInputError | NotFoundError}
+ */
+export function createKindDocument(targets, data) {
+  const { plugin, instance, kind, title, values = {}, ...others } = data;
+  const extra = Object.keys(others);
+  if (extra.length > 0) throw new EditorInputError(extra.map((key) => `"${key}" is not a key of the body.`));
+  for (const [name, value] of Object.entries({ plugin, instance, kind, title })) {
+    if (typeof value !== 'string') throw new EditorInputError([`The body needs "${name}" as a string.`]);
+  }
+  if (typeof values !== 'object' || values === null || Array.isArray(values)) throw new EditorInputError(['"values" must be an object.']);
+  const target = targets.find((other) => other.plugin === plugin && other.instance === instance && other.kind === kind);
+  if (target === undefined || !target.canCreate) {
+    throw new NotFoundError(`Nothing of the kind "${kind}" can be created in "${instance}" of "${plugin}".`);
+  }
+  const fields = target.createFields();
+  const asked = new Set(fields.map((field) => field.key));
+  const unknown = Object.keys(values).filter((key) => !asked.has(key));
+  if (unknown.length > 0) throw new EditorInputError(unknown.map((key) => `"${key}" is not a field of a new document.`));
+  const read = readValues(fields, /** @type {Record<string, unknown>} */ (values));
+  return { target, id: target.create({ title: /** @type {string} */ (title), values: read }).id };
+}
+
+/**
+ * The values of a new document: the default of a field without a value, each
+ * value in the type of its field, and no required field left empty.
+ *
+ * An empty string or `null` stays as given: the field was left empty.
+ *
+ * @param {import('../plugins/api.js').CreateField[]} fields
+ * @param {Record<string, unknown>} given
+ * @returns {Record<string, unknown>}
+ * @throws {EditorInputError}
+ */
+function readValues(fields, given) {
+  /** @type {string[]} */
+  const problems = [];
+  const values = { ...given };
+  for (const field of fields) {
+    const { key } = field;
+    let value = Object.hasOwn(given, key) ? given[key] : undefined;
+    if (value === undefined && field.default !== undefined) value = structuredClone(field.default);
+    else if (value !== undefined && value !== null && value !== '') {
+      const read = field.type === 'list' ? readList(field, value) : readScalar(field.type, field, value);
+      if ('problem' in read) {
+        problems.push(`"${key}" ${read.problem}.`);
+        continue;
+      }
+      value = read.value;
+    }
+    const empty = value === undefined || value === null || (typeof value === 'string' && value.trim() === '');
+    if (field.required && (empty || (Array.isArray(value) && value.length === 0))) problems.push(`"${key}" is required.`);
+    if (value !== undefined) values[key] = value;
+  }
+  if (problems.length > 0) throw new EditorInputError(problems);
+  return values;
+}
+
+/**
+ * @param {string} type The type of the field, or of an item of its list.
+ * @param {import('../plugins/api.js').CreateField} field
+ * @param {unknown} value
+ * @returns {{ value: unknown } | { problem: string }}
+ */
+function readScalar(type, field, value) {
+  if (type === 'number') {
+    if (typeof value === 'string' && value.trim() === '') return { value: '' };
+    const number = typeof value === 'string' ? Number(value) : value;
+    return Number.isFinite(number) ? { value: number } : { problem: 'must be a number' };
+  }
+  if (type === 'boolean') return typeof value === 'boolean' ? { value } : { problem: 'must be true or false' };
+  if (typeof value !== 'string') return { problem: 'must be a string' };
+  if (type === 'enum' && !field.values?.includes(value)) {
+    return { problem: `must be one of ${field.values?.map((allowed) => `"${allowed}"`).join(', ')}` };
+  }
+  return { value };
+}
+
+/**
+ * A list arrives as a list, or as the text of the form with commas between the
+ * items.
+ *
+ * @param {import('../plugins/api.js').CreateField} field
+ * @param {unknown} value
+ * @returns {{ value: unknown[] } | { problem: string }}
+ */
+function readList(field, value) {
+  const of = field.of ?? 'string';
+  const wrong = { problem: of === 'string' ? 'must be a list of strings or a string' : `must be a list of ${of} items or a string` };
+  /** @type {unknown[]} */
+  let items;
+  if (Array.isArray(value)) items = value;
+  else if (typeof value === 'string') {
+    items = value.split(',').map((item) => item.trim()).filter((item) => item !== '');
+    if (of === 'boolean') items = items.map((item) => (item === 'true' || item === 'false' ? item === 'true' : item));
+  } else return wrong;
+  const read = items.map((item) => readScalar(of, field, item));
+  return read.every((item) => 'value' in item && item.value !== '') ? { value: read.map((item) => /** @type {{ value: unknown }} */ (item).value) } : wrong;
+}
+
+/**
+ * The UI strings of the editor, which is in English: the engine's, those of the
+ * theme and those of the plugins.
+ *
+ * @param {{ theme?: string | null }} site
+ * @param {{ plugins?: readonly import('../plugins/api.js').Plugin[], pluginDirs?: ReadonlyMap<string, string> }} [config]
+ */
+export function editorWords(site, config) {
+  const folders = pluginFolders(config?.plugins ?? BUILT_IN_PLUGINS, config?.pluginDirs);
+  return new Translator({ lang: 'en', themeDir: site.theme ?? null, pluginStrings: loadPluginStrings(folders) });
+}
+
+/** @param {unknown} value @returns {value is Record<string, unknown>} */
+const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** @param {unknown} value */
+const isText = (value) => value === undefined || typeof value === 'string';
+
+/** @param {unknown} value */
+const isTexts = (value) => Array.isArray(value) && value.every((item) => typeof item === 'string');
+
+/** @param {string} name @returns {string | undefined} Why the name is not one plain path segment. */
+function nameProblem(name) {
+  try {
+    assertSafeName(name);
+    return undefined;
+  } catch (error) {
+    if (error instanceof UnsafePathError) return error.message;
+    throw error;
+  }
+}
+
+/**
+ * An entry whose id is not one plain segment stays in the list as it is, with a
+ * `refusal`: the editor cannot open it.
+ *
+ * @param {unknown} entries
+ * @param {(problem: string) => never} fail
+ * @param {string} source The plugin and kind, for that reason.
+ * @returns {ListedEntry[]}
+ */
+function checkEntries(entries, fail, source) {
+  if (!Array.isArray(entries)) fail('list must return a list');
+  for (const entry of /** @type {unknown[]} */ (entries)) {
+    if (!isObject(entry)) fail('list: every entry must be an object');
+    const { id, title, badge, updated, file, tags, error } = /** @type {Record<string, unknown>} */ (entry);
+    if (typeof id !== 'string' || (id === '' && error === undefined)) fail('list: an entry needs an "id"');
+    if (error === undefined && typeof title !== 'string') fail(`list: the entry "${id}" needs a "title"`);
+    if (![title, badge ?? undefined, updated, file, error].every(isText)) fail(`list: the entry "${id}" has a value that is not a string`);
+    if (tags !== undefined && !isTexts(tags)) fail(`list: the "tags" of the entry "${id}" must be a list of strings`);
+  }
+  return /** @type {ListedEntry[]} */ (entries).map(({ refusal: _, ...entry }) => {
+    // A broken entry has no page anyway, and may have an empty id.
+    const problem = entry.error === undefined ? nameProblem(entry.id) : undefined;
+    return problem === undefined ? entry : { ...entry, refusal: `${source}: ${problem}` };
+  });
+}
+
+/**
+ * @param {unknown} document
+ * @param {(problem: string) => never} fail
+ * @returns {import('../plugins/api.js').EditorDocument}
+ */
+function checkDocument(document, fail) {
+  if (!isObject(document)) fail('locate must return a document');
+  const { file, mediaDir, pageUrl, surface, body, files } = /** @type {Record<string, unknown>} */ (document);
+  for (const [name, value] of Object.entries({ file, mediaDir, surface })) {
+    if (typeof value !== 'string' || value === '') fail(`locate: "${name}" must be a non-empty string`);
+  }
+  // A path of the dev server only: the preview frame loads it.
+  // A browser removes tabs and line breaks from an address, so "/\t/host" is "//host".
+  // eslint-disable-next-line no-control-regex
+  if (typeof pageUrl !== 'string' || !/^\/(?![/\\])/.test(pageUrl) || /[\u0000-\u001f\u007f]/.test(pageUrl)) {
+    fail('locate: "pageUrl" must be a path that starts with one "/" and has no control character');
+  }
+  if (body !== 'required' && body !== 'optional' && body !== 'none') fail('locate: "body" must be "required", "optional" or "none"');
+  if (typeof files !== 'function') fail('locate: "files" must be a function');
+  return /** @type {any} */ (document);
+}
+
+/** @param {unknown} type @returns {type is string} */
+const isType = (type) => /** @type {readonly unknown[]} */ (FIELD_TYPES).includes(type);
+
+/** An item that stays the same in the comma separated text of a list. @param {string} item */
+const isListText = (item) => item !== '' && item === item.trim() && !/[,\r\n]/.test(item);
+
+/**
+ * Whether a default is a value of its field that the control keeps unchanged.
+ *
+ * @param {string} type
+ * @param {string} item The type of the items of a list, else the type.
+ * @param {string[] | undefined} values
+ * @param {unknown} value
+ */
+function isDefault(type, item, values, value) {
+  /** @param {unknown} one */
+  const fits = (one) => {
+    if (item === 'number') return Number.isFinite(one);
+    if (item === 'boolean') return typeof one === 'boolean';
+    if (typeof one !== 'string') return false;
+    return item !== 'enum' || values?.includes(one) === true;
+  };
+  if (type === 'list') return Array.isArray(value) && value.every((one) => fits(one) && (typeof one !== 'string' || isListText(one)));
+  return fits(value) && (MULTILINE_TYPES.has(type) || typeof value !== 'string' || !/[\r\n]/.test(value));
+}
+
+/**
+ * @param {unknown} fields
+ * @param {(problem: string) => never} fail
+ * @returns {import('../plugins/api.js').CreateField[]}
+ */
+function checkCreateFields(fields, fail) {
+  if (!Array.isArray(fields)) fail('createFields must return a list');
+  const keys = new Set();
+  for (const field of /** @type {unknown[]} */ (fields)) {
+    if (!isObject(field)) fail('createFields: every field must be an object');
+    const { key, type, required, label, placeholder, values, of } = /** @type {Record<string, unknown>} */ (field);
+    if (typeof key !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(key)) fail('createFields: a "key" must match [a-zA-Z][a-zA-Z0-9_]*');
+    if (key === 'title' || keys.has(key)) fail(`createFields: the key "${key}" is asked twice`);
+    keys.add(key);
+    const unknown = Object.keys(/** @type {object} */ (field)).find((member) => !Object.hasOwn(CREATE_FIELD_MEMBERS, member));
+    if (unknown !== undefined) fail(`createFields: "${key}" has the unknown member "${unknown}"`);
+    if (!isType(type)) fail(`createFields: "${key}" has no known "type"`);
+    if (!isText(label) || !isText(placeholder)) fail(`createFields: the "label" and "placeholder" of "${key}" must be strings`);
+    if (placeholder !== undefined && (type === 'boolean' || type === 'enum')) fail(`createFields: "${key}" is a ${type}, which has no "placeholder"`);
+    if (required !== undefined && typeof required !== 'boolean') fail(`createFields: "required" of "${key}" must be true or false`);
+    if (of !== undefined && (type !== 'list' || !isType(of) || ['list', 'markdown', 'image'].includes(of))) {
+      fail(`createFields: "of" of "${key}" is for a "list" only, and not "list", "markdown" or "image"`);
+    }
+    const item = type === 'list' ? (of ?? 'string') : type;
+    if (item === 'enum') {
+      if (!isTexts(values) || /** @type {string[]} */ (values).length === 0 || /** @type {string[]} */ (values).includes('')) {
+        fail(`createFields: "${key}" needs "values", a list of non-empty strings`);
+      }
+      if (type === 'list' && /** @type {string[]} */ (values).some((value) => !isListText(value))) {
+        fail(`createFields: the "values" of the list "${key}" must have no comma, line break or outer space`);
+      }
+    } else if (values !== undefined) fail(`createFields: "values" of "${key}" is for an "enum" only`);
+    const fallback = /** @type {Record<string, unknown>} */ (field).default;
+    if (fallback !== undefined && !isDefault(/** @type {string} */ (type), /** @type {string} */ (item), /** @type {string[]} */ (values), fallback)) {
+      fail(`createFields: the "default" of "${key}" does not fit its type, or the form cannot show it`);
+    }
+  }
+  return /** @type {any} */ (fields);
+}
