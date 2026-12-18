@@ -12,5 +12,7 @@ const NAV_RANK = 20;
  * @param {any} ctx
  */
 export function navEntries(_data, ctx) {
-  return [{ rank: NAV_RANK, key: 'nav.projects', url: `/${ctx.site.urls.projects}/` }];
+  // A section of the list form may have its own title; the short form has the UI string.
+  const { title } = /** @type {import('./config.js').ProjectsConfig} */ (ctx.instance.options);
+  return [{ rank: NAV_RANK, ...(title === undefined ? { key: 'nav.projects' } : { label: title }), url: `/${ctx.site.urls.projects}/` }];
 }

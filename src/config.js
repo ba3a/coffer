@@ -1126,11 +1126,15 @@ function normalizeSite(raw, index, baseDir, registry, plugins, problems) {
   const deploy = normalizeDeploy(readMapping(raw, 'deploy', path, problems), `${path}.deploy`, registry, problems);
   const maxMediaFileBytes = normalizeMaxMediaFileBytes(raw, path, deploy === undefined ? undefined : registry[deploy.strategy], problems);
 
-  // The list form of the projects sections is not accepted yet: it would be one section of an id. Until then the key
-  // is one mapping, and the plugin does not see a value that is not.
-  const projectsMapping = readMapping(raw, 'projects', path, problems);
+  // The key is one mapping (the short form) or a list of sections. A value that is neither is reported here, with
+  // the message of the short form, and the plugin does not see it.
+  const projectsListed = Array.isArray(raw.projects);
+  const projectsMapping = projectsListed ? undefined : readMapping(raw, 'projects', path, problems);
   const { projects: projectsWritten, ...withoutProjects } = raw;
-  const forPlugins = projectsMapping === undefined && projectsWritten !== undefined && projectsWritten !== null ? withoutProjects : raw;
+  const forPlugins = !projectsListed && projectsMapping === undefined && projectsWritten !== undefined && projectsWritten !== null ? withoutProjects : raw;
+  // `urls.projects` is the prefix of the short form. With a list of sections each one has its own, so a value is an error.
+  const projectsOff = disabled.includes('projects');
+  const urlsWritten = /** @type {Record<string, unknown>} */ (isMapping(raw.urls) ? raw.urls : {});
 
   const settings = {
     id: id ?? '',
@@ -1170,6 +1174,12 @@ function normalizeSite(raw, index, baseDir, registry, plugins, problems) {
   const ofOtherUrls = new Map();
   const ofProjects = problems.apart();
   const ofProjectUrls = problems.apart();
+  if (projectsListed && !projectsOff && urlsWritten.projects !== undefined && urlsWritten.projects !== null) {
+    ofProjectUrls.add(
+      `${path}.urls.projects`,
+      'not used with a list of projects sections; give each section a "prefix"',
+    );
+  }
   const ofOthers = problems.apart();
   const { instances, configured } = configurePlugins({
     plugins,
@@ -1198,17 +1208,38 @@ function normalizeSite(raw, index, baseDir, registry, plugins, problems) {
   problems.insert(problems.list.length, ofProjects);
 
   // A disabled plugin claims no address.
-  const claiming = disabled.includes('projects') ? [] : /** @type {Partial<BlogConfig>[]} */ (configured.get('blogs') ?? []);
+  const claiming = projectsOff ? [] : /** @type {Partial<BlogConfig>[]} */ (configured.get('blogs') ?? []);
   // One for each of `claiming`: the entries that are mappings.
   const written = Array.isArray(raw.blogs) ? raw.blogs.filter(isMapping) : [];
+  /** The blogs that claim their prefix. @type {Partial<BlogConfig>[]} */
+  const claimed = [];
   claiming.forEach((blog, at) => {
     // Only a blog with every setting claims its prefix. Without a valid language of the site, it needs its own.
     const complete = [blog.id, blog.dir, blog.prefix, blog.title, blog.lang].every((value) => value !== undefined)
       && (lang !== undefined || typeof written[at].lang === 'string' && written[at].lang.trim() !== '');
-    if (complete && blog.prefix === urls.projects) {
+    if (complete) claimed.push(blog);
+    // The prefix of the short form is `urls.projects`; with a list of sections it is not used.
+    if (complete && !projectsListed && blog.prefix === urls.projects) {
       problems.add(`${path}.urls.projects`, `collides with the prefix of blog "${blog.id}"`);
     }
   });
+  /** @type {Partial<ProjectsConfig>[]} */
+  const sections = projectsListed ? /** @type {Partial<ProjectsConfig>[]} */ (configured.get('projects') ?? []) : [];
+  // One for each of `sections`: the entries that are mappings.
+  const writtenSections = projectsListed ? /** @type {unknown[]} */ (raw.projects).flatMap((entry, at) => (isMapping(entry) ? [at] : [])) : [];
+  sections.forEach((section, at) => {
+    const blog = claimed.find((other) => other.prefix === section.prefix);
+    if (section.prefix !== undefined && blog) {
+      problems.add(`${path}.projects[${writtenSections[at]}].prefix`, `collides with the prefix of blog "${blog.id}"`);
+    }
+  });
+  // Several sections are not built yet. A section is never dropped without a word, so the site is refused.
+  if (sections.length > 1) {
+    problems.add(
+      `${path}.projects`,
+      `a list of ${sections.length} projects sections is not supported yet; give one section`,
+    );
+  }
   problems.insert(problems.list.length, ofOthers);
 
   if (problems.list.length > before) return undefined;
@@ -1224,8 +1255,11 @@ function normalizeSite(raw, index, baseDir, registry, plugins, problems) {
   ) {
     return undefined;
   }
+  // The one section of a list is the whole of the projects: its prefix is what the rest of the build reads as `urls.projects`.
+  const section = sections.length === 1 ? sections[0] : undefined;
   return {
     ...settings,
+    ...(section?.prefix === undefined ? {} : { urls: { ...urls, projects: section.prefix } }),
     blogs: instances.filter((instance) => instance.plugin === 'blogs').map((instance) => /** @type {BlogConfig} */ (instance.options)),
     projects: disabled.includes('projects') ? null : /** @type {ProjectsConfig | null} */ (configured.get('projects')?.[0] ?? null),
     ...(disabled.length === 0 ? {} : { disable: disabled }),

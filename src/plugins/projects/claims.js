@@ -10,10 +10,14 @@ const WHAT = /** @type {const} */ ({ project: 'the project page', docs: 'the doc
  * What the build reports when another page is written to the file of a page of the projects.
  *
  * @param {keyof typeof WHAT} type
+ * @param {string | undefined} section The `id` of a section of the list form, whose prefix is its own `prefix`;
+ * undefined for the short form, whose prefix is `urls.projects`.
  * @returns {(collision: import('../../core/urls.js').FileCollision) => string}
  */
-export const inFileOf = (type) => ({ url, file, others }) =>
-  `${WHAT[type]} ${url} is written to ${file}, which ${others.join(' and ')} also use${others.length > 1 ? '' : 's'}; rename the project folder or change "urls.projects" or the blog prefix`;
+export const inFileOf = (type, section) => ({ url, file, others }) => {
+  const prefix = section === undefined ? '"urls.projects"' : `the "prefix" of the projects section "${section}"`;
+  return   `${WHAT[type]} ${url} is written to ${file}, which ${others.join(' and ')} also use${others.length > 1 ? '' : 's'}; rename the project folder or change ${prefix} or the blog prefix`;
+};
 
 /**
  * Says what the build reports when another page is written to the file of a page of a project. The address of the
@@ -26,5 +30,6 @@ export const inFileOf = (type) => ({ url, file, others }) =>
  * @param {'project' | 'docs'} type
  */
 export function describePage(ctx, url, source, type) {
-  ctx.engine.describePage(url, { type, source, inFile: inFileOf(type) });
+  const { id } = /** @type {import('./config.js').ProjectsConfig} */ (ctx.instance.options);
+  ctx.engine.describePage(url, { type, source, inFile: inFileOf(type, id) });
 }

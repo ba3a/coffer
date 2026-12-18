@@ -16,12 +16,12 @@ export const indexUrlOf = (ctx) => `/${ctx.site.urls.projects}/`;
 
 /** @param {any} ctx */
 export function discover(ctx) {
-  const { dir } = /** @type {import('./config.js').ProjectsConfig} */ (ctx.instance.options);
+  const { dir, id } = /** @type {import('./config.js').ProjectsConfig} */ (ctx.instance.options);
   // The address of the index is the projects', so that no other page takes it unnoticed.
   ctx.urls.claim(indexUrlOf(ctx), {
     source: relative(ctx.paths.configDir, dir).split(sep).join('/'),
     type: 'project-index',
-    inFile: inFileOf('project-index'),
+    inFile: inFileOf('project-index', id),
   });
   ctx.dev.watch(dir);
   // The block at the end of a post, the badge near its title and the feeds of its projects. They are known once the
