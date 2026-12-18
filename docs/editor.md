@@ -106,7 +106,15 @@ The build refuses a video over [`maxMediaFileBytes`](configuration.md#size-limit
 5. Asks for a commit message. The default is `Publish: {title}` or `Update: {title}`.
 6. Commits, then pushes the current branch to its upstream. Hooks run. With [media originals](media.md) and no installed hooks, the editor locks and uploads the originals first.
 
-The editor refuses, and says what to do in a terminal, when the folder is not in a git repository, git is on a detached HEAD or in the middle of a merge or rebase, the branch has no upstream, or the branch is behind its upstream. It never pulls, merges or forces a push.
+The editor refuses, and says what to do in a terminal, when the folder is not in a git repository, git is on a detached HEAD or in the middle of a merge or rebase, the branch has no upstream, or the branch is behind its upstream. It never pulls, merges or forces a push. A message gives a command only when the command leaves your other files and staged work as they are.
+
+It also refuses when git would leave a file out of the commit, or commit it under an old name:
+
+- A file or a folder above it was renamed in case or Unicode form only. `git mv` is not enough: rename it back, or commit the new name in git yourself.
+- A folder of the post holds another git repository that is not a submodule.
+- git is told to ignore the changes of a file (`assume-unchanged` or `skip-worktree`).
+- git ignores the lock file of the media originals.
+- The post is a link to a file elsewhere.
 
 If the commit works and the push fails, the commit stays and the button changes to **Push again**.
 

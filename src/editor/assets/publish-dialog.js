@@ -230,10 +230,11 @@ export function reviewActions(draft) {
  * The text of the notice about the date or the draft state.
  *
  * @param {{ draft: boolean, scheduled: string | null }} state
+ * @param {string} [noun] What the text calls the document.
  * @returns {string | null}
  */
-export function dateNotice(state) {
-  if (state.draft) return 'This post is a draft: it will be pushed but not shown on the site.';
+export function dateNotice(state, noun = 'post') {
+  if (state.draft) return `This ${noun} is a draft: it will be pushed but not shown on the site.`;
   if (state.scheduled !== null) return `Scheduled for ${scheduledDate(state.scheduled)}`;
   return null;
 }

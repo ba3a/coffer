@@ -180,7 +180,18 @@ export class EditorInputError extends Error {
  * @property {string} pageUrl The page in the dev build, with the base path of the site.
  * @property {string} surface Its media surface, as the plugin declares it.
  * @property {'required' | 'optional' | 'none'} body `none` hides the Markdown pane.
- * @property {() => string[]} files What Publish commits.
+ * @property {() => string[]} files What Publish commits: absolute paths of files and folders. Each is `file`, or in
+ *   `mediaDir` of a document that is not flat. Together they hold `file`. Not async.
+ */
+
+/**
+ * One result of the own checks of a kind before Publish. The checks of the editor always run.
+ *
+ * @typedef {object} PublishCheck
+ * @property {string} [refuse] Why Publish must not go on. The dialog shows it.
+ * @property {string} [title] The title in the suggested commit message; the id of the document without one.
+ * @property {boolean} [draft] The dialog offers to remove `draft` from the front matter.
+ * @property {string} [date] ISO 8601. A date after now makes the dialog say that the document is scheduled.
  */
 
 /**
@@ -219,7 +230,8 @@ export class EditorInputError extends Error {
  * @property {(ectx: EditorContext, id: string, text: string) => EditorPolicy | null} [policy] What the location and
  *   camera policy of a text depends on, beside the site; null for a front matter with errors. Without it the policy of
  *   the site applies, and the editor writes no `images:` setting.
- * @property {(ectx: EditorContext, id: string) => unknown} [publishChecks]
+ * @property {(ectx: EditorContext, id: string) => PublishCheck[]} [publishChecks] Added to the checks of the editor.
+ *   Not async; a thrown error refuses Publish.
  * @property {{ field: string }} [cover]
  */
 

@@ -11,7 +11,7 @@ import { listGroups, listPage, pageHref } from './list-page.js';
 import { createDiskEvents } from './events.js';
 import { listDeck } from './deck.js';
 import { coverApi, deleteImageApi, locationApi, renameImageApi, setLocationApi, uploadImage } from './api-images.js';
-import { publishApi, publishChecksApi } from './api-publish.js';
+import { documentChecksApi, publishApi } from './api-publish.js';
 import { ConvertError, convertDocument } from './convert.js';
 import { mediaDocument } from './media-document.js';
 import { ImageActionError } from './image-actions.js';
@@ -318,19 +318,23 @@ async function createPostRoute(targets, request, response) {
 }
 
 /**
- * Answers `GET api/posts/{blog}/{slug}/publish`: the checks before Publish.
+ * Where a Publish request goes. It reads the kinds and the address, and may throw.
  *
- * @param {import('../plugins/blogs/editor/list.js').ListSite} site
- * @param {string[]} parts Blog id and slug, still encoded.
+ * @typedef {() => { site: Record<string, any>, targets: import('./kinds.js').KindTarget[], address: import('./documents.js').DocumentAddress }} OpenPublish
+ */
+
+/**
+ * Answers `GET api/{plugin}/{instance}/{kind}/{id}/publish`: the checks before Publish.
+ *
+ * @param {OpenPublish} open
  * @param {import('node:http').ServerResponse} response
  * @param {string} root
  * @param {import('../media/config.js').MediaConfig | undefined} media
  * @param {import('../config.js').CofferConfig | undefined} config
  */
-async function publishRoute(site, parts, response, root, media, config) {
+async function publishRoute(open, response, root, media, config) {
   try {
-    const [blogId, slug] = parts.map((part) => decodeURIComponent(part));
-    const { status, body } = await publishChecksApi({ site, blogId, slug, root, media, config });
+    const { status, body } = await documentChecksApi({ ...open(), root, media, config });
     json(response, status, body);
   } catch (error) {
     sendActionError(response, error);
@@ -338,19 +342,18 @@ async function publishRoute(site, parts, response, root, media, config) {
 }
 
 /**
- * Answers `POST api/posts/{blog}/{slug}/publish`. Progress goes out as
+ * Answers `POST api/{plugin}/{instance}/{kind}/{id}/publish`. Progress goes out as
  * Server-Sent Events once the checks have passed (`progress`, then `result`);
  * a refusal before that answers plain JSON with its status.
  *
- * @param {import('../plugins/blogs/editor/list.js').ListSite} site
- * @param {string[]} parts Blog id and slug, still encoded.
+ * @param {OpenPublish} open
  * @param {import('node:http').IncomingMessage} request
  * @param {import('node:http').ServerResponse} response
  * @param {string} root
  * @param {import('../media/config.js').MediaConfig | undefined} media
  * @param {import('../config.js').CofferConfig | undefined} config
  */
-async function publishPostRoute(site, parts, request, response, root, media, config) {
+async function publishDocumentRoute(open, request, response, root, media, config) {
   let streaming = false;
   /** @param {string} event @param {unknown} data */
   const send = (event, data) => {
@@ -361,7 +364,6 @@ async function publishPostRoute(site, parts, request, response, root, media, con
     response.write(['event: ' + event, 'data: ' + JSON.stringify(data), '', ''].join('\n'));
   };
   try {
-    const [blogId, slug] = parts.map((part) => decodeURIComponent(part));
     let data;
     try {
       data = JSON.parse((await readBody(request)).toString('utf8'));
@@ -371,9 +373,7 @@ async function publishPostRoute(site, parts, request, response, root, media, con
     }
     if (data === null || typeof data !== 'object' || Array.isArray(data)) throw new BodyError(400, 'The body needs "message" and "baseVersion".');
     const { status, body } = await publishApi({
-      site,
-      blogId,
-      slug,
+      open,
       data,
       root,
       media,
@@ -543,8 +543,8 @@ const ASSETS_DIR = fileURLToPath(new URL('./assets/', import.meta.url));
 /**
  * The editor page of one document: header, the CodeMirror pane for the source,
  * and the conflict notice. The script loads the text through the API, whose
- * address the page gives, and the deck. A post also has the front-matter form
- * and Publish. `body: 'none'` hides the source pane, and then nothing inserts
+ * address the page gives, the deck and Publish. A post also has the front-matter
+ * form. `body: 'none'` hides the source pane, and then nothing inserts
  * into the text.
  *
  * @param {import('./documents.js').DocumentAddress} address
@@ -558,7 +558,7 @@ function editorPage(address, title, badge, config, { pageUrl: previewUrl, body }
   const [plugin, instance, kind, id] = address;
   const post = isPost(plugin, kind);
   const api = `${EDIT_PATH}/api/${address.map(encodeURIComponent).join('/')}`;
-  // The front-matter and Publish routes of a post are not yet below its new address.
+  // The front-matter route of a post is not yet below its new address.
   const postsApi = post ? ` data-posts-api="${escapeHtml(`${EDIT_PATH}/api/posts/${encodeURIComponent(instance)}/${encodeURIComponent(id)}`)}"` : '';
   return `<!doctype html>
 <html lang="en">
@@ -578,7 +578,8 @@ function editorPage(address, title, badge, config, { pageUrl: previewUrl, body }
 <span class="bar-title">${escapeHtml(title)}</span>
 ${badge ? `<span class="badge">${escapeHtml(badge)}</span>` : ''}
 <span id="status" class="status" role="status" aria-live="polite"></span>
-${post ? '<button type="button" id="publish" disabled>Publish</button>\n' : ''}</header>
+<button type="button" id="publish" disabled>Publish</button>
+</header>
 ${post ? `<section id="front-matter" class="front-matter" aria-label="Front matter">
 <ul data-fm-errors class="fm-errors" role="alert" aria-label="Problems of the front matter" hidden></ul>
 <div class="fm-fields">
@@ -859,13 +860,15 @@ export function createEditorHandler(options) {
       void mediaApi(asked, open, { site, root, maxBytes: options.maxUpload, request, response });
       return true;
     }
-    const apiPublish = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/publish$`));
-    if (apiPublish !== null && readOnly) {
-      void publishRoute(site, [apiPublish[1], apiPublish[2]], response, root, options.media, options.config?.());
-      return true;
-    }
-    if (apiPublish !== null && method === 'POST') {
-      void publishPostRoute(site, [apiPublish[1], apiPublish[2]], request, response, root, options.media, options.config?.());
+    const apiPublish = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/([^/]+)/([^/]+)/([^/]+)/([^/]+)/publish$`));
+    if (apiPublish !== null && (readOnly || method === 'POST')) {
+      const open = () => ({
+        site,
+        targets: kindsOf(site),
+        address: /** @type {import('./documents.js').DocumentAddress} */ (apiPublish.slice(1).map((part) => decodeURIComponent(part))),
+      });
+      if (readOnly) void publishRoute(open, response, root, options.media, options.config?.());
+      else void publishDocumentRoute(open, request, response, root, options.media, options.config?.());
       return true;
     }
     const apiFrontMatter = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/front-matter$`));
