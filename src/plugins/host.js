@@ -43,9 +43,13 @@ export function createHost(plugins, site, { path, context = {}, instances: confi
   for (const { plugin } of configured ?? []) {
     if (!plugins.some((loaded) => loaded.name === plugin)) throw new PluginError(`createHost: an instance of "${plugin}", which is not loaded`);
   }
+  // Each host has instance objects of its own, also for those of the configuration: a plugin keys its state by
+  // `ctx.instance`, and one configuration is built more than once.
   /** @param {Plugin} plugin */
   const made = (plugin) =>
-    configured ? Object.freeze(configured.filter((instance) => instance.plugin === plugin.name)) : instancesOf(plugin, site, path);
+    configured
+      ? Object.freeze(configured.filter((instance) => instance.plugin === plugin.name).map((instance) => Object.freeze({ ...instance })))
+      : instancesOf(plugin, site, path);
   const enabled = plugins
     .filter((plugin) => !disabled.includes(plugin.name))
     .map((plugin) => ({ plugin, instances: made(plugin) }))

@@ -10,7 +10,9 @@ import { dirname, join, relative } from 'node:path';
 import { feedUrlFor, fileForUrl, manifestDocs, posix, siteUrl, typesetTitle, withoutMapPlaceholders, writeOutput } from '../api.js';
 import { githubUrl } from './docs/guides.js';
 import { backBarHtml, publishReferenceFolder } from './docs/reference.js';
+import { indexUrlOf } from './discover.js';
 import { getProjectKind } from './project-kinds.js';
+import { titleOf } from './sections.js';
 import { stateOf } from './state.js';
 import { viewsOf } from './views.js';
 
@@ -27,7 +29,8 @@ export function pages(ctx) {
   const t = /** @type {(key: string, values?: Record<string, unknown>) => string} */ (ctx.t);
   const configDir = /** @type {string} */ (ctx.paths.configDir);
   const outDir = /** @type {string} */ (ctx.paths.outDir);
-  const projectsIndexUrl = `/${site.urls.projects}/`;
+  const projectsIndexUrl = indexUrlOf(ctx);
+  const section = /** @type {import('./config.js').ProjectsConfig} */ (ctx.instance.options);
   const { prepared } = state;
 
   // The feed entries of the published posts about each project, from every blog; the project feeds are written after the blogs.
@@ -131,7 +134,7 @@ export function pages(ctx) {
           project: view,
           projectsUrl: projectsIndexUrl,
           // Absent without a title of the section: the breadcrumb then has the UI string of the nav entry.
-          projectsTitle: /** @type {import('./config.js').ProjectsConfig} */ (ctx.instance.options).title ?? null,
+          projectsTitle: section.title ?? null,
           toc: entry.rendered?.toc ?? [],
           docs: {
             isIndex,
@@ -188,6 +191,8 @@ export function pages(ctx) {
     }
     manifestProjects.push(/** @type {ManifestProject} */ ({
       slug: project.slug,
+      // Only a section of the list form has an id.
+      ...(section.id !== undefined && { section: section.id }),
       url,
       file,
       source: posix(relative(configDir, project.file)),
@@ -208,7 +213,7 @@ export function pages(ctx) {
       downloads: entry.pressKit?.downloads ?? [],
     }));
   }
-  const projectsTitle = /** @type {import('./config.js').ProjectsConfig} */ (ctx.instance.options).title ?? t('projects.title');
+  const projectsTitle = titleOf(section, t);
   const indexHtml = ctx.templates.render('project-index.njk', {
     site,
     nav: core.nav(),

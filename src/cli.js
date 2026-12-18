@@ -10,7 +10,8 @@ import { runDeploy } from './deploy/command.js';
 import { DEFAULT_DEV_PORT, startDev } from './dev.js';
 import { HomeError } from './plugins/home/home.js';
 import { PostError } from './plugins/blogs/posts.js';
-import { loadProjects, ProjectError } from './plugins/projects/projects.js';
+import { ProjectError } from './plugins/projects/projects.js';
+import { loadSections, projectSectionsOf } from './plugins/projects/sections.js';
 import { describeFetched, DocsSourceError, fetchDocsSources, planDocsFetch, redactUrl } from './core/sources.js';
 import { SeriesError } from './plugins/blogs/series.js';
 import { TagsError } from './plugins/blogs/tags.js';
@@ -653,8 +654,7 @@ const commands = {
       const entries = [];
       let projectCount = 0;
       for (const site of config.sites) {
-        if (!site.projects) continue;
-        for (const project of loadProjects(site.projects.dir)) {
+        for (const project of loadSections(projectSectionsOf(site)).flat()) {
           projectCount += 1;
           if (parsed.project !== undefined && project.slug !== parsed.project) continue;
           if (!project.fields.docs) continue;

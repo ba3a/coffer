@@ -9,10 +9,12 @@
 import { relative, sep } from 'node:path';
 
 import { inFileOf } from './claims.js';
+import { prefixOf } from './sections.js';
+import { stateOf, stateOfInstance } from './state.js';
 import { viewsOf } from './views.js';
 
-/** @param {any} ctx @returns {string} The address of the index of the projects. */
-export const indexUrlOf = (ctx) => `/${ctx.site.urls.projects}/`;
+/** @param {any} ctx @returns {string} The address of the index of the section. */
+export const indexUrlOf = (ctx) => `/${prefixOf(ctx.site, ctx.instance.options)}/`;
 
 /** @param {any} ctx */
 export function discover(ctx) {
@@ -24,7 +26,18 @@ export function discover(ctx) {
     inFile: inFileOf('project-index', id),
   });
   ctx.dev.watch(dir);
+  stateOf(ctx).ctx = ctx;
   // The block at the end of a post, the badge near its title and the feeds of its projects. They are known once the
-  // links are checked, which is before the first page of a post is written.
-  for (const posts of ctx.services.extend('posts')) posts.page.add((/** @type {{ url: string }} */ post) => viewsOf(ctx).additionsOf(post.url));
+  // links are checked, which is before the first page of a post is written. A page takes a variable once, so the
+  // first section adds the blocks of every section, in the order of the sections.
+  if (ctx.instance !== ctx.instances[0]) return;
+  for (const posts of ctx.services.extend('posts')) {
+    posts.page.add((/** @type {{ url: string }} */ post) => {
+      const made = ctx.instances.map((/** @type {object} */ instance) => viewsOf(stateOfInstance(instance).ctx).additionsOf(post.url));
+      return {
+        data: { projectBlocks: made.flatMap((/** @type {any} */ additions) => additions.data.projectBlocks) },
+        feedLinks: made.flatMap((/** @type {any} */ additions) => additions.feedLinks),
+      };
+    });
+  }
 }

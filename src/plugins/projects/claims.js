@@ -16,7 +16,7 @@ const WHAT = /** @type {const} */ ({ project: 'the project page', docs: 'the doc
  */
 export const inFileOf = (type, section) => ({ url, file, others }) => {
   const prefix = section === undefined ? '"urls.projects"' : `the "prefix" of the projects section "${section}"`;
-  return   `${WHAT[type]} ${url} is written to ${file}, which ${others.join(' and ')} also use${others.length > 1 ? '' : 's'}; rename the project folder or change ${prefix} or the blog prefix`;
+  return `${WHAT[type]} ${url} is written to ${file}, which ${others.join(' and ')} also use${others.length > 1 ? '' : 's'}; rename the project folder or change ${prefix} or the blog prefix`;
 };
 
 /**

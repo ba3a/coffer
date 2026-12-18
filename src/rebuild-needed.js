@@ -1,5 +1,5 @@
 import { BUILD_INFO_FILE_NAME, checkBuildInfoUrl, compareBuildInfo, fetchBuildInfo } from './build-info.js';
-import { loadProjects } from './plugins/projects/projects.js';
+import { loadSections, projectSectionsOf } from './plugins/projects/sections.js';
 import { displayAddress, readRemoteCommits, redactUrl } from './core/sources.js';
 import { PLACEHOLDER_URL } from './init/command.js';
 
@@ -87,10 +87,9 @@ function deployedAddress(site) {
  * @returns {{ slug: string, source: { git: string, ref: string }, landing: string | null }[]}
  */
 function configuredSources(site) {
-  if (!site.projects) return [];
   /** @type {{ slug: string, source: { git: string, ref: string }, landing: string | null }[]} */
   const sources = [];
-  for (const project of loadProjects(site.projects.dir)) {
+  for (const project of loadSections(projectSectionsOf(site)).flat()) {
     const docs = /** @type {import('./core/sources.js').DocsConfig | null | undefined} */ (project.fields.docs);
     if (docs && 'git' in docs.source) sources.push({ slug: project.slug, source: docs.source, landing: project.landing?.file ?? null });
   }

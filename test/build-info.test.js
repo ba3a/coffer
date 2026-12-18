@@ -894,6 +894,26 @@ function landingSiteFiles(url) {
   return files;
 }
 
+test('build-info.json lists the sources of the projects of every section by slug', { skip: NO_GIT }, async () => {
+  await inTemp(async (parent) => {
+    const repo = makeRepository(parent);
+    const url = pathToFileURL(repo).href;
+    const sha = git(repo, ['rev-parse', 'HEAD']);
+    const docs = `docs:\n  source: { git: "${url}", ref: main }\n${NO_GUIDES}`;
+    const files = siteFiles(docs, { 'past.md': postText('2026-05-01') });
+    files['coffer.yaml'] = SITE_CONFIG.replace('projects: { dir: content/projects }', 'projects: [{ id: made, dir: content/projects }, { id: games, dir: content/games }]');
+    for (const [name, content] of Object.entries(siteFiles(docs))) {
+      if (name.startsWith('content/projects/lathe/')) files[name.replace('projects/lathe', 'games/tumble')] = content;
+    }
+    await inSite(files, async (dir) => {
+      const [result] = await buildSites(loadConfig({ configPath: join(dir, 'coffer.yaml') }), { out: join(dir, 'out'), now: new Date('2026-06-01T12:00:00Z') });
+      const info = JSON.parse(readFileSync(join(dir, 'out', 'demo', BUILD_INFO_FILE_NAME), 'utf8'));
+      assert.deepEqual(info.sources, { lathe: { url, ref: 'main', sha }, tumble: { url, ref: 'main', sha } });
+      assert.deepEqual(result.manifest.buildInfo, info);
+    });
+  });
+});
+
 test('the manifest and build-info.json name the landing file and the commit it was read at', { skip: NO_GIT }, async () => {
   await inTemp(async (parent) => {
     const repo = makeLandingRepository(parent);

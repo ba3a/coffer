@@ -8,6 +8,7 @@ import { loadConfig } from './config.js';
 import { createEditorHandler } from './editor/routes.js';
 import { generateToken, isLoopbackHost } from './editor/token.js';
 import { openUrl } from './open-url.js';
+import { projectSectionsOf } from './plugins/projects/sections.js';
 import { ENGINE_I18N_DIR } from './render/i18n.js';
 import { startServer } from './serve.js';
 
@@ -153,7 +154,7 @@ export function watchedPaths(config) {
   for (const site of config.sites) {
     paths.add(site.contentDir);
     if (site.theme) paths.add(site.theme);
-    if (site.projects) paths.add(site.projects.dir);
+    for (const section of projectSectionsOf(site)) paths.add(section.dir);
     for (const blog of site.blogs) paths.add(blog.dir);
   }
   return [...paths];

@@ -13,9 +13,10 @@ import { createDocs } from './prepare-docs.js';
 import { createPictures } from './pictures.js';
 import { createPressKits } from './press-kit.js';
 import { FONT_FILE_FORMATS, getProjectKind } from './project-kinds.js';
-import { loadProjects, projectUrl, showcaseOf } from './projects.js';
+import { projectUrl, showcaseOf } from './projects.js';
 import { describePage } from './claims.js';
-import { stateOf } from './state.js';
+import { loadSections, prefixOf, titleOf } from './sections.js';
+import { stateOf, stateOfInstance } from './state.js';
 import { viewsOf } from './views.js';
 
 /** @typedef {{ root: string, docsFetch?: { timeoutMs?: number, exec?: import('../../core/sources.js').FetchOptions['exec'], env?: Record<string, string | undefined> }, reference?: { timeoutMs?: number, env?: Record<string, string | undefined> } }} Cache */
@@ -73,8 +74,10 @@ export async function prepare(ctx) {
   const core = /** @type {import('./pictures.js').ProjectsCore & { cache: Cache }} */ (ctx.engine);
   const site = ctx.site;
   const state = stateOf(ctx);
+  const section = /** @type {import('./config.js').ProjectsConfig} */ (ctx.instance.options);
+  const prefix = prefixOf(site, section);
   ctx.services.provide('projects', {
-    section: Object.freeze({ id: ctx.instance.id, title: /** @type {import('./config.js').ProjectsConfig} */ (ctx.instance.options).title ?? ctx.t('projects.title'), url: `/${site.urls.projects}/` }),
+    section: Object.freeze({ id: ctx.instance.id, title: titleOf(section, ctx.t), url: `/${prefix}/` }),
     showcase: () => showcaseOf(viewsOf(ctx).views),
     // The slugs of the projects, for the check of `projects:` in posts, which runs before the pages.
     slugs: () => state.prepared.map(({ project }) => project.slug),
@@ -82,13 +85,23 @@ export async function prepare(ctx) {
   const configDir = /** @type {string} */ (ctx.paths.configDir);
   const outDir = /** @type {string} */ (ctx.paths.outDir);
   const env = { core, site, configDir, outDir };
-  const docs = createDocs({ core, site, configDir, cacheDir: core.cache.root, t: ctx.t, docsOptions: { docsFetch: core.cache.docsFetch, reference: core.cache.reference } });
+  // The first section reads every section, before anything is fetched or rendered: a slug in two sections stops the
+  // build, and a guide may link a project of a later section.
+  if (state.loaded === null) {
+    const loadedSections = loadSections(ctx.instances.map((/** @type {{ options: import('./config.js').ProjectsConfig }} */ instance) => instance.options));
+    for (const [at, projects] of loadedSections.entries()) stateOfInstance(ctx.instances[at]).loaded = projects;
+  }
+  const loaded = /** @type {Project[]} */ (state.loaded);
+  /** The page of every project of the site by slug, for `project:slug` links in the guides. @type {Map<string, string>} */
+  const projectPages = new Map(
+    ctx.instances.flatMap((/** @type {{ options: import('./config.js').ProjectsConfig }} */ instance) =>
+      (stateOfInstance(instance).loaded ?? []).map((project) => [project.slug, projectUrl(prefixOf(site, instance.options), project.slug)]),
+    ),
+  );
+  const docs = createDocs({ core, site, configDir, cacheDir: core.cache.root, t: ctx.t, projectPages, docsOptions: { docsFetch: core.cache.docsFetch, reference: core.cache.reference } });
   const { makeProjectPicture, publishProjectFile } = createPictures(env);
   const { preparePressKit } = createPressKits(env);
-  const { dir } = /** @type {import('./config.js').ProjectsConfig} */ (ctx.instance.options);
-
   const projectResolver = core.pageImages.createResolver(new Map(), null);
-  const loaded = loadProjects(dir);
   // The documentation sources are fetched before anything is rendered, and a source that cannot be fetched fails the build: there is no fallback to empty documentation.
   const docsFetched = await docs.begin(loaded);
   // The addresses the theme's assets already hold; the brand files of the projects must not take one of them.
@@ -96,7 +109,7 @@ export async function prepare(ctx) {
   /** @type {PreparedProject[]} */
   const prepared = [];
   for (const project of loaded) {
-    const url = projectUrl(site.urls.projects, project.slug);
+    const url = projectUrl(prefix, project.slug);
     const yamlFile = posix(relative(configDir, project.file));
     describePage(ctx, url, yamlFile, 'project');
     const fetchedDocs = docsFetched.get(project.slug);

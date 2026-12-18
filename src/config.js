@@ -149,8 +149,8 @@ export const CONFIG_FILE_NAME = 'coffer.yaml';
  * @property {string | null} logo Path, relative to the root of the built site, of the site's PNG logo; null when the site sets none. The build checks the file.
  * @property {string | null} favicon Path, relative to the root of the built site, of the file the build copies to `/favicon.ico` (an `.ico` or PNG file); null when the site sets none. The build checks the file.
  * @property {string | null} appleTouchIcon Path, relative to the root of the built site, of the PNG the build copies to `/apple-touch-icon.png`; null when the site sets none. The build checks the file.
- * @property {string} [iconUrl] Absolute address of `icon`, set by the build once the file is checked; absent without an icon.
- * @property {string} [logoUrl] Absolute address of `logo`, set by the build once the file is checked; absent without a logo.
+ * @property {string} [iconUrl] Absolute address of `icon`, set by the build, on its own copy of the site, once the file is checked; absent without an icon.
+ * @property {string} [logoUrl] Absolute address of `logo`, set by the build, on its own copy of the site, once the file is checked; absent without a logo.
  * @property {AuthorConfig} author Author named in feeds.
  * @property {FeedsConfig} feeds Settings of the Atom feeds.
  * @property {LinkConfig[]} links Links of the site.
@@ -1186,7 +1186,8 @@ function normalizeSite(raw, index, baseDir, registry, plugins, problems) {
     disabled,
     site: forPlugins,
     path,
-    settings,
+    // With a list, a written `urls.projects` is reported above and not used, so its value is not checked too.
+    settings: projectsListed && urlsWritten.projects !== undefined ? { ...settings, urls: { ...urls, projects: DEFAULT_URLS.projects } } : settings,
     paths: { configDir: baseDir, contentDir: settings.contentDir },
     sinkOf: (plugin, inUrls, hook) => {
       // The section is listed after the other settings of the site; the checks of `urls.projects` and `urls.docs` come first among those of `urls`.
@@ -1233,13 +1234,6 @@ function normalizeSite(raw, index, baseDir, registry, plugins, problems) {
       problems.add(`${path}.projects[${writtenSections[at]}].prefix`, `collides with the prefix of blog "${blog.id}"`);
     }
   });
-  // Several sections are not built yet. A section is never dropped without a word, so the site is refused.
-  if (sections.length > 1) {
-    problems.add(
-      `${path}.projects`,
-      `a list of ${sections.length} projects sections is not supported yet; give one section`,
-    );
-  }
   problems.insert(problems.list.length, ofOthers);
 
   if (problems.list.length > before) return undefined;
@@ -1255,8 +1249,9 @@ function normalizeSite(raw, index, baseDir, registry, plugins, problems) {
   ) {
     return undefined;
   }
-  // The one section of a list is the whole of the projects: its prefix is what the rest of the build reads as `urls.projects`.
-  const section = sections.length === 1 ? sections[0] : undefined;
+  // `site.projects` and `urls.projects` are those of the first section of a list; the plugin and the commands read
+  // every section from `instances`.
+  const section = sections[0];
   return {
     ...settings,
     ...(section?.prefix === undefined ? {} : { urls: { ...urls, projects: section.prefix } }),

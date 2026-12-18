@@ -12,7 +12,7 @@ export default definePlugin({
   name: 'projects',
   apiVersion: 1,
   instances: 'many',
-  // The key may be one mapping: one section, as before. The list form is not accepted yet.
+  // The key may be one mapping: one section, as before the list form.
   shortForm: true,
   keys: ['projects'],
   urlKeys: ['projects', 'docs'],
