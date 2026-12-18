@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { startDev } from '../src/dev.js';
+import { postDocument } from './helpers/post-document.js';
 import { listDeck } from '../src/editor/deck.js';
 import { thumbnailOf } from '../src/editor/thumbs.js';
 import { solidImage } from './helpers/images.js';
@@ -28,9 +29,8 @@ function writePost(front, body) {
   writeFileSync(join(post, 'index.md'), `---\ntitle: Deck\ndate: 2026-01-10\n${front}---\n\n${body}`);
 }
 
-/** @returns {{ file: string, slug: string, kind: 'folder', dir: string }} */
 function source() {
-  return { file: join(post, 'index.md'), slug: 'deck', kind: 'folder', dir: post };
+  return postDocument(join(post, 'index.md'));
 }
 
 beforeEach(async () => {
@@ -71,7 +71,7 @@ test('used comes from the engine: images, carousels, posters and cover', async (
     'cover: cover.jpg\n',
     '![one](a.jpg)\n\n:::carousel\n![two](b.png)\n![three](sub/c.webp)\n:::\n\n::video[Clip]{src=clip.mp4 poster=poster.jpg}\n',
   );
-  const { images } = await listDeck({ source: source() });
+  const { images } = await listDeck({ document: source() });
   const byName = Object.fromEntries(images.map((card) => [card.name, card]));
   assert.deepEqual(byName['a.jpg'].used, [7]);
   assert.deepEqual(byName['b.png'].used, [10]);
@@ -85,14 +85,14 @@ test('used comes from the engine: images, carousels, posters and cover', async (
 
 test('a reference only inside an HTML comment does not make an image used', async () => {
   writePost('', '<!-- ![gone](commented.jpg) -->\n\n![shown](a.jpg)\n');
-  const { images } = await listDeck({ source: source() });
+  const { images } = await listDeck({ document: source() });
   assert.deepEqual(images.find((card) => card.name === 'commented.jpg')?.used, []);
   assert.equal(images.find((card) => card.name === 'a.jpg')?.used.length, 1);
 });
 
 test('images: keys count as use', async () => {
   writePost('images:\n  b.png: { location: keep }\n', 'Text\n');
-  const { images } = await listDeck({ source: source() });
+  const { images } = await listDeck({ document: source() });
   const card = images.find((entry) => entry.name === 'b.png');
   assert.deepEqual(card?.used, [5]);
   assert.deepEqual(card?.policy, { location: 'keep', camera: 'strip' });
@@ -100,7 +100,7 @@ test('images: keys count as use', async () => {
 
 test('files are judged by content; unused come first, then by name', async () => {
   writePost('', '![x](a.jpg)\n');
-  const { images } = await listDeck({ source: source() });
+  const { images } = await listDeck({ document: source() });
   const names = images.map((card) => card.name);
   assert.deepEqual(names, ['b.png', 'commented.jpg', 'cover.jpg', 'disguised.jpg', 'phone.heic', 'poster.jpg', 'sub/c.webp', 'a.jpg']);
   assert.ok(!names.includes('fake.jpg'));
@@ -113,24 +113,24 @@ test('files are judged by content; unused come first, then by name', async () =>
 
 test('video files are listed apart and are not cards', async () => {
   writePost('', '![x](a.jpg)\n');
-  const deck = await listDeck({ source: source() });
+  const deck = await listDeck({ document: source() });
   assert.deepEqual(deck.videos, [{ name: 'clip.mp4', bytes: 18, used: [] }, { name: 'sub/clip2.webm', bytes: 1, used: [] }]);
   assert.ok(deck.images.every((card) => !/\.(mp4|webm)$/.test(card.name)));
 });
 
 test('a video is used on the lines of its ::video directive', async () => {
   writePost('', 'Text\n\n::video[A walk]{src="clip.mp4"}\n');
-  const deck = await listDeck({ source: source() });
+  const deck = await listDeck({ document: source() });
   assert.deepEqual(deck.videos, [{ name: 'clip.mp4', bytes: 18, used: [8] }, { name: 'sub/clip2.webm', bytes: 1, used: [] }]);
 });
 
 test('a flat post has no deck', async () => {
   writePost('', 'Text\n');
-  const deck = await listDeck({ source: { ...source(), kind: /** @type {any} */ ('file') } });
+  const deck = await listDeck({ document: { ...source(), flat: true } });
   assert.deepEqual(deck, { images: [], videos: [] });
 });
 
-test('GET api/posts/{blog}/{slug}/images answers with the deck', async () => {
+test('GET api/{plugin}/{instance}/{kind}/{id}/images answers with the deck', async () => {
   writePost('', '![x](a.jpg)\n');
   /** @type {string[]} */
   const lines = [];
@@ -145,19 +145,19 @@ test('GET api/posts/{blog}/{slug}/images answers with the deck', async () => {
   const token = new URL(lines.join('').match(/editor: (\S+)/)?.[1] ?? 'http://x/').searchParams.get('token');
   const login = await fetch(`${url}/__coffer/edit/?token=${token}`, { redirect: 'manual' });
   const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0];
-  const response = await fetch(`${url}/__coffer/edit/api/posts/devlog/deck/images`, { headers: { Cookie: cookie } });
+  const response = await fetch(`${url}/__coffer/edit/api/blogs/devlog/post/deck/images`, { headers: { Cookie: cookie } });
   assert.equal(response.status, 200);
   const deck = /** @type {{ images: { name: string, used: number[] }[], videos: unknown[] }} */ (await response.json());
   assert.equal(deck.images.find((card) => card.name === 'a.jpg')?.used[0], 6);
   assert.equal(deck.videos.length, 2);
-  assert.equal((await fetch(`${url}/__coffer/edit/api/posts/devlog/nope/images`, { headers: { Cookie: cookie } })).status, 404);
-  assert.equal((await fetch(`${url}/__coffer/edit/api/posts/devlog/deck/images`)).status, 403);
+  assert.equal((await fetch(`${url}/__coffer/edit/api/blogs/devlog/post/nope/images`, { headers: { Cookie: cookie } })).status, 404);
+  assert.equal((await fetch(`${url}/__coffer/edit/api/blogs/devlog/post/deck/images`)).status, 403);
 });
 
 test('the deck lists a GIF, which the build accepts, with the size of one frame and a thumbnail', async () => {
   writeFileSync(join(post, 'spin.gif'), gifBytes(ANIMATION));
   writePost('', '![spin](spin.gif)' + String.fromCharCode(10));
-  const { images } = await listDeck({ source: source() });
+  const { images } = await listDeck({ document: source() });
   const card = images.find((entry) => entry.name === 'spin.gif');
   assert.deepEqual([card?.width, card?.height, card?.used], [ANIMATION.width, ANIMATION.height, [6]]);
   assert.ok(await thumbnailOf({ file: join(post, 'spin.gif'), cacheDir: join(dir, '.cache') }));

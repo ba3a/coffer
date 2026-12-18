@@ -7,11 +7,12 @@ import { join } from 'node:path';
 import { buildSites } from '../../src/build.js';
 import { loadConfig } from '../../src/config.js';
 import { startDev } from '../../src/dev.js';
-import { ConvertError, convertPost } from '../../src/editor/convert.js';
+import { ConvertError, convertDocument } from '../../src/editor/convert.js';
 import { liftReferences } from '../../src/editor/rewrite-references.js';
 import { versionOf } from '../../src/editor/save.js';
 import { createDeck } from '../../src/editor/assets/deck.js';
 import { solidImage } from '../helpers/images.js';
+import { postDocument } from '../helpers/post-document.js';
 
 const CONFIG = `sites:
   - id: pro
@@ -77,7 +78,7 @@ afterEach(async () => {
 });
 
 const blog = () => join(dir, 'content/devlog');
-const flat = () => ({ file: join(blog(), 'dovetails.md'), slug: 'dovetails', kind: /** @type {'file'} */ ('file'), dir: blog() });
+const flat = () => postDocument(join(blog(), 'dovetails.md'));
 
 test('lifting moves relative references one folder up and leaves the rest', () => {
   const text = liftReferences(POST);
@@ -100,11 +101,10 @@ test('lifting moves relative references one folder up and leaves the rest', () =
 
 test('conversion makes slug/index.md, keeps the images in place and removes the flat file', () => {
   const before = readFileSync(flat().file);
-  const result = convertPost({ source: flat(), baseVersion: versionOf(before), timezone: 'UTC' });
+  const result = convertDocument({ document: flat(), baseVersion: versionOf(before) });
   assert.ok(result.ok);
-  assert.equal(result.source.kind, 'folder');
-  assert.equal(result.source.slug, 'dovetails');
-  assert.equal(existsSync(flat().file), false);
+  assert.equal(result.id, 'dovetails');
+  assert.equal(existsSync(join(blog(), 'dovetails.md')), false);
   assert.equal(readFileSync(join(blog(), 'dovetails/index.md'), 'utf8'), result.text);
   assert.ok(existsSync(join(blog(), 'gauge.jpg')), 'the image is not moved');
   assert.deepEqual(readdirSync(join(blog(), 'dovetails')), ['index.md']);
@@ -113,7 +113,7 @@ test('conversion makes slug/index.md, keeps the images in place and removes the 
 
 test('BOM and CRLF line ends are kept', () => {
   writeFileSync(flat().file, Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(FILE_POST.replaceAll('\n', '\r\n'))]));
-  const result = convertPost({ source: flat() });
+  const result = convertDocument({ document: flat() });
   assert.ok(result.ok);
   const bytes = readFileSync(join(blog(), 'dovetails/index.md'));
   assert.deepEqual([...bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
@@ -121,7 +121,7 @@ test('BOM and CRLF line ends are kept', () => {
 });
 
 test('a stale version is a conflict and changes nothing', () => {
-  const result = convertPost({ source: flat(), baseVersion: 'old' });
+  const result = convertDocument({ document: flat(), baseVersion: 'old' });
   assert.equal(result.ok, false);
   assert.ok(existsSync(flat().file));
   assert.equal(existsSync(join(blog(), 'dovetails')), false);
@@ -129,10 +129,10 @@ test('a stale version is a conflict and changes nothing', () => {
 
 test('a folder post and a taken name are refused', () => {
   mkdirSync(join(blog(), 'Dovetails'));
-  assert.throws(() => convertPost({ source: flat() }), (error) => error instanceof ConvertError && error.status === 409);
+  assert.throws(() => convertDocument({ document: flat() }), (error) => error instanceof ConvertError && error.status === 409);
   assert.ok(existsSync(flat().file));
   assert.throws(
-    () => convertPost({ source: { ...flat(), kind: /** @type {any} */ ('folder') } }),
+    () => convertDocument({ document: { ...flat(), flat: false } }),
     (error) => error instanceof ConvertError && /folder post already/.test(error.message),
   );
 });
@@ -150,7 +150,7 @@ async function buildPost(out) {
 
 test('the address and the published images are the same after conversion, and the build finds every image', async () => {
   const before = await buildPost(join(dir, 'out-before'));
-  const result = convertPost({ source: flat() });
+  const result = convertDocument({ document: flat() });
   assert.ok(result.ok);
   const after = await buildPost(join(dir, 'out-after'));
   const sources = (/** @type {string} */ html) => [...html.matchAll(/<img[^>]*\ssrc="([^"]+)"/g)].map((match) => match[1]);
@@ -159,7 +159,7 @@ test('the address and the published images are the same after conversion, and th
   assert.deepEqual(after.files, before.files);
 });
 
-test('POST api/posts/{blog}/{slug}/convert converts, answers with the new text and refuses a second time', async () => {
+test('POST api/{plugin}/{instance}/{kind}/{id}/convert converts, answers with the new text and refuses a second time', async () => {
   /** @type {string[]} */
   const lines = [];
   dev = await startDev({ configPath: join(dir, 'coffer.yaml'), port: 0, watch: false, edit: true, io: { out: (text) => lines.push(text), err: () => {} } });
@@ -168,12 +168,12 @@ test('POST api/posts/{blog}/{slug}/convert converts, answers with the new text a
   const login = await fetch(`${url}/__coffer/edit/?token=${token}`, { redirect: 'manual' });
   const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0];
   const call = (/** @type {string} */ slug, /** @type {unknown} */ body) =>
-    fetch(`${url}/__coffer/edit/api/posts/devlog/${slug}/convert`, {
+    fetch(`${url}/__coffer/edit/api/blogs/devlog/post/${slug}/convert`, {
       method: 'POST',
       headers: { Cookie: cookie, 'X-Coffer-Editor': '1', Origin: new URL(url).origin, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
-  const deckOf = async () => /** @type {any} */ (await (await fetch(`${url}/__coffer/edit/api/posts/devlog/dovetails/images`, { headers: { Cookie: cookie } })).json());
+  const deckOf = async () => /** @type {any} */ (await (await fetch(`${url}/__coffer/edit/api/blogs/devlog/post/dovetails/images`, { headers: { Cookie: cookie } })).json());
   assert.equal((await deckOf()).flat, true);
   assert.equal((await call('dovetails', { baseVersion: 'old' })).status, 409);
 
@@ -187,7 +187,7 @@ test('POST api/posts/{blog}/{slug}/convert converts, answers with the new text a
   assert.equal((await deckOf()).flat, undefined);
   assert.equal((await call('dovetails', {})).status, 409);
   assert.equal((await call('nope', {})).status, 404);
-  assert.equal((await fetch(`${url}/__coffer/edit/api/posts/devlog/other/convert`, { method: 'POST', headers: { Cookie: cookie } })).status, 403);
+  assert.equal((await fetch(`${url}/__coffer/edit/api/blogs/devlog/post/other/convert`, { method: 'POST', headers: { Cookie: cookie } })).status, 403);
 });
 
 /** @param {string} name */

@@ -8,6 +8,7 @@ import { IMAGE_EXTENSIONS, IMAGE_FORMAT_NAMES } from '../images/defaults.js';
 import { ImageError, imageFileUrl, stillStandIn } from '../images/pipeline.js';
 import { assertMediaFileSize } from '../media-limit.js';
 import { isAbsoluteUrl, mapHtmlUrls } from '../html-urls.js';
+import { addressPath, referencedFile } from './address.js';
 import { MarkdownError, renderMarkdown } from '../markdown/render.js';
 import { resolveVideoRules } from '../video/rules.js';
 import { applyVideoLocationPolicy, isVideoLocationError } from '../video/location.js';
@@ -18,6 +19,8 @@ import { VIDEO_HEAD_BYTES, videoContentProblem } from '../video/content.js';
  * here. A surface may differ only in where a relative address is looked up, the
  * page address its files are published under and the metadata policy.
  */
+
+export { addressPath };
 
 /** @typedef {import('./surfaces.js').TextSurface} TextSurface */
 
@@ -95,17 +98,6 @@ import { VIDEO_HEAD_BYTES, videoContentProblem } from '../video/content.js';
 
 /** Why an animated picture of the author cannot be the poster of a video: a poster shows one picture, so the rest would be lost. */
 export const ANIMATED_POSTER = 'is animated, but the poster of a video is a still picture; use a still picture';
-
-/**
- * The path in an image address, without a query or a fragment.
- *
- * @param {string} address
- * @returns {string}
- */
-export function addressPath(address) {
-  const cut = address.search(/[?#]/);
-  return cut < 0 ? address : address.slice(0, cut);
-}
 
 /**
  * The name under which a local video is published in the folder of its page:
@@ -230,16 +222,8 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
    * @returns {string | null}
    */
   const localFile = (sourceFile, address) => {
-    if (/^[a-z][a-z0-9+.-]*:/i.test(address) || address.startsWith('/')) return null;
-    const raw = addressPath(address);
-    let path = raw;
-    try {
-      path = decodeURIComponent(raw);
-    } catch {
-      // Keep the address as written.
-    }
-    if (path === '') return null;
-    const target = resolve(dirname(sourceFile), path);
+    const target = referencedFile(sourceFile, address);
+    if (target === null) return null;
     const inside = relative(site.contentDir, target);
     if (inside.startsWith('..') || isAbsolute(inside)) return null;
     return existsSync(target) && statSync(target).isFile() ? target : null;

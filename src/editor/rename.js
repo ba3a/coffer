@@ -2,14 +2,15 @@ import { existsSync, lstatSync, readdirSync, renameSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
 
 import { IMAGE_EXTENSIONS } from '../images/defaults.js';
+import { changeProblem } from './media-references.js';
 import { VIDEO_EXTENSIONS, sanitizeName, withImageExtension } from './names.js';
 import { rewriteReferences } from './rewrite-references.js';
-import { loadPost, savePost } from './save.js';
-import { assertSafeName } from './safe-path.js';
-import { resolveDeckFile } from './thumbs.js';
+import { loadText, saveText } from './save.js';
+import { UnsafePathError, assertSafeName } from './safe-path.js';
+import { resolveDocumentFile } from './thumbs.js';
 
 /**
- * Renaming an image of a post: the file and every reference to it change in
+ * Renaming an image of a document: the file and every reference to it change in
  * one save.
  */
 
@@ -64,41 +65,64 @@ function nameTaken(folder, name, except) {
 }
 
 /**
- * Renames an image file of a post and rewrites every reference to it.
+ * Renames an image file of a document and rewrites every reference to it.
  *
  * @param {object} options
- * @param {import('./save.js').PostSource} options.source The post; its folder holds the image.
- * @param {string} options.name Path of the image below the post folder, with `/`.
+ * @param {import('./media-document.js').MediaDocument} options.document
+ * @param {string} options.name Name of the image, with `/`.
  * @param {unknown} options.to The new file name.
- * @param {unknown} options.baseVersion Version of the post file the editor text is based on.
- * @param {string} [options.timezone]
- * @returns {{ ok: true, name: string, text: string, version: string, problems: string[] } | { ok: false, version: string }} `ok: false` when the post changed on disk.
+ * @param {unknown} options.baseVersion Version of the file the editor text is based on.
+ * @returns {{ ok: true, name: string, text: string, version: string, problems: string[] } | { ok: false, version: string }} `ok: false` when the file changed on disk.
  * @throws {RenameError}
  */
-export function renameImage({ source, name, to, baseVersion, timezone }) {
+export function renameImage({ document, name, to, baseVersion }) {
   if (typeof baseVersion !== 'string') throw new RenameError(400, 'The body needs "baseVersion" as a string.');
   const extension = posix.extname(name).toLowerCase();
   if (VIDEO_EXTENSIONS.includes(extension)) throw new RenameError(400, `"${name}" is a video file; video files are never renamed.`);
   if (!IMAGE_EXTENSIONS.includes(extension)) throw new RenameError(400, `"${name}" is not an image file.`);
-  const file = resolveDeckFile(source.dir, name);
-  if (!existsSync(file) || !lstatSync(file).isFile()) throw new RenameError(404, `"${name}" is not a file of this post.`);
+  const missing = new RenameError(404, `"${name}" is not a file of this ${document.noun}.`);
+  let file;
+  try {
+    file = resolveDocumentFile(document, name);
+  } catch (error) {
+    if (error instanceof UnsafePathError) throw error;
+    throw missing;
+  }
+  if (!existsSync(file) || !lstatSync(file).isFile()) throw missing;
 
   const fresh = renameTarget(to, name);
   const folder = dirname(file);
   const target = posix.join(posix.dirname(name), fresh);
-  const loaded = loadPost(source, timezone);
+  const loaded = loadText(document.file, document.check);
   if (loaded.version !== baseVersion) return { ok: false, version: loaded.version };
   if (fresh === posix.basename(name)) return { ok: true, name, text: loaded.text, version: loaded.version, problems: loaded.problems };
   if (nameTaken(folder, fresh, posix.basename(name)) || existsSync(join(folder, fresh))) {
     throw new RenameError(409, `A file called "${fresh}" already exists. Pick another name.`);
   }
 
-  const text = rewriteReferences(loaded.text, name, target);
+  const keys = [
+    ...(document.coverField === null ? [] : [document.coverField]),
+    ...document.fields.filter((field) => field.type !== 'markdown').map((field) => field.key),
+  ];
+  const media = join(dirname(document.file), document.prefix);
+  const redo = (/** @type {string} */ base) => rewriteReferences(base, name, target, keys, document.file, media);
+  const text = redo(loaded.text);
   const destination = join(folder, fresh);
+  const problem = changeProblem({
+    file: document.file,
+    text: loaded.text,
+    next: text,
+    // By the names below the document, as its text has them: a folder may be reached through a link.
+    moves: [[join(dirname(document.file), name), join(dirname(document.file), target)]],
+    media,
+    policy: document.policy,
+    redo,
+  });
+  if (problem !== null) throw new RenameError(409, problem);
   renameSync(file, destination);
   let saved;
   try {
-    saved = savePost(source, text, baseVersion, { timezone });
+    saved = saveText(document.file, text, baseVersion, document.check);
   } catch (error) {
     renameSync(destination, file);
     throw error;

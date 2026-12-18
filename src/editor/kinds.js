@@ -47,6 +47,11 @@ export const MULTILINE_TYPES = new Set(['text', 'markdown']);
  * @property {(id: string) => import('../plugins/api.js').EditorDocument} locate
  * @property {() => import('../plugins/api.js').CreateField[]} createFields
  * @property {(input: { title: string, values: Record<string, unknown> }) => { id: string }} create
+ * @property {readonly string[]} roots The content folder and the folder of the configuration file.
+ * @property {(id: string) => unknown} fields As the kind returns them, not checked.
+ * @property {string | null} coverField
+ * @property {((id: string, text: string) => import('../plugins/api.js').EditorPolicy | null) | undefined} policy
+ * @property {((id: string) => { id: string }) | undefined} convert
  */
 
 /**
@@ -97,12 +102,28 @@ export function editorKinds({ site, config, root, outDir, now = new Date() }) {
         }
         return /** @type {any} */ (result);
       };
+      /** @param {unknown} made @param {string} of @returns {{ id: string }} */
+      const madeId = (made, of) => {
+        const { id } = /** @type {any} */ (made) ?? {};
+        if (typeof id !== 'string' || id === '') fail(`${of} must return { id }`);
+        const problem = nameProblem(id);
+        if (problem !== undefined) fail(`${of}: ${problem}`);
+        return { id };
+      };
+      const { policy, convert } = kind;
       return {
         plugin: instance.plugin,
         instance: instance.id,
         kind: name,
         label: kind.label,
         canCreate: kind.create !== undefined,
+        roots: [root, site.contentDir].filter((folder) => typeof folder === 'string'),
+        /** @param {string} id */
+        fields: (id) => synchronous(kind.fields(ectx(), id), 'fields'),
+        coverField: kind.cover?.field ?? null,
+        policy:
+          policy === undefined ? undefined : (/** @type {string} */ id, /** @type {string} */ text) => checkPolicy(synchronous(policy(ectx(), id, text), 'policy'), fail),
+        convert: convert === undefined ? undefined : (/** @type {string} */ id) => madeId(synchronous(convert(ectx(), id), 'convert'), 'convert'),
         list: () => checkEntries(synchronous(kind.list(ectx()), 'list'), fail, `plugin "${instance.plugin}": the editor kind "${name}"`),
         /** @param {string} id */
         locate: (id) => {
@@ -114,11 +135,7 @@ export function editorKinds({ site, config, root, outDir, now = new Date() }) {
         /** @param {{ title: string, values: Record<string, unknown> }} input */
         create: (input) => {
           if (kind.create === undefined) throw new NotFoundError(`The kind "${name}" cannot create a document.`);
-          const made = synchronous(kind.create(ectx(), input), 'create');
-          if (typeof made?.id !== 'string' || made.id === '') fail('create must return { id }');
-          const problem = nameProblem(made.id);
-          if (problem !== undefined) fail(`create: ${problem}`);
-          return { id: made.id };
+          return madeId(synchronous(kind.create(ectx(), input), 'create'), 'create');
         },
       };
     });
@@ -337,7 +354,24 @@ function checkDocument(document, fail) {
   }
   if (body !== 'required' && body !== 'optional' && body !== 'none') fail('locate: "body" must be "required", "optional" or "none"');
   if (typeof files !== 'function') fail('locate: "files" must be a function');
+  const { flat } = /** @type {Record<string, unknown>} */ (document);
+  if (flat !== undefined && typeof flat !== 'boolean') fail('locate: "flat" must be true or false');
   return /** @type {any} */ (document);
+}
+
+/**
+ * @param {unknown} policy
+ * @param {(problem: string) => never} fail
+ * @returns {import('../plugins/api.js').EditorPolicy | null}
+ */
+function checkPolicy(policy, fail) {
+  if (policy === null) return null;
+  const { tags, tagPolicies, location, camera, images } = /** @type {Record<string, unknown>} */ (isObject(policy) ? policy : {});
+  const setting = (/** @type {unknown} */ value) => value === null || typeof value === 'string';
+  if (!isTexts(tags) || !(tagPolicies instanceof Map) || !setting(location) || !setting(camera) || !(images instanceof Map)) {
+    fail('policy must return { tags, tagPolicies, location, camera, images } or null');
+  }
+  return /** @type {any} */ (policy);
 }
 
 /** @param {unknown} type @returns {type is string} */

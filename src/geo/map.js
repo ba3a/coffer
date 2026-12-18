@@ -111,7 +111,7 @@ export function normalizeAddress(address) {
  * @param {string} address
  * @returns {boolean}
  */
-function namesImage(name, address) {
+export function namesImage(name, address) {
   const wanted = normalizeAddress(name);
   const path = normalizeAddress(address);
   return wanted === path || wanted === path.slice(path.lastIndexOf('/') + 1);

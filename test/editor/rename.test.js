@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 
 import { startDev } from '../../src/dev.js';
+import { postDocument } from '../helpers/post-document.js';
 import { RenameError, renameImage } from '../../src/editor/rename.js';
 import { rewriteReferences } from '../../src/editor/rewrite-references.js';
 import { versionOf } from '../../src/editor/save.js';
@@ -78,7 +79,7 @@ afterEach(async () => {
 });
 
 const folder = () => join(dir, 'content/devlog/live');
-const source = () => ({ file: join(folder(), 'index.md'), slug: 'live', kind: /** @type {'folder'} */ ('folder'), dir: folder() });
+const source = () => postDocument(join(folder(), 'index.md'));
 const version = () => versionOf(readFileSync(join(folder(), 'index.md')));
 
 test('rewriting changes text, carousel, both poster forms, cover, images keys and comments', () => {
@@ -103,7 +104,7 @@ test('a reference to another file stays as it is', () => {
 });
 
 test('rename moves the file and rewrites the post in one save', () => {
-  const result = renameImage({ source: source(), name: 'img-4021.jpg', to: 'A Gauge', baseVersion: version() });
+  const result = renameImage({ document: source(), name: 'img-4021.jpg', to: 'A Gauge', baseVersion: version() });
   assert.equal(result.ok, true);
   assert.ok(result.ok);
   assert.equal(result.name, 'a-gauge.jpg');
@@ -118,7 +119,7 @@ test('rename moves the file and rewrites the post in one save', () => {
 test('an existing name is refused and nothing changes', () => {
   const before = readFileSync(join(folder(), 'index.md'), 'utf8');
   assert.throws(
-    () => renameImage({ source: source(), name: 'img-4021.jpg', to: 'Other.jpg', baseVersion: version() }),
+    () => renameImage({ document: source(), name: 'img-4021.jpg', to: 'Other.jpg', baseVersion: version() }),
     (error) => error instanceof RenameError && error.status === 409 && /already exists/.test(error.message),
   );
   assert.equal(existsSync(join(folder(), 'img-4021.jpg')), true);
@@ -126,15 +127,15 @@ test('an existing name is refused and nothing changes', () => {
 });
 
 test('video files are never renamed, and no name becomes a video name', () => {
-  assert.throws(() => renameImage({ source: source(), name: 'glue.mp4', to: 'x.jpg', baseVersion: version() }), RenameError);
-  assert.throws(() => renameImage({ source: source(), name: 'img-4021.jpg', to: 'clip.mp4', baseVersion: version() }), RenameError);
-  assert.throws(() => renameImage({ source: source(), name: 'img-4021.jpg', to: '../x.jpg', baseVersion: version() }));
+  assert.throws(() => renameImage({ document: source(), name: 'glue.mp4', to: 'x.jpg', baseVersion: version() }), RenameError);
+  assert.throws(() => renameImage({ document: source(), name: 'img-4021.jpg', to: 'clip.mp4', baseVersion: version() }), RenameError);
+  assert.throws(() => renameImage({ document: source(), name: 'img-4021.jpg', to: '../x.jpg', baseVersion: version() }));
   assert.equal(readFileSync(join(folder(), 'glue.mp4'), 'utf8'), 'video');
   assert.equal(existsSync(join(folder(), 'img-4021.jpg')), true);
 });
 
 test('a stale version renames nothing', () => {
-  const result = renameImage({ source: source(), name: 'img-4021.jpg', to: 'new', baseVersion: 'stale' });
+  const result = renameImage({ document: source(), name: 'img-4021.jpg', to: 'new', baseVersion: 'stale' });
   assert.equal(result.ok, false);
   assert.equal(existsSync(join(folder(), 'img-4021.jpg')), true);
 });
@@ -149,7 +150,7 @@ test('the route renames, refuses an existing name and refuses a video', async ()
   const cookie = /** @type {string} */ (login.headers.get('set-cookie')).split(';')[0];
   /** @param {string} name @param {object} body */
   const call = (name, body) =>
-    fetch(`${url}/__coffer/edit/api/posts/devlog/live/images/${encodeURIComponent(name)}/rename`, {
+    fetch(`${url}/__coffer/edit/api/blogs/devlog/post/live/images/${encodeURIComponent(name)}/rename`, {
       method: 'POST',
       headers: { Cookie: cookie, 'X-Coffer-Editor': '1', Origin: new URL(url).origin, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),

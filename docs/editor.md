@@ -58,7 +58,7 @@ Animated GIF, APNG and WebP files are saved unchanged. An APNG keeps its name, `
 
 Other formats are refused with the reason.
 
-A post that is a single file (`lathe.md`) has no folder. The editor offers to convert it to `lathe/index.md`. The address of the post does not change.
+A post that is a single file (`lathe.md`) has no folder. The editor offers to convert it to `lathe/index.md`. The address of the post does not change. The editor does not convert, and says why, when a reference or an `images:` setting would not apply to the same file afterwards.
 
 ### Inserting
 
@@ -75,9 +75,9 @@ One image becomes `![alt](file "caption")`. Several images can become a [carouse
 Each card has a menu:
 
 - **Set as cover** writes `cover` in the front matter.
-- **Rename** renames the file and every reference to it in the post.
-- **Delete** removes the file after a confirmation. It is refused while the post uses the image.
-- **Location** shows the position in the original, the [policy](location-policy.md) that applies and what the published image will carry. You can set `strip`, `coarse` or `keep` for this image.
+- **Rename** renames the file and every reference to it in the post. It renames nothing, and says why, when a reference or an `images:` setting would not apply to the same file afterwards. This happens with forms that it cannot rewrite, such as an `images:` map on one line, and while the front matter has errors. A bare file name under `images:` is renamed only when it applies to that image alone. A name in the `photos` list of a map that chooses several images is written out, so that the map still shows them. When entries under `images:` would make the change possible, the editor names them.
+- **Delete** removes the file after a confirmation. It is refused while the text, a link, raw HTML, a map or a front-matter field names the file, while an `images:` entry that applies to this file only sets something for it, and while the front matter has errors. Remove the reference or the entry first. A bare name under `images:` also applies to files of that name in folders. An entry that applies to another file too stays, and does not stop the deletion.
+- **Location** shows the position in the original, the [policy](location-policy.md) that applies and what the published image will carry. You can set `strip`, `coarse` or `keep` for this image. The change applies to this image only. The editor refuses, and says why, when the front matter would also change another file.
 
 ## Videos
 

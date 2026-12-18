@@ -4,13 +4,16 @@
  * is plugin code, so the file it names is checked before it is read or written.
  */
 
-import { existsSync, realpathSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join } from 'node:path';
+import { existsSync } from 'node:fs';
+import { dirname, isAbsolute, relative, sep } from 'node:path';
 
 import { NotFoundError, PluginError } from '../plugins/api.js';
 import { resolvePostFile } from '../plugins/blogs/editor/posts.js';
 import { UnsafePathError, assertInside, assertSafeName } from './safe-path.js';
 import { problemsOf } from './save.js';
+import { realFolder } from './real-folder.js';
+
+export { realFolder };
 
 /** @typedef {import('./kinds.js').KindTarget} KindTarget */
 
@@ -51,7 +54,9 @@ export function findDocumentTarget(targets, [plugin, instance, kind]) {
 /**
  * Finds a document and checks its file: an absolute path of a Markdown file
  * that is there, and no link that leads out of its folder. A post is checked by
- * its kind against the folder of its blog.
+ * its kind against the folder of its blog. The file of another kind must be in
+ * the content folder or the folder of the configuration, links followed, so
+ * that a linked folder cannot lead a write out of the project.
  *
  * @param {{ timezone?: string, blogs?: { id: string, dir: string }[] }} site
  * @param {KindTarget[]} targets
@@ -77,18 +82,23 @@ export function openDocument(site, targets, address) {
   if (!assertInside(dirname(file), file).toLowerCase().endsWith('.md')) {
     throw new UnsafePathError(`"${id}" is a link to a file that is not Markdown.`);
   }
+  assertInProject(target.roots, file, id);
   return { target, document, check: () => [] };
 }
 
 /**
- * Where a folder really is, links followed. A folder that is gone is named
- * below the nearest folder that is there.
- *
- * @param {string} folder
- * @returns {string}
+ * @param {readonly string[]} roots
+ * @param {string} file
+ * @param {string} id
+ * @throws {UnsafePathError}
  */
-export function realFolder(folder) {
-  if (existsSync(folder)) return realpathSync(folder);
-  const parent = dirname(folder);
-  return parent === folder ? folder : join(realFolder(parent), basename(folder));
+function assertInProject(roots, file, id) {
+  const real = realFolder(dirname(file));
+  const inside = roots.some((root) => {
+    const lexical = relative(root, file);
+    if (lexical === '..' || lexical.startsWith(`..${sep}`) || isAbsolute(lexical)) return false;
+    const base = realFolder(root);
+    return real === base || real.startsWith(base.endsWith(sep) ? base : base + sep);
+  });
+  if (!inside) throw new UnsafePathError(`The folder of "${id}" is outside the project.`);
 }

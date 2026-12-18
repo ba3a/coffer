@@ -47,7 +47,7 @@ const complete = {
   dev: { routes: hook },
   editor: {
     kinds: {
-      book: { label: 'bookshelf.kind.book', list: hook, locate: hook, fields: hook, create: hook, convert: hook, publishChecks: hook, cover: { field: 'picture' } },
+      book: { label: 'bookshelf.kind.book', list: hook, locate: hook, fields: hook, create: hook, convert: hook, policy: hook, publishChecks: hook, cover: { field: 'picture' } },
     },
     redirect: hook,
   },
@@ -217,6 +217,7 @@ describe('definePlugin', () => {
       [{ publishChecks: [] }, '"editor.kinds.book.publishChecks" must be a function'],
       [{ cover: 'picture' }, '"editor.kinds.book.cover" must be an object'],
       [{ cover: {} }, '"editor.kinds.book.cover.field" must be a non-empty string'],
+      [{ cover: { field: 'a b' } }, '"editor.kinds.book.cover.field" must match [a-zA-Z][a-zA-Z0-9_]*'],
       [{ remove: hook }, '"editor.kinds.book.remove" is not a field of a plugin'],
     ];
     for (const [change, message] of cases) {

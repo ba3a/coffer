@@ -83,7 +83,7 @@ export function openLocationPanel({ name, load, save }) {
           });
           group.append(button);
         }
-        section.append(group);
+        if (part.choices.length > 0) section.append(group);
         return section;
       }),
     );

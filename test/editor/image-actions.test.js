@@ -7,6 +7,7 @@ import sharp from 'sharp';
 
 import { startDev } from '../../src/dev.js';
 import { setFrontMatterKey } from '../../src/editor/front-matter.js';
+import { postDocument } from '../helpers/post-document.js';
 import { ImageActionError, deleteImage, setCover } from '../../src/editor/image-actions.js';
 import { versionOf } from '../../src/editor/save.js';
 
@@ -60,7 +61,7 @@ afterEach(async () => {
 });
 
 const folder = () => join(dir, 'content/devlog/live');
-const source = () => ({ file: join(folder(), 'index.md'), slug: 'live', kind: /** @type {'folder'} */ ('folder'), dir: folder() });
+const source = () => postDocument(join(folder(), 'index.md'));
 const version = () => versionOf(readFileSync(join(folder(), 'index.md')));
 
 test('a key is set, replaced and removed; the rest of the YAML stays', () => {
@@ -77,27 +78,27 @@ test('a key is set, replaced and removed; the rest of the YAML stays', () => {
 });
 
 test('set and remove cover change the front matter', () => {
-  const set = setCover({ source: source(), name: 'free.jpg', baseVersion: version() });
+  const set = setCover({ document: source(), name: 'free.jpg', baseVersion: version() });
   assert.ok(set.ok);
   assert.match(readFileSync(join(folder(), 'index.md'), 'utf8'), /^cover: free\.jpg$/m);
   assert.equal(set.version, version());
   assert.match(set.text, /^cover: free\.jpg$/m);
-  const removed = setCover({ source: source(), name: null, baseVersion: version() });
+  const removed = setCover({ document: source(), name: null, baseVersion: version() });
   assert.ok(removed.ok);
   assert.equal(readFileSync(join(folder(), 'index.md'), 'utf8'), POST);
 });
 
 test('cover refuses a video, a missing file and a stale version', () => {
-  assert.throws(() => setCover({ source: source(), name: 'glue.mp4', baseVersion: version() }), ImageActionError);
-  assert.throws(() => setCover({ source: source(), name: 'none.jpg', baseVersion: version() }), ImageActionError);
-  assert.equal(setCover({ source: source(), name: 'free.jpg', baseVersion: 'old' }).ok, false);
+  assert.throws(() => setCover({ document: source(), name: 'glue.mp4', baseVersion: version() }), ImageActionError);
+  assert.throws(() => setCover({ document: source(), name: 'none.jpg', baseVersion: version() }), ImageActionError);
+  assert.equal(setCover({ document: source(), name: 'free.jpg', baseVersion: 'old' }).ok, false);
   assert.equal(readFileSync(join(folder(), 'index.md'), 'utf8'), POST);
 });
 
 test('delete is refused while used, a poster included', async () => {
   for (const name of ['used.jpg', 'poster.jpg']) {
     await assert.rejects(
-      deleteImage({ source: source(), name }),
+      deleteImage({ document: source(), name }),
       (error) => error instanceof ImageActionError && error.status === 409 && /** @type {any} */ (error.extra).used.length > 0,
       name,
     );
@@ -106,9 +107,9 @@ test('delete is refused while used, a poster included', async () => {
 });
 
 test('a cover is used, and a commented reference is not', async () => {
-  setCover({ source: source(), name: 'free.jpg', baseVersion: version() });
-  await assert.rejects(deleteImage({ source: source(), name: 'free.jpg' }), (error) => error instanceof ImageActionError && error.status === 409);
-  await deleteImage({ source: source(), name: 'hidden.jpg' });
+  setCover({ document: source(), name: 'free.jpg', baseVersion: version() });
+  await assert.rejects(deleteImage({ document: source(), name: 'free.jpg' }), (error) => error instanceof ImageActionError && error.status === 409);
+  await deleteImage({ document: source(), name: 'hidden.jpg' });
   assert.equal(existsSync(join(folder(), 'hidden.jpg')), false);
 });
 
@@ -121,7 +122,7 @@ test('the routes set the cover, refuse a used image and a video, and delete a fr
   const login = await fetch(`${url}/__coffer/edit/?token=${token}`, { redirect: 'manual' });
   const cookie = /** @type {string} */ (login.headers.get('set-cookie')).split(';')[0];
   const headers = { Cookie: cookie, 'X-Coffer-Editor': '1', Origin: new URL(url).origin, 'Content-Type': 'application/json' };
-  const api = `${url}/__coffer/edit/api/posts/devlog/live`;
+  const api = `${url}/__coffer/edit/api/blogs/devlog/post/live`;
   const remove = (/** @type {string} */ name) => fetch(`${api}/images/${encodeURIComponent(name)}`, { method: 'DELETE', headers });
   const cover = (/** @type {object} */ body) => fetch(`${api}/cover`, { method: 'POST', headers, body: JSON.stringify(body) });
 

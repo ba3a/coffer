@@ -18,7 +18,7 @@ import { imageWidgetExtensions, setImages } from './image-widgets.js';
 const config = JSON.parse(document.getElementById('coffer-config').textContent);
 const page = document.getElementById('editor');
 const api = page.dataset.api;
-// Only a post has the form, the deck and Publish; their routes are below this address.
+// Only a post has the form and Publish; their routes are below this address.
 const postsApi = page.dataset.postsApi;
 const sourceParent = document.getElementById('source');
 const status = document.getElementById('status');
@@ -58,7 +58,7 @@ async function renameImage(name, to) {
   await form.flush();
   await autosave.flush();
   if (autosave.stopped) throw new Error('The file changed on disk. Resolve that first, then rename.');
-  const response = await fetch(`${postsApi}/images/${encodeURIComponent(name)}/rename`, {
+  const response = await fetch(`${api}/images/${encodeURIComponent(name)}/rename`, {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', 'X-Coffer-Editor': '1' },
@@ -82,7 +82,7 @@ async function setCover(name) {
   await form.flush();
   await autosave.flush();
   if (autosave.stopped) throw new Error('The file changed on disk. Resolve that first.');
-  const response = await fetch(`${postsApi}/cover`, {
+  const response = await fetch(`${api}/cover`, {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', 'X-Coffer-Editor': '1' },
@@ -103,7 +103,7 @@ async function convertPost() {
   await form.flush();
   await autosave.flush();
   if (autosave.stopped) throw new Error('The file changed on disk. Resolve that first.');
-  const response = await fetch(`${postsApi}/convert`, {
+  const response = await fetch(`${api}/convert`, {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', 'X-Coffer-Editor': '1' },
@@ -124,7 +124,7 @@ async function convertPost() {
 async function deleteImage(name) {
   await form.flush();
   await autosave.flush();
-  const response = await fetch(`${postsApi}/images/${encodeURIComponent(name)}`, {
+  const response = await fetch(`${api}/images/${encodeURIComponent(name)}`, {
     method: 'DELETE',
     credentials: 'same-origin',
     headers: { 'X-Coffer-Editor': '1' },
@@ -134,7 +134,7 @@ async function deleteImage(name) {
 }
 
 async function loadLocation(name) {
-  const response = await fetch(`${postsApi}/images/${encodeURIComponent(name)}/location`, { credentials: 'same-origin' });
+  const response = await fetch(`${api}/images/${encodeURIComponent(name)}/location`, { credentials: 'same-origin' });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body.error ?? `The server answered ${response.status}`);
   return body;
@@ -151,7 +151,7 @@ async function saveLocation(name, setting, value) {
   await form.flush();
   await autosave.flush();
   if (autosave.stopped) throw new Error('The file changed on disk. Resolve that first.');
-  const response = await fetch(`${postsApi}/images/${encodeURIComponent(name)}/location`, {
+  const response = await fetch(`${api}/images/${encodeURIComponent(name)}/location`, {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', 'X-Coffer-Editor': '1' },
@@ -310,7 +310,7 @@ try {
     parent: sourceParent,
     doc: initial.text,
     extensions: [
-      ...(postsApi ? imageWidgetExtensions({ thumbUrl: (name) => thumbUrl(postsApi, name) }) : []),
+      ...imageWidgetExtensions({ thumbUrl: (name) => thumbUrl(api, name) }),
       ...directiveExtensions({
       known: config.directives,
       isVideoAddress: (paragraph) => isBareVideoAddress(paragraph, config.videoRules),
@@ -334,8 +334,10 @@ try {
       })
     : { load: async () => {}, flush: async () => {}, docChanged: () => {} };
   void form.load();
-  if (postsApi) deckView = mountDeck({
-    api: postsApi,
+  // A document without a body has no text to insert into.
+  const hasBody = page.dataset.body !== 'none';
+  deckView = mountDeck({
+    api,
     root: document.getElementById('deck'),
     frame,
     onCover: setCover,
@@ -348,11 +350,11 @@ try {
         save: (setting, value) => saveLocation(name, setting, value),
       }),
     onImages: (cards) => source.view.dispatch({ effects: setImages.of(cards) }),
-    onInsertVideo: (markdown) => source.insertBlock(markdown),
+    onInsertVideo: hasBody ? (markdown) => source.insertBlock(markdown) : null,
     onInsert: (cards) =>
       openInsertDialog({
         cards,
-        thumbUrl: (card) => thumbUrl(postsApi, card.name),
+        thumbUrl: (card) => thumbUrl(api, card.name),
         onRename: renameImage,
         onInsert: (markdown) => source.insertBlock(markdown),
       }),
