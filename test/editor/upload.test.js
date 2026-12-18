@@ -161,7 +161,7 @@ async function start() {
  * @param {Record<string, string>} [headers]
  */
 function post(session, path, bytes, headers = {}) {
-  return fetch(`${session.url}/__coffer/edit/api/posts/devlog/${path}/images`, {
+  return fetch(`${session.url}/__coffer/edit/api/blogs/devlog/post/${path}/images`, {
     method: 'POST',
     headers: { Cookie: session.cookie, 'X-Coffer-Editor': '1', Origin: new URL(session.url).origin, ...headers },
     body: bytes,
@@ -197,7 +197,7 @@ test('the route refuses a video name with other content with 415 and a flat post
 test('the route refuses an announced size over 100 MB without reading the body', async () => {
   const session = await start();
   const status = await new Promise((resolve, reject) => {
-    const target = new URL(`${session.url}/__coffer/edit/api/posts/devlog/live/images`);
+    const target = new URL(`${session.url}/__coffer/edit/api/blogs/devlog/post/live/images`);
     const request = httpRequest(
       target,
       {
@@ -225,7 +225,7 @@ test('the route refuses an announced size over 100 MB without reading the body',
 
 test('an interrupted upload leaves no file', async () => {
   const session = await start();
-  const target = new URL(`${session.url}/__coffer/edit/api/posts/devlog/live/images`);
+  const target = new URL(`${session.url}/__coffer/edit/api/blogs/devlog/post/live/images`);
   await new Promise((resolve) => {
     const request = httpRequest(target, {
       method: 'POST',

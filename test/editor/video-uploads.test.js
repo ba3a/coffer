@@ -7,6 +7,7 @@ import { Readable } from 'node:stream';
 
 import { startDev } from '../../src/dev.js';
 import { videoMarkdown } from '../../src/editor/assets/deck.js';
+import { postDocument } from '../helpers/post-document.js';
 import { listDeck } from '../../src/editor/deck.js';
 import { ACCEPT_ATTRIBUTE } from '../../src/editor/names.js';
 import { UploadError, saveUpload } from '../../src/editor/upload.js';
@@ -120,8 +121,8 @@ test('the deck lists videos with the lines that play them, and the line the edit
   writeFileSync(join(folder(), 'walk.mp4'), mp4);
   writeFileSync(join(folder(), 'tour.webm'), webm);
   writeFileSync(join(folder(), 'index.md'), `---\ntitle: A post\ndate: 2026-01-10\n---\n\n${videoMarkdown('walk.mp4')}\n`);
-  const source = { file: join(folder(), 'index.md'), slug: 'live', kind: /** @type {const} */ ('folder'), dir: folder() };
-  const deck = await listDeck({ source });
+  const source = postDocument(join(folder(), 'index.md'));
+  const deck = await listDeck({ document: source });
   assert.deepEqual(deck.videos, [
     { name: 'tour.webm', bytes: webm.length, used: [] },
     { name: 'walk.mp4', bytes: mp4.length, used: [6] },
@@ -152,7 +153,7 @@ async function start() {
 
 test('the route returns a video entry, and the preview plays the video the inserted line names', async () => {
   const { url, headers } = await start();
-  const api = `${url}/__coffer/edit/api/posts/devlog/live`;
+  const api = `${url}/__coffer/edit/api/blogs/devlog/post/live`;
   const answer = await fetch(`${api}/images`, { method: 'POST', headers: { ...headers, 'X-File-Name': 'walk.mp4' }, body: mp4 });
   assert.equal(answer.status, 201);
   assert.deepEqual(await answer.json(), { kind: 'video', name: 'walk.mp4', bytes: mp4.length, used: [], existing: false });
@@ -178,7 +179,7 @@ test('the route returns a video entry, and the preview plays the video the inser
 test('a video over maxMediaFileBytes is saved with a warning that names the limit', async () => {
   writeFileSync(join(dir, 'coffer.yaml'), config(`    maxMediaFileBytes: ${mp4.length - 1}\n`));
   const { url, headers } = await start();
-  const api = `${url}/__coffer/edit/api/posts/devlog/live`;
+  const api = `${url}/__coffer/edit/api/blogs/devlog/post/live`;
   const answer = await fetch(`${api}/images`, { method: 'POST', headers: { ...headers, 'X-File-Name': 'walk.mp4' }, body: mp4 });
   assert.equal(answer.status, 201);
   const saved = /** @type {any} */ (await answer.json());

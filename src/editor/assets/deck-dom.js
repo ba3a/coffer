@@ -55,7 +55,7 @@ function element(tag, className, text) {
  * Binds the deck to the page: the strip, drop anywhere, paste and the picker.
  *
  * @param {object} options
- * @param {string} options.api Address of the post's API.
+ * @param {string} options.api Address of the document's API.
  * @param {HTMLElement} options.root The deck section.
  * @param {HTMLIFrameElement | null} [options.frame] The preview frame; a drop on it adds to the deck too.
  * @param {(images: import('./deck.js').Card[]) => void} [options.onImages] Called with the cards after each change.
@@ -64,7 +64,7 @@ function element(tag, className, text) {
  * @param {() => Promise<void>} [options.onConvert] Converts the flat post to a folder post; rejects with the reason.
  * @param {(name: string) => Promise<void>} [options.onDelete] Deletes the image file; rejects with the reason.
  * @param {(cards: import('./deck.js').Card[]) => void} [options.onInsert] Called when Insert is pressed, with the selected cards in the order they were chosen.
- * @param {(markdown: string) => void} [options.onInsertVideo] Inserts the `::video` line of a video: after its upload, or when its Insert is pressed.
+ * @param {((markdown: string) => void) | null} [options.onInsertVideo] Inserts the `::video` line of a video: after its upload, or when its Insert is pressed; null for a document without a body.
  */
 export function mountDeck({ api, root, frame = null, onImages = () => {}, onInsert = () => {}, onInsertVideo = () => {}, onCover = async () => {}, onDelete = async () => {}, onLocation = () => {}, onConvert = async () => {} }) {
   const strip = /** @type {HTMLElement} */ (root.querySelector('[data-deck-cards]'));
@@ -80,6 +80,8 @@ export function mountDeck({ api, root, frame = null, onImages = () => {}, onInse
   /** @type {string | null} */
   let anchor = null;
 
+  const noun = root.dataset?.noun ?? 'post';
+
   const deck = createDeck({
     send: xhrSender(`${api}/images`),
     load: async () => {
@@ -88,10 +90,10 @@ export function mountDeck({ api, root, frame = null, onImages = () => {}, onInse
       return /** @type {Promise<any>} */ (response.json());
     },
     onChange: render,
-    onVideo: (name) => onInsertVideo(videoMarkdown(name)),
+    onVideo: (name) => onInsertVideo?.(videoMarkdown(name)),
     convert: onConvert,
     confirmConvert: () =>
-      window.confirm('This post is a single file, so it has no folder for images. Convert to a folder post?\n\nThe slug and the address stay the same, and the images the post uses now stay where they are.'),
+      window.confirm(`This ${noun} is a single file, so it has no folder for images. Convert to a folder ${noun}?\n\nThe slug and the address stay the same, and the images the ${noun} uses now stay where they are.`),
     onError: (error) => {
       refusals.replaceChildren(element('li', 'deck-refusal', error.message));
       refusals.hidden = false;
@@ -217,11 +219,13 @@ export function mountDeck({ api, root, frame = null, onImages = () => {}, onInse
           mark.dataset.marker = 'used';
           item.append(mark);
         }
-        const add = element('button', 'deck-video-insert', 'Insert');
-        add.setAttribute('type', 'button');
-        add.setAttribute('aria-label', `Insert ${video.name}`);
-        add.addEventListener('click', () => onInsertVideo(videoMarkdown(video.name)));
-        item.append(add);
+        if (onInsertVideo !== null) {
+          const add = element('button', 'deck-video-insert', 'Insert');
+          add.setAttribute('type', 'button');
+          add.setAttribute('aria-label', `Insert ${video.name}`);
+          add.addEventListener('click', () => onInsertVideo(videoMarkdown(video.name)));
+          item.append(add);
+        }
         return item;
       }),
     );

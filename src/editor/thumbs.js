@@ -46,6 +46,20 @@ export function resolveDeckFile(folder, name) {
 }
 
 /**
+ * Resolves the name of a media file of a document, as its text refers to it.
+ *
+ * @param {{ mediaDir: string, prefix: string }} document
+ * @param {string} name
+ * @returns {string} The real path.
+ * @throws {Error} For a name outside the media folder, or a file that is not there.
+ */
+export function resolveDocumentFile({ mediaDir, prefix }, name) {
+  for (const part of name.split('/')) assertSafeName(part);
+  if (!name.startsWith(prefix)) throw new Error(`"${name}" is not in the media folder.`);
+  return resolveDeckFile(mediaDir, name.slice(prefix.length));
+}
+
+/**
  * Returns the thumbnail of an image file as WebP, from the cache when it is there.
  *
  * @param {object} options

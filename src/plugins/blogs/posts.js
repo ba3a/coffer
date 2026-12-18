@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { SLUG_RE, canonicalTag, normalizeImageKey, normalizeTag, parseDateValue, readFrontMatter, readTypographyInput, resolveNow } from '../api.js';
+import { SLUG_RE, canonicalTag, normalizeTag, parseDateValue, readFrontMatter, readImageOverrides, readTypographyInput, resolveNow } from '../api.js';
 
 export { parseDateValue, resolveNow };
 
@@ -119,62 +119,6 @@ function readTracks(value, fail) {
     tracks.push({ file: name, title: title === null ? null : String(title).trim() });
   });
   return tracks;
-}
-
-/**
- * Reads the `images:` map of the front matter: image paths mapped to
- * `{ location, camera }` overrides. A mistake is reported rather than ignored,
- * because a misspelled key would silently publish an image with the wrong
- * policy.
- *
- * @param {unknown} value The `images` value of the front matter.
- * @param {(field: string, message: string) => void} fail
- * @returns {Map<string, import('../../images/policy.js').ImageOverride>}
- */
-function readImageOverrides(value, fail) {
-  /** @type {Map<string, import('../../images/policy.js').ImageOverride>} */
-  const images = new Map();
-  if (value === undefined || value === null) return images;
-  if (!isMapping(value)) {
-    fail('images', 'must be a mapping of image paths to { location, camera }');
-    return images;
-  }
-  for (const [rawKey, entry] of Object.entries(value)) {
-    const key = normalizeImageKey(rawKey);
-    if (key === '') {
-      fail('images', `"${rawKey}" is not an image path`);
-      continue;
-    }
-    if (images.has(key)) {
-      fail(`images.${rawKey}`, `is the same image as an earlier entry, "${key}"`);
-      continue;
-    }
-    /** @type {import('../../images/policy.js').ImageOverride} */
-    const override = { location: null, camera: null };
-    if (entry !== null && entry !== undefined) {
-      if (!isMapping(entry)) {
-        fail(`images.${rawKey}`, 'must be a mapping with "location" and "camera"');
-        continue;
-      }
-      let valid = true;
-      for (const [setting, raw] of Object.entries(entry)) {
-        if (setting !== 'location' && setting !== 'camera') {
-          fail(`images.${rawKey}.${setting}`, 'unknown key (expected "location" or "camera")');
-          valid = false;
-        } else if (raw === null || raw === undefined) {
-          continue;
-        } else if (typeof raw !== 'string' || raw.trim() === '') {
-          fail(`images.${rawKey}.${setting}`, 'must be a non-empty string');
-          valid = false;
-        } else {
-          override[setting] = raw.trim();
-        }
-      }
-      if (!valid) continue;
-    }
-    images.set(key, override);
-  }
-  return images;
 }
 
 /**

@@ -32,6 +32,8 @@ export function panelModel(answer) {
    * @param {{ value: string, source: string }} decision
    */
   const choices = (setting, decision) => {
+    // A document whose `images:` entries the build does not read offers no choice.
+    if (answer.settable === false) return [];
     const override = answer.override[setting];
     return [
       { value: null, label: "Use the post's policy", active: override === null },

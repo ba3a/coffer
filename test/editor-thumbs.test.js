@@ -93,7 +93,7 @@ test('GET .../images/{name}/thumb serves the WebP and writes nothing to .cache/i
   const token = new URL(lines.join('').match(/editor: (\S+)/)?.[1] ?? 'http://x/').searchParams.get('token');
   const login = await fetch(`${url}/__coffer/edit/?token=${token}`, { redirect: 'manual' });
   const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0];
-  const base = `${url}/__coffer/edit/api/posts/devlog/deck/images`;
+  const base = `${url}/__coffer/edit/api/blogs/devlog/post/deck/images`;
   const get = (/** @type {string} */ name) => fetch(`${base}/${name}/thumb`, { headers: { Cookie: cookie } });
 
   const images = join(dir, '.cache', 'images');

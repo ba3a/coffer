@@ -42,13 +42,14 @@ export { SHARE_FILE_NAME, SHARE_SCRIPT, hashtagsFor, renderShareText, shareUrlFo
 export { parseAuthorYaml } from '../core/author-yaml.js';
 export { RESERVED_OUTPUT_NAMES } from '../core/urls.js';
 export { loadTracks } from '../geo/gpx.js';
-export { normalizeImageKey } from '../images/policy.js';
+export { normalizeImageKey, readImageOverrides } from '../images/policy.js';
 export { slugify } from '../slugify.js';
 export { canonicalTag, readTypographyInput, resolvePostTypography, resolveTypography } from '../typography/settings.js';
 export { typesetMeta, typesetTitle } from '../typography/title.js';
 export { PROJECT_SLUG_RE, SLUG_RE, normalizeTag } from '../core/tags.js';
 export { basePathOf, withBasePath } from '../base-path.js';
 export { UnsafePathError, assertInside, assertSafeName } from '../editor/safe-path.js';
+export { ConvertError, convertToFolder } from '../editor/folderize.js';
 export { Translator, formatDate } from '../render/i18n.js';
 export { checkReferenceConfig } from '../core/reference-config.js';
 export { GlobError, compileGlob, matchGlob } from '../core/glob.js';
@@ -174,7 +175,8 @@ export class EditorInputError extends Error {
 /**
  * @typedef {object} EditorDocument
  * @property {string} file The Markdown file with front matter.
- * @property {string} mediaDir Where uploads go.
+ * @property {string} mediaDir Where uploads go: the folder of the file, or one below it, that belongs to this document only.
+ * @property {boolean} [flat] The file has no folder of its own for media; `convert` of the kind gives it one.
  * @property {string} pageUrl The page in the dev build, with the base path of the site.
  * @property {string} surface Its media surface, as the plugin declares it.
  * @property {'required' | 'optional' | 'none'} body `none` hides the Markdown pane.
@@ -191,6 +193,15 @@ export class EditorInputError extends Error {
  */
 
 /**
+ * @typedef {object} EditorPolicy
+ * @property {string[]} tags Tag paths of the document.
+ * @property {Map<string, { location: string | null, camera: string | null }>} tagPolicies Settings by tag path.
+ * @property {string | null} location Setting of the document, as written.
+ * @property {string | null} camera
+ * @property {Map<string, { location: string | null, camera: string | null }>} images The `images:` map, by `normalizeImageKey`.
+ */
+
+/**
  * @typedef {object} EditorKind One kind of editable document (section 11). Experimental.
  * @property {string} label UI string key of the heading of its documents. The keys `{label}_new`,
  *   `{label}_instance` and `{label}_create` word the form that creates one.
@@ -202,7 +213,12 @@ export class EditorInputError extends Error {
  *   (the form sends it with commas between the items), a `boolean` is a boolean, and each
  *   other type is a string. An empty string is a field left empty. Throws `EditorInputError`.
  * @property {(ectx: EditorContext) => CreateField[]} [createFields] The fields of the form beside the title.
- * @property {(ectx: EditorContext, id: string) => { id: string }} [convert]
+ * @property {(ectx: EditorContext, id: string) => { id: string }} [convert] Gives a `flat` document a folder of its
+ *   own, with `convertToFolder` for a Markdown file, and returns its id. Pass the keys of
+ *   the file fields to it: it rewrites `cover` alone by default, and refuses the others that name a file.
+ * @property {(ectx: EditorContext, id: string, text: string) => EditorPolicy | null} [policy] What the location and
+ *   camera policy of a text depends on, beside the site; null for a front matter with errors. Without it the policy of
+ *   the site applies, and the editor writes no `images:` setting.
  * @property {(ectx: EditorContext, id: string) => unknown} [publishChecks]
  * @property {{ field: string }} [cover]
  */
@@ -344,6 +360,7 @@ export function definePlugin(definition) {
       create: fn,
       createFields: fn,
       convert: fn,
+      policy: fn,
       publishChecks: fn,
       cover: shape({ field: string }, { required: ['field'] }),
     },
@@ -411,7 +428,10 @@ export function definePlugin(definition) {
   }
   if (plugin.shortForm && plugin.instances !== 'many') fail('shortForm', `needs "instances" to be 'many'`);
   // The name of a kind is a segment of its addresses.
-  for (const name of Object.keys(plugin.editor.kinds ?? {})) {
+  for (const [name, { cover }] of Object.entries(plugin.editor.kinds ?? {})) {
+    if (cover !== undefined && !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(cover.field)) {
+      fail(`editor.kinds.${name}.cover.field`, 'must match [a-zA-Z][a-zA-Z0-9_]*');
+    }
     if (!/^[a-z][a-z0-9-]*$/.test(name)) fail(`editor.kinds.${name}`, 'is not a kind name; it must match [a-z][a-z0-9-]*');
   }
   // The editor serves its own routes below these two names.

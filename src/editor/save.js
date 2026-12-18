@@ -1,23 +1,16 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
 import { PostError, parsePostSource } from '../plugins/blogs/posts.js';
+import { BOM, decode, versionOf } from './bytes.js';
+
+export { BOM, decode, versionOf };
 
 /**
  * Loading and saving one post file for the editor, with a version check.
  * The version is the SHA-256 of the file's bytes.
  */
-
-export const BOM = Buffer.from([0xef, 0xbb, 0xbf]);
-
-/**
- * @param {Buffer} bytes
- * @returns {string} Hex SHA-256.
- */
-export function versionOf(bytes) {
-  return createHash('sha256').update(bytes).digest('hex');
-}
 
 /**
  * @typedef {object} PostSource
@@ -45,20 +38,6 @@ export function problemsOf(source, text, timezone) {
     const prefix = `${source.file}: `;
     return error.errors.map((message) => (message.startsWith(prefix) ? message.slice(prefix.length) : message));
   }
-}
-
-/**
- * Splits file bytes into text without BOM, with LF line ends.
- *
- * @param {Buffer} bytes
- * @returns {{ bom: boolean, crlf: boolean, text: string }}
- */
-export function decode(bytes) {
-  const bom = bytes.subarray(0, 3).equals(BOM);
-  const raw = bytes.subarray(bom ? 3 : 0).toString('utf8');
-  const crlfCount = (raw.match(/\r\n/g) ?? []).length;
-  const lfCount = (raw.match(/\n/g) ?? []).length - crlfCount;
-  return { bom, crlf: crlfCount > lfCount, text: raw.replace(/\r\n/g, '\n') };
 }
 
 /**

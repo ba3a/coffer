@@ -11,14 +11,14 @@ import { listGroups, listPage, pageHref } from './list-page.js';
 import { createDiskEvents } from './events.js';
 import { listDeck } from './deck.js';
 import { coverApi, deleteImageApi, locationApi, renameImageApi, setLocationApi, uploadImage } from './api-images.js';
-import { convertApi } from './api-convert.js';
 import { publishApi, publishChecksApi } from './api-publish.js';
-import { ConvertError } from './convert.js';
+import { ConvertError, convertDocument } from './convert.js';
+import { mediaDocument } from './media-document.js';
 import { ImageActionError } from './image-actions.js';
 import { RenameError } from './rename.js';
 import { UploadError } from './upload.js';
 import { ACCEPT_ATTRIBUTE } from './names.js';
-import { THUMB_VERSION, resolveDeckFile, thumbnailOf } from './thumbs.js';
+import { THUMB_VERSION, resolveDocumentFile, thumbnailOf } from './thumbs.js';
 import { problemsOfPost } from './problems.js';
 import { typesetTitleOf } from './title-preview.js';
 import { fieldProblems, mergeFrontMatter, readFrontMatter } from './front-matter.js';
@@ -260,114 +260,6 @@ async function frontMatterApi(site, parts, request, response) {
 }
 
 /**
- * Answers `GET api/posts/{blog}/{slug}/images`: the deck of the post, as
- * `{ images, videos }`.
- *
- * @param {import('../plugins/blogs/editor/list.js').ListSite & { location?: { default: string, camera: string } }} site
- * @param {string[]} parts Blog id and slug, still encoded.
- * @param {import('node:http').ServerResponse} response
- * @param {string} root
- * @param {boolean} head
- */
-async function deckApi(site, parts, response, root, head) {
-  try {
-    const [blogId, slug] = parts.map((part) => decodeURIComponent(part));
-    const found = resolvePostFile({ timezone: site.timezone, blogs: site.blogs ?? [] }, blogId, slug);
-    const deck = await listDeck({
-      source: { file: found.file, slug: found.slug, kind: found.kind, dir: found.dir },
-      site,
-      blogDir: found.blog.dir,
-      root,
-    });
-    reply(response, 200, 'application/json; charset=utf-8', head ? '' : JSON.stringify(found.kind === 'file' ? { ...deck, flat: true } : deck));
-  } catch (error) {
-    if (error instanceof NotFoundError) json(response, 404, { error: error.message });
-    else if (error instanceof UnsafePathError || error instanceof URIError) json(response, 400, { error: error.message });
-    else json(response, 500, { error: error instanceof Error ? error.message : String(error) });
-  }
-}
-
-/**
- * Answers `POST api/posts/{blog}/{slug}/images`: one uploaded image.
- *
- * @param {import('../plugins/blogs/editor/list.js').ListSite} site
- * @param {string[]} parts Blog id and slug, still encoded.
- * @param {import('node:http').IncomingMessage} request
- * @param {import('node:http').ServerResponse} response
- * @param {string} root
- * @param {number | undefined} maxBytes
- */
-async function uploadApi(site, parts, request, response, root, maxBytes) {
-  try {
-    const [blogId, slug] = parts.map((part) => decodeURIComponent(part));
-    const { status, body } = await uploadImage({ site, blogId, slug, request, root, maxBytes });
-    json(response, status, body);
-  } catch (error) {
-    request.resume();
-    if (error instanceof UploadError) json(response, error.status, { error: error.message });
-    else if (error instanceof NotFoundError) json(response, 404, { error: error.message });
-    else if (error instanceof UnsafePathError || error instanceof URIError) json(response, 400, { error: error.message });
-    else if (!response.writableEnded) json(response, 500, { error: error instanceof Error ? error.message : String(error) });
-  }
-}
-
-/**
- * Answers `POST api/posts/{blog}/{slug}/images/{name}/rename`: `{ to, baseVersion }`.
- *
- * @param {import('../plugins/blogs/editor/list.js').ListSite} site
- * @param {string[]} parts Blog id, slug and image name, still encoded.
- * @param {import('node:http').IncomingMessage} request
- * @param {import('node:http').ServerResponse} response
- */
-async function renameApi(site, parts, request, response) {
-  try {
-    const [blogId, slug, name] = parts.map((part) => decodeURIComponent(part));
-    let data;
-    try {
-      data = JSON.parse((await readBody(request)).toString('utf8'));
-    } catch (error) {
-      if (error instanceof BodyError) throw error;
-      throw new BodyError(400, 'The body is not valid JSON.');
-    }
-    if (data === null || typeof data !== 'object') throw new BodyError(400, 'The body needs "to" and "baseVersion".');
-    const { status, body } = renameImageApi({ site, blogId, slug, name, data });
-    json(response, status, body);
-  } catch (error) {
-    if (error instanceof RenameError) json(response, error.status, { error: error.message });
-    else if (error instanceof NotFoundError) json(response, 404, { error: error.message });
-    else if (error instanceof UnsafePathError || error instanceof URIError) json(response, 400, { error: error.message });
-    else if (error instanceof BodyError) json(response, error.status, { error: error.message });
-    else json(response, 500, { error: error instanceof Error ? error.message : String(error) });
-  }
-}
-
-/**
- * Answers `POST api/posts/{blog}/{slug}/convert`: `{ baseVersion }` is optional.
- *
- * @param {import('../plugins/blogs/editor/list.js').ListSite} site
- * @param {string[]} parts Blog id and slug, still encoded.
- * @param {import('node:http').IncomingMessage} request
- * @param {import('node:http').ServerResponse} response
- */
-async function convertRoute(site, parts, request, response) {
-  try {
-    const [blogId, slug] = parts.map((part) => decodeURIComponent(part));
-    const raw = (await readBody(request)).toString('utf8');
-    let data;
-    try {
-      data = raw.trim() === '' ? {} : JSON.parse(raw);
-    } catch {
-      throw new BodyError(400, 'The body is not valid JSON.');
-    }
-    if (data === null || typeof data !== 'object') throw new BodyError(400, 'The body must be a JSON object.');
-    const { status, body } = convertApi({ site, blogId, slug, data });
-    json(response, status, body);
-  } catch (error) {
-    sendActionError(response, error);
-  }
-}
-
-/**
  * Reads the body of a create request.
  *
  * @param {import('node:http').IncomingMessage} request
@@ -505,87 +397,12 @@ async function publishPostRoute(site, parts, request, response, root, media, con
 }
 
 /**
- * Answers `POST api/posts/{blog}/{slug}/cover`: `{ name, baseVersion }`.
- *
- * @param {import('../plugins/blogs/editor/list.js').ListSite} site
- * @param {string[]} parts Blog id and slug, still encoded.
- * @param {import('node:http').IncomingMessage} request
- * @param {import('node:http').ServerResponse} response
- */
-async function coverRoute(site, parts, request, response) {
-  try {
-    const [blogId, slug] = parts.map((part) => decodeURIComponent(part));
-    let data;
-    try {
-      data = JSON.parse((await readBody(request)).toString('utf8'));
-    } catch (error) {
-      if (error instanceof BodyError) throw error;
-      throw new BodyError(400, 'The body is not valid JSON.');
-    }
-    if (data === null || typeof data !== 'object') throw new BodyError(400, 'The body needs "name" and "baseVersion".');
-    const { status, body } = coverApi({ site, blogId, slug, data });
-    json(response, status, body);
-  } catch (error) {
-    sendActionError(response, error);
-  }
-}
-
-/**
- * Answers `GET` and `POST api/posts/{blog}/{slug}/images/{name}/location`.
- *
- * @param {import('../plugins/blogs/editor/list.js').ListSite} site
- * @param {string[]} parts Blog id, slug and image name, still encoded.
- * @param {import('node:http').IncomingMessage} request
- * @param {import('node:http').ServerResponse} response
- * @param {string} root
- */
-async function locationRoute(site, parts, request, response, root) {
-  try {
-    const [blogId, slug, name] = parts.map((part) => decodeURIComponent(part));
-    if (request.method === 'POST') {
-      let data;
-      try {
-        data = JSON.parse((await readBody(request)).toString('utf8'));
-      } catch (error) {
-        if (error instanceof BodyError) throw error;
-        throw new BodyError(400, 'The body is not valid JSON.');
-      }
-      if (data === null || typeof data !== 'object') throw new BodyError(400, 'The body needs "setting", "value" and "baseVersion".');
-      const { status, body } = setLocationApi({ site, blogId, slug, name, data });
-      json(response, status, body);
-      return;
-    }
-    const { status, body } = await locationApi({ site, blogId, slug, name, root });
-    json(response, status, request.method === 'HEAD' ? {} : body);
-  } catch (error) {
-    sendActionError(response, error);
-  }
-}
-
-/**
- * Answers `DELETE api/posts/{blog}/{slug}/images/{name}`.
- *
- * @param {import('../plugins/blogs/editor/list.js').ListSite} site
- * @param {string[]} parts Blog id, slug and image name, still encoded.
- * @param {import('node:http').ServerResponse} response
- * @param {string} root
- */
-async function deleteRoute(site, parts, response, root) {
-  try {
-    const [blogId, slug, name] = parts.map((part) => decodeURIComponent(part));
-    const { status, body } = await deleteImageApi({ site, blogId, slug, name, root });
-    json(response, status, body);
-  } catch (error) {
-    sendActionError(response, error);
-  }
-}
-
-/**
  * @param {import('node:http').ServerResponse} response
  * @param {unknown} error
  */
 function sendActionError(response, error) {
   if (error instanceof ImageActionError) json(response, error.status, { error: error.message, ...error.extra });
+  else if (error instanceof RenameError || error instanceof UploadError) json(response, error.status, { error: error.message });
   else if (error instanceof EditorInputError) json(response, error.status, { error: error.message, errors: error.errors });
   else if (error instanceof ConvertError) json(response, error.status, { error: error.message });
   else if (error instanceof NotFoundError) json(response, 404, { error: error.message });
@@ -607,39 +424,116 @@ function sendPageError(response, error) {
 }
 
 /**
- * Answers `GET api/posts/{blog}/{slug}/images/{name}/thumb`: the thumbnail as WebP.
+ * The thumbnail of an image of a document, as WebP.
  *
- * @param {import('../plugins/blogs/editor/list.js').ListSite} site
- * @param {string[]} parts Blog id, slug and image name, still encoded.
+ * @param {import('./media-document.js').MediaDocument} document
+ * @param {string} name
  * @param {import('node:http').ServerResponse} response
  * @param {string} root Folder of the configuration file; the cache is below it.
  * @param {boolean} head
  */
-async function thumbApi(site, parts, response, root, head) {
+async function thumbApi(document, name, response, root, head) {
+  if (document.flat) throw new NotFoundError(`A flat ${document.noun} has no images.`);
+  let file;
   try {
-    const [blogId, slug, name] = parts.map((part) => decodeURIComponent(part));
-    const found = resolvePostFile({ timezone: site.timezone, blogs: site.blogs ?? [] }, blogId, slug);
-    if (found.kind !== 'folder') throw new NotFoundError('A flat post has no images.');
-    let file;
-    try {
-      file = resolveDeckFile(found.dir, name);
-    } catch (error) {
-      if (error instanceof UnsafePathError) throw error;
-      throw new NotFoundError(`There is no image "${name}".`);
-    }
-    const thumb = await thumbnailOf({ file, cacheDir: join(root, '.cache') });
-    if (thumb === null) {
-      json(response, 404, { error: `"${name}" is not an image coffer accepts.` });
-      return;
-    }
-    reply(response, 200, 'image/webp', head ? '' : thumb.bytes, {
-      'Cache-Control': 'private, max-age=31536000, immutable',
-      ETag: `"${thumb.hash}.v${THUMB_VERSION}"`,
-    });
+    file = resolveDocumentFile(document, name);
   } catch (error) {
-    if (error instanceof NotFoundError) json(response, 404, { error: error.message });
-    else if (error instanceof UnsafePathError || error instanceof URIError) json(response, 400, { error: error.message });
-    else json(response, 500, { error: error instanceof Error ? error.message : String(error) });
+    if (error instanceof UnsafePathError) throw error;
+    throw new NotFoundError(`There is no image "${name}".`);
+  }
+  const thumb = await thumbnailOf({ file, cacheDir: join(root, '.cache') });
+  if (thumb === null) {
+    json(response, 404, { error: `"${name}" is not an image coffer accepts.` });
+    return;
+  }
+  reply(response, 200, 'image/webp', head ? '' : thumb.bytes, {
+    'Cache-Control': 'private, max-age=31536000, immutable',
+    ETag: `"${thumb.hash}.v${THUMB_VERSION}"`,
+  });
+}
+
+/**
+ * Which media action an address and a method ask for.
+ *
+ * @param {string} rest The path below `.../{id}/`, still encoded.
+ * @param {string} method
+ * @returns {{ action: 'deck' | 'upload' | 'thumb' | 'rename' | 'location' | 'delete' | 'cover' | 'convert', name?: string } | undefined}
+ */
+function mediaAction(rest, method) {
+  const readOnly = method === 'GET' || method === 'HEAD';
+  const post = method === 'POST';
+  if (rest === 'images') return readOnly ? { action: 'deck' } : post ? { action: 'upload' } : undefined;
+  if ((rest === 'cover' || rest === 'convert') && post) return { action: rest };
+  const image = /^images\/([^/]+)(?:\/(thumb|rename|location))?$/.exec(rest);
+  if (image === null) return undefined;
+  const [, name, action] = image;
+  if (action === undefined) return method === 'DELETE' ? { action: 'delete', name } : undefined;
+  const allowed = action === 'thumb' ? readOnly : action === 'rename' ? post : readOnly || post;
+  return allowed ? { action: /** @type {'thumb' | 'rename' | 'location'} */ (action), name } : undefined;
+}
+
+/**
+ * The body of a media action: a JSON object. `convert` may have none.
+ *
+ * @param {import('node:http').IncomingMessage} request
+ * @param {string} missing The message for a body that is not an object.
+ * @param {boolean} [optional]
+ * @returns {Promise<Record<string, unknown>>}
+ */
+async function actionBody(request, missing, optional = false) {
+  const raw = (await readBody(request)).toString('utf8');
+  let data;
+  try {
+    data = optional && raw.trim() === '' ? {} : JSON.parse(raw);
+  } catch {
+    throw new BodyError(400, 'The body is not valid JSON.');
+  }
+  if (data === null || typeof data !== 'object') throw new BodyError(400, missing);
+  return data;
+}
+
+/**
+ * Answers a media action of a document (specs/plugins.md, section 11.2).
+ *
+ * @param {NonNullable<ReturnType<typeof mediaAction>>} asked
+ * @param {() => import('./media-document.js').MediaDocument} open
+ * @param {{ site: Record<string, any>, root: string, maxBytes: number | undefined, request: import('node:http').IncomingMessage, response: import('node:http').ServerResponse }} context
+ */
+async function mediaApi({ action, name: encoded = '' }, open, { site, root, maxBytes, request, response }) {
+  const head = request.method === 'HEAD';
+  /** @param {{ status: number, body: unknown }} answer */
+  const send = ({ status, body }) => json(response, status, head ? {} : body);
+  try {
+    const name = decodeURIComponent(encoded);
+    if (action === 'deck') {
+      const document = open();
+      const deck = await listDeck({ document, site, root });
+      // `flat` makes the page offer the conversion, so it needs a kind that converts.
+      send({ status: 200, body: document.flat && document.convert !== undefined ? { ...deck, flat: true } : deck });
+    } else if (action === 'upload') send(await uploadImage({ site, document: open(), request, root, maxBytes }));
+    else if (action === 'thumb') await thumbApi(open(), name, response, root, head);
+    else if (action === 'delete') send(await deleteImageApi({ site, document: open(), name, root }));
+    else if (action === 'location' && request.method !== 'POST') send(await locationApi({ site, document: open(), name, root }));
+    else if (action === 'location') {
+      const data = await actionBody(request, 'The body needs "setting", "value" and "baseVersion".');
+      send(setLocationApi({ document: open(), name, data }));
+    } else if (action === 'rename') {
+      const data = await actionBody(request, 'The body needs "to" and "baseVersion".');
+      send(renameImageApi({ document: open(), name, data }));
+    } else if (action === 'cover') {
+      const data = await actionBody(request, 'The body needs "name" and "baseVersion".');
+      send(coverApi({ document: open(), data }));
+    } else {
+      const { baseVersion } = await actionBody(request, 'The body must be a JSON object.', true);
+      if (baseVersion !== undefined && typeof baseVersion !== 'string') throw new ConvertError(400, 'The body may hold "baseVersion" as a string.');
+      const result = convertDocument({ document: open(), baseVersion });
+      if (!result.ok) send({ status: 409, body: { version: result.version } });
+      else send({ status: 200, body: { slug: result.id, kind: 'folder', text: result.text, version: result.version, problems: result.problems } });
+    }
+  } catch (error) {
+    // An upload that is refused early must still be read to its end.
+    if (action === 'upload') request.resume();
+    if (!response.writableEnded) sendActionError(response, error);
   }
 }
 
@@ -649,8 +543,9 @@ const ASSETS_DIR = fileURLToPath(new URL('./assets/', import.meta.url));
 /**
  * The editor page of one document: header, the CodeMirror pane for the source,
  * and the conflict notice. The script loads the text through the API, whose
- * address the page gives. A post also has the front-matter form, the deck and
- * Publish. `body: 'none'` hides the source pane.
+ * address the page gives, and the deck. A post also has the front-matter form
+ * and Publish. `body: 'none'` hides the source pane, and then nothing inserts
+ * into the text.
  *
  * @param {import('./documents.js').DocumentAddress} address
  * @param {string} title
@@ -663,7 +558,7 @@ function editorPage(address, title, badge, config, { pageUrl: previewUrl, body }
   const [plugin, instance, kind, id] = address;
   const post = isPost(plugin, kind);
   const api = `${EDIT_PATH}/api/${address.map(encodeURIComponent).join('/')}`;
-  // The routes of a post that are not yet below its new address.
+  // The front-matter and Publish routes of a post are not yet below its new address.
   const postsApi = post ? ` data-posts-api="${escapeHtml(`${EDIT_PATH}/api/posts/${encodeURIComponent(instance)}/${encodeURIComponent(id)}`)}"` : '';
   return `<!doctype html>
 <html lang="en">
@@ -728,13 +623,13 @@ ${post ? `<section id="front-matter" class="front-matter" aria-label="Front matt
 <textarea id="mine-text" readonly aria-label="Your text, kept to copy from"></textarea>
 </aside>
 </div>
-${post ? `<section id="deck" class="deck" aria-label="Deck">
-<div class="deck-head"><strong>Deck</strong> <button type="button" data-deck-add>+ Add images</button> <button type="button" data-deck-insert disabled>Insert</button><input type="file" data-deck-input multiple hidden accept="${ACCEPT_ATTRIBUTE}"></div>
+<section id="deck" class="deck" aria-label="Deck" data-noun="${post ? 'post' : 'document'}">
+<div class="deck-head"><strong>Deck</strong> <button type="button" data-deck-add>+ Add images</button> <button type="button" data-deck-insert disabled${body === 'none' ? ' hidden' : ''}>Insert</button><input type="file" data-deck-input multiple hidden accept="${ACCEPT_ATTRIBUTE}"></div>
 <ul data-deck-refusals class="deck-refusals" role="alert" hidden></ul>
 <ul data-deck-cards class="deck-cards"></ul>
 <ul data-deck-videos class="deck-videos" aria-label="Videos" hidden></ul>
 </section>
-` : ''}</div>
+</div>
 <script type="module" src="${EDIT_PATH}/assets/editor.js"></script>
 </body>
 </html>
@@ -793,6 +688,22 @@ export function createEditorHandler(options) {
    * @param {import('./documents.js').DocumentAddress} address
    */
   const open = (site, address) => openDocument(site, kindsOf(site), address);
+  /**
+   * The document as the media actions see it.
+   *
+   * @param {Record<string, any>} site
+   * @param {import('./documents.js').DocumentAddress} address
+   * @returns {import('./media-document.js').MediaDocument}
+   */
+  const openMedia = (site, address) => {
+    const [plugin, instance, kind, id] = address;
+    return mediaDocument({
+      ...open(site, address),
+      id,
+      noun: isPost(plugin, kind) ? 'post' : 'document',
+      reopen: (next) => openMedia(site, [plugin, instance, kind, next]),
+    });
+  };
   /**
    * The problems of one document in the last dev build: only findings whose file is that document.
    *
@@ -938,33 +849,14 @@ export function createEditorHandler(options) {
         return true;
       }
     }
-    const apiImages = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/images$`));
-    if (apiImages !== null && readOnly) {
-      void deckApi(site, [apiImages[1], apiImages[2]], response, root, method === 'HEAD');
-      return true;
-    }
-    if (apiImages !== null && method === 'POST') {
-      void uploadApi(site, [apiImages[1], apiImages[2]], request, response, root, options.maxUpload);
-      return true;
-    }
-    const apiThumb = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/images/([^/]+)/thumb$`));
-    if (apiThumb !== null && readOnly) {
-      void thumbApi(site, [apiThumb[1], apiThumb[2], apiThumb[3]], response, root, method === 'HEAD');
-      return true;
-    }
-    const apiRename = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/images/([^/]+)/rename$`));
-    if (apiRename !== null && method === 'POST') {
-      void renameApi(site, [apiRename[1], apiRename[2], apiRename[3]], request, response);
-      return true;
-    }
-    const apiLocation = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/images/([^/]+)/location$`));
-    if (apiLocation !== null && (readOnly || method === 'POST')) {
-      void locationRoute(site, [apiLocation[1], apiLocation[2], apiLocation[3]], request, response, root);
-      return true;
-    }
-    const apiDelete = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/images/([^/]+)$`));
-    if (apiDelete !== null && method === 'DELETE') {
-      void deleteRoute(site, [apiDelete[1], apiDelete[2], apiDelete[3]], response, root);
+    const apiMedia = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/([^/]+)/([^/]+)/([^/]+)/([^/]+)/(images(?:/.*)?|cover|convert)$`));
+    const asked = apiMedia === null ? undefined : mediaAction(apiMedia[5], method);
+    if (apiMedia !== null && asked !== undefined) {
+      const open = () => {
+        const address = /** @type {import('./documents.js').DocumentAddress} */ (apiMedia.slice(1, 5).map((part) => decodeURIComponent(part)));
+        return openMedia(site, address);
+      };
+      void mediaApi(asked, open, { site, root, maxBytes: options.maxUpload, request, response });
       return true;
     }
     const apiPublish = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/publish$`));
@@ -974,16 +866,6 @@ export function createEditorHandler(options) {
     }
     if (apiPublish !== null && method === 'POST') {
       void publishPostRoute(site, [apiPublish[1], apiPublish[2]], request, response, root, options.media, options.config?.());
-      return true;
-    }
-    const apiCover = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/cover$`));
-    if (apiCover !== null && method === 'POST') {
-      void coverRoute(site, [apiCover[1], apiCover[2]], request, response);
-      return true;
-    }
-    const apiConvert = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/convert$`));
-    if (apiConvert !== null && method === 'POST') {
-      void convertRoute(site, [apiConvert[1], apiConvert[2]], request, response);
       return true;
     }
     const apiFrontMatter = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/front-matter$`));

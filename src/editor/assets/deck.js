@@ -14,6 +14,7 @@
  * @property {boolean} cover
  * @property {boolean} gps
  * @property {boolean} [animated] Whether the file is an animation; its thumbnail is a still of the first frame.
+ * @property {boolean} [noCover] Set when the document has no cover.
  */
 
 /**
@@ -70,7 +71,7 @@ export const THUMB_QUERY = 'v=2';
 /**
  * The address of the thumbnail of a card.
  *
- * @param {string} api Address of the post's API.
+ * @param {string} api Address of the document's API.
  * @param {string} name
  * @returns {string}
  */
@@ -322,7 +323,9 @@ export function createDeck({ send, load, onChange, onError = () => {}, confirmCo
  */
 export function menuItems(card) {
   return [
-    card.cover ? { id: 'uncover', label: 'Remove as cover' } : { id: 'cover', label: 'Set as cover' },
+    ...(card.noCover
+      ? []
+      : [card.cover ? { id: /** @type {const} */ ('uncover'), label: 'Remove as cover' } : { id: /** @type {const} */ ('cover'), label: 'Set as cover' }]),
     ...(card.gps ? [{ id: /** @type {'location'} */ ('location'), label: 'Location and camera…' }] : []),
     { id: 'delete', label: 'Delete' },
   ];
