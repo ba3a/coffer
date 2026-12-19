@@ -132,7 +132,7 @@ Pages, project pages and guides get no initial. Feeds have no initial markup. Se
 | Post and page bodies, guides, project pages, the home page, README sections | yes |
 | Headings, titles and table of contents entries | yes |
 | `<title>`, meta description, Open Graph and share text | yes, as plain text: normal spaces and no `hang` spans |
-| Feeds | entries reuse the page HTML without `hang` spans; titles and summaries are plain text. `feeds: false` leaves titles and summaries as written. See [Feeds](feeds.md). |
+| Feeds | entries reuse the page HTML without `hang` and `hang-l` spans; titles and summaries are plain text. `feeds: false` leaves titles and summaries as written. See [Feeds](feeds.md). |
 | Search | folded, see below |
 
 The engine never changes:

@@ -216,15 +216,18 @@ test('typography off leaves title and meta text as typed', async () => {
   });
 });
 
-const FEED_POST = '"Quoted" start -- of a post.\n\nSecond paragraph.';
+const FEED_POST = '"Quoted" start -- of a post.\n\nSecond (aside) and "more" paragraph.';
 
 test('feed entries have no hang span; titles and summaries are typeset with normal spaces', async () => {
-  const files = { 'coffer.yaml': config(), 'notes/a.md': post(FEED_POST, 'summary: He said "hi" -- 12 km.\n', 'Dis "quoi" -- oui') };
+  const files = { 'coffer.yaml': config('    typography: { hangLines: true }'), 'notes/a.md': post(FEED_POST, 'summary: He said "hi" -- 12 km.\n', 'Dis "quoi" -- oui') };
   await inTree(files, async (root) => {
     const { out } = await build(root);
-    assert.match(read(out, 'log', 'a', 'index.html'), /class="hang"/);
+    const page = read(out, 'log', 'a', 'index.html');
+    assert.match(page, /class="hang"/);
+    assert.match(page, /class="hang-l"/);
     const feed = read(out, 'log', 'feed.xml');
-    assert.ok(!feed.includes('class=&quot;hang&quot;') && !feed.includes('class="hang"'));
+    assert.ok(!feed.includes('&lt;span'), 'no hang span of any kind');
+    assert.match(feed, /Second \(aside\) and “more”/);
     assert.match(feed, /<title>Dis “quoi” – oui<\/title>/);
     assert.match(feed, /<summary>He said “hi” – 12 km\.<\/summary>/);
     assert.ok(!/[  ]/.test(feed.slice(feed.indexOf('<entry>'), feed.indexOf('<content'))));
