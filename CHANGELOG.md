@@ -10,6 +10,12 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 ## Unreleased
 
+## 0.5.5 - 2026-12-20
+
+### Fixed
+
+- Feed entries no longer carry the `<span class="hang-l">` spans that `typography.hangLines` adds to a page.
+
 ## 0.5.4 - 2026-12-18
 
 ### Added
