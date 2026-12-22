@@ -7,7 +7,6 @@ import { dirname, join } from 'node:path';
 import { buildSites } from '../src/build.js';
 import { loadConfig } from '../src/config.js';
 import { SURFACES } from '../src/core/surfaces.js';
-import { BUILT_IN_PLUGINS } from '../src/plugins/builtin.js';
 import { TINY_PNG } from './helpers/images.js';
 import { mp4Bytes } from './helpers/media.js';
 
@@ -16,9 +15,7 @@ import { mp4Bytes } from './helpers/media.js';
 // generated from the list of surfaces of the engine.
 
 const ALL_TEXT_SURFACES = Object.entries(SURFACES).flatMap(([id, surface]) => (surface.text ? [id] : []));
-/** Surfaces of a plugin that writes no page yet, so that no site can be built with them. */
-const NOT_BUILT = Object.freeze(['collection-item']);
-const TEXT_SURFACES = ALL_TEXT_SURFACES.filter((surface) => !NOT_BUILT.includes(surface));
+const TEXT_SURFACES = ALL_TEXT_SURFACES;
 
 /** The texts whose loader accepts plain Markdown only. It refuses raw HTML, images and videos with an error of its own. */
 const PLAIN = new Set(TEXT_SURFACES.filter((surface) => /** @type {Record<string, { plain?: boolean }>} */ (SURFACES)[surface]?.plain));
@@ -69,10 +66,14 @@ function siteOf(texts, extra = {}) {
       '    blogs:',
       '      - { id: journal, dir: content/journal, prefix: journal, title: Journal }',
       '    projects: { dir: content/projects }',
+      '    collections:',
+      '      - { id: gallery, item: { fields: [{ key: title, type: string }] } }',
       '',
     ].join('\n'),
     'content/home.md': `---\ntitle: Demo\n---\n\n${textOf('home-page')}\n`,
     'content/cv.yaml': `basics:\n  name: Demo Person\n  summary: |\n${indented(textOf('cv-page'))}\n`,
+    'content/gallery/one/index.md': `---\ntitle: One\n---\n\n${textOf('collection-item')}\n`,
+    'content/gallery/one/shared.png': TINY_PNG,
     'content/journal/first/index.md': `---\ntitle: First\ndate: 2026-01-10\n---\n\n${textOf('post-body')}\n`,
     'content/projects/tumble/project.yaml': [
       'name: Tumble',
@@ -154,14 +155,9 @@ async function errorsOf(texts, extra = {}) {
  * @param {RegExp} what
  * @returns {boolean} Whether a finding about the file of the surface matches.
  */
-const reported = (errors, surface, what) => errors.some((line) => line.includes(/** @type {string} */ (FILES[surface])) && what.test(line));
-
-test('a surface is left out only while its plugin writes no page', () => {
-  for (const surface of NOT_BUILT) {
-    const owner = BUILT_IN_PLUGINS.find((plugin) => Object.hasOwn(plugin.surfaces, surface));
-    assert.ok(owner && owner.pages === undefined, `${surface} has pages now: remove it from NOT_BUILT and give it its files`);
-  }
-});
+const reported = (errors, surface, what) =>
+  // An error of the renderer names the file with the separators of the system.
+  errors.some((line) => line.replaceAll('\\', '/').includes(/** @type {string} */ (FILES[surface])) && what.test(line));
 
 test('the test covers every Markdown text of SURFACES', () => {
   assert.deepEqual(ALL_TEXT_SURFACES.filter((surface) => FILES[surface] === undefined), [], 'a surface without a file in this test');

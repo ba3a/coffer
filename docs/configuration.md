@@ -83,13 +83,14 @@ Unknown keys are errors everywhere in the file, so a misspelled key never passes
 | `video`          | no       | see below    | How videos load, whether their previews are fetched, and which addresses are videos (see [Videos](videos.md)).                                                |
 | `analytics`      | no       | none         | An optional analytics snippet, a third-party script in production builds only (see [Analytics](analytics.md)). |
 | `projects`       | no       | none         | Where the site's projects live. Without it the site has no projects.                                                                                         |
+| `collections`    | no       | `[]`         | Content types described in the configuration, such as a gallery, see [Collections](collections.md). |
 | `maxMediaFileBytes` | no    | 25 MiB (26214400) | The largest media file in bytes that a build publishes: an image variant, viewer or still file, a press kit download or SVG logo, a local video, a trailer or a brand file. A larger file fails the build; the message names the file, its size and the limit. A positive integer, or `null` for no limit. Without it the limit is the one of the deployment strategy in `deploy` (25 MiB for `cloudflare-pages`), or 25 MiB without a `deploy` block. See [Size limit of media files](#size-limit-of-media-files). |
 | `deploy`         | no       | none         | How the site is deployed (see [`deploy`](#deploy) below). Without it nothing deploys.                                                                       |
 | `disable`        | no       | `[]`         | Features to turn off, see [`disable`](#disable). |
 
 ## `disable`
 
-A list of features that the site does not build: `blogs`, `home`, `projects` and `cv`. Their settings and files can stay, so you can switch a feature off and on again.
+A list of features that the site does not build: `blogs`, `home`, `projects`, `cv` and `collections`. Their settings and files can stay, so you can switch a feature off and on again.
 
 ```yaml
 disable: [home, cv]
@@ -101,6 +102,7 @@ disable: [home, cv]
 | `home` | The home page, from `home.md`. | none |
 | `projects` | The projects and their documentation. | `projects`, `urls.projects`, `urls.docs` |
 | `cv` | The CV page and its downloads, from `cv.yaml`. | `urls.cv` |
+| `collections` | Every [collection](collections.md). | `collections` |
 
 - A disabled feature publishes no page and has no navigation entry. `coffer new`, `coffer docs fetch`, the editor and `coffer rebuild-needed` skip disabled blogs and projects.
 - The build warns once for each key of a disabled feature that the site still has: `sites[0].blogs: not used, because the plugin "blogs" is disabled`. The keys are still checked.

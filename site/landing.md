@@ -108,6 +108,7 @@ The editor uses Markdown: plain text with a few marks, such as `**bold**`. It is
 - **🗺️ Maps of your walks.** Add the track from your phone or watch as a GPX file, and the post gets a map. A track shows the exact route, so add only what you want to share.
 - **🎬 Videos that wait for a click.** Link a YouTube or Vimeo video, among others. By default their player loads only when a reader clicks.
 - **🔎 Search and subscriptions.** Readers can search your posts, or follow new ones in a feed reader.
+- **🗂️ Your own kinds of pages.** Add a photo gallery or a reading list with a few lines of settings. You write its entries in text files.
 - **🏷️ Topics and series.** Sort posts by topic and subtopic. Link the parts of a long story in order.
 - **🕒 Write now, publish later.** Give a post a future date, and it waits for that day.
 - **📄 Your CV in three forms.** Write it once in one text file, and get a web page, a Word file, a PDF and a short profile on the front page. You edit that file outside the post editor.

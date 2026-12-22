@@ -9,7 +9,6 @@ import ts from 'typescript';
 import { BuildError, buildSites } from '../src/build.js';
 import { loadConfig } from '../src/config.js';
 import { ReportError } from '../src/report.js';
-import { BUILT_IN_PLUGINS } from '../src/plugins/builtin.js';
 import { SURFACES as TEXT_MEDIA_SURFACES } from '../src/core/surfaces.js';
 import { fakeFfmpeg } from './helpers/ffmpeg.js';
 import { TINY_PNG } from './helpers/images.js';
@@ -104,11 +103,8 @@ function missingExpectations(surfaces, formats, table) {
   );
 }
 
-/** Surfaces of a plugin that writes no page yet, so that no site can be built with them. */
-const NOT_BUILT = Object.freeze(['collection-item']);
-
 /** @type {Cell[]} */
-const CELLS = SURFACES.filter((surface) => !NOT_BUILT.includes(surface)).flatMap((surface) => Object.keys(FORMATS).map((format) => ({ surface, format })));
+const CELLS = SURFACES.flatMap((surface) => Object.keys(FORMATS).map((format) => ({ surface, format })));
 
 // ---------------------------------------------------------------------------
 // The made-up site.
@@ -170,9 +166,12 @@ async function siteOf(cells) {
       '    blogs:',
       '      - { id: journal, dir: content/journal, prefix: journal, title: Journal }',
       '    projects: { dir: content/projects }',
+      '    collections:',
+      '      - { id: gallery, item: { fields: [{ key: title, type: string }] } }',
       '',
     ].join('\n'),
     'content/home.md': `---\ntitle: Demo\n---\n\n${textOf('home-page')}\n`,
+    'content/gallery/first/index.md': '---\ntitle: First\n---\n\nText.\n',
     'content/journal/first/index.md': '---\ntitle: First\ndate: 2026-01-10\n---\n\nText.\n',
     'content/projects/tumble/project.yaml': [
       'name: Tumble',
@@ -220,6 +219,7 @@ ${photo ? `  image: ${placeOf(photo).name}
   for (const cell of cells) {
     const place = placeOf(cell);
     files[place.path] = await /** @type {Format} */ (FORMATS[cell.format]).bytes(idOf(cell));
+    if (cell.surface === 'collection-item') files[`${dirname(place.path)}/index.md`] = `---\ntitle: ${place.alt}\n---\n\n${place.markdown}\n`;
     if (cell.surface === 'post-body' || cell.surface === 'post-cover') {
       const cover = cell.surface === 'post-cover';
       files[`${dirname(place.path)}/index.md`] =
@@ -503,13 +503,6 @@ test('every pair of surface and format has an expectation, and no row is left ov
   }
 });
 
-test('a surface has no cells only while its plugin writes no page', () => {
-  for (const surface of NOT_BUILT) {
-    const owner = BUILT_IN_PLUGINS.find((plugin) => Object.hasOwn(plugin.surfaces, surface));
-    assert.ok(owner && owner.pages === undefined, `${surface} has pages now: remove it from NOT_BUILT and give it its files`);
-  }
-});
-
 test('a new surface or format without an expectation is found', () => {
   assert.deepEqual(missingExpectations(['guide', 'sidebar'], ['png'], EXPECTATIONS), ['sidebar/png']);
   assert.deepEqual(missingExpectations(['guide'], ['png', 'avif'], EXPECTATIONS), ['guide/avif']);
@@ -612,7 +605,7 @@ test('the build renders every text of the list through the shared resolver, and 
   const surfaces = [...new Set(uses.flatMap((use) => use.surfaces))].sort();
   assert.deepEqual(unlisted(surfaces, SURFACES), [], 'surfaces that the build uses and SURFACES does not list');
   const texts = Object.entries(TEXT_MEDIA_SURFACES).flatMap(([id, surface]) => (surface.text ? [id] : []));
-  assert.deepEqual(surfaces, texts.filter((id) => !NOT_BUILT.includes(id)).sort());
+  assert.deepEqual(surfaces, texts.sort());
 });
 
 test('only the shared resolver and the deck of the editor call the Markdown renderer', () => {

@@ -1,0 +1,5 @@
+# UI strings of the collections, Russian.
+collections:
+  empty: Пока здесь пусто.
+  "yes": "Да"
+  "no": "Нет"

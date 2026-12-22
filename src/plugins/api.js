@@ -43,6 +43,7 @@ export { ANIMATED_POSTER, addressPath } from '../core/text-media.js';
 export { manifestVideoOf, withoutVideoPlaceholders } from '../core/videos.js';
 export { FEED_FILE_NAME, absoluteUrl, createFeedEntry, excerptOf, feedUrlFor } from '../feeds.js';
 export { IMAGE_EXTENSIONS } from '../images/defaults.js';
+export { mediaKindOf } from '../media-content.js';
 export { ImageError } from '../images/errors.js';
 export { DOWNLOAD_FORMATS, imageFileUrl, stillStandIn } from '../images/pipeline.js';
 export { PAGE_URL_NAME, firstPageAliases, pageUrl, paginate } from '../pagination.js';
@@ -68,6 +69,7 @@ export { DocsSourceError, checkDocsConfig, cleanRelativePath, describeFetched, f
 export { MarkdownError } from '../markdown/render.js';
 export { PROJECT_SCHEME, applyLinkRewrites, resolveProjectReference } from '../check/source-links.js';
 export { withoutMapPlaceholders } from '../geo/post-maps.js';
+export { shiftViewerIndexes } from '../viewer.js';
 export { mapHtmlUrls } from '../html-urls.js';
 export { inspectSvg } from '../images/svg.js';
 export { README_PLACEHOLDER_ATTRIBUTE } from '../markdown/directives/readme.js';

@@ -1,0 +1,18 @@
+/* The pages of the collections. */
+.collection-list img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.collection-fields dt {
+  font-weight: 600;
+}
+
+.collection-fields dd {
+  margin: 0 0 1rem;
+}
+
+.collection-fields ul {
+  margin: 0;
+}

@@ -115,7 +115,7 @@ The build resolves the policy of every image of every post, of the cover and of 
   ```
 
   Without such a post it prints `Posts publishing exact locations: none`. Only images that really have a position count: a post with `location: keep` whose photos have none is not listed.
-- The manifest records each image's policy and the coordinates it publishes, see [Images](images.md#the-manifest). `coffer check` reads the published files back and fails when they do not match, see [Checking a finished build](checks.md).
+- The manifest records each image's policy and the coordinates it publishes, see [Images](images.md#the-manifest). `coffer check` reads back the images that the manifest lists under `images` and the press kit downloads, and fails when they do not match, see [Checking a finished build](checks.md). It does not read back the pictures of the `file` fields of a [collection](collections.md#media) or the files of a project's brand folder, which are published unchanged.
 
 ## Videos
 

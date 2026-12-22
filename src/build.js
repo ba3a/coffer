@@ -79,7 +79,7 @@ export const MANIFEST_VERSION = 1;
  * @typedef {object} ManifestPage
  * @property {string} url Site-relative URL, ending in a slash.
  * @property {string} file Path of the HTML file, relative to the site's output directory.
- * @property {'home' | 'not-found' | 'blog-index' | 'post' | 'tag-index' | 'tag' | 'search' | 'series' | 'project-index' | 'project' | 'docs' | 'cv'} type
+ * @property {'home' | 'not-found' | 'blog-index' | 'post' | 'tag-index' | 'tag' | 'search' | 'series' | 'project-index' | 'project' | 'docs' | 'cv' | 'collection-index' | 'collection-item'} type
  * @property {string} title
  */
 
@@ -642,10 +642,15 @@ async function buildSite(config, loaded, options, outRoot, version, report) {
   else warnings.splice(rootWarningAt, 0, `${sitePath}: nothing is published at /`);
   nav = navigation.entries();
 
-  // The order of the link sources is the order of the findings: the posts, then the projects, then the other plugins.
+  // The order in which the link targets join is the order of the findings: the posts, then the plugins that neither
+  // provide nor read projects, then the plugins that read them, then the projects.
   pluginMembers.enter('prepare');
   pluginMembers.addTargets(postPlugins);
   const preparing = host.beginPhase('prepare');
+
+  // A page of the projects may lead to a page of any other plugin, such as an item of a collection, and is rendered in the
+  // next step. So the other targets join now, except those of the plugins that read the projects, which join below.
+  pluginMembers.addTargets(plugins.map((plugin) => plugin.name).filter((name) => !projectPlugins.includes(name) && !afterFeatures.includes(name)));
 
   // The projects read, render and publish what they have in the plugin.
   await preparing.run([...postPlugins, ...projectPlugins]);
