@@ -11,6 +11,7 @@ import { describe, it } from 'node:test';
 import { ConfigError, normalizeConfig } from '../../src/config.js';
 import { SURFACES } from '../../src/core/surfaces.js';
 import blogs from '../../src/plugins/blogs/index.js';
+import collections from '../../src/plugins/collections/index.js';
 import cv from '../../src/plugins/cv/index.js';
 import home from '../../src/plugins/home/index.js';
 import projects from '../../src/plugins/projects/index.js';
@@ -61,8 +62,8 @@ describe('the blogs plugin', () => {
 
   it('is loaded without being given, next to the plugins that are', () => {
     const other = definePlugin({ name: 'shelf', apiVersion: 1, instances: 'one' });
-    assert.deepEqual(configOf({}).plugins, [blogs, projects, cv, home]);
-    assert.deepEqual(configOf({}, [other]).plugins, [blogs, projects, cv, home, other]);
+    assert.deepEqual(configOf({}).plugins, [blogs, collections, projects, cv, home]);
+    assert.deepEqual(configOf({}, [other]).plugins, [blogs, collections, projects, cv, home, other]);
   });
 
   it('refuses a given plugin of its name', () => {
@@ -173,7 +174,7 @@ describe('the order of the problems', () => {
   // The list of coffer 0.5.3, before the blogs were a plugin.
   it('lists every problem at its place, with its path', () => {
     assert.deepEqual(errorsOfSites([broken, noLang], [shelf]), [
-      'sites[0]: unknown key "colour" (no loaded plugin owns it; loaded plugins: blogs, projects, cv, home, shelf)',
+      'sites[0]: unknown key "colour" (no loaded plugin owns it; loaded plugins: blogs, collections, projects, cv, home, shelf)',
       'sites[0].id: must be made of letters, digits, ".", "_" and "-"',
       'sites[0].feeds: must be a mapping',
       'sites[0].links[0]: must be a mapping with "label" and "url"',

@@ -14,6 +14,7 @@ export {
   checkUrlPath,
   isInsideDir,
   isMapping,
+  isRealPathInside,
   isValidLinkUrl,
   readFlag,
   readList,

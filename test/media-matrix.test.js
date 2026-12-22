@@ -9,6 +9,7 @@ import ts from 'typescript';
 import { BuildError, buildSites } from '../src/build.js';
 import { loadConfig } from '../src/config.js';
 import { ReportError } from '../src/report.js';
+import { BUILT_IN_PLUGINS } from '../src/plugins/builtin.js';
 import { SURFACES as TEXT_MEDIA_SURFACES } from '../src/core/surfaces.js';
 import { fakeFfmpeg } from './helpers/ffmpeg.js';
 import { TINY_PNG } from './helpers/images.js';
@@ -68,6 +69,7 @@ const PHOTO = Object.freeze({ ...TEXT, mp4: 'refused-photo', webm: 'refused-phot
 /** @type {Readonly<Record<string, Readonly<Record<string, string>>>>} */
 const EXPECTATIONS = Object.freeze({
   'post-body': TEXT,
+  'collection-item': TEXT,
   'post-cover': COVER,
   'home-page': TEXT,
   'cv-page': PHOTO,
@@ -102,8 +104,11 @@ function missingExpectations(surfaces, formats, table) {
   );
 }
 
+/** Surfaces of a plugin that writes no page yet, so that no site can be built with them. */
+const NOT_BUILT = Object.freeze(['collection-item']);
+
 /** @type {Cell[]} */
-const CELLS = SURFACES.flatMap((surface) => Object.keys(FORMATS).map((format) => ({ surface, format })));
+const CELLS = SURFACES.filter((surface) => !NOT_BUILT.includes(surface)).flatMap((surface) => Object.keys(FORMATS).map((format) => ({ surface, format })));
 
 // ---------------------------------------------------------------------------
 // The made-up site.
@@ -123,6 +128,7 @@ function placeOf({ surface, format }) {
   const markdown = extension === '.mp4' || extension === '.webm' ? `::video[${alt}]{src="${name}"}` : `![${alt}](${name})`;
   const places = /** @type {Record<string, [string, string]>} */ ({
     'post-body': [`content/journal/${slug}`, `/journal/${slug}/`],
+    'collection-item': [`content/gallery/${slug}`, `/gallery/${slug}/`],
     'post-cover': [`content/journal/${slug}`, `/journal/${slug}/`],
     'home-page': ['content', '/'],
     'cv-page': ['content', '/cv/'],
@@ -497,6 +503,13 @@ test('every pair of surface and format has an expectation, and no row is left ov
   }
 });
 
+test('a surface has no cells only while its plugin writes no page', () => {
+  for (const surface of NOT_BUILT) {
+    const owner = BUILT_IN_PLUGINS.find((plugin) => Object.hasOwn(plugin.surfaces, surface));
+    assert.ok(owner && owner.pages === undefined, `${surface} has pages now: remove it from NOT_BUILT and give it its files`);
+  }
+});
+
 test('a new surface or format without an expectation is found', () => {
   assert.deepEqual(missingExpectations(['guide', 'sidebar'], ['png'], EXPECTATIONS), ['sidebar/png']);
   assert.deepEqual(missingExpectations(['guide'], ['png', 'avif'], EXPECTATIONS), ['guide/avif']);
@@ -589,7 +602,7 @@ const sourceDirectory = new URL('../src/', import.meta.url);
 
 test('the build renders every text of the list through the shared resolver, and no other', () => {
   // build.js and the built-in plugins that render their own texts.
-  const plugins = ['blogs', 'cv', 'home', 'projects'].flatMap((plugin) =>
+  const plugins = ['blogs', 'collections', 'cv', 'home', 'projects'].flatMap((plugin) =>
     readdirSync(new URL(`plugins/${plugin}/`, sourceDirectory))
       .filter((name) => name.endsWith('.js'))
       .map((name) => `plugins/${plugin}/${name}`),
@@ -599,7 +612,7 @@ test('the build renders every text of the list through the shared resolver, and 
   const surfaces = [...new Set(uses.flatMap((use) => use.surfaces))].sort();
   assert.deepEqual(unlisted(surfaces, SURFACES), [], 'surfaces that the build uses and SURFACES does not list');
   const texts = Object.entries(TEXT_MEDIA_SURFACES).flatMap(([id, surface]) => (surface.text ? [id] : []));
-  assert.deepEqual(surfaces, texts.sort());
+  assert.deepEqual(surfaces, texts.filter((id) => !NOT_BUILT.includes(id)).sort());
 });
 
 test('only the shared resolver and the deck of the editor call the Markdown renderer', () => {
