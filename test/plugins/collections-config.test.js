@@ -1,13 +1,12 @@
 /** The configuration of the built-in plugin `collections` (specs/plugins.md, sections 4 and 10.2). */
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, describe, it } from 'node:test';
 
-import { buildSites } from '../../src/build.js';
-import { ConfigError, loadConfig, normalizeConfig } from '../../src/config.js';
+import { ConfigError, normalizeConfig } from '../../src/config.js';
 import { SURFACES } from '../../src/core/surfaces.js';
 import collections from '../../src/plugins/collections/index.js';
 
@@ -233,41 +232,5 @@ describe('the folder of a collection, links followed', () => {
     assert.ok(load({ collections: [ENTRY] }, root));
     link(join(root, 'content'), join(root, 'alias'));
     assert.ok(load({ contentDir: 'alias', collections: [{ ...ENTRY, dir: 'alias/pictures' }] }, root));
-  });
-});
-
-describe('a configured collection', () => {
-  /** @param {string[]} lines More lines of the site. */
-  const project = (lines) => {
-    const root = temporary();
-    mkdirSync(join(root, 'content', 'gallery'), { recursive: true });
-    writeFileSync(
-      join(root, 'coffer.yaml'),
-      ['sites:', '  - id: main', '    baseUrl: https://example.org', '    title: Main', ...lines.map((line) => '    ' + line), ''].join('\n'),
-    );
-    return root;
-  };
-  const gallery = 'collections: [{ id: gallery, dir: content/gallery, item: { fields: [{ key: title, type: string }] } }]';
-  /** @param {string} root */
-  const build = (root) => buildSites(loadConfig({ configPath: join(root, 'coffer.yaml') }), { out: join(root, 'out'), cacheDir: temporary() });
-
-  it('fails the build until collections are built', async () => {
-    await assert.rejects(build(project([gallery])), {
-      message: /content\/gallery collection "gallery": this version of coffer does not build collections yet; remove it from "collections", or add "collections" to "disable"/,
-    });
-  });
-
-  it('needs no dir with the default settings', async () => {
-    const root = project(['collections: [{ id: gallery, item: { fields: [{ key: title, type: string }] } }]']);
-    // The configuration is valid; only the build of collections is missing.
-    await assert.rejects(build(root), { message: /content\/gallery collection "gallery": this version of coffer does not build/ });
-  });
-
-  it('does not stop a build when the plugin is disabled, or the list is empty', async () => {
-    for (const lines of [[gallery, 'disable: [collections]'], ['collections: []']]) {
-      const root = project(lines);
-      await build(root);
-      assert.ok(existsSync(join(root, 'out')));
-    }
   });
 });

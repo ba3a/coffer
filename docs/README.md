@@ -21,6 +21,7 @@ coffer is a static site engine for people who make things and write about them. 
 - [Series](series.md): ordered runs of posts with navigation and a series page.
 - [Links, images and the build report](links.md): link and image resolution, errors that stop the build, and the report.
 - [Share summary](sharing.md): a copy-friendly summary of a post for sharing by hand.
+- [Collections](collections.md): content types described in `coffer.yaml`, such as a gallery, with their fields and pages.
 
 ## Images, maps and media
 

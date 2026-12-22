@@ -3,6 +3,8 @@
  * check` and the editor upload. The extension alone is not enough.
  */
 
+import { isPictureFtyp } from '../media-content.js';
+
 /** How many bytes of a file the checks read. */
 export const VIDEO_HEAD_BYTES = 64;
 
@@ -45,5 +47,7 @@ export function videoContentProblem(head, extension) {
   if (extension.toLowerCase() === '.webm') {
     return startsAsWebm(head) ? null : { kind: 'content', reason: 'not a WebM file: its content does not start with an EBML header' };
   }
+  // The location policy of a video does not clean the metadata of a picture.
+  if (isPictureFtyp(head)) return { kind: 'content', reason: 'not an MP4 video: its content is a still picture' };
   return startsAsMp4(head) ? null : { kind: 'content', reason: 'not an MP4 file: its content does not start with an ftyp box' };
 }

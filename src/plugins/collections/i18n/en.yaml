@@ -1,0 +1,5 @@
+# UI strings of the collections, English.
+collections:
+  empty: Nothing here yet.
+  "yes": "Yes"
+  "no": "No"

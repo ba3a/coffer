@@ -151,7 +151,7 @@ A file can have an Exif block that no reader can open. coffer then cannot tell w
 
 The position is read from the Exif of the original with [exifr](https://github.com/MikeKovarik/exifr) and written as the Exif GPS fields with sharp, so any program that reads Exif (including exifr) reads back what the policy allows. This works for JPEG, PNG (also an APNG, from its `eXIf` chunk), WebP (from its `EXIF` chunk) and HEIC; a GIF has no place for Exif data. For an animation the viewer file is `{name}-full.webp`, and what this section says of the viewer JPEG applies to it. A picture that has no position in its Exif data publishes none whatever the policy says. The policy is part of the cache key, so the same photo used in two posts with different policies is published twice, in two folders, and a change of policy gives the files new addresses.
 
-`coffer check` reads every published image back and fails if what it finds does not match the policy recorded in the manifest, see [Checking a finished build](checks.md).
+`coffer check` reads back every image that the manifest lists under `images`, and every press kit download. It fails if what it finds does not match the policy recorded in the manifest, see [Checking a finished build](checks.md). It does not read back the pictures of the `file` fields of a [collection](collections.md#media) or the files of a project's brand folder, which are published unchanged.
 
 ## What the page looks like
 

@@ -1,0 +1,60 @@
+{% extends "base.njk" %}
+
+{# One value of a field; "field" has "type" and "value". #}
+{% macro value(field) %}
+{% if field.type == 'date' %}
+<time datetime="{{ field.value | date('iso') }}">{{ field.value | date }}</time>
+{% elif field.type == 'datetime' %}
+<time datetime="{{ field.value.toISOString() }}">{{ field.value | date({ dateStyle: 'medium', timeStyle: 'short' }) }}</time>
+{% elif field.type == 'boolean' %}
+{{ ('collections.yes' if field.value else 'collections.no') | t }}
+{% elif field.type == 'url' %}
+<a href="{{ field.value | url }}">{{ field.value }}</a>
+{% elif field.type == 'file' %}
+<a href="{{ field.value.url | url }}" download>{{ field.value.name }}</a>
+{% elif field.type == 'text' %}
+{% for lines in field.value %}
+<p>{% for line in lines %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p>
+{% endfor %}
+{% else %}
+{{ field.value }}
+{% endif %}
+{% endmacro %}
+
+{% block main %}
+<article class="post collection-item">
+<header class="post-header">
+<p><a href="{{ collection.url | url }}">{{ collection.title }}</a></p>
+<h1>{{ page.heading or page.title }}</h1>
+{% set post = item %}
+{% include "partials/banner.njk" %}
+</header>
+{% block fields %}
+{% if fields.length %}
+<dl class="collection-fields">
+{% for field in fields %}
+<dt>{{ field.label }}</dt>
+<dd class="field-{{ field.type }}">
+{% if field.html %}
+{{ field.html | safe }}
+{% elif field.type == 'list' %}
+<ul>
+{% for entry in field.items %}
+<li>{{ value(entry) }}</li>
+{% endfor %}
+</ul>
+{% else %}
+{{ value(field) }}
+{% endif %}
+</dd>
+{% endfor %}
+</dl>
+{% endif %}
+{% endblock %}
+{% if page.content %}
+<div class="post-body">
+{% block body %}{{ page.content | safe }}{% endblock %}
+</div>
+{% endif %}
+</article>
+{% endblock %}
