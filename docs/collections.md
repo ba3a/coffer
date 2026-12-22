@@ -26,13 +26,15 @@ sites:
 | `id` | required | Name of the collection: letters, digits, `.`, `_` and `-`. |
 | `dir` | `{contentDir}/{id}` | Folder of the items, inside the content directory, also with links followed. A written value is relative to `coffer.yaml`. |
 | `prefix` | the `id` | Address of the index; items are below it. Not empty. |
-| `title` | the `id` | Title of the index page. |
+| `title` | the `id` | Title of the index page, the feed and the navigation entry. |
 | `item.fields` | required | The fields of the front matter of an item, see [Fields](#fields). |
 | `item.body` | `optional` | Whether an item has Markdown below its front matter: `required`, `optional` or `none`. A text below the front matter fails the build with `none`. |
 | `sort` | `{ by: title, order: asc }` | Order of the index. `by` names a field of type `string`, `date`, `datetime` or `number`; `order` is `asc` or `desc`. Items with the same value are in the order of their slugs. Items without a value come last. |
 | `index.pageSize` | none | Splits the index into pages, with the addresses of a paginated blog index. No item can then have the slug `page`. |
 | `drafts` | `true` | Leaves items with `draft: true` out of production builds. With `false`, production builds publish them. |
-| `feed`, `search`, `nav` | `false` | Not built yet: `true` fails the build. `feed: true` needs a `sort.by` field of type `date` or `datetime`. |
+| `feed` | `false` | An Atom feed at `/{prefix}/feed.xml`, see [Feed](#feed). Needs a `sort.by` field of type `date` or `datetime`. |
+| `search` | `false` | Adds the items to the full-text index, see [Search](#search). |
+| `nav` | `false` | Adds an entry to the navigation, see [Navigation](#navigation). |
 
 An unknown key fails the build. Two collections cannot have the same `prefix`, also with a different letter case. A prefix cannot be a name that coffer writes, such as `assets` or `img`. `disable: [collections]` turns all collections off (see [Configuration](configuration.md#disable)).
 
@@ -115,9 +117,37 @@ Every picture and file of an item must be inside the folder of the collection, w
 
 The index is at `/{prefix}/`. It shows each item with its title, its date and the picture of the first `image` field. An item page shows each field that has a value, in the order of `item.fields`, then the body. Each item has a title card for link previews and an entry in the sitemap. The manifest lists the collections under `collections`.
 
-The templates are `collection-index.njk` and `collection-item.njk`. A theme replaces them as it does [other templates](themes.md):
+The templates are `collection-index.njk` and `collection-item.njk`. A theme replaces them as it does [other templates](themes.md). For one collection, a theme can add `collections/{id}/index.njk` and `collections/{id}/item.njk`; they win over the generic templates. Such a template can extend the generic one:
+
+```njk
+{% extends "collection-item.njk" %}
+{% block body %}<div class="gallery-text">{{ page.content | safe }}</div>{% endblock %}
+```
 
 | Template | Variables | Blocks |
 | --- | --- | --- |
-| `collection-index.njk` | `collection` (`id`, `title`, `url`), `items` (`url`, `title`, `date`, `picture`), `pagination` | `heading`, `item`, `pagination` |
-| `collection-item.njk` | `collection`, `item` (`slug`, `url`, `title`, `date`, `draft`, `unpublished`), `fields` (`key`, `type`, `label`, and `value`, `html` or `items`), `page.content` (the body) | `fields`, `body` |
+| `collection-index.njk` | `collection` (`id`, `title`, `url`), `items` (`url`, `title`, `date`, `picture`), `pagination`, `pageFeed` | `heading`, `feed_link`, `item`, `pagination` |
+| `collection-item.njk` | `collection`, `item` (`slug`, `url`, `title`, `date`, `draft`, `unpublished`), `fields` (`key`, `type`, `label`, and `value`, `html` or `items`), `searchable`, `page.content` (the body) | `fields`, `body` |
+| `collection-feed-entry.njk` | `fields`, `body`: the content of a feed entry, with addresses as written | none |
+
+The file `collection-fields.njk` has the macros that show a field.
+
+## Feed
+
+With `feed: true`, `/{prefix}/feed.xml` is an [Atom feed](feeds.md) of the published items, newest first, up to `feeds.limit`. An entry has the title of the item, its fields and its body. Its date is the value of the `sort.by` field.
+
+- A draft or a scheduled item is never in the feed, also not in a preview.
+- A published item without a value of `sort.by` fails the build.
+- No item can have the slug `feed.xml`.
+- Every page of the site lists the feed in its head. The pages of the collection list it first, and the index shows a link to it.
+- Only the `date` field schedules an item. A future date in another `sort.by` field does not hold an item back.
+
+## Search
+
+With `search: true`, the [full-text index](full-text-search.md) holds the published items, with the filter `collection` = the id. The search page of a blog shows the posts of that blog only, so it shows no item. The default theme has no search page for a collection: a theme can search the index with the filter.
+
+A theme that replaces the item template as a whole must keep `data-pagefind-body` and `data-pagefind-filter="collection:{{ collection.id }}"` on the element that holds the text. Without them the item can be left out of the index.
+
+## Navigation
+
+With `nav: true`, the navigation has an entry with the `title` of the collection, which leads to its index. It comes after the blogs and the CV, and before the search entries. Entries of several collections are in the order of `collections`.

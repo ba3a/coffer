@@ -11,13 +11,14 @@ coffer gives every blog a full-text search page. The index is built at build tim
 
 Searching needs JavaScript. Without it (or when the index cannot be loaded) the page shows a short explanation that search needs JavaScript and a link to the tag tree of the blog, which is the way to browse without searching. The form, the status line and the results are hidden until `search.js` has found the index and marked the page as ready (`data-search-ready`), so a visitor never sees a form that does nothing.
 
-When a site has nothing to index yet (no published post and no guide, for example while every post is a draft), the search pages say "No posts yet." and load no script.
+When a site has nothing to index yet (no published post, guide or collection item, for example while every post is a draft), the search pages say "No posts yet." and load no script.
 
 ## What is indexed
 
 After all HTML is written, the build indexes once per site:
 
 - the **published posts** of every blog: the body of the post (`.post-body`), with the post's `<h1>` as the title. Drafts and posts dated in the future are not indexed, also not in a preview build with `--drafts`;
+- the **published items** of every [collection](collections.md#search) with `search: true`, with the filter `collection` = its id;
 - the **guides** of every project that has documentation (the documentation pages written through the `docs.njk` template). Generated reference pages are not themed pages and are not indexed.
 
 Pagefind indexes only what a page marks with `data-pagefind-body`. The default theme marks:

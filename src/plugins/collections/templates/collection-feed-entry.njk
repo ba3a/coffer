@@ -1,0 +1,13 @@
+{# The content of the feed entry of an item: its fields and its body. #}
+{% import "collection-fields.njk" as show %}
+{% if fields.length %}
+<dl>
+{% for field in fields %}
+<dt>{{ field.label }}</dt>
+<dd>
+{{ show.content(field, true) }}
+</dd>
+{% endfor %}
+</dl>
+{% endif %}
+{{ body | safe }}

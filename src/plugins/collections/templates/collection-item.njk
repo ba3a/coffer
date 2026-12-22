@@ -1,30 +1,11 @@
 {% extends "base.njk" %}
 
-{# One value of a field; "field" has "type" and "value". #}
-{% macro value(field) %}
-{% if field.type == 'date' %}
-<time datetime="{{ field.value | date('iso') }}">{{ field.value | date }}</time>
-{% elif field.type == 'datetime' %}
-<time datetime="{{ field.value.toISOString() }}">{{ field.value | date({ dateStyle: 'medium', timeStyle: 'short' }) }}</time>
-{% elif field.type == 'boolean' %}
-{{ ('collections.yes' if field.value else 'collections.no') | t }}
-{% elif field.type == 'url' %}
-<a href="{{ field.value | url }}">{{ field.value }}</a>
-{% elif field.type == 'file' %}
-<a href="{{ field.value.url | url }}" download>{{ field.value.name }}</a>
-{% elif field.type == 'text' %}
-{% for lines in field.value %}
-<p>{% for line in lines %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p>
-{% endfor %}
-{% else %}
-{{ field.value }}
-{% endif %}
-{% endmacro %}
+{% import "collection-fields.njk" as show %}
 
 {% block main %}
-<article class="post collection-item">
+<article class="post collection-item"{% if searchable %} data-pagefind-body data-pagefind-filter="collection:{{ collection.id }}"{% endif %}>
 <header class="post-header">
-<p><a href="{{ collection.url | url }}">{{ collection.title }}</a></p>
+<p{% if searchable %} data-pagefind-ignore{% endif %}><a href="{{ collection.url | url }}">{{ collection.title }}</a></p>
 <h1>{{ page.heading or page.title }}</h1>
 {% set post = item %}
 {% include "partials/banner.njk" %}
@@ -35,17 +16,7 @@
 {% for field in fields %}
 <dt>{{ field.label }}</dt>
 <dd class="field-{{ field.type }}">
-{% if field.html %}
-{{ field.html | safe }}
-{% elif field.type == 'list' %}
-<ul>
-{% for entry in field.items %}
-<li>{{ value(entry) }}</li>
-{% endfor %}
-</ul>
-{% else %}
-{{ value(field) }}
-{% endif %}
+{{ show.content(field) }}
 </dd>
 {% endfor %}
 </dl>

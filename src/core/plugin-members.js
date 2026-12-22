@@ -74,7 +74,7 @@ const BAD_URL_CHARACTERS = /[\s?#%\\<>"|*:\u0000-\u001f]/;
  * @property {ReturnType<typeof import('./manifest.js').createBuildInfoCollector>} buildInfo
  * @property {() => import('./nav.js').NavEntry[]} nav
  * @property {(owner: string | null, specific?: import('./feed-links.js').FeedLink[]) => import('./feed-links.js').FeedLink[]} feedLinks
- *   `owner` is the id of the blog whose feed comes first.
+ *   `owner` is `{plugin}/{id}` of the instance whose feed comes first.
  * @property {(title: string) => string} card Makes the title card of a page and gives its address.
  * @property {{ root: string, docsFetch?: { timeoutMs?: number, exec?: import('./sources.js').FetchOptions['exec'], env?: Record<string, string | undefined> }, reference?: { timeoutMs?: number, env?: Record<string, string | undefined> } }} cache
  *   The cache of the whole build, which holds the checkouts of documentation sources and the generated references
@@ -638,7 +638,7 @@ export function createPluginMembers(core) {
           site,
           nav: core.nav(),
           meta: core.helpers.metaFor({ url, ...about, title }, typography),
-          feedLinks: core.feedLinks(plugin.name === 'blogs' ? instance.id : null, data.feedLinks),
+          feedLinks: core.feedLinks(owner, data.feedLinks),
         };
         let html = core.templates.forPlugin(plugin.name).render(template, variables);
 

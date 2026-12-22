@@ -281,15 +281,12 @@ describe('a wrong value', () => {
     }
   });
 
-  it('refuses one slug twice, a missing folder and a setting that is not built yet', async () => {
+  it('refuses one slug twice and a missing folder', async () => {
     assert.match(
       await errorsOf({ files: { 'content/gallery/a.md': item(['title: A']), 'content/gallery/A/index.md': item(['title: A']) } }),
       /slug: "a" is already used by content\/gallery\/A\/index\.md/i,
     );
     assert.match(await errorsOf({ keys: ['dir: content/none'] }), /content\/none collection "gallery": the folder does not exist/);
-    for (const key of ['search', 'nav']) {
-      assert.match(await errorsOf({ keys: [`${key}: true`] }), new RegExp(`does not build "${key}" yet`));
-    }
   });
 
   it('refuses a prefix that the build writes', async () => {

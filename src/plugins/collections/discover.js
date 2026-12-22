@@ -6,13 +6,10 @@
 
 import { relative } from 'node:path';
 
-import { BuildError, PAGE_URL_NAME, RESERVED_OUTPUT_NAMES, posix } from '../api.js';
+import { BuildError, FEED_FILE_NAME, PAGE_URL_NAME, RESERVED_OUTPUT_NAMES, feedUrlFor, parseDateValue, posix } from '../api.js';
 import { readItems, sortItems } from './items.js';
 
 /** @typedef {import('./items.js').Item} Item */
-
-/** The settings that a later version builds. A collection that asks for one must not be built without it in silence. */
-const NOT_BUILT = /** @type {const} */ (['feed', 'search', 'nav']);
 
 /** @type {WeakMap<object, Item[]>} By the context of the instance. */
 const discovered = new WeakMap();
@@ -29,6 +26,40 @@ export const rebuildDatesOf = (ctx) => /** @type {Date[]} */ (dated.get(ctx));
 /** The address of the index page. @param {{ prefix: string }} collection */
 export const indexUrl = (collection) => `/${collection.prefix}/`;
 
+/**
+ * The moment that dates an item in the feed: its value of the field of `sort`. Null without one.
+ *
+ * @param {any} ctx
+ * @param {Item} item
+ */
+export function feedDateOf(ctx, item) {
+  const value = item.values[ctx.instance.options.sort.by];
+  if (value === undefined) return null;
+  const parsed = parseDateValue(value, ctx.site.timezone);
+  return 'error' in parsed ? null : parsed.date;
+}
+
+/**
+ * Fails for an item that the feed cannot hold: its page would take the address of the feed, or it has no date.
+ *
+ * @param {any} ctx
+ * @param {Item[]} built
+ * @param {(path: string) => string} shown
+ */
+function checkFeed(ctx, built, shown) {
+  const collection = ctx.instance.options;
+  const { id, sort } = collection;
+  for (const item of built) {
+    // Without the letter case: where the file system ignores it, the two would be one name of the output.
+    if (item.slug.toLowerCase() === FEED_FILE_NAME) {
+      ctx.report.error(shown(item.file), `slug: "${item.slug}" is the address of the feed of the collection "${id}" (${feedUrlFor(indexUrl(collection))}); rename the item`);
+    }
+    if (item.published && feedDateOf(ctx, item) === null) {
+      ctx.report.error(shown(item.file), `collection "${id}": the item has no "${sort.by}", which dates it in the feed; add it, or set "feed: false"`);
+    }
+  }
+}
+
 /** @param {any} ctx */
 export function discover(ctx) {
   const collection = /** @type {import('./config.js').CollectionConfig} */ (ctx.instance.options);
@@ -41,10 +72,6 @@ export function discover(ctx) {
     throw new BuildError(`collection "${id}": the prefix "${prefix}" is a name that coffer writes itself; set another "prefix"`);
   }
   ctx.urls.claimPrefix(indexUrl(collection), { source: shown(dir) });
-  for (const key of NOT_BUILT) {
-    if (collection[key]) ctx.report.error(shown(dir), `collection "${id}": this version of coffer does not build "${key}" yet; remove it`);
-  }
-
   const items = readItems(ctx);
   const built = items.filter((item) => item.published || ctx.mode.drafts);
   if (index.pageSize !== null) {
@@ -56,6 +83,7 @@ export function discover(ctx) {
       );
     }
   }
+  if (collection.feed) checkFeed(ctx, built, shown);
   for (const item of items) {
     ctx.links.target(item.file, item.url, {
       as: item.kind,
