@@ -173,7 +173,7 @@ const extra = definePlugin({
   trigger: 'always',
   uses: [{ name: 'posts' }],
   discover: (ctx) => {
-    ctx.services.extend('posts').forEach((/** @type {any} */ blog) => blog.frontMatter.add({ key: 'mood', type: 'enum', label: 'Mood' }));
+    ctx.services.extend('posts').forEach((/** @type {any} */ blog) => blog.frontMatter.add({ key: 'mood', type: 'enum', values: ['calm', 'wild'], label: 'Mood' }));
   },
 });
 
@@ -247,7 +247,7 @@ test('a key that a plugin adds to the posts is in the form after a build', async
   const [post] = editorKinds({ site: config.sites[0], config, root: dir });
   assert.deepEqual(post.fields('live').slice(5).map(({ key, type, label }) => [key, type, label]), [
     ['projects', 'list', 'editor.field.projects'],
-    ['mood', 'string', 'Mood'],
+    ['mood', 'enum', 'Mood'],
   ]);
 });
 

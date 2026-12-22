@@ -32,15 +32,23 @@ function postFile(ectx, id) {
 }
 
 /**
- * A key of `posts.frontMatter.add` as a field of the form. It gives no `values`
- * yet, so an enum is typed.
+ * A key of `posts.frontMatter.add` as a field of the form. A default matters to
+ * the form only for a checkbox: it writes `false` over a default of `true`.
  *
  * @param {import('../extensions.js').PostField} added
  * @returns {import('../../api.js').EditorField}
  */
-function formField({ key, type, of, label }) {
-  const typed = (/** @type {string} */ name) => /** @type {import('../../api.js').EditorField['type']} */ (name === 'enum' ? 'string' : name);
-  return { key, type: typed(type), ...(of !== undefined && { of: typed(of) }), ...(label !== undefined && { label }) };
+function formField({ key, type, of, values, required, label, default: fallback }) {
+  return {
+    key,
+    type,
+    ...(of !== undefined && { of }),
+    ...(values !== undefined && { values: [...values] }),
+    // A field with a default needs no value in the file.
+    ...(required !== undefined && { required: required && fallback === undefined }),
+    ...(type === 'boolean' && fallback !== undefined && { default: fallback }),
+    ...(label !== undefined && { label }),
+  };
 }
 
 /** @type {import('../../api.js').EditorKind} */

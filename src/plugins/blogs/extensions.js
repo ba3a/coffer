@@ -5,7 +5,8 @@
  * refused.
  */
 
-import { PROJECTS_POST_FIELD, PluginError, isMapping } from '../api.js';
+import { PROJECTS_POST_FIELD, PluginError, checkFieldSpec, fieldMessage, isMapping, validateFieldValue } from '../api.js';
+import { POST_KEYS } from './fields.js';
 
 /**
  * Says what is wrong with a value of an added front-matter key: nothing
@@ -32,14 +33,11 @@ import { PROJECTS_POST_FIELD, PluginError, isMapping } from '../api.js';
  */
 
 /**
- * A key that another plugin adds to the front matter of posts.
+ * A key that another plugin adds to the front matter of posts: a field spec,
+ * with its own check of a value if it needs one. A message of `validate` is
+ * reported instead of the one of the type.
  *
- * @typedef {object} PostField
- * @property {string} key
- * @property {string} type
- * @property {string} [of]
- * @property {string} [label]
- * @property {FrontMatterValidator} [validate]
+ * @typedef {import('../api.js').FieldSpec & { validate?: FrontMatterValidator }} PostField
  */
 
 /**
@@ -51,11 +49,6 @@ import { PROJECTS_POST_FIELD, PluginError, isMapping } from '../api.js';
  */
 
 /** @typedef {(post: any) => PageAddition | undefined} PageAdder */
-
-const TYPES = ['string', 'text', 'markdown', 'date', 'datetime', 'number', 'boolean', 'url', 'image', 'file', 'enum', 'list'];
-
-/** The front-matter keys that the blogs read themselves. */
-const OWN_KEYS = ['title', 'date', 'tags', 'summary', 'cover', 'index', 'series', 'seriesPosition', 'location', 'camera', 'images', 'draft', 'map', 'tracks', 'lang', 'typography', 'aliases'];
 
 /** The variables of `post.njk` that the blogs and the core give. */
 const OWN_VARIABLES = ['site', 'nav', 'blog', 'feedLinks', 'meta', 'post', 'series', 'toc', 'scripts', 'styles', 'viewerData', 'share', 'page'];
@@ -106,22 +99,11 @@ const fail = (member, problem) => {
 
 /** @param {unknown} spec @returns {PostField} A frozen copy. */
 function readField(spec) {
-  const refuse = (/** @type {string} */ problem) => fail('frontMatter.add', problem);
-  if (!isMapping(spec)) refuse('the field must be an object');
-  const field = /** @type {Record<string, unknown>} */ (spec);
-  for (const name of Object.keys(field)) {
-    if (['required', 'default', 'values'].includes(name)) refuse(`"${name}" is not supported yet`);
-    if (!['key', 'type', 'of', 'label', 'validate'].includes(name)) refuse(`unknown field "${name}"`);
-  }
-  const { key, type, of, label, validate } = field;
-  if (typeof key !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(key)) refuse('"key" must match [a-zA-Z][a-zA-Z0-9_]*');
-  if (typeof type !== 'string' || !TYPES.includes(type)) refuse(`"type" of "${key}" must be one of ${TYPES.join(', ')}`);
-  if (of !== undefined && (type !== 'list' || typeof of !== 'string' || !TYPES.includes(of) || ['list', 'markdown', 'image'].includes(of))) {
-    refuse(`"of" of "${key}" is for a list, and names a type that is not list, markdown or image`);
-  }
-  if (label !== undefined && (typeof label !== 'string' || label === '')) refuse(`"label" of "${key}" must be a non-empty string`);
-  if (validate !== undefined && typeof validate !== 'function') refuse(`"validate" of "${key}" must be a function`);
-  return /** @type {PostField} */ (Object.freeze({ ...field }));
+  const { validate, ...field } = isMapping(spec) ? /** @type {Record<string, unknown>} */ (spec) : {};
+  const problem = checkFieldSpec(isMapping(spec) ? field : spec);
+  if (problem !== undefined) fail('frontMatter.add', problem.message);
+  if (validate !== undefined && typeof validate !== 'function') fail('frontMatter.add', `"validate" of "${field.key}" must be a function`);
+  return /** @type {PostField} */ (Object.freeze({ .../** @type {object} */ (spec) }));
 }
 
 /**
@@ -137,7 +119,7 @@ export function postExtensions(ctx) {
       add(spec) {
         const field = readField(spec);
         if (field.key === 'more') fail('frontMatter.add', 'the key "more" is the name of the YAML box of the editor form');
-        if (OWN_KEYS.includes(field.key)) fail('frontMatter.add', `the key "${field.key}" is a key of the blogs`);
+        if (POST_KEYS.includes(field.key)) fail('frontMatter.add', `the key "${field.key}" is a key of the blogs`);
         if (fields.some((other) => other.key === field.key)) fail('frontMatter.add', `the key "${field.key}" is added twice`);
         fields.push(field);
       },
@@ -153,26 +135,32 @@ export function postExtensions(ctx) {
 }
 
 /**
- * The problems that the validators of the added keys find in one post.
+ * The problems of the added keys of one post: a required key without a value,
+ * what the validator of a key says, or else a value that is not of its type.
  *
  * @param {readonly PostField[]} fields
  * @param {Record<string, unknown>} frontMatter
  * @param {ValidatedPost} post
+ * @param {string} [timezone]
  * @returns {{ key: string, message: string }[]} Each message names its key.
  */
-export function fieldProblems(fields, frontMatter, post) {
-  return fields.flatMap(({ key, validate }) => {
+export function fieldProblems(fields, frontMatter, post, timezone) {
+  return fields.flatMap((field) => {
+    const { key, required, validate } = field;
     const value = Object.hasOwn(frontMatter, key) ? frontMatter[key] : undefined;
-    if (validate === undefined || value === undefined || value === null) return [];
-    const found = /** @type {unknown} */ (validate(structuredClone(value), post));
-    if (found === undefined || found === null) return [];
-    const problems = Array.isArray(found) ? found : [found];
+    const blank = (typeof value === 'string' && value.trim() === '') || (Array.isArray(value) && value.length === 0);
+    const missing = value === undefined || value === null;
+    if (required === true && field.default === undefined && (missing || blank)) return [{ key, message: fieldMessage(key, 'is required') }];
+    if (missing) return [];
+    const found = /** @type {unknown} */ (validate?.(structuredClone(value), post));
+    let problems = found === undefined || found === null ? [] : Array.isArray(found) ? found : [found];
     if (!problems.every((problem) => typeof problem === 'string' && problem !== '')) {
       // A promise that rejects would else end the process after this error.
       Promise.resolve(found).catch(() => {});
       fail('frontMatter.add', `"validate" of "${key}" must return nothing, a message or a list of messages`);
     }
-    return problems.map((problem) => ({ key, message: problem.startsWith('[') ? `${key}${problem}` : `${key}: ${problem}` }));
+    if (problems.length === 0) problems = validateFieldValue(field, value, { timezone });
+    return problems.map((problem) => ({ key, message: fieldMessage(key, problem) }));
   });
 }
 
