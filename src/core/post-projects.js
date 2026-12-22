@@ -30,7 +30,7 @@ export function validateProjects(value) {
 }
 
 /** The field, as `posts.frontMatter.add` takes it. */
-export const PROJECTS_POST_FIELD = Object.freeze({ key: 'projects', type: 'list', of: 'string', validate: validateProjects });
+export const PROJECTS_POST_FIELD = Object.freeze({ key: 'projects', type: 'list', of: 'string', label: 'editor.field.projects', validate: validateProjects });
 
 /**
  * The slugs that a post names in `projects`, trimmed and without duplicates;

@@ -1,0 +1,361 @@
+/** The front-matter form made from the fields of a kind (specs/plugins.md, sections 11.3, 11.5 and 11.6). */
+
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { buildSites } from '../../src/build.js';
+import { loadConfig } from '../../src/config.js';
+import { showValue, valueOf } from '../../src/editor/assets/front-matter.js';
+import { mergeFrontMatter, readFrontMatter } from '../../src/editor/front-matter.js';
+import { editorKinds } from '../../src/editor/kinds.js';
+import { createEditorHandler } from '../../src/editor/routes.js';
+import { FIELD_TYPES } from '../../src/core/fields.js';
+import { definePlugin } from '../../src/plugins/api.js';
+import { postKind } from '../../src/plugins/blogs/editor/kind.js';
+import { fieldsOfPage } from '../helpers/form-fields.js';
+
+const postFields = () => postKind.fields(/** @type {any} */ ({ instance: { options: {} } }), 'a');
+
+const FORMS = ['[ kerfcalc ]  # mine\n', '\n  - kerfcalc\n\n  # both\n  - jig\n', 'kerfcalc\n', '\n'];
+
+test('an unchanged form leaves every way of writing projects as it is', () => {
+  for (const projects of FORMS) {
+    const text = `---\ntitle: A\ndate: 2026-01-10\nzeta: 1\n\nprojects: ${projects}\nalpha: 2\n---\n\nBody.\n`;
+    const { form, more } = readFrontMatter(text, postFields());
+    assert.equal(mergeFrontMatter(text, form, more, postFields()), text, projects);
+  }
+});
+
+test('the projects field changes, removes and adds its entry in place', () => {
+  const fields = postFields();
+  const text = '---\ntitle: A\nzeta: 1\nprojects: [kerfcalc] # mine\n# next\nalpha: 2\n---\n\nBody.\n';
+  const read = readFrontMatter(text, fields);
+  assert.equal(read.form.projects, 'kerfcalc');
+  assert.equal(read.more, 'zeta: 1\n# next\nalpha: 2\n');
+  const merge = (/** @type {Record<string, any>} */ form, more = read.more) => mergeFrontMatter(text, { ...read.form, ...form }, more, fields);
+  assert.equal(merge({ projects: 'kerfcalc, jig' }), '---\ntitle: A\nzeta: 1\nprojects: [kerfcalc, jig]\n# next\nalpha: 2\n---\n\nBody.\n');
+  assert.equal(merge({ projects: '' }), '---\ntitle: A\nzeta: 1\n# next\nalpha: 2\n---\n\nBody.\n');
+  // An edit of the YAML box keeps the entry at its place.
+  assert.equal(merge({}, `${read.more}beta: 3\n`), '---\ntitle: A\nzeta: 1\nprojects: [kerfcalc] # mine\n# next\nalpha: 2\nbeta: 3\n---\n\nBody.\n');
+  assert.equal(merge({}, 'other: 1\n'), '---\ntitle: A\nother: 1\nprojects: [kerfcalc] # mine\n---\n\nBody.\n');
+  const without = '---\ntitle: A\nzeta: 1\n---\n';
+  assert.equal(mergeFrontMatter(without, { title: 'A', projects: 'jig' }, 'zeta: 1\n', fields), '---\ntitle: A\nzeta: 1\nprojects: [jig]\n---\n');
+});
+
+test('a field is changed at its own entry, not at an earlier line with the same text', () => {
+  const fields = postFields();
+  for (const earlier of ['old_projects: [a]\n', 'ex:\n  projects: [a]\n', 'note: |\n  projects: [a]\n']) {
+    const text = `---\ntitle: A\n${earlier}projects: [a]\n---\n`;
+    const { form, more } = readFrontMatter(text, fields);
+    assert.equal(mergeFrontMatter(text, { ...form, projects: 'z' }, more, fields), `---\ntitle: A\n${earlier}projects: [z]\n---\n`, earlier);
+    assert.equal(mergeFrontMatter(text, { ...form, projects: '' }, more, fields), `---\ntitle: A\n${earlier}---\n`, earlier);
+  }
+  // Two placed fields, the second with a key that ends an earlier one.
+  const places = /** @type {import('../../src/plugins/api.js').EditorField[]} */ ([{ key: 'kind', type: 'string' }, { key: 'place', type: 'string' }]);
+  const text = '---\nkind: a\nbirthplace: X\nplace: X\n---\n';
+  const { form, more } = readFrontMatter(text, places);
+  assert.equal(mergeFrontMatter(text, { ...form, place: 'Y' }, more, places), '---\nkind: a\nbirthplace: X\nplace: Y\n---\n');
+});
+
+test('an edited YAML box never gets an entry inside one of its lines', () => {
+  const fields = /** @type {import('../../src/plugins/api.js').EditorField[]} */ ([{ key: 'place', type: 'string' }]);
+  const text = '---\nzeta: 1\nplace: A\nname: X\n---\n';
+  const { form } = readFrontMatter(text, fields);
+  // The box now ends with the text of the line that followed the entry, as the tail of another key.
+  assert.equal(mergeFrontMatter(text, form, 'surname: X\n', fields), '---\nsurname: X\nplace: A\n---\n');
+});
+
+test('a value that a control cannot show stays in the YAML box', () => {
+  const fields = postFields();
+  for (const yaml of ['projects: {a: 1}\n', 'projects: a\n', 'projects: ["a, b"]\n', 'projects: [a]\nprojects: [b]\n', 'projects: &p [a]\nother: *p\n']) {
+    const text = `---\ntitle: A\n${yaml}---\n`;
+    const { form, more } = readFrontMatter(text, fields);
+    assert.deepEqual([form.projects, more], ['', yaml], yaml);
+    assert.equal(mergeFrontMatter(text, form, more, fields), text, yaml);
+  }
+  // A key typed into the box stays there.
+  const typed = mergeFrontMatter('---\ntitle: A\n---\n', { title: 'A', projects: '' }, 'projects: [a]\n', fields);
+  assert.equal(typed, '---\ntitle: A\nprojects: [a]\n---\n');
+});
+
+test('each type of field reads and writes its value', () => {
+  /** @type {import('../../src/plugins/api.js').EditorField[]} */
+  const fields = [
+    { key: 'text', type: 'text' },
+    { key: 'pages', type: 'number' },
+    { key: 'read', type: 'boolean' },
+    { key: 'open', type: 'boolean', default: true },
+    { key: 'years', type: 'list', of: 'number' },
+    { key: 'when', type: 'date' },
+    { key: 'kind', type: 'enum', values: ['a', 'b'], default: 'b' },
+  ];
+  const text = '---\ntext: |\n  one\n\n  two\npages: 3.50\nread: false\nyears: [ 2000 ]\nwhen: 2026-01-10\n---\n';
+  const { form, more } = readFrontMatter(text, fields);
+  assert.deepEqual(form, { text: 'one\n\ntwo', pages: '3.5', read: false, open: true, years: '2000', when: '2026-01-10', kind: 'b' });
+  assert.equal(more, '');
+  assert.equal(mergeFrontMatter(text, form, more, fields), text);
+  const changed = mergeFrontMatter(text, { text: 'x\ny', pages: '4', read: true, open: false, years: '1, 2', when: '2026-02-01', kind: 'a' }, more, fields);
+  assert.equal(changed, '---\ntext: |-\n  x\n  y\npages: 4\nread: true\nyears: [1, 2]\nwhen: 2026-02-01\nopen: false\nkind: a\n---\n');
+  assert.equal(mergeFrontMatter(changed, { ...readFrontMatter(changed, fields).form, read: false }, '', fields).split('\n')[5], 'read: false');
+});
+
+test('a date picker falls back to text for a value that it cannot show, and a select keeps an unknown one', () => {
+  /** A date input of a browser: it empties a value of another format. */
+  const picker = {
+    type: 'datetime-local',
+    dataset: { picker: 'datetime-local' },
+    held: '',
+    get value() {
+      return this.held;
+    },
+    set value(value) {
+      this.held = this.type === 'text' || /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(value) ? value : '';
+    },
+  };
+  showValue(picker, '2026-01-10 12:30');
+  assert.deepEqual([picker.type, picker.value, valueOf(picker)], ['datetime-local', '2026-01-10T12:30', '2026-01-10 12:30']);
+  showValue(picker, '2026-01-10T12:30:00+02:00');
+  assert.deepEqual([picker.type, valueOf(picker)], ['text', '2026-01-10T12:30:00+02:00']);
+  const select = {
+    options: [{ value: '' }],
+    value: '',
+    ownerDocument: { defaultView: { Option: class { constructor(/** @type {string} */ label, /** @type {string} */ value) { this.value = value; } } } },
+    add(/** @type {any} */ option) {
+      this.options.push(option);
+    },
+  };
+  showValue(select, 'gone.jpg');
+  assert.deepEqual([select.options.length, select.value], [2, 'gone.jpg']);
+});
+
+const CONFIG = `sites:
+  - id: pro
+    baseUrl: https://pro.example
+    typography: { enabled: false }
+    timezone: UTC
+    title: Pro
+    blogs:
+      - { id: devlog, dir: content/devlog, prefix: devlog }
+    shelf:
+      - { id: books }
+`;
+
+/** A field of every type. @type {import('../../src/plugins/api.js').EditorField[]} */
+const EVERY = [
+  { key: 'title', type: 'string', required: true },
+  ...FIELD_TYPES.filter((type) => type !== 'string').map((type) => ({
+    key: `the_${type}`,
+    type,
+    ...(type === 'enum' && { values: ['one', 'two'] }),
+    ...(type === 'list' && { of: /** @type {const} */ ('string') }),
+  })),
+];
+
+const book = (/** @type {string} */ dir) => ({
+  label: 'shelf.kind.book',
+  list: () => [{ id: 'dune', title: 'Dune' }],
+  locate: () => {
+    const file = join(dir, 'content/books/dune/index.md');
+    return { file, mediaDir: join(dir, 'content/books/dune'), pageUrl: '/books/dune/', surface: 'post-body', body: /** @type {const} */ ('none'), files: () => [file] };
+  },
+  fields: () => EVERY,
+});
+
+/** A plugin that adds a key to the posts. */
+const extra = definePlugin({
+  name: 'extra',
+  apiVersion: 1,
+  instances: 'one',
+  trigger: 'always',
+  uses: [{ name: 'posts' }],
+  discover: (ctx) => {
+    ctx.services.extend('posts').forEach((/** @type {any} */ blog) => blog.frontMatter.add({ key: 'mood', type: 'enum', label: 'Mood' }));
+  },
+});
+
+/** @type {string} */
+let dir;
+/** @type {ReturnType<typeof createEditorHandler>} */
+let editor;
+/** @type {import('node:http').Server} */
+let server;
+/** @type {string} */
+let url;
+/** @type {import('../../src/config.js').CofferConfig} */
+let config;
+
+before(async () => {
+  dir = mkdtempSync(join(tmpdir(), 'coffer-fields-'));
+  writeFileSync(join(dir, 'coffer.yaml'), CONFIG);
+  mkdirSync(join(dir, 'content/devlog/live'), { recursive: true });
+  writeFileSync(join(dir, 'content/devlog/live/index.md'), '---\ntitle: A post\ndate: 2026-01-10\n---\n\nText.\n');
+  mkdirSync(join(dir, 'content/books/dune'), { recursive: true });
+  writeFileSync(join(dir, 'content/books/dune/index.md'), '---\ntitle: Dune\n---\n');
+  const shelf = definePlugin({ name: 'shelf', apiVersion: 1, instances: 'many', editor: { kinds: { book: book(dir) } } });
+  config = loadConfig({ configPath: join(dir, 'coffer.yaml'), plugins: [shelf, extra] });
+  editor = createEditorHandler({ token: 'secret', site: config.sites[0], root: dir, config: () => config });
+  server = createServer((request, response) => {
+    editor(request, response, new URL(request.url ?? '/', 'http://localhost'));
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', () => done(undefined)));
+  url = `http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}/__coffer/edit`;
+});
+
+after(async () => {
+  editor.close();
+  server.closeAllConnections();
+  await new Promise((done) => server.close(done));
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const page = async (/** @type {string} */ path) => (await fetch(`${url}/${path}`, { headers: { Cookie: 'coffer_editor=secret' } })).text();
+
+/** Asks the front-matter route as the page does: with the field set that the page carries. */
+async function askForm(/** @type {string} */ path, /** @type {string} */ html, /** @type {object} */ body) {
+  return fetch(`${url}/api/${path}/front-matter`, {
+    method: 'POST',
+    headers: { Cookie: 'coffer_editor=secret', 'X-Coffer-Editor': '1', Origin: new URL(url).origin },
+    body: JSON.stringify({ fields: fieldsOfPage(html), ...body }),
+  });
+}
+
+test('the form of a post has the fields it had, and projects', async () => {
+  const html = await page('blogs/devlog/post/live');
+  assert.deepEqual(
+    [...html.matchAll(/data-field="([^"]+)"/g)].map((match) => match[1]),
+    ['title', 'date', 'tags', 'summary', 'draft', 'projects'],
+  );
+  for (const part of [
+    '<label class="fm-field fm-title">Title <input type="text" data-field="title" autocomplete="off" disabled><span class="fm-typeset"',
+    '<label class="fm-field">Date <input type="text" data-field="date" placeholder="YYYY-MM-DD HH:mm" autocomplete="off" disabled>',
+    '<label class="fm-field">Tags <input type="text" data-field="tags" placeholder="woodworking/boxes, joinery" autocomplete="off" disabled>',
+    '<label class="fm-field fm-summary">Summary <input type="text" data-field="summary" autocomplete="off" disabled>',
+    '<label class="fm-check"><input type="checkbox" data-field="draft" disabled> Draft<span',
+    '<label class="fm-field">Projects <input type="text" data-field="projects" autocomplete="off" disabled>',
+    '<summary>More front matter (YAML)</summary>',
+  ]) {
+    assert.ok(html.includes(part), part);
+  }
+});
+
+test('a key that a plugin adds to the posts is in the form after a build', async () => {
+  await buildSites(config, { out: join(dir, 'dist'), dev: true, drafts: true });
+  const [post] = editorKinds({ site: config.sites[0], config, root: dir });
+  assert.deepEqual(post.fields('live').slice(5).map(({ key, type, label }) => [key, type, label]), [
+    ['projects', 'list', 'editor.field.projects'],
+    ['mood', 'string', 'Mood'],
+  ]);
+});
+
+test('a page whose field set differs from the server is refused, and nothing is written', async () => {
+  // A configuration that is not built yet has `projects` only; a built one also `mood`.
+  const fresh = loadConfig({ configPath: join(dir, 'coffer.yaml'), plugins: [definePlugin({ name: 'shelf', apiVersion: 1, instances: 'many', editor: { kinds: { book: book(dir) } } }), extra] });
+  const unbuiltEditor = createEditorHandler({ token: 'secret', site: fresh.sites[0], root: dir, config: () => fresh });
+  const builtEditor = editor;
+  const live = 'blogs/devlog/post/live';
+  const text = '---\ntitle: A\nmood: calm\n---\n';
+  const form = { title: 'B', date: '', tags: '', summary: '', draft: false, projects: '' };
+  const built = await page(live);
+  assert.ok(built.includes('data-field="mood"'));
+  try {
+    editor = unbuiltEditor;
+    const unbuilt = await page(live);
+    assert.ok(!unbuilt.includes('data-field="mood"'));
+    // The server has `mood`, the page does not; then the other way round.
+    for (const [handler, html, body] of /** @type {const} */ ([
+      [builtEditor, unbuilt, { text, form, more: 'mood: calm\n' }],
+      [unbuiltEditor, built, { text, form: { ...form, mood: 'calm' }, more: '' }],
+      [unbuiltEditor, built, { text }],
+    ])) {
+      editor = handler;
+      const response = await askForm(live, html, body);
+      assert.equal(response.status, 409);
+      const answer = /** @type {any} */ (await response.json());
+      assert.match(answer.error, /Reload the page/);
+      assert.equal(answer.text, undefined);
+    }
+  } finally {
+    editor = builtEditor;
+    unbuiltEditor.close();
+  }
+  const same = /** @type {any} */ (await (await askForm(live, built, { text, form: { ...form, mood: 'calm' }, more: '' })).json());
+  assert.equal(same.text, '---\ntitle: B\nmood: calm\n---\n');
+});
+
+test('a test kind has a control for every field type, and no Markdown pane for body none', async () => {
+  const html = await page('shelf/books/book/dune');
+  assert.ok(html.includes('data-body="none">'));
+  assert.ok(html.includes('<div class="panes" data-pane="preview">'));
+  /** @type {Record<string, string>} */
+  const controls = {
+    title: '<input type="text" data-field="title"',
+    the_text: '<textarea data-field="the_text"',
+    the_markdown: '<textarea data-field="the_markdown"',
+    the_date: '<input type="date" data-picker="date" data-field="the_date"',
+    the_datetime: '<input type="datetime-local" data-picker="datetime-local" data-field="the_datetime"',
+    the_number: '<input type="text" data-field="the_number" inputmode="decimal"',
+    the_boolean: '<input type="checkbox" data-field="the_boolean"',
+    the_url: '<input type="url" data-field="the_url"',
+    the_image: '<select data-field="the_image" data-media="image"',
+    the_file: '<select data-field="the_file" data-media="file"',
+    the_enum: '<select data-field="the_enum" disabled><option value=""></option><option value="one">one</option>',
+    the_list: '<input type="text" data-field="the_list"',
+  };
+  assert.equal(Object.keys(controls).length, FIELD_TYPES.length);
+  for (const [key, control] of Object.entries(controls)) {
+    assert.ok(html.includes(control), control);
+    assert.ok(html.includes(`data-error-for="${key}"`), key);
+  }
+});
+
+test('the front-matter route of a test kind merges its fields and reports problems by field', async () => {
+  const response = await askForm('shelf/books/book/dune', await page('shelf/books/book/dune'), {
+    text: '---\ntitle: Dune\nextra: 1\n---\n',
+    form: { title: '', the_number: '412' },
+    more: 'extra: 1\n',
+  });
+  const answer = /** @type {any} */ (await response.json());
+  assert.equal(answer.text, '---\nextra: 1\nthe_number: 412\n---\n');
+  assert.deepEqual(answer.problems, [{ field: 'title', message: 'title: is required' }]);
+});
+
+test('a field of the form that the host cannot show is refused', () => {
+  const shelf = (/** @type {any[]} */ fields) =>
+    definePlugin({ name: 'shelf', apiVersion: 1, instances: 'many', editor: { kinds: { book: { ...book(dir), fields: () => fields } } } });
+  for (const [fields, message] of /** @type {[any[], RegExp][]} */ ([
+    [[{ key: 'a', type: 'colour' }], /fields: "a" has no known "type"/],
+    [[{ key: 'more', type: 'string' }], /the key "more" is the name of the YAML box/],
+    [[{ key: 'a', type: 'string', first: 1 }], /"first" of "a" must be true or false/],
+    [[{ key: 'a', type: 'string', hidden: true }], /"a" has the unknown member "hidden"/],
+  ])) {
+    const loaded = loadConfig({ configPath: join(dir, 'coffer.yaml'), plugins: [shelf(fields), extra] });
+    const target = editorKinds({ site: loaded.sites[0], config: loaded, root: dir }).find((other) => other.plugin === 'shelf');
+    assert.throws(() => target?.fields('dune'), message);
+  }
+});
+
+test('every request of the page names the field set that the page carries', async () => {
+  // Imported by address: the type check has no DOM for the browser code.
+  const { mountFrontMatterForm } = await import(new URL('../../src/editor/assets/front-matter-dom.js', import.meta.url).href);
+  /** @type {any[]} */
+  const sent = [];
+  const element = () => ({ dataset: {}, value: '', addEventListener() {}, setAttribute() {}, removeAttribute() {} });
+  const root = /** @type {any} */ ({ dataset: { fields: 'the set' }, querySelector: (/** @type {string} */ selector) => (selector === '[data-more]' ? element() : null), querySelectorAll: () => [] });
+  const form = mountFrontMatterForm({
+    root,
+    call: async (/** @type {any} */ request) => {
+      sent.push(request);
+      throw new Error('refused');
+    },
+    getText: () => 'text',
+    replaceText: () => {},
+  });
+  await form.load();
+  form.edit({ title: 'x' });
+  await form.flush();
+  assert.deepEqual(sent.map(({ fields, text }) => [fields, text]), [['the set', 'text'], ['the set', 'text']]);
+});

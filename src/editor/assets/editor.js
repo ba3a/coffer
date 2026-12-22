@@ -18,8 +18,6 @@ import { imageWidgetExtensions, setImages } from './image-widgets.js';
 const config = JSON.parse(document.getElementById('coffer-config').textContent);
 const page = document.getElementById('editor');
 const api = page.dataset.api;
-// Only a post has the form; its route is below this address.
-const postsApi = page.dataset.postsApi;
 const sourceParent = document.getElementById('source');
 const status = document.getElementById('status');
 const notice = document.getElementById('conflict');
@@ -165,14 +163,15 @@ async function saveLocation(name, setting, value) {
 }
 
 async function frontMatter(request) {
-  const response = await fetch(`${postsApi}/front-matter`, {
+  const response = await fetch(`${api}/front-matter`, {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', 'X-Coffer-Editor': '1' },
     body: JSON.stringify(request),
   });
-  if (!response.ok) throw new Error(`the server answered ${response.status}`);
-  return response.json();
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error ?? `the server answered ${response.status}`);
+  return body;
 }
 
 async function restore(text) {
@@ -322,9 +321,10 @@ try {
     },
     onBlur: () => void autosave.flush(),
   });
-  form = postsApi
+  const formRoot = document.getElementById('front-matter');
+  form = formRoot
     ? mountFrontMatterForm({
-        root: document.getElementById('front-matter'),
+        root: formRoot,
         call: frontMatter,
         getText: source.getText,
         replaceText: source.replaceText,
@@ -332,7 +332,7 @@ try {
           status.textContent = `Front matter: ${error.message}`;
         },
       })
-    : { load: async () => {}, flush: async () => {}, docChanged: () => {} };
+    : { load: async () => {}, flush: async () => {}, docChanged: () => {}, setFiles: () => {} };
   void form.load();
   // A document without a body has no text to insert into.
   const hasBody = page.dataset.body !== 'none';
@@ -349,7 +349,10 @@ try {
         load: () => loadLocation(name),
         save: (setting, value) => saveLocation(name, setting, value),
       }),
-    onImages: (cards) => source.view.dispatch({ effects: setImages.of(cards) }),
+    onImages: (cards, videos) => {
+      source.view.dispatch({ effects: setImages.of(cards) });
+      form.setFiles(cards.map((card) => card.name), videos.map((video) => video.name));
+    },
     onInsertVideo: hasBody ? (markdown) => source.insertBlock(markdown) : null,
     onInsert: (cards) =>
       openInsertDialog({

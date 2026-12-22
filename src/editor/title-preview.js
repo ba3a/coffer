@@ -2,6 +2,7 @@ import { PostError, parsePostSource } from '../plugins/blogs/posts.js';
 import { resolveTypography } from '../typography/settings.js';
 import { typesetTitle } from '../typography/title.js';
 import { readFrontMatter } from './front-matter.js';
+import { readFrontMatter as readData } from '../core/front-matter.js';
 
 /**
  * The title of a post as the page shows it, for the line under the title field
@@ -44,4 +45,25 @@ export function typesetTitleOf(site, blogId, source, text, timezone) {
     { lang: post.lang, typography: post.typography },
   );
   return typesetTitle(post.title, settings);
+}
+
+/**
+ * The same for a document of another kind: its `title`, typeset with the
+ * settings of the site and of its instance.
+ *
+ * @param {TitleSite & { instances?: { id: string, options: any }[] }} site
+ * @param {string} instanceId
+ * @param {string} text
+ * @returns {string}
+ */
+export function typesetOwnTitle(site, instanceId, text) {
+  const title = readData('', text, [])?.data.title;
+  if (typeof title !== 'string' || title.trim() === '') return '';
+  const instance = site.instances?.find((candidate) => candidate.id === instanceId)?.options;
+  const settings = resolveTypography(
+    { lang: site.lang ?? 'en', typography: site.typography },
+    { lang: instance?.lang, typography: instance?.typography },
+    {},
+  );
+  return typesetTitle(title.trim(), settings);
 }

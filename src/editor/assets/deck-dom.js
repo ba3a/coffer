@@ -58,7 +58,7 @@ function element(tag, className, text) {
  * @param {string} options.api Address of the document's API.
  * @param {HTMLElement} options.root The deck section.
  * @param {HTMLIFrameElement | null} [options.frame] The preview frame; a drop on it adds to the deck too.
- * @param {(images: import('./deck.js').Card[]) => void} [options.onImages] Called with the cards after each change.
+ * @param {(images: import('./deck.js').Card[], videos: import('./deck.js').Video[]) => void} [options.onImages] Called with the cards and videos after each change.
  * @param {(name: string | null) => Promise<void>} [options.onCover] Sets the cover to the image, or removes it with null; rejects with the reason.
  * @param {(name: string) => void} [options.onLocation] Opens the location and camera panel of the image.
  * @param {() => Promise<void>} [options.onConvert] Converts the flat post to a folder post; rejects with the reason.
@@ -151,7 +151,7 @@ export function mountDeck({ api, root, frame = null, onImages = () => {}, onInse
 
   /** @param {DeckState} state */
   function render(state) {
-    onImages(state.cards);
+    onImages(state.cards, state.videos);
     selected = selected.filter((name) => state.cards.some((card) => card.name === name));
     insert.disabled = selected.length === 0;
     const nodes = state.cards.map((card) => {

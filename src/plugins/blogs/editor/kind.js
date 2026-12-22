@@ -1,6 +1,7 @@
 /** The editor kind `post` of a blog (specs/plugins.md, sections 11.3 and 11.5). */
 
 import { basePathOf, convertToFolder, withBasePath } from '../../api.js';
+import { addedFields } from '../extensions.js';
 import { PostError, parsePostSource } from '../posts.js';
 import { loadTagMeta } from '../tags.js';
 import { postUrl } from '../urls.js';
@@ -28,6 +29,18 @@ export function oldPostAddress(segments) {
 function postFile(ectx, id) {
   const { site, instance } = ectx;
   return resolvePostFile({ timezone: site.timezone, blogs: [instance.options] }, instance.id, id);
+}
+
+/**
+ * A key of `posts.frontMatter.add` as a field of the form. It gives no `values`
+ * yet, so an enum is typed.
+ *
+ * @param {import('../extensions.js').PostField} added
+ * @returns {import('../../api.js').EditorField}
+ */
+function formField({ key, type, of, label }) {
+  const typed = (/** @type {string} */ name) => /** @type {import('../../api.js').EditorField['type']} */ (name === 'enum' ? 'string' : name);
+  return { key, type: typed(type), ...(of !== undefined && { of: typed(of) }), ...(label !== undefined && { label }) };
 }
 
 /** @type {import('../../api.js').EditorKind} */
@@ -89,12 +102,15 @@ export const postKind = {
     return { tags, tagPolicies, location, camera, images };
   },
 
-  fields: () => [
-    { key: 'title', type: 'string', required: true },
-    { key: 'date', type: 'datetime', required: true },
-    { key: 'tags', type: 'list', of: 'string' },
-    { key: 'summary', type: 'string' },
-    { key: 'draft', type: 'boolean' },
+  fields: (ectx) => [
+    { key: 'title', type: 'string', required: true, label: 'editor.field.title', first: true },
+    // With a placeholder the date is typed: it may name a time zone.
+    { key: 'date', type: 'datetime', required: true, label: 'editor.field.date', placeholder: 'YYYY-MM-DD HH:mm', first: true },
+    { key: 'tags', type: 'list', of: 'string', label: 'editor.field.tags', placeholder: 'woodworking/boxes, joinery', first: true },
+    { key: 'summary', type: 'string', label: 'editor.field.summary', first: true },
+    { key: 'draft', type: 'boolean', label: 'editor.field.draft', first: true },
+    // The keys that other plugins add stay where the author wrote them.
+    ...addedFields(/** @type {object} */ (ectx.instance.options)).map(formField),
   ],
 
   create: createPostDocument,

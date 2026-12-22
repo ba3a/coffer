@@ -1,4 +1,4 @@
-import { FIELDS, createFrontMatterForm, groupProblems, typesetLine } from './front-matter.js';
+import { createFrontMatterForm, groupProblems, showValue, typesetLine, valueOf } from './front-matter.js';
 
 /**
  * The fields of the front matter form on the editor page. The browser code
@@ -12,7 +12,9 @@ import { FIELDS, createFrontMatterForm, groupProblems, typesetLine } from './fro
  */
 
 /**
- * Binds the controller to the fields of the page.
+ * Binds the controller to the fields of the page: every control with `data-field`
+ * and the YAML box with `data-more`. `data-fields` of the root goes with every
+ * request.
  *
  * @param {object} options
  * @param {ParentNode} options.root
@@ -22,10 +24,9 @@ import { FIELDS, createFrontMatterForm, groupProblems, typesetLine } from './fro
  * @param {(error: Error) => void} [options.onError]
  */
 export function mountFrontMatterForm({ root, call, getText, replaceText, onError }) {
-  /** @param {string} field */
-  const input = (field) => /** @type {HTMLInputElement} */ (root.querySelector(`[data-field="${field}"]`));
-  const more = /** @type {HTMLTextAreaElement} */ (root.querySelector('[data-field="more"]'));
-  const typeset = /** @type {HTMLElement} */ (root.querySelector('[data-typeset-title]'));
+  const inputs = /** @type {HTMLInputElement[]} */ ([...root.querySelectorAll('[data-field]')]);
+  const more = /** @type {HTMLTextAreaElement} */ (root.querySelector('[data-more]'));
+  const typeset = /** @type {HTMLElement | null} */ (root.querySelector('[data-typeset-title]'));
   const top =/** @type {HTMLElement} */ (root.querySelector('[data-fm-errors]'));
   const errorBoxes = /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll('[data-error-for]'));
   const details = /** @type {HTMLDetailsElement | null} */ (root.querySelector('[data-fm-more]'));
@@ -36,27 +37,24 @@ export function mountFrontMatterForm({ root, call, getText, replaceText, onError
    */
   function render(state, source) {
     if (source === 'text') {
-      for (const field of FIELDS) {
-        const element = input(field);
-        const value = state.form[/** @type {keyof FormValues} */ (field)];
-        if (field === 'draft') element.checked = value === true;
-        else if (element.value !== value) element.value = String(value);
-      }
+      for (const element of inputs) showValue(element, state.form[/** @type {string} */ (element.dataset.field)] ?? '');
       if (more.value !== state.more) more.value = state.more;
     }
-    for (const element of [...FIELDS.map(input), more]) element.disabled = !state.parsed;
-    const line = typesetLine(state);
-    typeset.textContent = line;
-    typeset.hidden = line === '';
+    for (const element of [...inputs, more]) element.disabled = !state.parsed;
+    if (typeset) {
+      const line = typesetLine(state);
+      typeset.textContent = line;
+      typeset.hidden = line === '';
+    }
     const { all, byField } = groupProblems(state.problems);
     for (const box of errorBoxes) {
       const messages = byField[/** @type {string} */ (box.dataset.errorFor)] ?? [];
       box.textContent = messages.join('\n');
       box.hidden = messages.length === 0;
     }
-    for (const field of [...FIELDS, 'more']) {
-      const element = field === 'more' ? more : input(field);
-      if ((byField[field] ?? []).length > 0) element.setAttribute('aria-invalid', 'true');
+    for (const element of [...inputs, more]) {
+      const field = element.dataset.field ?? 'more';
+      if (Object.hasOwn(byField, field)) element.setAttribute('aria-invalid', 'true');
       else element.removeAttribute('aria-invalid');
     }
     // A problem in the YAML text opens it, so it is not hidden.
@@ -71,15 +69,33 @@ export function mountFrontMatterForm({ root, call, getText, replaceText, onError
     top.hidden = all.length === 0;
   }
 
-  const controller = createFrontMatterForm({ call, getText, replaceText, render, onError });
-  for (const field of FIELDS) {
-    const element = input(field);
+  // The server refuses a request of a page whose fields are no longer its own.
+  const fields = /** @type {HTMLElement} */ (root).dataset.fields;
+  const controller = createFrontMatterForm({ call: (request) => call({ ...request, fields }), getText, replaceText, render, onError });
+  for (const element of inputs) {
     element.addEventListener('input', () => {
-      controller.edit({ [field]: field === 'draft' ? element.checked : element.value });
+      controller.edit({ [/** @type {string} */ (element.dataset.field)]: valueOf(element) });
     });
     element.addEventListener('blur', () => void controller.flush());
   }
   more.addEventListener('input', () => controller.edit({ more: more.value }));
   more.addEventListener('blur', () => void controller.flush());
-  return controller;
+
+  /**
+   * Fills the pickers of image and file fields with the files of the deck.
+   *
+   * @param {string[]} images
+   * @param {string[]} videos
+   */
+  function setFiles(images, videos) {
+    for (const element of /** @type {any[]} */ (inputs)) {
+      const kind = element.dataset.media;
+      if (kind === undefined) continue;
+      const value = element.value;
+      const names = kind === 'image' ? images : [...images, ...videos];
+      element.replaceChildren(...['', ...names].map((name) => new Option(name, name)));
+      showValue(element, value);
+    }
+  }
+  return Object.assign(controller, { setFiles });
 }

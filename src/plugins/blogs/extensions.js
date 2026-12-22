@@ -71,11 +71,32 @@ const OWN_FIELDS = Object.freeze([PROJECTS_POST_FIELD]);
 /** @type {WeakMap<object, { fields: PostField[], adders: PageAdder[] }>} By the context of the instance. */
 const added = new WeakMap();
 
+/**
+ * The same fields by the options of the instance, for the editor, which has no context of a build.
+ *
+ * @type {WeakMap<object, PostField[]>}
+ */
+const byOptions = new WeakMap();
+
 /** @param {object} ctx The context of a blog. */
 export function addedTo(ctx) {
   let found = added.get(ctx);
-  if (found === undefined) added.set(ctx, (found = { fields: [...OWN_FIELDS], adders: [] }));
+  if (found === undefined) {
+    added.set(ctx, (found = { fields: [...OWN_FIELDS], adders: [] }));
+    const options = /** @type {any} */ (ctx).instance?.options;
+    if (typeof options === 'object' && options !== null) byOptions.set(options, found.fields);
+  }
   return found;
+}
+
+/**
+ * The added fields of a blog, as the last build of this configuration registered them.
+ *
+ * @param {object} options The options of the instance.
+ * @returns {readonly PostField[]}
+ */
+export function addedFields(options) {
+  return byOptions.get(options) ?? OWN_FIELDS;
 }
 
 /** @param {string} member @param {string} problem @returns {never} */
@@ -115,6 +136,7 @@ export function postExtensions(ctx) {
       /** @param {unknown} spec */
       add(spec) {
         const field = readField(spec);
+        if (field.key === 'more') fail('frontMatter.add', 'the key "more" is the name of the YAML box of the editor form');
         if (OWN_KEYS.includes(field.key)) fail('frontMatter.add', `the key "${field.key}" is a key of the blogs`);
         if (fields.some((other) => other.key === field.key)) fail('frontMatter.add', `the key "${field.key}" is added twice`);
         fields.push(field);

@@ -162,3 +162,11 @@ test('the deck lists a GIF, which the build accepts, with the size of one frame 
   assert.deepEqual([card?.width, card?.height, card?.used], [ANIMATION.width, ANIMATION.height, [6]]);
   assert.ok(await thumbnailOf({ file: join(post, 'spin.gif'), cacheDir: join(dir, '.cache') }));
 });
+
+test('an images: entry is found by its key, not by a name inside another key', async () => {
+  writeFileSync(join(post, 'ba.jpg'), await solidImage(40, 30, 'jpeg'));
+  writePost('images:\n  ba.jpg: { location: keep }\n  "a.jpg": { location: keep }\n  ./b.png: { location: keep }\n', 'Text\n');
+  const { images } = await listDeck({ document: source() });
+  const used = Object.fromEntries(images.map((card) => [card.name, card.used]));
+  assert.deepEqual([used['ba.jpg'], used['a.jpg'], used['b.png']], [[5], [6], [7]]);
+});

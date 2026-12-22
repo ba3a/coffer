@@ -37,7 +37,8 @@ The address of a post's editing page is `/__coffer/edit/blogs/{blog}/post/{slug}
 
 The left pane is the Markdown file. What you see is what is in the file: coffer never changes your quotes, dashes or `...` in the source. The preview shows them typeset, as the [typography](typography.md) rules of the post's language make them.
 
-- A form above the text holds `title`, `date`, `tags`, `summary` and `draft`. **More front matter** shows all other keys as YAML. Under the title, a muted line shows the title as the page will show it.
+- A form above the text holds `title`, `date`, `tags`, `summary`, `draft` and `projects`. **More front matter** shows all other keys as YAML. Under the title, a muted line shows the title as the page will show it.
+- **Projects** takes the slugs of the [projects](projects.md#posts-about-a-project) the post is about, separated by commas. The form writes the key where it stands, or at the end of the front matter. A value that the field cannot show, such as `projects: name` without brackets, stays in **More front matter**. When a rebuild of `coffer dev` changes the fields of an open page, the form writes nothing and asks you to reload.
 - Directives such as `:::carousel` and `::video` are highlighted. An unknown directive is underlined.
 - Text in an HTML comment is dimmed. Ctrl+/ comments out the selected lines.
 - A line with an image shows a small thumbnail under it. A file that does not exist is underlined in red.

@@ -1,23 +1,31 @@
 import { isMap, parseDocument, stringify } from 'yaml';
 
 /**
- * The front matter form of the editor: the keys the form owns are taken out of
- * the YAML of a post and put back first, in the order of `docs/posts.md`. The
- * rest of the YAML (**More front matter**) is kept as typed, so its comments
- * and key order survive.
+ * The front matter form of the editor. The fields come from the kind of the
+ * document; the rest of the YAML (**More front matter**) is kept as typed, so
+ * its comments and key order survive.
+ *
+ * A field with `first` is taken out of the YAML and put back before the other
+ * keys, in field order and in a fixed format. Every other field stays where it
+ * is, and its text changes only when its value does.
  */
 
-/** The keys of the form, in the order of the table in `docs/posts.md`. */
-export const FORM_KEYS = Object.freeze(['title', 'date', 'tags', 'summary', 'draft']);
+/** @typedef {import('../plugins/api.js').EditorField} EditorField */
 
 /**
- * @typedef {object} FrontMatterForm
- * @property {string} title
- * @property {string} date As the form shows it: `YYYY-MM-DD HH:mm`, or the date alone.
- * @property {string} tags Comma separated.
- * @property {string} summary
- * @property {boolean} draft
+ * The fields used when the caller names none, in the order of the table in `docs/posts.md`.
+ *
+ * @type {readonly EditorField[]}
  */
+const DEFAULT_FIELDS = Object.freeze([
+  { key: 'title', type: 'string', first: true },
+  { key: 'date', type: 'datetime', first: true },
+  { key: 'tags', type: 'list', of: 'string', first: true },
+  { key: 'summary', type: 'string', first: true },
+  { key: 'draft', type: 'boolean', first: true },
+]);
+
+/** The value of each control: a checkbox gives a boolean, every other control a text. @typedef {Record<string, any>} FrontMatterForm */
 
 /**
  * @typedef {object} SplitText
@@ -100,34 +108,58 @@ function flowItem(tag) {
 
 /**
  * @param {string} key
- * @param {string} value
+ * @param {string | number | boolean} value
  * @returns {string} One `key: value` entry, quoted where YAML needs it; may take several lines for a long text.
  */
 function entry(key, value) {
   return stringify({ [key]: value }, { lineWidth: 0 }).trimEnd();
 }
 
+/** @param {string} type @param {string} item A list item as typed. @returns {string} It as an item of a YAML flow list. */
+function listItem(type, item) {
+  if (type === 'number' && Number.isFinite(Number(item))) return String(Number(item));
+  if (type === 'boolean' && (item === 'true' || item === 'false')) return item;
+  return flowItem(item);
+}
+
 /**
- * The YAML lines of the form's keys, in the fixed order and format. A key with
- * no value is left out (an empty title then fails the build's check, which is
- * shown under the field).
+ * The YAML of one field in the fixed format. A field with no value is left out
+ * (an empty title then fails the build's check, which is shown under the field).
+ *
+ * @param {EditorField} field
+ * @param {unknown} value The value of the control.
+ * @returns {string} Empty, or the entry with its line end.
+ */
+function fieldLine({ key, type, of, default: fallback }, value) {
+  let line = '';
+  if (type === 'boolean') {
+    if (value === true) line = `${key}: true`;
+    else if (fallback === true) line = `${key}: false`;
+  } else if (type === 'list') {
+    const items = splitTags(asText(value));
+    if (items.length > 0) line = `${key}: [${items.map((item) => listItem(of ?? 'string', item)).join(', ')}]`;
+  } else {
+    let text = asText(value);
+    if (type === 'date' || type === 'datetime') text = formatDate(text);
+    else if (type === 'text' || type === 'markdown') text = text.replace(/\r\n/g, '\n').replace(/^(?:[ \t]*\n)+/, '').trimEnd();
+    else text = text.trim();
+    if (text !== '') line = entry(key, type === 'number' && Number.isFinite(Number(text)) ? Number(text) : text);
+  }
+  return line === '' ? '' : `${line}\n`;
+}
+
+/**
+ * The YAML lines of the fields that are written first, in field order.
  *
  * @param {Partial<FrontMatterForm>} form
+ * @param {readonly EditorField[]} [fields]
  * @returns {string}
  */
-export function formLines(form) {
-  /** @type {string[]} */
-  const lines = [];
-  const title = (form.title ?? '').trim();
-  if (title !== '') lines.push(entry('title', title));
-  const date = formatDate(form.date ?? '');
-  if (date !== '') lines.push(entry('date', date));
-  const tags = splitTags(form.tags ?? '');
-  if (tags.length > 0) lines.push(`tags: [${tags.map(flowItem).join(', ')}]`);
-  const summary = (form.summary ?? '').trim();
-  if (summary !== '') lines.push(entry('summary', summary));
-  if (form.draft === true) lines.push('draft: true');
-  return lines.map((line) => `${line}\n`).join('');
+export function formLines(form, fields = DEFAULT_FIELDS) {
+  return fields
+    .filter((field) => field.first === true)
+    .map((field) => fieldLine(field, form[field.key]))
+    .join('');
 }
 
 /**
@@ -140,107 +172,275 @@ function tidyMore(more) {
 }
 
 /**
- * Builds the file text from the form values, the YAML of the other keys and
- * the body of `text`. The form keys come first, then the YAML as typed.
- *
- * @param {string} text The current text of the file; its body is kept as it is.
- * @param {Partial<FrontMatterForm>} form
- * @param {string} more
- * @returns {string}
+ * @param {EditorField} field
+ * @param {unknown} value A value of the YAML.
+ * @returns {string | boolean} The value of the control.
  */
-export function mergeFrontMatter(text, form, more) {
-  const parts = split(text);
-  const open = parts?.open ?? '---\n';
-  const close = parts?.close ?? '---\n';
-  const body = parts === undefined ? text : parts.body;
-  return `${open}${formLines(form)}${tidyMore(more)}${close}${body}`;
+function controlValue({ type }, value) {
+  if (type === 'boolean') return value === true;
+  if (Array.isArray(value)) return value.map(asText).join(', ');
+  if (type === 'date' || type === 'datetime') return formatDate(asText(value));
+  const text = asText(value);
+  return type === 'text' || type === 'markdown' ? text.replace(/\n+$/, '') : text;
 }
 
 /**
- * @typedef {object} FrontMatterRead
- * @property {boolean} parsed False when the YAML cannot be read as a mapping, so the form has nothing to show; the whole YAML is then in `more`.
- * @property {FrontMatterForm} form
- * @property {string} more The YAML of every key the form does not own, as it is in the file.
+ * Whether the control of a field shows a value without a loss. A value that it
+ * cannot show stays in **More front matter**.
+ *
+ * @param {EditorField} field
+ * @param {unknown} value
  */
-
-/** @type {FrontMatterForm} */
-const EMPTY_FORM = { title: '', date: '', tags: '', summary: '', draft: false };
+function fitsControl({ type }, value) {
+  if (value === null) return true;
+  if (type === 'boolean') return typeof value === 'boolean';
+  if (type !== 'list') return typeof value !== 'object';
+  return (
+    Array.isArray(value) &&
+    value.every((item) => item !== null && typeof item !== 'object' && !(typeof item === 'string' && (item === '' || item !== item.trim() || /[,\r\n]/.test(item))))
+  );
+}
 
 /**
- * Reads the form values out of a post text and cuts the form's keys from the
- * YAML. What is left is `more`: other keys with their comments and order.
+ * One entry of a field that stays in its place.
  *
- * @param {string} text
- * @returns {FrontMatterRead}
+ * @typedef {object} Placed
+ * @property {EditorField} field
+ * @property {number} at Where it was, in `rest`.
+ * @property {number} fullAt Where it is, in `full`.
+ * @property {string} text Its own lines.
+ * @property {string | boolean} value The value of its control.
  */
-export function readFrontMatter(text) {
-  const parts = split(text);
-  if (parts === undefined) return { parsed: false, form: { ...EMPTY_FORM }, more: '' };
-  const { yaml } = parts;
+
+/**
+ * @typedef {object} Cut
+ * @property {boolean} parsed
+ * @property {Record<string, string | boolean>} values The values of the fields that the YAML has.
+ * @property {string} full The YAML without the fields that are written first.
+ * @property {string} rest `full` without the entries of the other fields.
+ * @property {Placed[]} placed By position.
+ */
+
+/**
+ * Takes the entries of the fields out of the YAML.
+ *
+ * @param {string} yaml
+ * @param {readonly EditorField[]} fields
+ * @returns {Cut}
+ */
+function cutFields(yaml, fields) {
   // Repeated keys are the build's error to report, not a reason to lock the form.
   const document = parseDocument(yaml, { uniqueKeys: false });
   const contents = document.contents;
   if (document.errors.length > 0 || !isMap(contents) || contents.flow === true) {
     // An empty block has no contents: nothing to read, nothing to keep.
     const empty = document.errors.length === 0 && contents === null;
-    return { parsed: empty, form: { ...EMPTY_FORM }, more: empty ? '' : yaml };
+    const kept = empty ? '' : yaml;
+    return { parsed: empty, values: {}, full: kept, rest: kept, placed: [] };
   }
 
-  const form = { ...EMPTY_FORM };
-  /** @type {[number, number][]} */
+  const byKey = new Map(fields.map((field) => [field.key, field]));
+  const nameOf = (/** @type {any} */ key) => (key !== null && typeof key === 'object' && 'value' in key ? String(key.value) : undefined);
+  /** @type {Record<string, number>} */
+  const count = Object.create(null);
+  for (const pair of contents.items) {
+    const name = nameOf(pair.key);
+    if (name !== undefined) count[name] = (count[name] ?? 0) + 1;
+  }
+  /** @type {Record<string, string | boolean>} */
+  const values = {};
+  /** @type {{ from: number, to: number, field?: EditorField, value?: string | boolean }[]} */
   const cuts = [];
   for (const pair of contents.items) {
     const key = /** @type {any} */ (pair.key);
-    const name = key !== null && typeof key === 'object' && 'value' in key ? String(key.value) : undefined;
-    if (name === undefined || !FORM_KEYS.includes(name)) continue;
+    const field = byKey.get(nameOf(key) ?? '');
+    if (field === undefined) continue;
+    const first = field.first === true;
+    const node = /** @type {any} */ (pair.value);
+    const js = node === null || node === undefined ? null : node.toJS?.(document) ?? null;
+    // Two entries of a key, or one that another place refers to, stay as they are.
+    if (!first && (count[field.key] !== 1 || node?.anchor !== undefined || !fitsControl(field, js))) continue;
     const keyRange = /** @type {[number, number, number]} */ (key.range);
-    const value = /** @type {any} */ (pair.value);
-    const valueRange = value?.range;
+    const valueRange = node?.range;
     const from = yaml.lastIndexOf('\n', keyRange[0] - 1) + 1;
-    let to = valueRange === undefined ? keyRange[2] : valueRange[2];
+    // An entry that stays in place ends with its value: the comment lines below it are not its own.
+    let to = valueRange === undefined ? keyRange[2] : valueRange[first ? 2 : 1];
     if (to > 0 && yaml[to - 1] !== '\n') {
       const next = yaml.indexOf('\n', to);
       to = next === -1 ? yaml.length : next + 1;
     }
-    cuts.push([from, to]);
-    const js = pair.value === null || pair.value === undefined ? null : /** @type {any} */ (pair.value).toJS?.(document) ?? null;
-    if (name === 'draft') form.draft = js === true;
-    else if (name === 'tags') form.tags = Array.isArray(js) ? js.map(asText).join(', ') : asText(js);
-    else if (name === 'date') form.date = formatDate(asText(js));
-    else if (name === 'title') form.title = asText(js);
-    else form.summary = asText(js);
+    values[field.key] = controlValue(field, js);
+    cuts.push(first ? { from, to } : { from, to, field, value: values[field.key] });
   }
-  let more = '';
+
+  let full = '';
+  let rest = '';
   let at = 0;
-  for (const [from, to] of cuts.sort((a, b) => a[0] - b[0])) {
-    more += yaml.slice(at, from);
+  /** @type {Placed[]} */
+  const placed = [];
+  for (const { from, to, field, value } of cuts.sort((a, b) => a.from - b.from)) {
+    const kept = yaml.slice(at, from);
+    full += kept;
+    rest += kept;
+    if (field !== undefined) {
+      const text = yaml.slice(from, to);
+      placed.push({ field, at: rest.length, fullAt: full.length, text, value: /** @type {string | boolean} */ (value) });
+      full += text;
+    }
     at = Math.max(at, to);
   }
-  more += yaml.slice(at);
-  return { parsed: true, form, more: tidyMore(more) };
+  full += yaml.slice(at);
+  rest += yaml.slice(at);
+  return { parsed: true, values, full, rest, placed };
+}
+
+/**
+ * The text of an entry after the form: its own lines when the value is the same
+ * or the form does not give it.
+ *
+ * @param {Placed} placed
+ * @param {Partial<FrontMatterForm>} form
+ */
+function placedText({ field, text, value }, form) {
+  if (!Object.hasOwn(form, field.key)) return text;
+  const line = fieldLine(field, form[field.key]);
+  if (line === fieldLine(field, value)) return text;
+  // An unchecked box stays as `false`: the key was written.
+  return field.type === 'boolean' && line === '' ? `${field.key}: false\n` : line;
+}
+
+/**
+ * The YAML after the fields that are written first: the other keys as typed,
+ * with the fields that stay in place.
+ *
+ * @param {Cut} cut Of the current text.
+ * @param {Partial<FrontMatterForm>} form
+ * @param {string} more
+ * @param {readonly EditorField[]} fields
+ * @returns {string}
+ */
+function otherKeys(cut, form, more, fields) {
+  const box = tidyMore(more);
+  /** @type {string} */
+  let text;
+  if (box === tidyMore(cut.rest)) {
+    // The box was not edited: the YAML of the file is the base, and no line moves.
+    text = cut.full;
+    let at = 0;
+    let found = '';
+    for (const placed of cut.placed) {
+      found += text.slice(at, placed.fullAt) + placedText(placed, form);
+      at = placed.fullAt + placed.text.length;
+    }
+    text = tidyMore(found + text.slice(at));
+  } else {
+    text = box;
+    for (const placed of [...cut.placed].reverse()) {
+      const added = placedText(placed, form);
+      if (added === '') continue;
+      // Back to its place when the lines around it are still there, else to the end.
+      const before = tidyMore(cut.rest.slice(0, placed.at));
+      const after = tidyMore(cut.rest.slice(placed.at));
+      // The lines after count only as whole lines: `surname: X` does not end with the line `name: X`.
+      const tail = text.length - after.length;
+      const followed = after !== '' && text.endsWith(after) && (tail === 0 || text[tail - 1] === '\n');
+      let at = text.startsWith(before) ? before.length : followed ? tail : text.length;
+      if (/^[ \t]/.test(text.slice(at))) at = text.length;
+      text = `${text.slice(0, at)}${added.replace(/\n?$/, '\n')}${text.slice(at)}`;
+    }
+  }
+  const present = new Set(cut.placed.map(({ field }) => field.key));
+  for (const field of fields) {
+    if (field.first === true || present.has(field.key) || !Object.hasOwn(form, field.key)) continue;
+    const line = fieldLine(field, form[field.key]);
+    // The control of an absent key shows the default, which needs no entry.
+    if (line !== fieldLine(field, field.default === undefined ? undefined : controlValue(field, field.default))) text += line;
+  }
+  return text;
+}
+
+/**
+ * What a form and a merge must agree on: the fields and how each is cut out of
+ * the YAML and written back. A page sends it with every request, because a merge
+ * with other fields would drop a key or write it twice.
+ *
+ * @param {readonly EditorField[]} fields
+ * @returns {string}
+ */
+export function fieldSet(fields) {
+  return JSON.stringify(fields.map(({ key, type, of, first, default: fallback }) => [key, type, of ?? null, first === true, fallback ?? null]));
+}
+
+/**
+ * Builds the file text from the form values, the YAML of the other keys and
+ * the body of `text`.
+ *
+ * @param {string} text The current text of the file; its body is kept as it is.
+ * @param {Partial<FrontMatterForm>} form
+ * @param {string} more
+ * @param {readonly EditorField[]} [fields]
+ * @returns {string}
+ */
+export function mergeFrontMatter(text, form, more, fields = DEFAULT_FIELDS) {
+  const parts = split(text);
+  const open = parts?.open ?? '---\n';
+  const close = parts?.close ?? '---\n';
+  const body = parts === undefined ? text : parts.body;
+  const others = otherKeys(cutFields(parts?.yaml ?? '', fields), form, more, fields);
+  return `${open}${formLines(form, fields)}${others}${close}${body}`;
+}
+
+/**
+ * @typedef {object} FrontMatterRead
+ * @property {boolean} parsed False when the YAML cannot be read as a mapping, so the form has nothing to show; the whole YAML is then in `more`.
+ * @property {FrontMatterForm} form A value for each field.
+ * @property {string} more The YAML of every key the form does not show, as it is in the file.
+ */
+
+/**
+ * Reads the form values out of a post text and cuts the fields' keys from the
+ * YAML. What is left is `more`: other keys with their comments and order.
+ *
+ * @param {string} text
+ * @param {readonly EditorField[]} [fields]
+ * @returns {FrontMatterRead}
+ */
+export function readFrontMatter(text, fields = DEFAULT_FIELDS) {
+  const parts = split(text);
+  const cut = parts === undefined ? undefined : cutFields(parts.yaml, fields);
+  const form = Object.fromEntries(
+    fields.map((field) => [
+      field.key,
+      cut !== undefined && Object.hasOwn(cut.values, field.key) ? cut.values[field.key] : controlValue(field, field.default),
+    ]),
+  );
+  if (cut === undefined) return { parsed: false, form, more: '' };
+  return { parsed: cut.parsed, form, more: cut.parsed ? tidyMore(cut.rest) : cut.rest };
 }
 
 /**
  * @typedef {object} FieldProblem
- * @property {string | null} field A form key, `more` for any other key or the YAML as a whole, or null for a problem of the file as a whole.
+ * @property {string | null} field A field key, `more` for any other key or the YAML as a whole, or null for a problem of the file as a whole.
  * @property {string} message
  */
 
 /**
- * Sorts the problems of `parsePostSource` (`title: is required`, `tags[1]: …`)
- * under the field they concern.
+ * Sorts the problems of a text (`title: is required`, `tags[1]: …`) under the
+ * field they concern.
  *
  * @param {string[]} problems
+ * @param {readonly EditorField[]} [fields]
  * @returns {FieldProblem[]}
  */
-export function fieldProblems(problems) {
+export function fieldProblems(problems, fields = DEFAULT_FIELDS) {
+  const keys = new Set(fields.map((field) => field.key));
   return problems.map((message) => {
     // A YAML error is the text's of the YAML block; a missing block belongs to no field.
     if (message.startsWith('front matter: ') && !message.startsWith('front matter: missing')) return { field: 'more', message };
     const match = /^([A-Za-z][\w-]*)(?:\[\d+\]|\.[\w-]+)*: /.exec(message);
     if (match === null) return { field: null, message };
     const name = /** @type {string} */ (match[1]);
-    if (FORM_KEYS.includes(name)) return { field: name, message };
+    if (keys.has(name)) return { field: name, message };
     // The build's own words for the YAML as a whole.
     return { field: 'more', message };
   });

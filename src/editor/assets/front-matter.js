@@ -8,17 +8,7 @@
 /** Milliseconds of quiet after the last keystroke before the form is written into the text. */
 export const FORM_DELAY = 300;
 
-/** The keys of the form, in the order of the fields. */
-export const FIELDS = Object.freeze(['title', 'date', 'tags', 'summary', 'draft']);
-
-/**
- * @typedef {object} FormValues
- * @property {string} title
- * @property {string} date
- * @property {string} tags
- * @property {string} summary
- * @property {boolean} draft
- */
+/** The value of each control by field key: a boolean of a checkbox, else a text. @typedef {Record<string, any>} FormValues */
 
 /**
  * @typedef {{ field: string | null, message: string }} FieldProblem
@@ -51,7 +41,47 @@ export const FIELDS = Object.freeze(['title', 'date', 'tags', 'summary', 'draft'
  */
 export function typesetLine(state) {
   const shown = state.typesetTitle;
-  return shown === '' || shown === state.form.title.trim() || shown === state.form.title ? '' : shown;
+  const typed = String(state.form.title ?? '');
+  return shown === '' || shown === typed.trim() || shown === typed ? '' : shown;
+}
+
+/**
+ * Shows the value of a field in its control. A picker of a date takes only its
+ * own format, and a select only its options: a value that they would lose is
+ * shown as text, or added as an option.
+ *
+ * @param {any} element An input, textarea or select.
+ * @param {string | boolean} value
+ */
+export function showValue(element, value) {
+  if (element.type === 'checkbox') {
+    element.checked = value === true;
+    return;
+  }
+  const text = String(value);
+  if (element.options !== undefined) {
+    if (![...element.options].some((option) => option.value === text)) element.add(new element.ownerDocument.defaultView.Option(text, text));
+    element.value = text;
+    return;
+  }
+  const picker = element.dataset.picker;
+  if (picker !== undefined) {
+    const picked = picker === 'datetime-local' ? text.replace(' ', 'T') : text;
+    element.type = picker;
+    element.value = picked;
+    if (element.value === picked) return;
+    element.type = 'text';
+  }
+  if (element.value !== text) element.value = text;
+}
+
+/**
+ * @param {any} element
+ * @returns {string | boolean} The value of the control, as the server takes it.
+ */
+export function valueOf(element) {
+  if (element.type === 'checkbox') return element.checked;
+  return element.type === 'datetime-local' ? element.value.replace('T', ' ') : element.value;
 }
 
 /**
@@ -65,7 +95,8 @@ export function groupProblems(problems) {
   const byField = {};
   for (const problem of problems) {
     if (problem.field === null) continue;
-    (byField[problem.field] ??= []).push(problem.message);
+    if (!Object.hasOwn(byField, problem.field)) byField[problem.field] = [];
+    byField[problem.field].push(problem.message);
   }
   return { all: problems.map((problem) => problem.message), byField };
 }
@@ -128,7 +159,7 @@ export function createFrontMatterForm(options) {
   /** @type {FormState} */
   let state = {
     parsed: false,
-    form: { title: '', date: '', tags: '', summary: '', draft: false },
+    form: {},
     more: '',
     problems: [],
     typesetTitle: '',
