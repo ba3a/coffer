@@ -26,13 +26,14 @@ export function discover(ctx) {
   const blog = /** @type {import('./config.js').BlogConfig} */ (ctx.instance.options);
   const { configDir } = ctx.paths;
   const shown = (/** @type {string} */ file) => relative(configDir, file).split(sep).join('/');
+  // First: `coffer dev` must see the fix of whatever fails below.
+  ctx.dev.watch(blog.dir);
   // The address comes first: a page that an earlier plugin has there is reported before a folder that is not there.
   const url = blogUrl(blog);
   const claim = { source: shown(blog.dir) || '.' };
   if (blog.prefix === '') ctx.urls.claim(url, { ...claim, type: 'blog-index' });
   // The configuration accepts a blog below a name that the build writes itself, such as "img", so it claims no prefix there.
   else if (!RESERVED_OUTPUT_NAMES.includes(url.split('/')[1])) ctx.urls.claimPrefix(url, claim);
-  ctx.dev.watch(blog.dir);
 
   const found = discoverPosts(blog.dir, { timezone: ctx.site.timezone });
   const selected = found.filter((post) => isPublished(post, { now: ctx.mode.now, drafts: ctx.mode.drafts }));

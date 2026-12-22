@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { SLUG_RE, canonicalTag, normalizeTag, parseDateValue, readFrontMatter, readImageOverrides, readTypographyInput, resolveNow } from '../api.js';
+import { canonicalTag, ListedError, normalizeTag, parseDateValue, readFrontMatter, readImageOverrides, readTypographyInput, resolveNow, SLUG_RE } from '../api.js';
 
 export { parseDateValue, resolveNow };
 
@@ -48,15 +48,13 @@ export { parseDateValue, resolveNow };
  * {@link PostError#errors}; the message joins them. Each entry starts with the
  * file path and names the field.
  */
-export class PostError extends Error {
+export class PostError extends ListedError {
   /**
    * @param {string[]} errors One entry per problem.
    */
   constructor(errors) {
-    super(errors.join('\n'));
+    super(errors);
     this.name = 'PostError';
-    /** @type {string[]} */
-    this.errors = errors;
   }
 }
 

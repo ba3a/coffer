@@ -306,6 +306,51 @@ describe('the build, and the folders of the plugins', () => {
 });
 
 /**
+ * The ways in which a module of the core names a plugin: an import or a type of a plugin folder, and the name of a
+ * built-in plugin as a text, a member or a binding.
+ *
+ * @param {string} file
+ * @param {string} source
+ * @returns {string[]}
+ */
+function namesOfPlugins(file, source) {
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+  const found = pluginFolderUses(file, source);
+  /** @param {ts.Node} node */
+  const visit = (node) => {
+    if ((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && /^(?:blogs|projects|home|cv|collections)$/.test(node.text)) {
+      found.push(node.parent.getText(tree));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(tree);
+  return found;
+}
+
+describe('the commands, the dev server and rebuild-needed', () => {
+  for (const name of ['cli.js', 'dev.js', 'rebuild-needed.js']) {
+    it(`${name} imports no plugin folder and names no plugin`, async () => {
+      const file = fileURLToPath(new URL(`../src/${name}`, import.meta.url));
+      assert.deepEqual(namesOfPlugins(file, await readFile(file, 'utf8')), []);
+    });
+  }
+
+  it('is checked for each way to name one', () => {
+    for (const source of [
+      "import { createPost } from './plugins/blogs/new-post.js';",
+      '/** @typedef {import("./plugins/projects/projects.js").Project} Project */',
+      'site.blogs.length;',
+      "run(['projects']);",
+      "const off = disabledNote(sites, 'cv');",
+      'const { home } = site;',
+    ]) {
+      assert.notDeepEqual(namesOfPlugins('cli.js', source), [], source);
+    }
+    assert.deepEqual(namesOfPlugins('cli.js', "import { x } from './plugins/commands.js';\nconst help = 'The home page of a blog.';\n"), []);
+  });
+});
+
+/**
  * The words of the content that the editor host must not know.
  *
  * @param {string} text

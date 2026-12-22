@@ -24,7 +24,7 @@ export {
   rejectUnknownKeys,
 } from '../core/config-helpers.js';
 export { parseDateValue, resolveNow } from '../core/dates.js';
-export { BuildError } from '../core/errors.js';
+export { BuildError, ListedError } from '../core/errors.js';
 export { readFrontMatter } from '../core/front-matter.js';
 export { fileForUrl, posix, writeOutput } from '../core/output.js';
 export { PROJECTS_POST_FIELD, projectsNamedBy, unknownProjectMessage, validateProjects } from '../core/post-projects.js';
@@ -54,7 +54,7 @@ export { Translator, formatDate } from '../render/i18n.js';
 export { checkReferenceConfig } from '../core/reference-config.js';
 export { GlobError, compileGlob, matchGlob } from '../core/glob.js';
 export { ALLOWED_SCHEMES, compact, decodeSafe, resolveInside, schemeOf } from '../core/repository-files.js';
-export { checkDocsConfig, cleanRelativePath, fetchDocsSources, findExecutable, killTree, manifestDocs, tailOf } from '../core/sources.js';
+export { DocsSourceError, checkDocsConfig, cleanRelativePath, describeFetched, fetchDocsSources, findExecutable, killTree, manifestDocs, planDocsFetch, tailOf } from '../core/sources.js';
 export { MarkdownError } from '../markdown/render.js';
 export { PROJECT_SCHEME, applyLinkRewrites, resolveProjectReference } from '../check/source-links.js';
 export { withoutMapPlaceholders } from '../geo/post-maps.js';
@@ -143,10 +143,24 @@ export class EditorInputError extends Error {
 /** @typedef {(ctx: any) => unknown} PluginHook A step of the build for one instance; may be async. */
 
 /**
+ * A command of the CLI (section 12). The key of a command of a built-in plugin is its name; an external plugin's
+ * command is named `{plugin} {key}`.
+ *
  * @typedef {object} PluginCommand
- * @property {string} usage
- * @property {(args: string[]) => any} parse
- * @property {(options: any, io: any, ctx: any) => any} run
+ * @property {string} usage What `coffer help` shows: the first line holds the arguments after the name (it may be
+ *   empty), each further line a line of the description.
+ * @property {(args: string[]) => any} parse Gets the arguments after the name. Returns the options of `run`, or
+ *   `{ error }` for a usage error. `options.configPath` is the configuration file that `ctx` reads.
+ * @property {(options: any, io: any, ctx: import('./commands.js').CommandContext) => any} run Returns the exit code;
+ *   nothing means 0. A thrown `ListedError` or `ConfigError` is printed, and the exit code is 1.
+ */
+
+/**
+ * The routes of a plugin in `coffer dev`, below `/__coffer/{plugin}/`. A path starts with "/"; one that ends in
+ * "/*" answers every address below it. `get` also answers HEAD.
+ *
+ * @typedef {Readonly<Record<'get' | 'post' | 'put' | 'delete',
+ *   (path: string, handler: (request: import('node:http').IncomingMessage, response: import('node:http').ServerResponse, url: URL) => unknown) => void>>} DevRouter
  */
 
 /**
@@ -286,7 +300,9 @@ export class EditorInputError extends Error {
  * @property {PluginHook} [pages]
  * @property {PluginHook} [finish]
  * @property {Readonly<Record<string, PluginCommand>>} [commands]
- * @property {{ routes?: (router: any, ctx: any) => unknown }} [dev]
+ * @property {{ routes?: (router: DevRouter, ctx: import('./dev-routes.js').DevContext) => unknown }} [dev]
+ * @property {(instances: readonly { id: string, options: any }[]) => import('../rebuild-needed.js').ConfiguredSource[]} [docsSources]
+ *   Internal, for built-ins: the git documentation sources of one site, which `coffer rebuild-needed` compares.
  * @property {{ kinds?: Readonly<Record<string, EditorKind>>, redirect?: EditorRedirect }} [editor]
  */
 
@@ -426,6 +442,7 @@ export function definePlugin(definition) {
       finish: fn,
       commands: record(command),
       dev: shape({ routes: fn }),
+      docsSources: fn,
       editor: shape({ kinds: record(kind), redirect: fn }),
     },
     {
@@ -463,6 +480,13 @@ export function definePlugin(definition) {
     }
     if (!/^[a-z][a-z0-9-]*$/.test(name)) fail(`editor.kinds.${name}`, 'is not a kind name; it must match [a-z][a-z0-9-]*');
   }
+  for (const command of Object.keys(plugin.commands)) {
+    if (!/^[a-z][a-z0-9-]*( [a-z][a-z0-9-]*)*$/.test(command)) {
+      fail(`commands.${command}`, 'is not a command name; it must be words that match [a-z][a-z0-9-]*, with one space between them');
+    }
+  }
+  // Its routes would be those of the editor.
+  if (plugin.dev.routes !== undefined && name === 'edit') fail('dev.routes', 'needs another plugin name: "edit" is an address of the editor');
   // The editor serves its own routes below these two names.
   if (plugin.editor.kinds !== undefined && (name === 'api' || name === 'assets')) {
     fail('editor.kinds', `needs another plugin name: "${name}" is an address of the editor`);

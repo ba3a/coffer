@@ -8,6 +8,7 @@ import { resolve } from 'node:path';
 import { canonicalLang, checkUrlPath, isInsideDir, isValidLinkUrl, readList } from '../core/config-helpers.js';
 import { createSurfaceRegistry } from '../core/surfaces.js';
 import { PluginConfigError, PluginError } from './api.js';
+import { commandProblems } from './commands.js';
 import { ignoreRejection } from './context.js';
 import { BUILT_INS, checkOwners, entriesOf, keyOf } from './host.js';
 
@@ -33,10 +34,11 @@ export function pluginProblems(plugins, coreKeys) {
     if (!(error instanceof PluginError)) throw error;
     return [error.message];
   }
-  return plugins.flatMap((plugin) => {
+  const keys = plugins.flatMap((plugin) => {
     const key = keyOf(plugin);
     return key !== undefined && coreKeys.includes(key) ? [`plugin "${plugin.name}": the site key "${key}" is a key of the core`] : [];
   });
+  return [...keys, ...commandProblems(plugins)];
 }
 
 /**

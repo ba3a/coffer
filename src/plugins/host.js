@@ -147,13 +147,21 @@ export function createHost(plugins, site, { path, context = {}, instances: confi
     contexts.start(phase);
     let waiting = [...(phase === 'discover' ? discoverRuns : runs)];
     return {
-      /** @param {readonly string[]} [names] */
-      async run(names) {
+      /**
+       * @param {readonly string[]} [names]
+       * @param {(error: unknown) => void} [onError] Gets what a hook throws, and the other hooks run too.
+       */
+      async run(names, onError) {
         const now = waiting.filter((run) => names === undefined || names.includes(run.plugin.name));
         waiting = waiting.filter((run) => !now.includes(run));
         for (const run of now) {
           contexts.enter(run);
-          await run.plugin[phase]?.(contexts.contextOf(run.instance));
+          try {
+            await run.plugin[phase]?.(contexts.contextOf(run.instance));
+          } catch (error) {
+            if (onError === undefined) throw error;
+            onError(error);
+          }
           contexts.leave(run);
         }
       },

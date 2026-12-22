@@ -9,9 +9,8 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { FIELD_TYPES } from '../core/fields.js';
 import { pluginFolders } from '../core/plugin-folders.js';
 import { EditorInputError, NotFoundError, PluginError } from '../plugins/api.js';
-import { BUILT_IN_PLUGINS, instancesOf } from '../plugins/builtin.js';
-import { cacheName, ignoreRejection, readOnly } from '../plugins/context.js';
-import { keyOf } from '../plugins/host.js';
+import { BUILT_IN_PLUGINS, coreSettings, instancesOf } from '../plugins/builtin.js';
+import { cacheName, ignoreRejection } from '../plugins/context.js';
 import { Translator, loadPluginStrings } from '../render/i18n.js';
 import { UnsafePathError, assertSafeName } from './safe-path.js';
 
@@ -77,8 +76,7 @@ export const MULTILINE_TYPES = new Set(['text', 'markdown']);
 export function editorKinds({ site, config, root, outDir, now = new Date() }) {
   const plugins = config?.plugins ?? BUILT_IN_PLUGINS;
   const instances = instancesOf(site);
-  const notSettings = new Set([...plugins.map(keyOf), 'disable', 'instances', 'configWarnings']);
-  const settings = readOnly(Object.fromEntries(Object.entries(site).filter(([key]) => !notSettings.has(key))));
+  const settings = coreSettings(site, plugins);
 
   return instances.flatMap((instance) => {
     const plugin = plugins.find((candidate) => candidate.name === instance.plugin);

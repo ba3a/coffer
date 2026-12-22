@@ -1,11 +1,13 @@
 /** The built-in plugin `projects` (specs/plugins.md, section 14.2). */
 
 import { definePlugin } from '../api.js';
+import { docsFetchCommand } from './commands.js';
 import { config, configAll } from './config.js';
 import { discover } from './discover.js';
 import { navEntries } from './nav.js';
 import { pages } from './pages.js';
 import { prepare } from './prepare.js';
+import { docsSources } from './sources.js';
 import { PROJECT_SURFACES } from './surfaces.js';
 
 export default definePlugin({
@@ -25,4 +27,6 @@ export default definePlugin({
   discover,
   prepare,
   pages,
+  commands: { 'docs fetch': docsFetchCommand },
+  docsSources,
 });

@@ -10,7 +10,7 @@ import {
   listProjectKinds,
   readKindFields,
 } from './project-kinds.js';
-import { IMAGE_EXTENSIONS, PROJECT_SLUG_RE, cleanRelativePath, normalizeTag, parseAuthorYaml } from '../api.js';
+import { cleanRelativePath, IMAGE_EXTENSIONS, ListedError, normalizeTag, parseAuthorYaml, PROJECT_SLUG_RE } from '../api.js';
 
 /** Name of the file in a project's folder that declares the project. */
 export const PROJECT_FILE_NAME = 'project.yaml';
@@ -54,15 +54,13 @@ export const PROJECT_STATUSES = Object.freeze(['idea', 'in-development', 'releas
  * listed in {@link ProjectError#errors}; each entry starts with the path of
  * the file and names the field.
  */
-export class ProjectError extends Error {
+export class ProjectError extends ListedError {
   /**
    * @param {string[]} errors One entry per problem.
    */
   constructor(errors) {
-    super(errors.join('\n'));
+    super(errors);
     this.name = 'ProjectError';
-    /** @type {string[]} */
-    this.errors = errors;
   }
 }
 

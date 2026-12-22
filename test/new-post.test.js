@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { resolveTypography } from '../src/typography/settings.js';
 
-import { parseNewArgs, run } from '../src/cli.js';
+import { run } from '../src/cli.js';
+import { parseNewArgs } from '../src/plugins/blogs/commands.js';
 import { loadConfig } from '../src/config.js';
 import { discoverPosts } from '../src/plugins/blogs/posts.js';
 import { createPost, formatLocalDate, NewPostError, slugify } from '../src/plugins/blogs/new-post.js';
