@@ -24,6 +24,9 @@ import { UnsafePathError, assertSafeName } from './safe-path.js';
  */
 const CREATE_FIELD_MEMBERS = { key: true, type: true, required: true, default: true, values: true, of: true, label: true, placeholder: true };
 
+/** The members of a field of the front-matter form, checked in the same way. @type {Record<keyof import('../plugins/api.js').EditorField, true>} */
+const EDITOR_FIELD_MEMBERS = { ...CREATE_FIELD_MEMBERS, first: true };
+
 /** The types that the form shows in a text area, so that line breaks stay. */
 export const MULTILINE_TYPES = new Set(['text', 'markdown']);
 
@@ -48,7 +51,7 @@ export const MULTILINE_TYPES = new Set(['text', 'markdown']);
  * @property {() => import('../plugins/api.js').CreateField[]} createFields
  * @property {(input: { title: string, values: Record<string, unknown> }) => { id: string }} create
  * @property {readonly string[]} roots The content folder and the folder of the configuration file.
- * @property {(id: string) => unknown} fields As the kind returns them, not checked.
+ * @property {(id: string) => import('../plugins/api.js').EditorField[]} fields The front-matter form of a document.
  * @property {string | null} coverField
  * @property {((id: string, text: string) => import('../plugins/api.js').EditorPolicy | null) | undefined} policy
  * @property {((id: string) => { id: string }) | undefined} convert
@@ -120,7 +123,7 @@ export function editorKinds({ site, config, root, outDir, now = new Date() }) {
         canCreate: kind.create !== undefined,
         roots: [root, site.contentDir].filter((folder) => typeof folder === 'string'),
         /** @param {string} id */
-        fields: (id) => synchronous(kind.fields(ectx(), id), 'fields'),
+        fields: (id) => checkFields(synchronous(kind.fields(ectx(), id), 'fields'), fail, 'fields'),
         coverField: kind.cover?.field ?? null,
         policy:
           policy === undefined ? undefined : (/** @type {string} */ id, /** @type {string} */ text) => checkPolicy(synchronous(policy(ectx(), id, text), 'policy'), fail),
@@ -134,7 +137,7 @@ export function editorKinds({ site, config, root, outDir, now = new Date() }) {
           return checkDocument(synchronous(kind.locate(ectx(), id), 'locate'), fail);
         },
         createFields: () =>
-          kind.createFields === undefined ? [] : checkCreateFields(synchronous(kind.createFields(ectx()), 'createFields'), fail),
+          kind.createFields === undefined ? [] : checkFields(synchronous(kind.createFields(ectx()), 'createFields'), fail, 'createFields'),
         /** @param {{ title: string, values: Record<string, unknown> }} input */
         create: (input) => {
           if (kind.create === undefined) throw new NotFoundError(`The kind "${name}" cannot create a document.`);
@@ -437,40 +440,48 @@ function isDefault(type, item, values, value) {
 }
 
 /**
+ * The fields of the form that creates a document, or of the front-matter form.
+ *
  * @param {unknown} fields
  * @param {(problem: string) => never} fail
- * @returns {import('../plugins/api.js').CreateField[]}
+ * @param {'fields' | 'createFields'} from The member of the kind.
+ * @returns {import('../plugins/api.js').EditorField[]}
  */
-function checkCreateFields(fields, fail) {
-  if (!Array.isArray(fields)) fail('createFields must return a list');
+function checkFields(fields, fail, from) {
+  const create = from === 'createFields';
+  const members = create ? CREATE_FIELD_MEMBERS : EDITOR_FIELD_MEMBERS;
+  if (!Array.isArray(fields)) fail(`${from} must return a list`);
   const keys = new Set();
   for (const field of /** @type {unknown[]} */ (fields)) {
-    if (!isObject(field)) fail('createFields: every field must be an object');
-    const { key, type, required, label, placeholder, values, of } = /** @type {Record<string, unknown>} */ (field);
-    if (typeof key !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(key)) fail('createFields: a "key" must match [a-zA-Z][a-zA-Z0-9_]*');
-    if (key === 'title' || keys.has(key)) fail(`createFields: the key "${key}" is asked twice`);
+    if (!isObject(field)) fail(`${from}: every field must be an object`);
+    const { key, type, required, label, placeholder, values, of, first } = /** @type {Record<string, unknown>} */ (field);
+    if (typeof key !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(key)) fail(`${from}: a "key" must match [a-zA-Z][a-zA-Z0-9_]*`);
+    // The create form asks the title itself.
+    if ((create && key === 'title') || keys.has(key)) fail(`${from}: the key "${key}" is asked twice`);
+    if (!create && key === 'more') fail(`${from}: the key "more" is the name of the YAML box of the form`);
     keys.add(key);
-    const unknown = Object.keys(/** @type {object} */ (field)).find((member) => !Object.hasOwn(CREATE_FIELD_MEMBERS, member));
-    if (unknown !== undefined) fail(`createFields: "${key}" has the unknown member "${unknown}"`);
-    if (!isType(type)) fail(`createFields: "${key}" has no known "type"`);
-    if (!isText(label) || !isText(placeholder)) fail(`createFields: the "label" and "placeholder" of "${key}" must be strings`);
-    if (placeholder !== undefined && (type === 'boolean' || type === 'enum')) fail(`createFields: "${key}" is a ${type}, which has no "placeholder"`);
-    if (required !== undefined && typeof required !== 'boolean') fail(`createFields: "required" of "${key}" must be true or false`);
+    if (first !== undefined && typeof first !== 'boolean') fail(`${from}: "first" of "${key}" must be true or false`);
+    const unknown = Object.keys(/** @type {object} */ (field)).find((member) => !Object.hasOwn(members, member));
+    if (unknown !== undefined) fail(`${from}: "${key}" has the unknown member "${unknown}"`);
+    if (!isType(type)) fail(`${from}: "${key}" has no known "type"`);
+    if (!isText(label) || !isText(placeholder)) fail(`${from}: the "label" and "placeholder" of "${key}" must be strings`);
+    if (placeholder !== undefined && (type === 'boolean' || type === 'enum')) fail(`${from}: "${key}" is a ${type}, which has no "placeholder"`);
+    if (required !== undefined && typeof required !== 'boolean') fail(`${from}: "required" of "${key}" must be true or false`);
     if (of !== undefined && (type !== 'list' || !isType(of) || ['list', 'markdown', 'image'].includes(of))) {
-      fail(`createFields: "of" of "${key}" is for a "list" only, and not "list", "markdown" or "image"`);
+      fail(`${from}: "of" of "${key}" is for a "list" only, and not "list", "markdown" or "image"`);
     }
     const item = type === 'list' ? (of ?? 'string') : type;
     if (item === 'enum') {
       if (!isTexts(values) || /** @type {string[]} */ (values).length === 0 || /** @type {string[]} */ (values).includes('')) {
-        fail(`createFields: "${key}" needs "values", a list of non-empty strings`);
+        fail(`${from}: "${key}" needs "values", a list of non-empty strings`);
       }
       if (type === 'list' && /** @type {string[]} */ (values).some((value) => !isListText(value))) {
-        fail(`createFields: the "values" of the list "${key}" must have no comma, line break or outer space`);
+        fail(`${from}: the "values" of the list "${key}" must have no comma, line break or outer space`);
       }
-    } else if (values !== undefined) fail(`createFields: "values" of "${key}" is for an "enum" only`);
+    } else if (values !== undefined) fail(`${from}: "values" of "${key}" is for an "enum" only`);
     const fallback = /** @type {Record<string, unknown>} */ (field).default;
     if (fallback !== undefined && !isDefault(/** @type {string} */ (type), /** @type {string} */ (item), /** @type {string[]} */ (values), fallback)) {
-      fail(`createFields: the "default" of "${key}" does not fit its type, or the form cannot show it`);
+      fail(`${from}: the "default" of "${key}" does not fit its type, or the form cannot show it`);
     }
   }
   return /** @type {any} */ (fields);

@@ -1,6 +1,7 @@
 import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join, posix, relative, sep } from 'node:path';
 import sharp from 'sharp';
+import { LineCounter, isMap, parseDocument } from 'yaml';
 
 import { readFrontMatter } from '../core/front-matter.js';
 import { isApng, readApngInfo } from '../images/apng.js';
@@ -151,6 +152,24 @@ function walk(folder, prefix = '') {
 const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
+ * @param {string[]} head The lines of the front matter, with its two `---` lines.
+ * @returns {Map<string, number>} The 1-based line of each entry of the `images:` map, by its normalized key.
+ */
+function imageKeyLines(head) {
+  const close = head.findIndex((line, index) => index > 0 && /^(?:---|\.\.\.)\s*$/.test(line));
+  const lineCounter = new LineCounter();
+  const images = parseDocument(head.slice(1, close).join('\n'), { lineCounter, uniqueKeys: false }).get('images', true);
+  /** @type {Map<string, number>} */
+  const lines = new Map();
+  if (!isMap(images)) return lines;
+  for (const { key } of /** @type {any} */ (images).items) {
+    // One more line for the opening `---`.
+    lines.set(normalizeImageKey(String(key.value)), lineCounter.linePos(key.range[0]).line + 1);
+  }
+  return lines;
+}
+
+/**
  * The references of a document text, as the engine reads them: its body, the
  * fields that name a file, the cover and the `images:` map.
  *
@@ -221,14 +240,14 @@ async function referencesOf(document, text, policy, video) {
     }
   }
   const imagesLine = lineOf('images');
+  const imageLines = imageKeyLines(head);
   const { owners } = namesOf(document.file, text, document.mediaDir, policy.images);
   for (const [key, { location, camera }] of policy.images) {
     // An entry that sets nothing only keeps a bare key away from a file, and one that applies to several files
     // stays when one of them goes: neither is a use.
     const [owner, ...others] = owners.get(key) ?? [];
     if ((location === null && camera === null) || owner === undefined || others.length > 0) continue;
-    const at = head.findIndex((line, index) => index + 1 > imagesLine - 1 && line.includes(key.slice(key.lastIndexOf('/') + 1)));
-    refs.push({ path: owner, line: at < 0 ? imagesLine : at + 1 });
+    refs.push({ path: owner, line: imageLines.get(key) ?? imagesLine });
   }
   return { cover, refs };
 }

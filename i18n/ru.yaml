@@ -20,6 +20,10 @@ editor:
     post_instance: "Блог"
     post_create: "Создать запись"
   field:
+    title: "Заголовок"
+    summary: "Краткое описание"
+    draft: "Черновик"
+    projects: "Проекты"
     date: "Дата"
     tags: "Теги"
     slug: "Slug"

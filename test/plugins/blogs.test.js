@@ -135,6 +135,7 @@ describe('posts.frontMatter.add', () => {
   /** @type {[string, object, string][]} */
   const refused = [
     ['a key of the blogs', { key: 'title', type: 'string' }, 'posts.frontMatter.add: the key "title" is a key of the blogs'],
+    ['the name of the YAML box', { key: 'more', type: 'string' }, 'posts.frontMatter.add: the key "more" is the name of the YAML box of the editor form'],
     ['a field that nothing reads', { key: 'a', type: 'string', hint: 'x' }, 'posts.frontMatter.add: unknown field "hint"'],
     ['a setting of a later version', { key: 'a', type: 'string', required: true }, 'posts.frontMatter.add: "required" is not supported yet'],
     ['an unknown type', { key: 'a', type: 'money' }, 'posts.frontMatter.add: "type" of "a" must be one of string, text, markdown, date, datetime, number, boolean, url, image, file, enum, list'],

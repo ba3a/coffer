@@ -58,10 +58,12 @@ h1 { font-size: 1.4rem; }
 .fm-fields { display: flex; flex-wrap: wrap; gap: 0.4rem 0.75rem; align-items: flex-start; }
 .fm-field { display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.8rem; flex: 1 1 10rem; min-width: 0; }
 .fm-title, .fm-summary { flex-basis: 16rem; }
-.fm-field input, .fm-more textarea { font: 0.95rem system-ui, sans-serif; padding: 0.25rem 0.4rem; box-sizing: border-box; width: 100%; }
+.fm-wide { flex-basis: 100%; }
+.fm-field input, .fm-field select, .fm-field textarea, .fm-more textarea { font: 0.95rem system-ui, sans-serif; padding: 0.25rem 0.4rem; box-sizing: border-box; width: 100%; }
 .fm-check { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; font-size: 0.9rem; padding-top: 1.2rem; }
 .fm-error { color: #b00020; font-size: 0.8rem; white-space: pre-wrap; flex-basis: 100%; }
 .fm-more { margin-top: 0.4rem; font-size: 0.85rem; }
+.fm-field textarea { resize: vertical; }
 .fm-more textarea { font-family: ui-monospace, monospace; resize: vertical; }
 [aria-invalid="true"] { outline: 2px solid #b00020; outline-offset: -1px; }
 @media (prefers-color-scheme: dark) { .fm-errors, .fm-error { color: #ff8a80; } }

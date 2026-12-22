@@ -204,6 +204,16 @@ export class EditorInputError extends Error {
  */
 
 /**
+ * A field of the front-matter form of a document. A date with a `placeholder` is
+ * typed, without one it has the picker of the browser. A field with `first` is
+ * written before the other keys, in field order and in a fixed format; any other
+ * field stays where it is in the YAML, and its text changes only with its value.
+ * A member that is not of this type is refused. The key `more` is taken.
+ *
+ * @typedef {CreateField & { first?: boolean }} EditorField
+ */
+
+/**
  * @typedef {object} EditorPolicy
  * @property {string[]} tags Tag paths of the document.
  * @property {Map<string, { location: string | null, camera: string | null }>} tagPolicies Settings by tag path.
@@ -218,7 +228,7 @@ export class EditorInputError extends Error {
  *   `{label}_instance` and `{label}_create` word the form that creates one.
  * @property {(ectx: EditorContext) => EditorEntry[]} list
  * @property {(ectx: EditorContext, id: string) => EditorDocument} locate Throws `NotFoundError`.
- * @property {(ectx: EditorContext, id: string) => FieldSpec[]} fields
+ * @property {(ectx: EditorContext, id: string) => EditorField[]} fields The front-matter form; none for an empty list.
  * @property {(ectx: EditorContext, input: { title: string, values: Record<string, unknown> }) => { id: string }} [create]
  *   `values` have the types of `createFields`: a `number` is a number, a `list` is a list
  *   (the form sends it with commas between the items), a `boolean` is a boolean, and each

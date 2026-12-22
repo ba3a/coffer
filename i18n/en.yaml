@@ -21,6 +21,10 @@ editor:
     post_instance: "Blog"
     post_create: "Create post"
   field:
+    title: "Title"
+    summary: "Summary"
+    draft: "Draft"
+    projects: "Projects"
     date: "Date"
     tags: "Tags"
     slug: "Slug"

@@ -20,8 +20,8 @@ import { UploadError } from './upload.js';
 import { ACCEPT_ATTRIBUTE } from './names.js';
 import { THUMB_VERSION, resolveDocumentFile, thumbnailOf } from './thumbs.js';
 import { problemsOfPost } from './problems.js';
-import { typesetTitleOf } from './title-preview.js';
-import { fieldProblems, mergeFrontMatter, readFrontMatter } from './front-matter.js';
+import { frontMatterForm } from './form-page.js';
+import { fieldProblems, fieldSet, mergeFrontMatter, readFrontMatter } from './front-matter.js';
 import { loadText, problemsOf as textProblems, restoreText, saveText, versionOf } from './save.js';
 import { UnsafePathError, assertInside, assertSafeName } from './safe-path.js';
 import {
@@ -214,48 +214,42 @@ async function restoreApi(address, request, response, known) {
 }
 
 /**
- * Answers `POST api/posts/{blog}/{slug}/front-matter`. The answer also has `typesetTitle`, the title as the page shows it. With `text` alone it
- * reads the form values and the other YAML out of the text. With `form` and
- * `more` as well it writes them into the text and returns the new text. Both
- * answer with the problems of the text, found by `parsePostSource`, sorted by
- * field. Nothing is written to disk: the save is the editor's own.
+ * Answers `POST api/{plugin}/{instance}/{kind}/{id}/front-matter`. `fields` is the field set that the page carries; a set
+ * that is not the server's gets 409. With `text` alone it reads the values of the form and
+ * the other YAML out of the text. With `form` and `more` as well it writes them into the text and returns the new text.
+ * Both answer with the problems of the text, sorted by field, and `typesetTitle`, the title as the page shows it.
+ * Nothing is written to disk: the save is the editor's own.
  *
- * @param {import('../plugins/blogs/editor/list.js').ListSite} site
- * @param {string[]} parts Blog id and slug, still encoded.
+ * @param {() => import('./documents.js').OpenDocument} open
+ * @param {string} id
  * @param {import('node:http').IncomingMessage} request
  * @param {import('node:http').ServerResponse} response
  */
-async function frontMatterApi(site, parts, request, response) {
+async function frontMatterApi(open, id, request, response) {
   try {
-    const [blogId, slug] = parts.map((part) => decodeURIComponent(part));
-    const found = resolvePostFile({ timezone: site.timezone, blogs: site.blogs ?? [] }, blogId, slug);
-    const source = { file: found.file, slug: found.slug, kind: found.kind, dir: found.dir };
-    let data;
-    try {
-      data = JSON.parse((await readBody(request)).toString('utf8'));
-    } catch (error) {
-      if (error instanceof BodyError) throw error;
-      throw new BodyError(400, 'The body is not valid JSON.');
-    }
+    const found = open();
+    const data = await jsonBody(request);
     if (typeof data?.text !== 'string') throw new BodyError(400, 'The body needs "text" as a string.');
+    const fields = found.target.fields(id);
+    // A rebuild of `coffer dev` can change the fields under an open page.
+    if (data.fields !== fieldSet(fields)) {
+      throw new BodyError(409, 'The fields of this form changed after the page loaded, so the form wrote nothing. Reload the page.');
+    }
     let text = data.text.replace(/\r\n/g, '\n');
     if (data.form !== undefined || data.more !== undefined) {
       if (typeof data.form !== 'object' || data.form === null || typeof data.more !== 'string') {
         throw new BodyError(400, 'The body needs "form" as an object and "more" as a string.');
       }
-      text = mergeFrontMatter(text, data.form, data.more);
+      text = mergeFrontMatter(text, data.form, data.more, fields);
     }
     json(response, 200, {
       text,
-      ...readFrontMatter(text),
-      problems: fieldProblems(textProblems(source, text, site.timezone)),
-      typesetTitle: typesetTitleOf(site, blogId, source, text, site.timezone),
+      ...readFrontMatter(text, fields),
+      problems: fieldProblems(found.check(text), fields),
+      typesetTitle: found.typesetTitle(text),
     });
   } catch (error) {
-    if (error instanceof NotFoundError) json(response, 404, { error: error.message });
-    else if (error instanceof UnsafePathError || error instanceof URIError) json(response, 400, { error: error.message });
-    else if (error instanceof BodyError) json(response, error.status, { error: error.message });
-    else json(response, 500, { error: error instanceof Error ? error.message : String(error) });
+    sendActionError(response, error);
   }
 }
 
@@ -543,8 +537,7 @@ const ASSETS_DIR = fileURLToPath(new URL('./assets/', import.meta.url));
 /**
  * The editor page of one document: header, the CodeMirror pane for the source,
  * and the conflict notice. The script loads the text through the API, whose
- * address the page gives, the deck and Publish. A post also has the front-matter
- * form. `body: 'none'` hides the source pane, and then nothing inserts
+ * address the page gives, the front-matter form, the deck and Publish. `body: 'none'` hides the source pane, and then nothing inserts
  * into the text.
  *
  * @param {import('./documents.js').DocumentAddress} address
@@ -552,14 +545,13 @@ const ASSETS_DIR = fileURLToPath(new URL('./assets/', import.meta.url));
  * @param {string | null} badge
  * @param {import('./page-config.js').EditorConfig} config
  * @param {import('../plugins/api.js').EditorDocument} document
+ * @param {string} form The front-matter form, as HTML.
  * @returns {string}
  */
-function editorPage(address, title, badge, config, { pageUrl: previewUrl, body }) {
-  const [plugin, instance, kind, id] = address;
+function editorPage(address, title, badge, config, { pageUrl: previewUrl, body }, form) {
+  const [plugin, , kind] = address;
   const post = isPost(plugin, kind);
   const api = `${EDIT_PATH}/api/${address.map(encodeURIComponent).join('/')}`;
-  // The front-matter route of a post is not yet below its new address.
-  const postsApi = post ? ` data-posts-api="${escapeHtml(`${EDIT_PATH}/api/posts/${encodeURIComponent(instance)}/${encodeURIComponent(id)}`)}"` : '';
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -572,7 +564,7 @@ function editorPage(address, title, badge, config, { pageUrl: previewUrl, body }
 </head>
 <body class="editor-page">
 <script type="application/json" id="coffer-config">${configJson(config)}</script>
-<div id="editor" data-api="${escapeHtml(api)}"${postsApi} data-body="${body}">
+<div id="editor" data-api="${escapeHtml(api)}" data-body="${body}">
 <header class="bar">
 <a href="${EDIT_PATH}/" class="back">\u2039 Posts</a>
 <span class="bar-title">${escapeHtml(title)}</span>
@@ -580,22 +572,7 @@ ${badge ? `<span class="badge">${escapeHtml(badge)}</span>` : ''}
 <span id="status" class="status" role="status" aria-live="polite"></span>
 <button type="button" id="publish" disabled>Publish</button>
 </header>
-${post ? `<section id="front-matter" class="front-matter" aria-label="Front matter">
-<ul data-fm-errors class="fm-errors" role="alert" aria-label="Problems of the front matter" hidden></ul>
-<div class="fm-fields">
-<label class="fm-field fm-title">Title <input type="text" data-field="title" autocomplete="off" disabled><span class="fm-typeset" data-typeset-title aria-label="Title as the page shows it" hidden></span><span class="fm-error" data-error-for="title" hidden></span></label>
-<label class="fm-field">Date <input type="text" data-field="date" placeholder="YYYY-MM-DD HH:mm" autocomplete="off" disabled><span class="fm-error" data-error-for="date" hidden></span></label>
-<label class="fm-field">Tags <input type="text" data-field="tags" placeholder="woodworking/boxes, joinery" autocomplete="off" disabled><span class="fm-error" data-error-for="tags" hidden></span></label>
-<label class="fm-field fm-summary">Summary <input type="text" data-field="summary" autocomplete="off" disabled><span class="fm-error" data-error-for="summary" hidden></span></label>
-<label class="fm-check"><input type="checkbox" data-field="draft" disabled> Draft<span class="fm-error" data-error-for="draft" hidden></span></label>
-</div>
-<details data-fm-more class="fm-more">
-<summary>More front matter (YAML)</summary>
-<textarea data-field="more" rows="6" spellcheck="false" aria-label="More front matter, as YAML" disabled></textarea>
-<span class="fm-error" data-error-for="more" hidden></span>
-</details>
-</section>
-` : ''}<div id="conflict" class="conflict" role="alert" hidden>
+${form}<div id="conflict" class="conflict" role="alert" hidden>
 <strong>The file changed on disk.</strong>
 <button type="button" id="load-disk">Load the version on disk</button>
 <button type="button" id="overwrite">Overwrite it with mine</button>
@@ -871,9 +848,15 @@ export function createEditorHandler(options) {
       else void publishDocumentRoute(open, request, response, root, options.media, options.config?.());
       return true;
     }
-    const apiFrontMatter = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/posts/([^/]+)/([^/]+)/front-matter$`));
+    const apiFrontMatter = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/([^/]+)/([^/]+)/([^/]+)/([^/]+)/front-matter$`));
     if (apiFrontMatter !== null && method === 'POST') {
-      void frontMatterApi(site, [apiFrontMatter[1], apiFrontMatter[2]], request, response);
+      const address = () => /** @type {import('./documents.js').DocumentAddress} */ (apiFrontMatter.slice(1).map((part) => decodeURIComponent(part)));
+      try {
+        const [, , , id] = address();
+        void frontMatterApi(() => open(site, address()), id, request, response);
+      } catch (error) {
+        sendActionError(response, error);
+      }
       return true;
     }
     const page = url.pathname.match(new RegExp(`^${EDIT_PATH}/([^/]+)/([^/]+)/([^/]+)/([^/]+)$`));
@@ -882,7 +865,8 @@ export function createEditorHandler(options) {
         const address = /** @type {import('./documents.js').DocumentAddress} */ (page.slice(1).map((part) => decodeURIComponent(part)));
         const { target, document } = open(site, address);
         const listed = target.list().find((entry) => entry.id === address[3]);
-        const html = editorPage(address, listed?.title ?? address[3], listed?.badge ?? null, editorConfig(site), document);
+        const form = frontMatterForm(target.fields(address[3]), editorWords(site, options.config?.()));
+        const html = editorPage(address, listed?.title ?? address[3], listed?.badge ?? null, editorConfig(site), document, form);
         reply(response, 200, 'text/html; charset=utf-8', method === 'HEAD' ? '' : html);
       } catch (error) {
         sendPageError(response, error);
