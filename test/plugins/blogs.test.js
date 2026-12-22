@@ -137,7 +137,8 @@ describe('posts.frontMatter.add', () => {
     ['a key of the blogs', { key: 'title', type: 'string' }, 'posts.frontMatter.add: the key "title" is a key of the blogs'],
     ['the name of the YAML box', { key: 'more', type: 'string' }, 'posts.frontMatter.add: the key "more" is the name of the YAML box of the editor form'],
     ['a field that nothing reads', { key: 'a', type: 'string', hint: 'x' }, 'posts.frontMatter.add: unknown field "hint"'],
-    ['a setting of a later version', { key: 'a', type: 'string', required: true }, 'posts.frontMatter.add: "required" is not supported yet'],
+    ['a "required" that is not a boolean', { key: 'a', type: 'string', required: 'yes' }, 'posts.frontMatter.add: "required" of "a" must be true or false'],
+    ['an enum without values', { key: 'a', type: 'enum' }, 'posts.frontMatter.add: "values" of "a" must be a list of non-empty strings'],
     ['an unknown type', { key: 'a', type: 'money' }, 'posts.frontMatter.add: "type" of "a" must be one of string, text, markdown, date, datetime, number, boolean, url, image, file, enum, list'],
     ['a bad key', { key: 'a b', type: 'string' }, 'posts.frontMatter.add: "key" must match [a-zA-Z][a-zA-Z0-9_]*'],
   ];

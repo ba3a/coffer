@@ -25,6 +25,15 @@ export {
 } from '../core/config-helpers.js';
 export { parseDateValue, resolveNow } from '../core/dates.js';
 export { BuildError, ListedError } from '../core/errors.js';
+export {
+  FIELD_TYPES,
+  checkFieldSpec,
+  fieldMessage,
+  unknownFieldKeys,
+  unknownFieldMessage,
+  validateFieldValue,
+  validateFields,
+} from '../core/fields.js';
 export { readFrontMatter } from '../core/front-matter.js';
 export { fileForUrl, posix, writeOutput } from '../core/output.js';
 export { PROJECTS_POST_FIELD, projectsNamedBy, unknownProjectMessage, validateProjects } from '../core/post-projects.js';
@@ -199,7 +208,8 @@ export class EditorInputError extends Error {
  * @property {string} [root] The folder that must hold `file`, links followed, when the configuration may put it outside
  *   the project. Without it `file` must be in the content folder or the folder of the configuration.
  * @property {(text: string) => string[]} [check] The problems of a text of the document. It may run after the file is
- *   gone. Without it the editor reports YAML errors and required fields without a value.
+ *   gone. Without it the editor reports YAML errors and the problems of
+ *   `validateFields` with its fields.
  * @property {(text: string) => { title?: string, lang?: string, typography?: object } | null} [titleSettings] What the
  *   title line shows and typesets with, before the instance and the site. Null, or no `title`, takes that of the front matter.
  */

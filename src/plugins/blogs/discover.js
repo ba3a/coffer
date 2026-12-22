@@ -6,8 +6,9 @@
 
 import { relative, sep } from 'node:path';
 
-import { RESERVED_OUTPUT_NAMES } from '../api.js';
+import { RESERVED_OUTPUT_NAMES, unknownFieldKeys, unknownFieldMessage } from '../api.js';
 import { addedTo, fieldProblems } from './extensions.js';
+import { POST_KEYS } from './fields.js';
 import { discoverPosts, isPublished } from './posts.js';
 import { blogUrl, postUrl } from './urls.js';
 
@@ -54,9 +55,11 @@ export function discover(ctx) {
       tags: Object.freeze([...post.tags]),
       draft: post.draft,
     });
-    const problems = fieldProblems(fields, post.frontMatter, view);
+    const problems = fieldProblems(fields, post.frontMatter, view, ctx.site.timezone);
     for (const { message } of problems) ctx.report.error(shown(post.file), message);
     refused.set(post, new Set(problems.map(({ key }) => key)));
+    const known = [...POST_KEYS, ...fields.map(({ key }) => key)];
+    for (const key of unknownFieldKeys(known, post.frontMatter)) ctx.report.warning(shown(post.file), unknownFieldMessage(key));
   }
 
   const built = new Set(selected);

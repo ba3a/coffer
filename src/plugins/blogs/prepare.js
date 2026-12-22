@@ -149,8 +149,8 @@ export async function prepare(ctx) {
       const published = isPublished(post, { now: ctx.mode.now });
       const extra = Object.fromEntries(
         fields
-          .filter(({ key }) => Object.hasOwn(post.frontMatter, key) && !refused.get(post)?.has(key))
-          .map(({ key }) => [key, frozenCopy(post.frontMatter[key])]),
+          .filter(({ key, default: fallback }) => (Object.hasOwn(post.frontMatter, key) || fallback !== undefined) && !refused.get(post)?.has(key))
+          .map(({ key, default: fallback }) => [key, frozenCopy(Object.hasOwn(post.frontMatter, key) ? (post.frontMatter[key] ?? fallback ?? null) : fallback)]),
       );
       /** @type {PostView} */
       const view = Object.freeze({

@@ -8,6 +8,7 @@ import { existsSync } from 'node:fs';
 import { dirname, isAbsolute, relative, sep } from 'node:path';
 
 import { NotFoundError, PluginError } from '../plugins/api.js';
+import { validateFields } from '../core/fields.js';
 import { readFrontMatter } from '../core/front-matter.js';
 import { UnsafePathError, assertInside, assertSafeName } from './safe-path.js';
 import { realFolder } from './real-folder.js';
@@ -85,7 +86,7 @@ export function openDocument(site, targets, address, config) {
     target,
     document,
     check: (text) => {
-      if (document.check === undefined) return frontMatterProblems(file, text, target.fields(id));
+      if (document.check === undefined) return frontMatterProblems(file, text, target.fields(id), site.timezone);
       const problems = /** @type {unknown} */ (document.check(text));
       if (!Array.isArray(problems) || !problems.every((problem) => typeof problem === 'string')) fail('check must return a list of texts');
       return /** @type {string[]} */ (problems);
@@ -102,21 +103,21 @@ export function openDocument(site, targets, address, config) {
 
 /**
  * The problems of a text of a kind that brings no check of its own: YAML that
- * cannot be read, and a required field without a value.
+ * cannot be read, a required field without a value, and a value that is not of
+ * the type of its field.
  *
  * @param {string} file
  * @param {string} text
  * @param {import('../plugins/api.js').EditorField[]} fields
+ * @param {string} [timezone]
  * @returns {string[]}
  */
-function frontMatterProblems(file, text, fields) {
+function frontMatterProblems(file, text, fields, timezone) {
   /** @type {string[]} */
   const errors = [];
   const read = readFrontMatter(file, text, errors);
   if (read === undefined) return errors.map((message) => message.slice(`${file}: `.length));
-  return fields
-    .filter(({ key, required }) => required === true && [undefined, null, ''].includes(/** @type {any} */ (read.data[key])))
-    .map(({ key }) => `${key}: is required`);
+  return validateFields(fields, read.data, { timezone }).problems.map(({ message }) => message);
 }
 
 /**
