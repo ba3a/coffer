@@ -3,6 +3,7 @@ import { resolveRules } from './rules/index.js';
 import { typesetSegments } from './typeset.js';
 import { headingCase } from './heading-case.js';
 import { widows } from './widows.js';
+import { HANG, HANG_CLASSES } from './hang-classes.js';
 
 /** @typedef {import('./settings.js').TypographySettings} TypographySettings */
 
@@ -60,7 +61,7 @@ function hangFirst(block) {
     if (!first) return;
     if (first.type === 'element') {
       const classes = first.properties?.className;
-      if (Array.isArray(classes) && classes.includes('hang')) return;
+      if (Array.isArray(classes) && classes.includes(HANG.block)) return;
       if (isOff(first) || isBareLink(first) || BOUNDARIES.has(first.tagName)) return;
       if (['img', 'br', 'input'].includes(first.tagName)) return;
       parent = first;
@@ -74,7 +75,7 @@ function hangFirst(block) {
     const span = {
       type: 'element',
       tagName: 'span',
-      properties: { className: ['hang'], dataM: mark },
+      properties: { className: [HANG.block], dataM: mark },
       children: [{ type: 'text', value: char }],
     };
     const rest = first.value.slice(char.length);
@@ -104,7 +105,7 @@ function markLineHangs(block) {
       if (!child) continue;
       if (child.type === 'element') {
         const classes = child.properties?.className;
-        if (Array.isArray(classes) && (classes.includes('hang') || classes.includes('hang-l'))) continue;
+        if (Array.isArray(classes) && classes.some((name) => HANG_CLASSES.includes(String(name)))) continue;
         if (NO_LINE_HANG.has(child.tagName) || isOff(child) || isBareLink(child)) continue;
         walk(child);
         continue;
@@ -122,7 +123,7 @@ function markLineHangs(block) {
           pieces.push({
             type: 'element',
             tagName: 'span',
-            properties: { className: ['hang-l'], dataM: mark },
+            properties: { className: [HANG.line], dataM: mark },
             children: [{ type: 'text', value: char }],
           });
         } else {

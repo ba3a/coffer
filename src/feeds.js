@@ -1,4 +1,5 @@
 import { isAbsoluteUrl, mapHtmlUrls } from './html-urls.js';
+import { HANG_CLASSES } from './typography/hang-classes.js';
 import { typesetMeta } from './typography/title.js';
 import { decodeEntities, escapeXml, escapeXmlAttribute } from './xml.js';
 
@@ -201,7 +202,7 @@ export function rfc3339(date) {
   return date.toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
 
-const HANG_SPAN_RE = /<span class="hang"(?: data-m="[^"]*")?>([^<]*)<\/span>/g;
+const HANG_SPAN_RE = new RegExp(String.raw`<span class="(?:${HANG_CLASSES.join('|')})"(?: data-m="[^"]*")?>([^<]*)</span>`, 'g');
 
 /**
  * Removes the hanging-punctuation spans the renderer wrote, keeping their
