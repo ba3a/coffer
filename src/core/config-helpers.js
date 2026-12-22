@@ -4,7 +4,8 @@
  * tag, a link and a folder.
  */
 
-import { isAbsolute, relative, resolve } from 'node:path';
+import { lstatSync, realpathSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 /**
  * Where a reader reports a problem.
@@ -242,4 +243,36 @@ export function isValidLinkUrl(value) {
 export function isInsideDir(dir, path) {
   const inside = relative(dir, path);
   return !(inside === '' || inside.startsWith('..') || isAbsolute(inside));
+}
+
+/**
+ * Whether `path` is inside the folder `dir` with every link (and junction)
+ * followed. A path that is not there yet is judged by the nearest folder that
+ * is. A link that leads nowhere, or a path that cannot be read, is not inside.
+ *
+ * @param {string} dir Absolute path.
+ * @param {string} path Absolute path.
+ * @returns {boolean}
+ */
+export function isRealPathInside(dir, path) {
+  const [root, real] = [realPathOf(dir), realPathOf(path)];
+  return root !== undefined && real !== undefined && isInsideDir(root, real);
+}
+
+/**
+ * @param {string} path Absolute path.
+ * @returns {string | undefined} Undefined when it cannot be said where the path leads.
+ */
+function realPathOf(path) {
+  try {
+    return realpathSync.native(path);
+  } catch (error) {
+    if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT') return undefined;
+  }
+  // There, but with no real path: a link to nothing, which may get a target anywhere.
+  if (lstatSync(path, { throwIfNoEntry: false })) return undefined;
+  const parent = dirname(path);
+  if (parent === path) return path;
+  const real = realPathOf(parent);
+  return real === undefined ? undefined : join(real, basename(path));
 }

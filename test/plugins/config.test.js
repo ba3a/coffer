@@ -83,16 +83,16 @@ describe('triggers', () => {
 describe('the unknown site key', () => {
   it('names the loaded plugins', () => {
     fails(() => load({ titel: 'x' }), [
-      'sites[0]: unknown key "titel" (no loaded plugin owns it; loaded plugins: blogs, projects, cv, home)',
+      'sites[0]: unknown key "titel" (no loaded plugin owns it; loaded plugins: blogs, collections, projects, cv, home)',
     ]);
-    fails(() => load({ titel: 'x' }, [plugin('zoo'), many('collections'), plugin('ant')]), [
-      'sites[0]: unknown key "titel" (no loaded plugin owns it; loaded plugins: blogs, collections, projects, cv, home, zoo, ant)',
+    fails(() => load({ titel: 'x' }, [plugin('zoo'), many('albums'), plugin('ant')]), [
+      'sites[0]: unknown key "titel" (no loaded plugin owns it; loaded plugins: blogs, collections, projects, cv, home, zoo, albums, ant)',
     ]);
   });
 
   it('is also the message for the key of a plugin that is not loaded', () => {
     fails(() => load({ shelf: {} }), [
-      'sites[0]: unknown key "shelf" (no loaded plugin owns it; loaded plugins: blogs, projects, cv, home)',
+      'sites[0]: unknown key "shelf" (no loaded plugin owns it; loaded plugins: blogs, collections, projects, cv, home)',
     ]);
   });
 
@@ -351,9 +351,9 @@ describe('disable', () => {
   });
 
   it('refuses a name that no loaded plugin has', () => {
-    fails(() => load({ disable: ['home', 'gallery', 'collections'] }), [
+    fails(() => load({ disable: ['home', 'gallery', 'shelf'] }), [
       'sites[0].disable[1]: no loaded plugin is named "gallery"',
-      'sites[0].disable[2]: no loaded plugin is named "collections"',
+      'sites[0].disable[2]: no loaded plugin is named "shelf"',
     ]);
   });
 
