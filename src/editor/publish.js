@@ -12,7 +12,7 @@ import { formatLock, formatPush, lockMedia, MediaError, pushMedia } from '../med
 import { setFrontMatterKey } from './front-matter.js';
 import { git } from './git.js';
 import { inspectPublish } from './publish-checks.js';
-import { isThere, postDocument } from './publish-document.js';
+import { isThere } from './publish-document.js';
 import { frozen, indexFile, misnamed, real, repositoryPath, restoreIndex, unstaged } from './publish-names.js';
 import { decode, saveText, versionOf } from './save.js';
 
@@ -36,8 +36,7 @@ import { decode, saveText, versionOf } from './save.js';
 
 /**
  * @typedef {object} PublishOptions
- * @property {import('./publish-document.js').PublishDocument} [document] The document; or `source`.
- * @property {import('./save.js').PostSource} [source] A post.
+ * @property {import('./publish-document.js').PublishDocument} document
  * @property {string} root Folder of the configuration file.
  * @property {string} message The commit message.
  * @property {boolean} [removeDraft] Remove `draft` from the front matter before the commit.
@@ -92,8 +91,7 @@ async function hooksInstalled(run, toplevel) {
  *   500 with `step` and `error` when the lock, the commit or the media push failed.
  */
 export async function runPublish(options) {
-  const { root, media, env, onProgress = () => {} } = options;
-  const document = options.document ?? postDocument(/** @type {import('./save.js').PostSource} */ (options.source), options.timezone);
+  const { document, root, media, env, onProgress = () => {} } = options;
   const { file, noun } = document;
   const message = options.message.trim();
   if (message === '') return { status: 400, body: { error: 'The commit message is empty.' } };

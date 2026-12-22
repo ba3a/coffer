@@ -121,6 +121,10 @@ If the commit works and the push fails, the commit stays and the button changes 
 
 Publish handles one post. Changes to other files are listed as not included. Git must be on the `PATH`. Git cannot ask for a password in the browser, so set up a credential helper or an SSH key first.
 
+## The editor API
+
+The API through which a plugin makes its documents editable (`editor.kinds`, see `coffer/plugin`) is experimental. It can change in a minor release. Today only the built-in `blogs` plugin uses it.
+
 ## Limits
 
 - Markdown only: there is no rich-text mode.

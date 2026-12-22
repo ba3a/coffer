@@ -305,6 +305,93 @@ describe('the build, and the folders of the plugins', () => {
   });
 });
 
+/**
+ * The words of the content that the editor host must not know.
+ *
+ * @param {string} text
+ * @returns {boolean}
+ */
+function hasContentWord(text) {
+  return text
+    // The HTTP method is not a name of content.
+    .replace(/\bPOST\b/g, '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .split(/[^A-Za-z]+/)
+    .some((word) => /^(?:posts?|blogs?|collections?)$/i.test(word));
+}
+
+/**
+ * Names of the platform and of a library that hold such a word and mean something else.
+ */
+const FOREIGN_NAMES = new Set(['postMessage', 'isCollection', 'flowCollectionPadding']);
+
+/**
+ * The ways in which a file of the editor names posts, blogs or collections, or
+ * uses a plugin folder. In a script, the names, the texts and the imports are
+ * read; comments are not code. In any other file, all but the comments is read.
+ *
+ * @param {string} file
+ * @param {string} source
+ * @returns {string[]}
+ */
+function namesOfContent(file, source) {
+  const name = file.split(/[/\\]/).at(-1) ?? file;
+  const inName = hasContentWord(name) ? [`the file name ${name}`] : [];
+  if (!/\.[cm]?[jt]s$/.test(name)) {
+    const code = source.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, '');
+    return [...inName, ...code.split('\n').filter(hasContentWord).map((line) => line.trim())];
+  }
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+  const found = [...inName, ...pluginFolderUses(file, source)];
+  /** @param {ts.Node} node */
+  const visit = (node) => {
+    if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node) || ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node) || ts.isRegularExpressionLiteral(node)) {
+      if (!FOREIGN_NAMES.has(node.text) && hasContentWord(node.text)) found.push(node.text.trim());
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(tree);
+  return found;
+}
+
+describe('the editor host', () => {
+  it('names no posts, blogs or collections, and uses no plugin folder', async () => {
+    const root = fileURLToPath(new URL('../src/editor/', import.meta.url));
+    const found = [];
+    for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const file = join(entry.parentPath, entry.name);
+      const shown = relative(root, file).split(sep).join('/');
+      for (const use of namesOfContent(file, await readFile(file, 'utf8'))) found.push(`${shown}: ${use}`);
+    }
+    assert.deepEqual(found, []);
+  });
+
+  it('is checked for each way to name them', () => {
+    for (const [file, source] of /** @type {[string, string][]} */ ([
+      ['a.js', "import { x } from '../plugins/blogs/editor/posts.js';"],
+      ['a.js', "const later = await import('../plugins/cv/index.js');"],
+      ['a.js', '/** @typedef {import("../plugins/home/home.js").Home} Home */'],
+      ['a.js', 'const isPost = 1;'],
+      ['a.js', "const a = 'The post is gone.';"],
+      ['a.js', 'const a = `New ${x} post`;'],
+      ['a.js', "const a = plugin === 'blogs';"],
+      ['a.js', 'site.blogs.length;'],
+      ['a.js', 'const a = /collections/;'],
+      ['post-list.js', ''],
+      ['a.css', '.post-title { font-weight: 600; }'],
+      ['a.html', '<h1>Posts</h1>'],
+    ])) {
+      assert.notDeepEqual(namesOfContent(file, source), [], source || file);
+    }
+    assert.deepEqual(
+      namesOfContent('a.js', "// A post of a blog.\nfetch(url, { method: 'POST' });\nframe.postMessage(1);\nconst postpone = 'postal';\n"),
+      [],
+    );
+    assert.deepEqual(namesOfContent('a.css', '/* The post list. */\n.row { margin: 0; }\n'), []);
+  });
+});
+
 describe('the plugin boundary', () => {
   /** @type {string[]} */
   const temporary = [];

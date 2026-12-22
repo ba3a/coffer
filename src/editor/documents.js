@@ -8,12 +8,11 @@ import { existsSync } from 'node:fs';
 import { dirname, isAbsolute, relative, sep } from 'node:path';
 
 import { NotFoundError, PluginError } from '../plugins/api.js';
-import { resolvePostFile } from '../plugins/blogs/editor/posts.js';
 import { readFrontMatter } from '../core/front-matter.js';
 import { UnsafePathError, assertInside, assertSafeName } from './safe-path.js';
-import { problemsOf } from './save.js';
 import { realFolder } from './real-folder.js';
-import { typesetOwnTitle, typesetTitleOf } from './title-preview.js';
+import { missingInstance } from './kinds.js';
+import { typesetTitleOf } from './title-preview.js';
 
 export { realFolder };
 
@@ -34,68 +33,70 @@ export { realFolder };
  */
 
 /**
- * Whether an address is of a post. The host still has post code for the routes
- * and the texts that no kind gives yet.
- *
- * @param {string} plugin
- * @param {string} kind
- */
-export const isPost = (plugin, kind) => plugin === 'blogs' && kind === 'post';
-
-/**
+ * @param {Record<string, any>} site
  * @param {KindTarget[]} targets
  * @param {DocumentAddress} address
+ * @param {import('./kinds.js').KindConfig} [config]
  * @returns {KindTarget}
  * @throws {NotFoundError}
  */
-export function findDocumentTarget(targets, [plugin, instance, kind]) {
+export function findDocumentTarget(site, targets, [plugin, instance, kind], config) {
   const target = targets.find((other) => other.plugin === plugin && other.instance === instance && other.kind === kind);
   if (target !== undefined) return target;
-  throw new NotFoundError(isPost(plugin, kind) ? `Blog "${instance}" not found.` : `There is no kind "${kind}" in "${instance}" of "${plugin}".`);
+  throw new NotFoundError(missingInstance(site, config, plugin, instance, kind) ?? `There is no kind "${kind}" in "${instance}" of "${plugin}".`);
 }
 
 /**
  * Finds a document and checks its file: an absolute path of a Markdown file
- * that is there, and no link that leads out of its folder. A post is checked by
- * its kind against the folder of its blog. The file of another kind must be in
+ * that is there, and no link that leads out of its folder. The file must be in
  * the content folder or the folder of the configuration, links followed, so
- * that a linked folder cannot lead a write out of the project.
+ * that a linked folder cannot lead a write out of the project. A document with a
+ * `root` must be in that folder instead.
  *
  * @param {Record<string, any>} site
  * @param {KindTarget[]} targets
  * @param {DocumentAddress} address
+ * @param {import('./kinds.js').KindConfig} [config]
  * @returns {OpenDocument}
  * @throws {NotFoundError | UnsafePathError | PluginError}
  */
-export function openDocument(site, targets, address) {
-  const [plugin, instance, kind, id] = address;
+export function openDocument(site, targets, address, config) {
+  const [plugin, , kind, id] = address;
   assertSafeName(id);
-  const target = findDocumentTarget(targets, address);
+  const target = findDocumentTarget(site, targets, address, config);
   const document = target.locate(id);
   const { file } = document;
   if (!isAbsolute(file) || !file.toLowerCase().endsWith('.md')) {
     throw new PluginError(`plugin "${plugin}": the editor kind "${kind}": locate: "file" must be the absolute path of a .md file`);
   }
   if (!existsSync(file)) throw new NotFoundError(`The file of "${id}" is gone.`);
-  if (isPost(plugin, kind)) {
-    const found = resolvePostFile({ timezone: site.timezone, blogs: site.blogs ?? [] }, instance, id);
-    const source = { file: found.file, slug: found.slug, kind: found.kind, dir: found.dir };
-    return {
-      target,
-      document,
-      check: (text) => problemsOf(source, text, site.timezone),
-      typesetTitle: (text) => typesetTitleOf(site, instance, source, text, site.timezone),
-    };
+  if (document.root !== undefined) assertInside(document.root, file);
+  else {
+    if (!assertInside(dirname(file), file).toLowerCase().endsWith('.md')) {
+      throw new UnsafePathError(`"${id}" is a link to a file that is not Markdown.`);
+    }
+    assertInProject(target.roots, file, id);
   }
-  if (!assertInside(dirname(file), file).toLowerCase().endsWith('.md')) {
-    throw new UnsafePathError(`"${id}" is a link to a file that is not Markdown.`);
-  }
-  assertInProject(target.roots, file, id);
+  /** @type {(problem: string) => never} */
+  const fail = (problem) => {
+    throw new PluginError(`plugin "${plugin}": the editor kind "${kind}": ${problem}`);
+  };
   return {
     target,
     document,
-    check: (text) => frontMatterProblems(file, text, target.fields(id)),
-    typesetTitle: (text) => typesetOwnTitle(site, instance, text),
+    check: (text) => {
+      if (document.check === undefined) return frontMatterProblems(file, text, target.fields(id));
+      const problems = /** @type {unknown} */ (document.check(text));
+      if (!Array.isArray(problems) || !problems.every((problem) => typeof problem === 'string')) fail('check must return a list of texts');
+      return /** @type {string[]} */ (problems);
+    },
+    typesetTitle: (text) => {
+      const own = /** @type {any} */ (document.titleSettings?.(text));
+      if (own !== undefined && own !== null && (typeof own !== 'object' || typeof own.then === 'function')) {
+        fail('titleSettings must return an object or null, and not be async');
+      }
+      return typesetTitleOf(site, target.options, text, own);
+    },
   };
 }
 

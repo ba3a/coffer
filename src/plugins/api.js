@@ -182,6 +182,12 @@ export class EditorInputError extends Error {
  * @property {'required' | 'optional' | 'none'} body `none` hides the Markdown pane.
  * @property {() => string[]} files What Publish commits: absolute paths of files and folders. Each is `file`, or in
  *   `mediaDir` of a document that is not flat. Together they hold `file`. Not async.
+ * @property {string} [root] The folder that must hold `file`, links followed, when the configuration may put it outside
+ *   the project. Without it `file` must be in the content folder or the folder of the configuration.
+ * @property {(text: string) => string[]} [check] The problems of a text of the document. It may run after the file is
+ *   gone. Without it the editor reports YAML errors and required fields without a value.
+ * @property {(text: string) => { title?: string, lang?: string, typography?: object } | null} [titleSettings] What the
+ *   title line shows and typesets with, before the instance and the site. Null, or no `title`, takes that of the front matter.
  */
 
 /**
@@ -225,7 +231,8 @@ export class EditorInputError extends Error {
 /**
  * @typedef {object} EditorKind One kind of editable document (section 11). Experimental.
  * @property {string} label UI string key of the heading of its documents. The keys `{label}_new`,
- *   `{label}_instance` and `{label}_create` word the form that creates one.
+ *   `{label}_instance` and `{label}_create` word the form that creates one. `{label}_noun` is what the texts call one
+ *   document (`document` without it); `{label}_instance` also names a missing instance.
  * @property {(ectx: EditorContext) => EditorEntry[]} list
  * @property {(ectx: EditorContext, id: string) => EditorDocument} locate Throws `NotFoundError`.
  * @property {(ectx: EditorContext, id: string) => EditorField[]} fields The front-matter form; none for an empty list.

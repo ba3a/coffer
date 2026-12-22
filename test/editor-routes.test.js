@@ -68,7 +68,7 @@ async function login(/** @type {string} */ url, /** @type {string} */ token) {
 
 test('without a cookie every editor route answers 403', async () => {
   const { url } = await start(true);
-  for (const path of ['/__coffer/edit/', '/__coffer/edit', '/__coffer/edit/api/posts', '/__coffer/edit/assets/x.js', '/__coffer/edit/nope']) {
+  for (const path of ['/__coffer/edit/', '/__coffer/edit', '/__coffer/edit/api/documents', '/__coffer/edit/assets/x.js', '/__coffer/edit/nope']) {
     for (const method of ['GET', 'POST', 'PUT', 'DELETE']) {
       const response = await fetch(`${url}${path}`, { method });
       assert.equal(response.status, 403, `${method} ${path}`);
@@ -116,7 +116,7 @@ test('writes need the header and the same origin', async () => {
   const { cookie } = await login(url, token);
   const origin = new URL(url).origin;
   for (const method of ['POST', 'PUT', 'DELETE']) {
-    const target = `${url}/__coffer/edit/api/posts`;
+    const target = `${url}/__coffer/edit/api/documents`;
     const base = { method, headers: { Cookie: cookie } };
     assert.equal((await fetch(target, base)).status, 403, `${method} bare`);
     assert.equal((await fetch(target, { method, headers: { Cookie: cookie, Origin: origin } })).status, 403, `${method} no header`);
@@ -127,7 +127,7 @@ test('writes need the header and the same origin', async () => {
       `${method} wrong origin`,
     );
     const ok = await fetch(target, { method, headers: { Cookie: cookie, 'X-Coffer-Editor': '1', Origin: origin } });
-    // POST `api/posts` is the create route: it passes the guard and then refuses the empty body.
+    // POST `api/documents` is the create route: it passes the guard and then refuses the empty body.
     assert.equal(ok.status, method === 'POST' ? 400 : 404, `${method} passes the guard`);
   }
 });
@@ -141,21 +141,22 @@ test('a token in a write request does not set a cookie', async () => {
 
 test('without --edit the editor paths are plain 404s', async () => {
   const { url } = await start(false);
-  for (const path of ['/__coffer/edit/', '/__coffer/edit/api/posts', '/__coffer/edit/?token=abc']) {
+  for (const path of ['/__coffer/edit/', '/__coffer/edit/api/documents', '/__coffer/edit/?token=abc']) {
     const response = await fetch(`${url}${path}`, { redirect: 'manual' });
     assert.equal(response.status, 404, path);
     assert.equal(response.headers.get('set-cookie'), null);
   }
-  const post = await fetch(`${url}/__coffer/edit/api/posts`, { method: 'POST' });
+  const post = await fetch(`${url}/__coffer/edit/api/documents`, { method: 'POST' });
   assert.equal(post.status, 405);
 });
 
 /** @param {string} url @param {string} cookie */
 async function listing(url, cookie) {
-  const response = await fetch(`${url}/__coffer/edit/api/posts`, { headers: { Cookie: cookie } });
+  const response = await fetch(`${url}/__coffer/edit/api/documents`, { headers: { Cookie: cookie } });
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-type') ?? '', /application\/json/);
-  return /** @type {{ posts: any[] }} */ (await response.json()).posts;
+  const { groups } = /** @type {{ groups: { instance: string, entries: any[] }[] }} */ (await response.json());
+  return groups.flatMap(({ instance, entries }) => entries.map(({ id, updated, ...entry }) => ({ blog: instance, slug: id, date: updated, ...entry })));
 }
 
 test('the post list has drafts and scheduled posts with badges, newest first', async () => {
@@ -190,7 +191,7 @@ test('a post with broken front matter is listed with its file and error', async 
   assert.equal(posts.at(-1), broken[0]);
   const page = await (await fetch(`${url}/__coffer/edit/`, { headers: { Cookie: cookie } })).text();
   assert.match(page, /content\/devlog\/broken\/index\.md/);
-  assert.match(page, /post-error/);
+  assert.match(page, /document-error/);
 });
 
 test('the list page has a filter box, rows with title and tags to filter, and escapes titles', async () => {

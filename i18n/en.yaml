@@ -17,6 +17,7 @@ nav:
 editor:
   kind:
     post: "Posts"
+    post_noun: "post"
     post_new: "New post"
     post_instance: "Blog"
     post_create: "Create post"

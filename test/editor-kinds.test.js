@@ -139,7 +139,7 @@ test('the create forms come from the kinds, one for instances that ask the same'
   assert.ok(text.includes('<option value="&lt;tall&gt;">&lt;tall&gt;</option>'));
 });
 
-test('the list API gives the groups of every kind, and api/posts the posts only', async () => {
+test('the list API gives the groups of every kind', async () => {
   entries = [{ id: 'a', title: 'A' }];
   const { groups } = JSON.parse((await get('api/documents')).text);
   assert.deepEqual(
@@ -147,8 +147,6 @@ test('the list API gives the groups of every kind, and api/posts the posts only'
     [['blogs', 'devlog', 'post', ['live']], ['blogs', 'notes', 'post', ['']], ['shelf', 'books', 'book', ['a']]],
   );
   assert.match(groups[1].entries[0].error, /blog folder does not exist/);
-  const { posts } = JSON.parse((await get('api/posts')).text);
-  assert.deepEqual(posts.map((/** @type {any} */ row) => [row.blog, row.slug]), [['devlog', 'live'], ['notes', '']]);
 });
 
 test('a kind gets the site, its instance, the paths and the mode of the dev build', () => {
@@ -400,21 +398,18 @@ test('an existing post with ".." in its name keeps its row, without a link and w
     assert.ok(rowOf('live').includes('<a href="/__coffer/edit/blogs/devlog/post/live">A post</a>'));
     for (const [slug, file] of [['wait...done', 'content/devlog/wait...done/index.md'], ['wait..', 'content/devlog/wait...md']]) {
       const row = rowOf(slug);
-      assert.ok(row.startsWith('class="post" data-filter="wait joinery">'), row);
-      assert.ok(row.includes('<div class="post-title"><span>Wait</span><span class="badge">Draft'), row);
+      assert.ok(row.startsWith('class="document" data-filter="wait joinery">'), row);
+      assert.ok(row.includes('<div class="document-title"><span>Wait</span><span class="badge">Draft'), row);
       assert.ok(row.includes(`2026-01-09 \u00b7 devlog / ${slug} \u00b7 <code>${file}</code> \u00b7 joinery</div>`), row);
-      assert.ok(row.includes(`<div class="post-error">plugin &quot;blogs&quot;: the editor kind &quot;post&quot;: &quot;${slug}&quot; is not a plain name`), row);
+      assert.ok(row.includes(`<div class="document-error">plugin &quot;blogs&quot;: the editor kind &quot;post&quot;: &quot;${slug}&quot; is not a plain name`), row);
       assert.ok(!row.includes('<a '), row);
     }
 
-    // api/posts gives it as any other post; api/documents also says why it cannot be opened.
-    const { posts } = JSON.parse((await get('api/posts')).text);
-    const [normal, dotted] = ['live', 'wait...done'].map((slug) => posts.find((/** @type {any} */ row) => row.slug === slug));
-    assert.deepEqual([dotted.title, dotted.tags, dotted.date], ['Wait', ['joinery'], '2026-01-09T00:00:00.000Z']);
-    assert.deepEqual(Object.keys(dotted), Object.keys(normal));
+    // api/documents gives it as any other entry, and also says why it cannot be opened.
     const { groups } = JSON.parse((await get('api/documents')).text);
     const listed = groups[0].entries.find((/** @type {any} */ entry) => entry.id === 'wait...done');
     assert.match(listed.refusal, /has "\.\."/);
+    assert.deepEqual([listed.title, listed.tags, listed.updated], ['Wait', ['joinery'], '2026-01-09T00:00:00.000Z']);
     assert.equal(listed.error, undefined);
 
     // Still not opened.
@@ -430,8 +425,8 @@ test('an existing post with ".." in its name keeps its row, without a link and w
 test('an entry of a kind with a title and an error keeps both on its row', async () => {
   entries = [{ id: 'a', title: 'Half', badge: 'Draft', tags: ['x'], error: 'No author.' }];
   const { text } = await get('');
-  assert.ok(text.includes('data-filter="half x">\n<div class="post-title"><span>Half</span><span class="badge">Draft</span></div>'));
-  assert.ok(text.includes('<div class="post-error">No author.</div>'));
+  assert.ok(text.includes('data-filter="half x">\n<div class="document-title"><span>Half</span><span class="badge">Draft</span></div>'));
+  assert.ok(text.includes('<div class="document-error">No author.</div>'));
 });
 
 test('a site object with blogs and no instances still has its post groups', () => {

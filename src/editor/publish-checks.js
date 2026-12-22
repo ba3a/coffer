@@ -7,7 +7,7 @@ import { compileGlob } from '../core/glob.js';
 import { matchesAny, scanOriginals } from '../media/paths.js';
 import { resolveNow } from '../plugins/api.js';
 import { git, parseStatus } from './git.js';
-import { holds, isThere, postDocument } from './publish-document.js';
+import { holds, isThere } from './publish-document.js';
 import { dryRun, linkedAway, misnamed, real, repositoryPath } from './publish-names.js';
 
 /**
@@ -57,8 +57,7 @@ const refuse = (code, message) => ({ ok: false, code, message });
 
 /**
  * @typedef {object} PublishCheckOptions
- * @property {import('./publish-document.js').PublishDocument} [document] The document; or `source`.
- * @property {import('./save.js').PostSource} [source] A post.
+ * @property {import('./publish-document.js').PublishDocument} document
  * @property {string} root Folder of the configuration file: git runs here.
  * @property {import('../media/config.js').MediaConfig} [media] The `media` block, when the site has one.
  * @property {string} [timezone]
@@ -88,8 +87,7 @@ export async function checkPublish(options) {
  * @returns {Promise<{ result: PublishChecks, paths: string[] } | { result: PublishRefusal, paths?: undefined }>}
  */
 export async function inspectPublish(options) {
-  const { root, media, timezone, env, config, siteId, now, buildOptions } = options;
-  const document = options.document ?? postDocument(/** @type {import('./save.js').PostSource} */ (options.source), timezone);
+  const { document, root, media, timezone, env, config, siteId, now, buildOptions } = options;
   const { file: documentFile, noun } = document;
   /** @param {string} code @param {string} message */
   const stop = (code, message) => ({ result: refuse(code, message) });

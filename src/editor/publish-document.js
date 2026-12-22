@@ -7,7 +7,6 @@ import { lstatSync, readdirSync } from 'node:fs';
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 
 import { PluginError } from '../plugins/api.js';
-import { postPublishChecks } from '../plugins/blogs/editor/publish.js';
 import { ignoreRejection } from '../plugins/context.js';
 import { mediaFolder } from './media-document.js';
 import { realFolder } from './real-folder.js';
@@ -108,22 +107,5 @@ export function publishDocument({ target, document, id, noun }) {
     file: document.file,
     paths: publishPaths(document, target.roots, fail),
     checks: () => target.publishChecks(id),
-  };
-}
-
-/**
- * The document of a post that is given by its source.
- *
- * @param {import('./save.js').PostSource} source
- * @param {string} [timezone]
- * @returns {PublishDocument}
- */
-export function postDocument(source, timezone) {
-  return {
-    id: source.slug,
-    noun: 'post',
-    file: source.file,
-    paths: [source.kind === 'folder' ? source.dir : source.file],
-    checks: () => postPublishChecks(source, timezone),
   };
 }

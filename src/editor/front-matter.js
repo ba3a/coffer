@@ -12,19 +12,6 @@ import { isMap, parseDocument, stringify } from 'yaml';
 
 /** @typedef {import('../plugins/api.js').EditorField} EditorField */
 
-/**
- * The fields used when the caller names none, in the order of the table in `docs/posts.md`.
- *
- * @type {readonly EditorField[]}
- */
-const DEFAULT_FIELDS = Object.freeze([
-  { key: 'title', type: 'string', first: true },
-  { key: 'date', type: 'datetime', first: true },
-  { key: 'tags', type: 'list', of: 'string', first: true },
-  { key: 'summary', type: 'string', first: true },
-  { key: 'draft', type: 'boolean', first: true },
-]);
-
 /** The value of each control: a checkbox gives a boolean, every other control a text. @typedef {Record<string, any>} FrontMatterForm */
 
 /**
@@ -36,7 +23,7 @@ const DEFAULT_FIELDS = Object.freeze([
  */
 
 /**
- * Splits a post text at its front matter, like the build does.
+ * Splits a text at its front matter, like the build does.
  *
  * @param {string} text
  * @returns {SplitText | undefined} Undefined when there is no front matter.
@@ -152,10 +139,10 @@ function fieldLine({ key, type, of, default: fallback }, value) {
  * The YAML lines of the fields that are written first, in field order.
  *
  * @param {Partial<FrontMatterForm>} form
- * @param {readonly EditorField[]} [fields]
+ * @param {readonly EditorField[]} fields
  * @returns {string}
  */
-export function formLines(form, fields = DEFAULT_FIELDS) {
+export function formLines(form, fields) {
   return fields
     .filter((field) => field.first === true)
     .map((field) => fieldLine(field, form[field.key]))
@@ -378,10 +365,10 @@ export function fieldSet(fields) {
  * @param {string} text The current text of the file; its body is kept as it is.
  * @param {Partial<FrontMatterForm>} form
  * @param {string} more
- * @param {readonly EditorField[]} [fields]
+ * @param {readonly EditorField[]} fields
  * @returns {string}
  */
-export function mergeFrontMatter(text, form, more, fields = DEFAULT_FIELDS) {
+export function mergeFrontMatter(text, form, more, fields) {
   const parts = split(text);
   const open = parts?.open ?? '---\n';
   const close = parts?.close ?? '---\n';
@@ -398,14 +385,14 @@ export function mergeFrontMatter(text, form, more, fields = DEFAULT_FIELDS) {
  */
 
 /**
- * Reads the form values out of a post text and cuts the fields' keys from the
+ * Reads the form values out of a text and cuts the fields' keys from the
  * YAML. What is left is `more`: other keys with their comments and order.
  *
  * @param {string} text
- * @param {readonly EditorField[]} [fields]
+ * @param {readonly EditorField[]} fields
  * @returns {FrontMatterRead}
  */
-export function readFrontMatter(text, fields = DEFAULT_FIELDS) {
+export function readFrontMatter(text, fields) {
   const parts = split(text);
   const cut = parts === undefined ? undefined : cutFields(parts.yaml, fields);
   const form = Object.fromEntries(
@@ -429,10 +416,10 @@ export function readFrontMatter(text, fields = DEFAULT_FIELDS) {
  * field they concern.
  *
  * @param {string[]} problems
- * @param {readonly EditorField[]} [fields]
+ * @param {readonly EditorField[]} fields
  * @returns {FieldProblem[]}
  */
-export function fieldProblems(problems, fields = DEFAULT_FIELDS) {
+export function fieldProblems(problems, fields) {
   const keys = new Set(fields.map((field) => field.key));
   return problems.map((message) => {
     // A YAML error is the text's of the YAML block; a missing block belongs to no field.
@@ -450,7 +437,7 @@ export function fieldProblems(problems, fields = DEFAULT_FIELDS) {
  * Sets or removes one top-level key of the front matter, keeping the rest of
  * the YAML (comments, order) and the line ends of the text.
  *
- * @param {string} text The post text.
+ * @param {string} text
  * @param {string} key
  * @param {string | null} value The new value; null removes the key.
  * @returns {string | null} The new text; null when the YAML is not a mapping that can be edited.
@@ -477,7 +464,7 @@ export function setFrontMatterKey(text, key, value) {
  * Edits the front matter through its parsed YAML document, keeping comments,
  * key order and the line ends of the text.
  *
- * @param {string} text The post text.
+ * @param {string} text
  * @param {(document: import('yaml').Document) => void} change Edits the document in place.
  * @returns {string | null} The new text; null when the YAML is not a mapping that can be edited.
  */

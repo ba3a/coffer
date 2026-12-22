@@ -52,7 +52,7 @@ test('server events are parsed and a partial event waits', () => {
 test('a draft offers the two choices of the spec, other posts one button', () => {
   assert.deepEqual(reviewActions(true).map((a) => [a.label, a.removeDraft]), [['Remove draft and publish', true], ['Push as draft', false]]);
   assert.deepEqual(reviewActions(false).map((a) => a.label), ['Publish']);
-  assert.equal(dateNotice({ draft: true, scheduled: null }), 'This post is a draft: it will be pushed but not shown on the site.');
+  assert.equal(dateNotice({ draft: true, scheduled: null }, 'post'), 'This post is a draft: it will be pushed but not shown on the site.');
   assert.match(String(dateNotice({ draft: false, scheduled: '2031-01-02T03:04:00.000Z' })), /^Scheduled for 20\d\d-/);
   assert.equal(dateNotice({ draft: false, scheduled: null }), null);
 });

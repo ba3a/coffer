@@ -24,9 +24,10 @@ function coordinates(position) {
  * The words and the choices of the panel for an answer of the server.
  *
  * @param {any} answer Body of `GET images/{name}/location`.
+ * @param {string} [noun] What the choices call the document.
  * @returns {{ original: string, location: { policy: string, source: string, published: string, choices: { value: string | null, label: string, active: boolean }[] }, camera: { policy: string, source: string, published: string, choices: { value: string | null, label: string, active: boolean }[] } }}
  */
-export function panelModel(answer) {
+export function panelModel(answer, noun = 'document') {
   /**
    * @param {'location' | 'camera'} setting
    * @param {{ value: string, source: string }} decision
@@ -36,7 +37,7 @@ export function panelModel(answer) {
     if (answer.settable === false) return [];
     const override = answer.override[setting];
     return [
-      { value: null, label: "Use the post's policy", active: override === null },
+      { value: null, label: `Use the ${noun}'s policy`, active: override === null },
       ...CHOICES[setting].map((value) => ({ value, label: LABELS[/** @type {'strip'} */ (value)], active: override === value })),
     ];
   };

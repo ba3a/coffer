@@ -18,6 +18,7 @@ import { imageWidgetExtensions, setImages } from './image-widgets.js';
 const config = JSON.parse(document.getElementById('coffer-config').textContent);
 const page = document.getElementById('editor');
 const api = page.dataset.api;
+const noun = page.dataset.noun;
 const sourceParent = document.getElementById('source');
 const status = document.getElementById('status');
 const notice = document.getElementById('conflict');
@@ -97,7 +98,7 @@ async function setCover(name) {
  * Converts a flat post to a folder post. The text is saved first; the answer
  * carries the text with the moved references.
  */
-async function convertPost() {
+async function convertDocument() {
   await form.flush();
   await autosave.flush();
   if (autosave.stopped) throw new Error('The file changed on disk. Resolve that first.');
@@ -342,10 +343,11 @@ try {
     frame,
     onCover: setCover,
     onDelete: deleteImage,
-    onConvert: convertPost,
+    onConvert: convertDocument,
     onLocation: (name) =>
       openLocationPanel({
         name,
+        noun,
         load: () => loadLocation(name),
         save: (setting, value) => saveLocation(name, setting, value),
       }),
@@ -374,7 +376,7 @@ try {
   const showAll = (problems) =>
     showProblems(problemParts, problems, (problem) => {
       if (problem.line !== undefined) source.goTo(problem.line, problem.column);
-    });
+    }, noun);
 
   // The server reports changes of the open file. EventSource reconnects by itself.
   const events = new EventSource(`${api}/events`);
@@ -431,7 +433,7 @@ try {
   if (publishButton) publishButton.disabled = false;
   publishButton?.addEventListener('click', () =>
     openPublishDialog({
-      noun: document.getElementById('deck').dataset.noun,
+      noun,
       flush: async () => {
         await form.flush();
         await autosave.flush();
