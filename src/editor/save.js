@@ -2,43 +2,14 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
-import { PostError, parsePostSource } from '../plugins/blogs/posts.js';
 import { BOM, decode, versionOf } from './bytes.js';
 
 export { BOM, decode, versionOf };
 
 /**
- * Loading and saving one post file for the editor, with a version check.
+ * Loading and saving one file for the editor, with a version check.
  * The version is the SHA-256 of the file's bytes.
  */
-
-/**
- * @typedef {object} PostSource
- * @property {string} file
- * @property {string} slug
- * @property {'folder' | 'file'} kind
- * @property {string} dir
- */
-
-/**
- * The problems of a post text: what `parsePostSource` reports, without the
- * file path in front.
- *
- * @param {PostSource} source
- * @param {string} text
- * @param {string} [timezone]
- * @returns {string[]}
- */
-export function problemsOf(source, text, timezone) {
-  try {
-    parsePostSource({ ...source, text }, { timezone });
-    return [];
-  } catch (error) {
-    if (!(error instanceof PostError)) throw error;
-    const prefix = `${source.file}: `;
-    return error.errors.map((message) => (message.startsWith(prefix) ? message.slice(prefix.length) : message));
-  }
-}
 
 /**
  * The problems of a text, as the document's own check finds them.
@@ -61,21 +32,6 @@ export function loadText(file, check) {
 }
 
 /**
- * @param {PostSource} source
- * @param {string} [timezone]
- * @returns {{ text: string, version: string, problems: string[] }}
- */
-export function loadPost(source, timezone) {
-  return loadText(source.file, (text) => problemsOf(source, text, timezone));
-}
-
-/**
- * @typedef {object} SaveOptions
- * @property {string} [timezone]
- * @property {(from: string, to: string) => void} [rename] For tests: replaces `fs.renameSync`.
- */
-
-/**
  * Saves the text of a document if the file still has the version the text is
  * based on. The write is atomic: a temporary file in the same folder, then a
  * rename. A text with errors is saved too.
@@ -84,7 +40,7 @@ export function loadPost(source, timezone) {
  * @param {string} text Text from the editor.
  * @param {string} baseVersion
  * @param {TextCheck} check
- * @param {Pick<SaveOptions, 'rename'>} [options]
+ * @param {{ rename?: (from: string, to: string) => void }} [options] `rename` replaces `fs.renameSync` in tests.
  * @returns {{ ok: true, version: string, problems: string[] } | { ok: false, version: string }}
  */
 export function saveText(file, text, baseVersion, check, options = {}) {
@@ -114,16 +70,6 @@ export function saveText(file, text, baseVersion, check, options = {}) {
     throw error;
   }
   return { ok: true, version: versionOf(bytes), problems };
-}
-
-/**
- * @param {PostSource} source
- * @param {string} text Text from the editor.
- * @param {string} baseVersion
- * @param {SaveOptions} [options]
- */
-export function savePost(source, text, baseVersion, options = {}) {
-  return saveText(source.file, text, baseVersion, (next) => problemsOf(source, next, options.timezone), options);
 }
 
 /**

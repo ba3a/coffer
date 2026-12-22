@@ -4,9 +4,8 @@ import { fileURLToPath } from 'node:url';
 
 import { contentTypeFor } from '../serve.js';
 import { EditorInputError, NotFoundError } from '../plugins/api.js';
-import { resolvePostFile } from '../plugins/blogs/editor/posts.js';
-import { createKindDocument, editorKinds, editorWords, redirectTarget } from './kinds.js';
-import { findDocumentTarget, isPost, openDocument, realFolder } from './documents.js';
+import { createKindDocument, editorKinds, editorWords, kindWords, missingInstance, pageTitle, redirectTarget } from './kinds.js';
+import { openDocument, realFolder } from './documents.js';
 import { listGroups, listPage, pageHref } from './list-page.js';
 import { createDiskEvents } from './events.js';
 import { listDeck } from './deck.js';
@@ -19,10 +18,10 @@ import { RenameError } from './rename.js';
 import { UploadError } from './upload.js';
 import { ACCEPT_ATTRIBUTE } from './names.js';
 import { THUMB_VERSION, resolveDocumentFile, thumbnailOf } from './thumbs.js';
-import { problemsOfPost } from './problems.js';
+import { problemsOfFile } from './problems.js';
 import { frontMatterForm } from './form-page.js';
 import { fieldProblems, fieldSet, mergeFrontMatter, readFrontMatter } from './front-matter.js';
-import { loadText, problemsOf as textProblems, restoreText, saveText, versionOf } from './save.js';
+import { loadText, restoreText, saveText, versionOf } from './save.js';
 import { UnsafePathError, assertInside, assertSafeName } from './safe-path.js';
 import {
   EDIT_PATH,
@@ -75,7 +74,7 @@ function forbidden(response) {
   reply(response, 403, 'text/plain; charset=utf-8', 'Forbidden\n');
 }
 
-/** Largest request body of the post API. */
+/** Largest request body of the editor API. */
 const MAX_BODY = 32 * 1024 * 1024;
 
 /**
@@ -186,8 +185,9 @@ async function documentApi(open, address, request, response, root, known) {
  * @param {import('node:http').IncomingMessage} request
  * @param {import('node:http').ServerResponse} response
  * @param {Map<string, KnownPlace>} known
+ * @param {(plugin: string, kind: string) => string | undefined} nounOf
  */
-async function restoreApi(address, request, response, known) {
+async function restoreApi(address, request, response, known, nounOf) {
   try {
     const [plugin, , kind, id] = address;
     assertSafeName(id);
@@ -195,7 +195,8 @@ async function restoreApi(address, request, response, known) {
     if (typeof data?.text !== 'string') throw new BodyError(400, 'The body needs "text" as a string.');
     const place = known.get(JSON.stringify(address));
     if (place === undefined) {
-      const name = isPost(plugin, kind) ? `Post "${id}"` : `"${id}"`;
+      const noun = nounOf(plugin, kind);
+      const name = noun === undefined ? `"${id}"` : `${noun.charAt(0).toUpperCase()}${noun.slice(1)} "${id}"`;
       throw new NotFoundError(`${name} was never opened here, so its place is not known.`);
     }
     // A link put in place of the folder must not move the write elsewhere.
@@ -278,34 +279,14 @@ async function createBody(request, missing) {
  * @param {() => import('./kinds.js').KindTarget[]} targets
  * @param {import('node:http').IncomingMessage} request
  * @param {import('node:http').ServerResponse} response
+ * @param {Parameters<typeof createKindDocument>[2]} missing
  */
-async function createRoute(targets, request, response) {
+async function createRoute(targets, request, response, missing) {
   try {
     const data = await createBody(request, 'The body needs "plugin", "instance", "kind" and "title".');
-    const { target, id } = createKindDocument(targets(), data);
+    const { target, id } = createKindDocument(targets(), data, missing);
     const page = pageHref(target, id);
     json(response, 201, { plugin: target.plugin, instance: target.instance, kind: target.kind, id, page });
-  } catch (error) {
-    sendActionError(response, error);
-  }
-}
-
-/**
- * Answers `POST api/posts`: `{ blog, title, date?, tags?, slug? }`, a new post.
- *
- * @param {() => import('./kinds.js').KindTarget[]} targets
- * @param {import('node:http').IncomingMessage} request
- * @param {import('node:http').ServerResponse} response
- */
-async function createPostRoute(targets, request, response) {
-  try {
-    const { blog, title, date, tags, slug } = await createBody(request, 'The body needs "blog" and "title".');
-    if (typeof blog !== 'string') throw new EditorInputError(['The body needs "blog" as a string.']);
-    if (typeof title !== 'string') throw new EditorInputError(['The body needs "title" as a string.']);
-    const target = targets().find((other) => other.plugin === 'blogs' && other.kind === 'post' && other.instance === blog);
-    if (target === undefined) throw new NotFoundError(`Blog "${blog}" not found.`);
-    const { id } = target.create({ title, values: { date, tags, slug } });
-    json(response, 201, { blog, slug: id });
   } catch (error) {
     sendActionError(response, error);
   }
@@ -455,14 +436,14 @@ async function thumbApi(document, name, response, root, head) {
  */
 function mediaAction(rest, method) {
   const readOnly = method === 'GET' || method === 'HEAD';
-  const post = method === 'POST';
-  if (rest === 'images') return readOnly ? { action: 'deck' } : post ? { action: 'upload' } : undefined;
-  if ((rest === 'cover' || rest === 'convert') && post) return { action: rest };
+  const write = method === 'POST';
+  if (rest === 'images') return readOnly ? { action: 'deck' } : write ? { action: 'upload' } : undefined;
+  if ((rest === 'cover' || rest === 'convert') && write) return { action: rest };
   const image = /^images\/([^/]+)(?:\/(thumb|rename|location))?$/.exec(rest);
   if (image === null) return undefined;
   const [, name, action] = image;
   if (action === undefined) return method === 'DELETE' ? { action: 'delete', name } : undefined;
-  const allowed = action === 'thumb' ? readOnly : action === 'rename' ? post : readOnly || post;
+  const allowed = action === 'thumb' ? readOnly : action === 'rename' ? write : readOnly || write;
   return allowed ? { action: /** @type {'thumb' | 'rename' | 'location'} */ (action), name } : undefined;
 }
 
@@ -546,11 +527,12 @@ const ASSETS_DIR = fileURLToPath(new URL('./assets/', import.meta.url));
  * @param {import('./page-config.js').EditorConfig} config
  * @param {import('../plugins/api.js').EditorDocument} document
  * @param {string} form The front-matter form, as HTML.
+ * @param {string} listTitle The name of the list page.
+ * @param {string | undefined} noun What the texts call the document; `document` without one.
  * @returns {string}
  */
-function editorPage(address, title, badge, config, { pageUrl: previewUrl, body }, form) {
-  const [plugin, , kind] = address;
-  const post = isPost(plugin, kind);
+function editorPage(address, title, badge, config, { pageUrl: previewUrl, body }, form, listTitle, noun) {
+  const called = escapeHtml(noun ?? 'document');
   const api = `${EDIT_PATH}/api/${address.map(encodeURIComponent).join('/')}`;
   return `<!doctype html>
 <html lang="en">
@@ -564,9 +546,9 @@ function editorPage(address, title, badge, config, { pageUrl: previewUrl, body }
 </head>
 <body class="editor-page">
 <script type="application/json" id="coffer-config">${configJson(config)}</script>
-<div id="editor" data-api="${escapeHtml(api)}" data-body="${body}">
+<div id="editor" data-noun="${called}" data-api="${escapeHtml(api)}" data-body="${body}">
 <header class="bar">
-<a href="${EDIT_PATH}/" class="back">\u2039 Posts</a>
+<a href="${EDIT_PATH}/" class="back">\u2039 ${escapeHtml(listTitle)}</a>
 <span class="bar-title">${escapeHtml(title)}</span>
 ${badge ? `<span class="badge">${escapeHtml(badge)}</span>` : ''}
 <span id="status" class="status" role="status" aria-live="polite"></span>
@@ -578,7 +560,7 @@ ${form}<div id="conflict" class="conflict" role="alert" hidden>
 <button type="button" id="overwrite">Overwrite it with mine</button>
 </div>
 <div id="gone" class="conflict" role="alert" hidden>
-<strong id="gone-reason">The ${post ? 'post ' : ''}file is gone.</strong>
+<strong id="gone-reason">The ${noun === undefined ? '' : `${called} `}file is gone.</strong>
 <span>Your text is kept.</span>
 <button type="button" id="save-new">Save as new file</button>
 </div>
@@ -591,7 +573,7 @@ ${form}<div id="conflict" class="conflict" role="alert" hidden>
 <div id="splitter" class="splitter" role="separator" aria-orientation="vertical" aria-label="Resize the panes" tabindex="0"></div>
 <section id="preview-pane" class="preview-pane" aria-label="Preview">
 <iframe id="preview" class="preview" title="The page as built" src="${escapeHtml(previewUrl)}"></iframe>
-<section id="problems" class="problems" aria-label="Problems of this ${post ? 'post' : 'document'}" hidden>
+<section id="problems" class="problems" aria-label="Problems of this ${called}" hidden>
 <h2 id="problems-title" class="problems-title"></h2>
 <ul id="problems-list" class="problems-list"></ul>
 </section>
@@ -601,7 +583,7 @@ ${form}<div id="conflict" class="conflict" role="alert" hidden>
 <textarea id="mine-text" readonly aria-label="Your text, kept to copy from"></textarea>
 </aside>
 </div>
-<section id="deck" class="deck" aria-label="Deck" data-noun="${post ? 'post' : 'document'}">
+<section id="deck" class="deck" aria-label="Deck" data-noun="${called}">
 <div class="deck-head"><strong>Deck</strong> <button type="button" data-deck-add>+ Add images</button> <button type="button" data-deck-insert disabled${body === 'none' ? ' hidden' : ''}>Insert</button><input type="file" data-deck-input multiple hidden accept="${ACCEPT_ATTRIBUTE}"></div>
 <ul data-deck-refusals class="deck-refusals" role="alert" hidden></ul>
 <ul data-deck-cards class="deck-cards"></ul>
@@ -633,9 +615,11 @@ function findAsset(rest) {
 }
 
 /**
+ * @typedef {Record<string, any> & { id: string, theme?: string | null, video?: import('../video/rules.js').SiteVideoConfig }} EditorSite
+ *
  * @typedef {object} EditorOptions
  * @property {string} token The token of this run.
- * @property {(import('../plugins/blogs/editor/list.js').ListSite & { id: string, baseUrl?: string }) | (() => import('../plugins/blogs/editor/list.js').ListSite & { id: string, baseUrl?: string })} site The site this server serves; the routes only reach its documents. A function is called on every request, so a changed configuration is seen.
+ * @property {EditorSite | (() => EditorSite)} site The site this server serves; the routes only reach its documents. A function is called on every request, so a changed configuration is seen.
  * @property {string} [root] Folder that file paths in the list are shown relative to (the folder of the configuration file).
  * @property {string} [outDir] Output folder of the site in the dev build, for the editor kinds.
  * @property {import('../media/config.js').MediaConfig} [media] The `media` block of the configuration, when it has one.
@@ -665,7 +649,10 @@ export function createEditorHandler(options) {
    * @param {Record<string, any>} site
    * @param {import('./documents.js').DocumentAddress} address
    */
-  const open = (site, address) => openDocument(site, kindsOf(site), address);
+  const open = (site, address) => openDocument(site, kindsOf(site), address, options.config?.());
+  /** The words of a kind, for the messages about its documents. */
+  const wordsFor = (/** @type {Record<string, any>} */ site, /** @type {string} */ plugin, /** @type {string} */ kind) =>
+    kindWords(site, options.config?.(), plugin, kind);
   /**
    * The document as the media actions see it.
    *
@@ -678,7 +665,7 @@ export function createEditorHandler(options) {
     return mediaDocument({
       ...open(site, address),
       id,
-      noun: isPost(plugin, kind) ? 'post' : 'document',
+      noun: wordsFor(site, plugin, kind).noun ?? 'document',
       reopen: (next) => openMedia(site, [plugin, instance, kind, next]),
     });
   };
@@ -692,7 +679,7 @@ export function createEditorHandler(options) {
     const site = currentSite();
     try {
       const { document } = open(site, /** @type {import('./documents.js').DocumentAddress} */ (parts));
-      return problemsOfPost(lastReport, relative(root, document.file).split(sep).join('/'), site.id);
+      return problemsOfFile(lastReport, relative(root, document.file).split(sep).join('/'), site.id);
     } catch (error) {
       if (error instanceof NotFoundError) return [];
       throw error;
@@ -708,9 +695,11 @@ export function createEditorHandler(options) {
     const site = currentSite();
     const address = /** @type {import('./documents.js').DocumentAddress} */ (parts);
     const [plugin, instance, kind] = address;
-    const post = isPost(plugin, kind);
-    /** @type {import('./events.js').DiskState} */
-    const deleted = { state: 'missing', reason: post ? 'The post file was deleted.' : 'The file was deleted.' };
+    /** @returns {import('./events.js').DiskState} */
+    const deleted = () => {
+      const { noun } = wordsFor(site, plugin, kind);
+      return { state: 'missing', reason: `The ${noun === undefined ? '' : `${noun} `}file was deleted.` };
+    };
     try {
       const found = open(site, address);
       remember(known, address, found);
@@ -718,11 +707,12 @@ export function createEditorHandler(options) {
     } catch (error) {
       if (error instanceof NotFoundError) {
         const here = kindsOf(site).some((other) => other.plugin === plugin && other.instance === instance && other.kind === kind);
-        if (here) return deleted;
-        return { state: 'missing', reason: `${post ? 'The blog ' : ''}"${instance}" is no longer in the configuration.` };
+        if (here) return deleted();
+        const word = wordsFor(site, plugin, kind).instance;
+        return { state: 'missing', reason: `${word === undefined ? '' : `The ${word.toLowerCase()} `}"${instance}" is no longer in the configuration.` };
       }
       // The file vanished between the lookup and the read.
-      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return deleted;
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return deleted();
       throw error;
     }
   };
@@ -782,29 +772,9 @@ export function createEditorHandler(options) {
       return true;
     }
     if (method === 'POST' && url.pathname === `${EDIT_PATH}/api/documents`) {
-      void createRoute(() => kindsOf(site), request, response);
-      return true;
-    }
-    if (readOnly && url.pathname === `${EDIT_PATH}/api/posts`) {
-      try {
-        const targets = kindsOf(site).filter((target) => target.plugin === 'blogs' && target.kind === 'post');
-        const posts = targets.flatMap((target) =>
-          // The rows of this route are those of the posts: without the `refusal` of the host.
-          target.list().map(({ id, updated, refusal: _, ...entry }) => ({
-            blog: target.instance,
-            slug: id,
-            ...(updated === undefined ? {} : { date: updated }),
-            ...entry,
-          })),
-        );
-        json(response, 200, method === 'HEAD' ? {} : { posts });
-      } catch (error) {
-        sendActionError(response, error);
-      }
-      return true;
-    }
-    if (method === 'POST' && url.pathname === `${EDIT_PATH}/api/posts`) {
-      void createPostRoute(() => kindsOf(site), request, response);
+      void createRoute(() => kindsOf(site), request, response, (plugin, instance, kind) =>
+        missingInstance(site, options.config?.(), plugin, instance, kind),
+      );
       return true;
     }
     const apiDocument = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/([^/]+)/([^/]+)/([^/]+)/([^/]+)/(document|restore|events|problems)$`));
@@ -815,7 +785,7 @@ export function createEditorHandler(options) {
         try {
           const address = /** @type {import('./documents.js').DocumentAddress} */ (apiDocument.slice(1, 5).map((part) => decodeURIComponent(part)));
           if (action === 'document') void documentApi(() => open(site, address), address, request, response, root, known);
-          else if (action === 'restore') void restoreApi(address, request, response, known);
+          else if (action === 'restore') void restoreApi(address, request, response, known, (plugin, kind) => wordsFor(site, plugin, kind).noun);
           else {
             assertSafeName(address[3]);
             if (action === 'events') events.subscribe(response, ...address);
@@ -865,8 +835,18 @@ export function createEditorHandler(options) {
         const address = /** @type {import('./documents.js').DocumentAddress} */ (page.slice(1).map((part) => decodeURIComponent(part)));
         const { target, document } = open(site, address);
         const listed = target.list().find((entry) => entry.id === address[3]);
-        const form = frontMatterForm(target.fields(address[3]), editorWords(site, options.config?.()));
-        const html = editorPage(address, listed?.title ?? address[3], listed?.badge ?? null, editorConfig(site), document, form);
+        const words = editorWords(site, options.config?.());
+        const form = frontMatterForm(target.fields(address[3]), words);
+        const html = editorPage(
+          address,
+          listed?.title ?? address[3],
+          listed?.badge ?? null,
+          editorConfig(site),
+          document,
+          form,
+          pageTitle(kindsOf(site), words),
+          wordsFor(site, address[0], address[2]).noun,
+        );
         reply(response, 200, 'text/html; charset=utf-8', method === 'HEAD' ? '' : html);
       } catch (error) {
         sendPageError(response, error);

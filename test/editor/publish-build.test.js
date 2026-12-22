@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { loadConfig } from '../../src/config.js';
-import { publishChecksApi } from '../../src/editor/api-publish.js';
-import { checkPublish } from '../../src/editor/publish-checks.js';
+import { publishChecksApi } from '../helpers/post-publish.js';
+import { checkPublish } from '../helpers/post-publish.js';
 
 const NOW = new Date('2026-06-01T12:00:00Z');
 

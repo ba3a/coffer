@@ -32,31 +32,32 @@ export const THUMB_VERSION = 2;
 const FORMATS = new Set(SHARP_IMAGE_FORMATS);
 
 /**
- * Resolves a deck name (a path below the post folder, `/` as separator) to a file.
+ * Resolves a deck name (a path below the media folder, `/` as separator) to a file.
  *
- * @param {string} folder The post folder.
+ * @param {string} folder The media folder.
  * @param {string} name
+ * @param {string} [noun] What the message calls the document.
  * @returns {string} The real path.
  * @throws {import('./safe-path.js').UnsafePathError} For an unsafe name or a link out of the folder.
  */
-export function resolveDeckFile(folder, name) {
+export function resolveDeckFile(folder, name, noun) {
   const parts = name.split('/');
   for (const part of parts) assertSafeName(part);
-  return assertInside(folder, join(folder, ...parts));
+  return assertInside(folder, join(folder, ...parts), noun);
 }
 
 /**
  * Resolves the name of a media file of a document, as its text refers to it.
  *
- * @param {{ mediaDir: string, prefix: string }} document
+ * @param {{ mediaDir: string, prefix: string, noun?: string }} document
  * @param {string} name
  * @returns {string} The real path.
  * @throws {Error} For a name outside the media folder, or a file that is not there.
  */
-export function resolveDocumentFile({ mediaDir, prefix }, name) {
+export function resolveDocumentFile({ mediaDir, prefix, noun }, name) {
   for (const part of name.split('/')) assertSafeName(part);
   if (!name.startsWith(prefix)) throw new Error(`"${name}" is not in the media folder.`);
-  return resolveDeckFile(mediaDir, name.slice(prefix.length));
+  return resolveDeckFile(mediaDir, name.slice(prefix.length), noun);
 }
 
 /**

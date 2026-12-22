@@ -8,7 +8,7 @@
 
 import { escapeHtml } from '../plugins/api.js';
 import { EDIT_PATH } from './guard.js';
-import { MULTILINE_TYPES } from './kinds.js';
+import { MULTILINE_TYPES, pageTitle } from './kinds.js';
 
 /** @typedef {import('./kinds.js').KindTarget} KindTarget */
 /** @typedef {import('./kinds.js').ListedEntry} ListedEntry */
@@ -57,11 +57,11 @@ function row(target, entry) {
   const tags = entry.tags ?? [];
   const file = entry.file === undefined ? '' : `<code>${escapeHtml(entry.file)}</code>`;
   const problems = [entry.error, entry.refusal].filter((problem) => problem !== undefined);
-  const lines = problems.map((problem) => `<div class="post-error">${escapeHtml(problem)}</div>\n`).join('');
+  const lines = problems.map((problem) => `<div class="document-error">${escapeHtml(problem)}</div>\n`).join('');
   if (entry.title === undefined) {
     const name = entry.file ?? entry.id;
-    return `<li class="post post-broken" data-filter="${escapeHtml(name.toLowerCase())}">
-<div class="post-title">${file || escapeHtml(name)}</div>
+    return `<li class="document document-broken" data-filter="${escapeHtml(name.toLowerCase())}">
+<div class="document-title">${file || escapeHtml(name)}</div>
 ${lines}</li>`;
   }
   const filter = escapeHtml(`${entry.title} ${tags.join(' ')}`.toLowerCase());
@@ -70,9 +70,9 @@ ${lines}</li>`;
   const badge = entry.badge ? `<span class="badge">${escapeHtml(entry.badge)}</span>` : '';
   const where = entry.id === '' ? '' : `${escapeHtml(target.instance)} / ${escapeHtml(entry.id)}`;
   const meta = [escapeHtml((entry.updated ?? '').slice(0, 10)), where, file, escapeHtml(tags.join(', '))];
-  return `<li class="post" data-filter="${filter}">
-<div class="post-title">${title}${badge}</div>
-<div class="post-meta">${meta.filter(Boolean).join(' \u00b7 ')}</div>
+  return `<li class="document" data-filter="${filter}">
+<div class="document-title">${title}${badge}</div>
+<div class="document-meta">${meta.filter(Boolean).join(' \u00b7 ')}</div>
 ${lines}</li>`;
 }
 
@@ -83,10 +83,10 @@ ${lines}</li>`;
  */
 function section({ target, entries, error }, words) {
   const heading = `${escapeHtml(target.instance)} \u00b7 ${escapeHtml(words.t(target.label))}`;
-  const failed = error === undefined ? '' : `<p class="post-error">${escapeHtml(error)}</p>\n`;
+  const failed = error === undefined ? '' : `<p class="document-error">${escapeHtml(error)}</p>\n`;
   return `<section class="group" data-plugin="${escapeHtml(target.plugin)}" data-instance="${escapeHtml(target.instance)}" data-kind="${escapeHtml(target.kind)}">
 <h2 class="group-title">${heading}</h2>
-${failed}<ul class="posts">
+${failed}<ul class="documents">
 ${entries.map((entry) => row(target, entry)).join('\n')}
 </ul>
 </section>`;
@@ -141,7 +141,7 @@ function createForms(targets, words) {
       form.instances.push(target.instance);
       forms.set(key, form);
     } catch (error) {
-      failures.push(`<p class="post-error">${escapeHtml(messageOf(error))}</p>`);
+      failures.push(`<p class="document-error">${escapeHtml(messageOf(error))}</p>`);
     }
   }
   /** @type {Set<string>} */
@@ -153,14 +153,14 @@ function createForms(targets, words) {
     /** @param {string} suffix @param {string} fallback */
     const word = (suffix, fallback) => escapeHtml(words.has(`${first.label}_${suffix}`) ? words.t(`${first.label}_${suffix}`) : fallback);
     const options = instances.map((instance) => `<option value="${escapeHtml(instance)}">${escapeHtml(instance)}</option>`).join('');
-    return `<details id="${id}" class="new-post">
+    return `<details id="${id}" class="new-document">
 <summary>${word('new', `New in ${words.t(first.label)}`)}</summary>
-<form id="${id}-form" class="new-post-form" data-plugin="${escapeHtml(first.plugin)}" data-kind="${escapeHtml(first.kind)}">
+<form id="${id}-form" class="new-document-form" data-plugin="${escapeHtml(first.plugin)}" data-kind="${escapeHtml(first.kind)}">
 <label>${word('instance', 'In')} <select name="instance">${options}</select></label>
 <label>Title <input type="text" name="title" required autocomplete="off"></label>
 ${fields.map((field) => input(field, words)).join('\n')}
 <button type="submit">${word('create', 'Create')}</button>
-<p class="new-post-error" role="alert" hidden></p>
+<p class="new-document-error" role="alert" hidden></p>
 </form>
 </details>`;
   });
@@ -175,17 +175,18 @@ ${fields.map((field) => input(field, words)).join('\n')}
  * @returns {string}
  */
 export function listPage(siteId, targets, words) {
+  const title = escapeHtml(pageTitle(targets, words));
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Posts - coffer editor</title>
+<title>${title} - coffer editor</title>
 <link rel="stylesheet" href="${EDIT_PATH}/assets/editor.css">
 </head>
 <body>
-<h1>Posts of ${escapeHtml(siteId)}</h1>
+<h1>${title} of ${escapeHtml(siteId)}</h1>
 ${createForms(targets, words)}
 <input id="filter" class="filter" type="search" placeholder="Filter by title or tag" aria-label="Filter by title or tag" autocomplete="off">
 ${listGroups(targets).map((group) => section(group, words)).join('\n')}

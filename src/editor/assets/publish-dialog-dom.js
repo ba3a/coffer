@@ -52,7 +52,7 @@ function list(title, items, className) {
  * @param {(request: { message: string, removeDraft: boolean }, onProgress: (text: string) => void) => Promise<{ status: number, body: any }>} options.publish
  * @param {() => Promise<void>} [options.onPublished]
  */
-export function openPublishDialog({ noun = 'post', flush, checks, publish, onPublished }) {
+export function openPublishDialog({ noun = 'document', flush, checks, publish, onPublished }) {
   const dialog = /** @type {HTMLDialogElement} */ (element('dialog', 'publish-dialog'));
   dialog.setAttribute('aria-label', 'Publish');
   const body = element('div', 'publish-body');

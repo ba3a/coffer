@@ -4,15 +4,15 @@ h1 { font-size: 1.4rem; }
 .filter { display: block; width: 100%; box-sizing: border-box; padding: 0.5rem; margin: 0 0 1rem; font: inherit; }
 .group-title { font-size: 1rem; margin: 1.2rem 0 0.2rem; }
 /* The filter hides every row of a group: hide its heading too. */
-.group:has(.post):not(:has(.post:not([hidden]))) { display: none; }
-.posts { list-style: none; margin: 0; padding: 0; }
-.post { padding: 0.6rem 0; border-top: 1px solid #8884; }
-.post[hidden] { display: none; }
-.post-title { font-weight: 600; }
-.post-meta { font-size: 0.85rem; opacity: 0.75; }
+.group:has(.document):not(:has(.document:not([hidden]))) { display: none; }
+.documents { list-style: none; margin: 0; padding: 0; }
+.document { padding: 0.6rem 0; border-top: 1px solid #8884; }
+.document[hidden] { display: none; }
+.document-title { font-weight: 600; }
+.document-meta { font-size: 0.85rem; opacity: 0.75; }
 .badge { display: inline-block; padding: 0 0.4rem; margin-left: 0.4rem; border-radius: 0.3rem; background: #8884; font-size: 0.8rem; font-weight: 400; }
-.post-error { color: #b00020; font-size: 0.9rem; white-space: pre-wrap; }
-@media (prefers-color-scheme: dark) { .post-error { color: #ff8a80; } }
+.document-error { color: #b00020; font-size: 0.9rem; white-space: pre-wrap; }
+@media (prefers-color-scheme: dark) { .document-error { color: #ff8a80; } }
 
 .editor-page { max-width: none; height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; }
 #editor { display: flex; flex-direction: column; flex: 1; min-height: 0; }
@@ -124,10 +124,10 @@ h1 { font-size: 1.4rem; }
 .location-choice[aria-pressed="true"] { font-weight: 600; outline: 2px solid Highlight; }
 .location-error { color: crimson; }
 
-.new-post { margin: 0 0 1rem; }
-.new-post-form { display: grid; gap: 0.5rem; max-width: 32rem; margin-top: 0.5rem; }
-.new-post-form label { display: grid; gap: 0.2rem; }
-.new-post-error { color: #b00020; white-space: pre-line; margin: 0; }
+.new-document { margin: 0 0 1rem; }
+.new-document-form { display: grid; gap: 0.5rem; max-width: 32rem; margin-top: 0.5rem; }
+.new-document-form label { display: grid; gap: 0.2rem; }
+.new-document-error { color: #b00020; white-space: pre-line; margin: 0; }
 
 .publish-dialog { max-width: min(36rem, 92vw); width: 100%; box-sizing: border-box; }
 .publish-body { display: flex; flex-direction: column; gap: 0.6rem; max-height: 60vh; overflow-y: auto; }

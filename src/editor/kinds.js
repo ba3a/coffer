@@ -4,12 +4,12 @@
  * checked here, so that a wrong plugin is named, not half shown.
  */
 
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 
 import { FIELD_TYPES } from '../core/fields.js';
 import { pluginFolders } from '../core/plugin-folders.js';
 import { EditorInputError, NotFoundError, PluginError } from '../plugins/api.js';
-import { BUILT_IN_PLUGINS } from '../plugins/builtin.js';
+import { BUILT_IN_PLUGINS, instancesOf } from '../plugins/builtin.js';
 import { cacheName, ignoreRejection, readOnly } from '../plugins/context.js';
 import { keyOf } from '../plugins/host.js';
 import { Translator, loadPluginStrings } from '../render/i18n.js';
@@ -45,6 +45,7 @@ export const MULTILINE_TYPES = new Set(['text', 'markdown']);
  * @property {string} instance The id of the instance.
  * @property {string} kind
  * @property {string} label
+ * @property {any} options The options of the instance.
  * @property {boolean} canCreate
  * @property {() => ListedEntry[]} list
  * @property {(id: string) => import('../plugins/api.js').EditorDocument} locate
@@ -58,10 +59,12 @@ export const MULTILINE_TYPES = new Set(['text', 'markdown']);
  * @property {(id: string) => import('../plugins/api.js').PublishCheck[]} publishChecks
  */
 
+/** @typedef {{ plugins?: readonly import('../plugins/api.js').Plugin[], pluginDirs?: ReadonlyMap<string, string> }} KindConfig */
+
 /**
  * @typedef {object} KindOptions
- * @property {Record<string, any>} site The normalized site. Without `instances`, its `blogs` are the instances of `blogs`.
- * @property {{ plugins?: readonly import('../plugins/api.js').Plugin[] }} [config] The configuration, for its loaded plugins.
+ * @property {Record<string, any>} site The normalized site.
+ * @property {KindConfig} [config] The configuration, for its loaded plugins.
  * @property {string} root Folder of the configuration file.
  * @property {string} [outDir] Output folder of the site in the dev build (default `dist/{id}` below `root`).
  * @property {Date} [now]
@@ -73,9 +76,7 @@ export const MULTILINE_TYPES = new Set(['text', 'markdown']);
  */
 export function editorKinds({ site, config, root, outDir, now = new Date() }) {
   const plugins = config?.plugins ?? BUILT_IN_PLUGINS;
-  /** @type {{ plugin: string, id: string, options: unknown }[]} */
-  const instances =
-    site.instances ?? (site.blogs ?? []).map((/** @type {{ id: string }} */ blog) => ({ plugin: 'blogs', id: blog.id, options: blog }));
+  const instances = instancesOf(site);
   const notSettings = new Set([...plugins.map(keyOf), 'disable', 'instances', 'configWarnings']);
   const settings = readOnly(Object.fromEntries(Object.entries(site).filter(([key]) => !notSettings.has(key))));
 
@@ -120,6 +121,7 @@ export function editorKinds({ site, config, root, outDir, now = new Date() }) {
         instance: instance.id,
         kind: name,
         label: kind.label,
+        options: instance.options,
         canCreate: kind.create !== undefined,
         roots: [root, site.contentDir].filter((folder) => typeof folder === 'string'),
         /** @param {string} id */
@@ -182,10 +184,11 @@ export function redirectTarget(plugins, targets, segments) {
  *
  * @param {KindTarget[]} targets
  * @param {Record<string, unknown>} data `{ plugin, instance, kind, title, values? }`.
+ * @param {(plugin: string, instance: string, kind: string) => string | undefined} [missing] The message for an instance that is not there.
  * @returns {{ target: KindTarget, id: string }}
  * @throws {EditorInputError | NotFoundError}
  */
-export function createKindDocument(targets, data) {
+export function createKindDocument(targets, data, missing = () => undefined) {
   const { plugin, instance, kind, title, values = {}, ...others } = data;
   const extra = Object.keys(others);
   if (extra.length > 0) throw new EditorInputError(extra.map((key) => `"${key}" is not a key of the body.`));
@@ -195,7 +198,8 @@ export function createKindDocument(targets, data) {
   if (typeof values !== 'object' || values === null || Array.isArray(values)) throw new EditorInputError(['"values" must be an object.']);
   const target = targets.find((other) => other.plugin === plugin && other.instance === instance && other.kind === kind);
   if (target === undefined || !target.canCreate) {
-    throw new NotFoundError(`Nothing of the kind "${kind}" can be created in "${instance}" of "${plugin}".`);
+    const gone = target === undefined ? missing(/** @type {string} */ (plugin), /** @type {string} */ (instance), /** @type {string} */ (kind)) : undefined;
+    throw new NotFoundError(gone ?? `Nothing of the kind "${kind}" can be created in "${instance}" of "${plugin}".`);
   }
   const fields = target.createFields();
   const asked = new Set(fields.map((field) => field.key));
@@ -287,11 +291,57 @@ function readList(field, value) {
  * theme and those of the plugins.
  *
  * @param {{ theme?: string | null }} site
- * @param {{ plugins?: readonly import('../plugins/api.js').Plugin[], pluginDirs?: ReadonlyMap<string, string> }} [config]
+ * @param {KindConfig} [config]
  */
 export function editorWords(site, config) {
   const folders = pluginFolders(config?.plugins ?? BUILT_IN_PLUGINS, config?.pluginDirs);
   return new Translator({ lang: 'en', themeDir: site.theme ?? null, pluginStrings: loadPluginStrings(folders) });
+}
+
+/**
+ * What the texts of the editor call the documents of a kind and its instances:
+ * the UI strings `{label}_noun` and `{label}_instance`. A kind that is not there,
+ * or that has no such string, gives none.
+ *
+ * @param {{ theme?: string | null }} site
+ * @param {KindConfig | undefined} config
+ * @param {string} plugin
+ * @param {string} kind
+ * @returns {{ noun?: string, instance?: string }}
+ */
+export function kindWords(site, config, plugin, kind) {
+  const kinds = (config?.plugins ?? BUILT_IN_PLUGINS).find((candidate) => candidate.name === plugin)?.editor.kinds ?? {};
+  if (!Object.hasOwn(kinds, kind)) return {};
+  const words = editorWords(site, config);
+  const word = (/** @type {string} */ name) => (words.has(`${kinds[kind].label}_${name}`) ? words.t(`${kinds[kind].label}_${name}`) : undefined);
+  return { noun: word('noun'), instance: word('instance') };
+}
+
+/**
+ * The message for an address whose instance is not there, such as `Shelf "x" not found.`
+ *
+ * @param {Parameters<typeof kindWords>[0]} site
+ * @param {KindConfig | undefined} config
+ * @param {string} plugin
+ * @param {string} instance
+ * @param {string} kind
+ * @returns {string | undefined} Undefined when the kind has no word for its instances.
+ */
+export function missingInstance(site, config, plugin, instance, kind) {
+  const word = kindWords(site, config, plugin, kind).instance;
+  return word === undefined ? undefined : `${word} "${instance}" not found.`;
+}
+
+/**
+ * The name of the list page: that of the kinds when they share one.
+ *
+ * @param {readonly KindTarget[]} targets
+ * @param {Translator} words
+ * @returns {string}
+ */
+export function pageTitle(targets, words) {
+  const titles = [...new Set(targets.map((target) => words.t(target.label)))];
+  return titles.length === 1 ? titles[0] : 'Documents';
 }
 
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
@@ -360,7 +410,11 @@ function checkDocument(document, fail) {
   }
   if (body !== 'required' && body !== 'optional' && body !== 'none') fail('locate: "body" must be "required", "optional" or "none"');
   if (typeof files !== 'function') fail('locate: "files" must be a function');
-  const { flat } = /** @type {Record<string, unknown>} */ (document);
+  const { flat, root, check, titleSettings } = /** @type {Record<string, unknown>} */ (document);
+  if (root !== undefined && (typeof root !== 'string' || !isAbsolute(root))) fail('locate: "root" must be an absolute path');
+  for (const [name, value] of Object.entries({ check, titleSettings })) {
+    if (value !== undefined && typeof value !== 'function') fail(`locate: "${name}" must be a function`);
+  }
   if (flat !== undefined && typeof flat !== 'boolean') fail('locate: "flat" must be true or false');
   return /** @type {any} */ (document);
 }

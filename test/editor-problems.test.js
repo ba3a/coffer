@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { startDev } from '../src/dev.js';
-import { parseLocated, problemsOfPost } from '../src/editor/problems.js';
+import { parseLocated, problemsOfFile } from '../src/editor/problems.js';
 import { cursorPosition, describeProblem, problemsTitle } from '../src/editor/assets/problems.js';
 
 const REPORT = {
@@ -37,7 +37,7 @@ test('parseLocated reads file, line, column and message', () => {
 });
 
 test('the problems of a post are its own errors, warnings and heading changes, by line', () => {
-  const problems = problemsOfPost(REPORT, 'content/devlog/a/index.md', 'pro');
+  const problems = problemsOfFile(REPORT, 'content/devlog/a/index.md', 'pro');
   assert.deepEqual(
     problems.map((problem) => [problem.kind, problem.line, problem.column]),
     [
@@ -54,8 +54,8 @@ test('the problems of a post are its own errors, warnings and heading changes, b
 });
 
 test('no report, or another post, gives no problems', () => {
-  assert.deepEqual(problemsOfPost(null, 'content/devlog/a/index.md'), []);
-  assert.deepEqual(problemsOfPost(REPORT, 'content/devlog/c/index.md', 'pro'), []);
+  assert.deepEqual(problemsOfFile(null, 'content/devlog/a/index.md'), []);
+  assert.deepEqual(problemsOfFile(REPORT, 'content/devlog/c/index.md', 'pro'), []);
 });
 
 test('the panel moves the cursor to the line and column, kept inside the text', () => {
@@ -68,7 +68,7 @@ test('the panel moves the cursor to the line and column, kept inside the text', 
   assert.equal(cursorPosition(doc, 0, 1), 0);
   assert.deepEqual(describeProblem({ kind: 'warning', line: 4, column: 2, message: 'm' }), { kind: 'Warning', place: '4:2', message: 'm' });
   assert.equal(describeProblem({ kind: 'error', message: 'm' }).place, '');
-  assert.equal(problemsTitle([{ kind: 'error', message: 'a' }]), '1 problem in this post');
+  assert.equal(problemsTitle([{ kind: 'error', message: 'a' }], 'post'), '1 problem in this post');
 });
 
 const CONFIG = `sites:

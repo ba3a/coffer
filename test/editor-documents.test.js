@@ -8,7 +8,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { loadConfig } from '../src/config.js';
-import { redirectTarget, editorKinds } from '../src/editor/kinds.js';
+import { openDocument } from '../src/editor/documents.js';
+import { redirectTarget, editorKinds, editorWords, kindWords, pageTitle } from '../src/editor/kinds.js';
 import { createEditorHandler } from '../src/editor/routes.js';
 import { versionOf } from '../src/editor/save.js';
 import { NotFoundError, definePlugin } from '../src/plugins/api.js';
@@ -279,4 +280,62 @@ test('a kind that names a file the editor must not write is refused', async () =
     }
   }
   assert.equal(readFileSync(other, 'utf8'), 'key: 1\n');
+});
+
+test('the wording of the pages and messages of a post names posts and blogs', async () => {
+  const page = await (await call('blogs/devlog/post/live')).text();
+  for (const words of [
+    'class="back">\u2039 Documents</a>',
+    '<div id="editor" data-noun="post" ',
+    'The post file is gone.',
+    'aria-label="Problems of this post"',
+    'aria-label="Deck" data-noun="post">',
+  ]) {
+    assert.ok(page.includes(words), words);
+  }
+  const missing = await call('api/blogs/nope/post/live/document');
+  assert.deepEqual([missing.status, await missing.json()], [404, { error: 'Blog "nope" not found.' }]);
+  const never = await call('api/blogs/devlog/post/never/restore', { method: 'POST', body: { text: '' } });
+  assert.equal((/** @type {any} */ (await never.json())).error, 'Post "never" was never opened here, so its place is not known.');
+  const book = await call('api/shelf/nope/book/dune/document');
+  assert.equal((/** @type {any} */ (await book.json())).error, 'There is no kind "book" in "nope" of "shelf".');
+});
+
+test('the words of a kind are those of its strings, in English for a site in any language', () => {
+  const site = { ...config.sites[0], lang: 'ru' };
+  assert.deepEqual(kindWords(site, config, 'blogs', 'post'), { noun: 'post', instance: 'Blog' });
+  assert.equal(editorWords(site, config).t('editor.field.title'), 'Title');
+  assert.deepEqual(kindWords(site, config, 'shelf', 'book'), { noun: undefined, instance: undefined });
+  assert.deepEqual(kindWords(site, config, 'blogs', 'constructor'), {});
+});
+
+test('the list page takes its name from the kinds when they share one', () => {
+  const words = editorWords(config.sites[0], config);
+  const targets = editorKinds({ site: config.sites[0], config, root: dir });
+  assert.equal(pageTitle(targets.filter((target) => target.plugin === 'blogs'), words), 'Posts');
+  assert.equal(pageTitle(targets, words), 'Documents');
+  assert.equal(pageTitle([], words), 'Documents');
+});
+
+test('a document may say which folder holds its file, how its text is checked and what its title is', () => {
+  const open = () => openDocument(config.sites[0], editorKinds({ site: config.sites[0], config, root: dir }), ['shelf', 'books', 'book', 'dune'], config);
+  change = { check: (/** @type {string} */ text) => [`checked ${text}`], titleSettings: () => ({ title: 'Other' }) };
+  assert.deepEqual(open().check('x'), ['checked x']);
+  assert.equal(open().typesetTitle(TEXT), 'Other');
+  change = { titleSettings: () => null };
+  assert.equal(open().typesetTitle(TEXT), 'Dune');
+  change = { root: join(dir, 'content/devlog') };
+  assert.throws(open, /The document is outside its folder\./);
+  for (const [wrong, message] of [
+    [{ root: 'relative' }, /"root" must be an absolute path/],
+    [{ check: [] }, /"check" must be a function/],
+    [{ titleSettings: 'x' }, /"titleSettings" must be a function/],
+  ]) {
+    change = /** @type {Record<string, unknown>} */ (wrong);
+    assert.throws(open, /** @type {RegExp} */ (message));
+  }
+  change = { check: async () => [] };
+  assert.throws(() => open().check('x'), /check must return a list of texts/);
+  change = { titleSettings: async () => null };
+  assert.throws(() => open().typesetTitle(TEXT), /titleSettings must return an object or null/);
 });

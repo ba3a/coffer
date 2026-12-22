@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { startDev } from '../src/dev.js';
-import { loadPost, savePost, versionOf } from '../src/editor/save.js';
+import { versionOf } from '../src/editor/save.js';
+import { loadPost, savePost } from './helpers/post-save.js';
 
 const CONFIG = `sites:
   - id: pro

@@ -80,7 +80,7 @@ export function mountDeck({ api, root, frame = null, onImages = () => {}, onInse
   /** @type {string | null} */
   let anchor = null;
 
-  const noun = root.dataset?.noun ?? 'post';
+  const noun = root.dataset?.noun ?? 'document';
 
   const deck = createDeck({
     send: xhrSender(`${api}/images`),

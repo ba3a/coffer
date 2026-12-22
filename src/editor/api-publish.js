@@ -1,5 +1,5 @@
-import { isPost, openDocument } from './documents.js';
-import { editorKinds } from './kinds.js';
+import { openDocument } from './documents.js';
+import { kindWords } from './kinds.js';
 import { runPublish } from './publish.js';
 import { checkPublish } from './publish-checks.js';
 import { publishDocument } from './publish-document.js';
@@ -10,12 +10,14 @@ import { publishDocument } from './publish-document.js';
  * @param {Record<string, any>} site
  * @param {import('./kinds.js').KindTarget[]} targets
  * @param {import('./documents.js').DocumentAddress} address
+ * @param {import('./kinds.js').KindConfig} [config]
  * @returns {import('./publish-document.js').PublishDocument}
  * @throws {import('../plugins/api.js').NotFoundError | import('./safe-path.js').UnsafePathError | import('../plugins/api.js').PluginError}
  */
-function openPublishDocument(site, targets, address) {
+function openPublishDocument(site, targets, address, config) {
   const [plugin, , kind, id] = address;
-  return publishDocument({ ...openDocument(site, targets, address), id, noun: isPost(plugin, kind) ? 'post' : 'document' });
+  const noun = kindWords(site, config, plugin, kind).noun ?? 'document';
+  return publishDocument({ ...openDocument(site, targets, address, config), id, noun });
 }
 
 /**
@@ -36,7 +38,7 @@ function openPublishDocument(site, targets, address) {
  */
 export async function documentChecksApi({ site, targets, address, root, media, env, config, buildOptions, now }) {
   const result = await checkPublish({
-    document: openPublishDocument(site, targets, address),
+    document: openPublishDocument(site, targets, address, config),
     root,
     media,
     timezone: site.timezone,
@@ -52,16 +54,6 @@ export async function documentChecksApi({ site, targets, address, root, media, e
   }
   const { ok: _ok, ...body } = result;
   return { status: 200, body };
-}
-
-/**
- * {@link documentChecksApi} for a post, given by its blog and slug.
- *
- * @param {Omit<Parameters<typeof documentChecksApi>[0], 'targets' | 'address'> & { blogId: string, slug: string }} options
- */
-export async function publishChecksApi({ blogId, slug, ...options }) {
-  const targets = editorKinds({ site: options.site, config: options.config, root: options.root, now: options.now });
-  return documentChecksApi({ ...options, targets, address: ['blogs', blogId, 'post', slug] });
 }
 
 /**
@@ -86,7 +78,7 @@ export async function publishApi({ open, data, root, media, env, config, buildOp
   }
   const { site, targets, address } = open();
   return runPublish({
-    document: openPublishDocument(site, targets, address),
+    document: openPublishDocument(site, targets, address, config),
     root,
     message: body.message,
     removeDraft: body.removeDraft === true,

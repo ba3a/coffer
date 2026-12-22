@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { buildSites } from '../../src/build.js';
 import { loadConfig } from '../../src/config.js';
 import { showValue, valueOf } from '../../src/editor/assets/front-matter.js';
-import { mergeFrontMatter, readFrontMatter } from '../../src/editor/front-matter.js';
+import { mergeFrontMatter, readFrontMatter } from '../helpers/post-fields.js';
 import { editorKinds } from '../../src/editor/kinds.js';
 import { createEditorHandler } from '../../src/editor/routes.js';
 import { FIELD_TYPES } from '../../src/core/fields.js';

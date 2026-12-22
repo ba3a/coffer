@@ -7,7 +7,7 @@ import { loadTagMeta } from '../tags.js';
 import { postUrl } from '../urls.js';
 import { createPostDocument } from './api-posts.js';
 import { listEditorPosts } from './list.js';
-import { resolvePostFile } from './posts.js';
+import { postProblems, postTitleSettings, resolvePostFile } from './posts.js';
 import { postPublishChecks } from './publish.js';
 
 /**
@@ -59,7 +59,12 @@ export const postKind = {
   locate(ectx, id) {
     const { site, instance } = ectx;
     const found = postFile(ectx, id);
+    // Kept as found: the text of a post that was deleted is still checked.
+    const source = { file: found.file, slug: found.slug, kind: found.kind, dir: found.dir };
     return {
+      root: found.blog.dir,
+      check: (text) => postProblems(source, text, site.timezone),
+      titleSettings: (text) => postTitleSettings(source, text, site.timezone),
       file: found.file,
       mediaDir: found.dir,
       flat: found.kind === 'file',

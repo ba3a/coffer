@@ -16,6 +16,7 @@ nav:
 editor:
   kind:
     post: "Записи"
+    post_noun: "запись"
     post_new: "Новая запись"
     post_instance: "Блог"
     post_create: "Создать запись"

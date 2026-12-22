@@ -28,24 +28,26 @@ export function describeProblem(problem) {
 
 /**
  * @param {import('../problems.js').Problem[]} problems
+ * @param {string} [noun] What the text calls the document.
  * @returns {string}
  */
-export function problemsTitle(problems) {
-  return problems.length === 1 ? '1 problem in this post' : `${problems.length} problems in this post`;
+export function problemsTitle(problems, noun = 'document') {
+  return problems.length === 1 ? `1 problem in this ${noun}` : `${problems.length} problems in this ${noun}`;
 }
 
 /**
- * Fills the panel. The panel is hidden when the post has no problem.
+ * Fills the panel. The panel is hidden when the document has no problem.
  *
  * @param {{ panel: any, title: any, list: any }} parts The DOM elements of the panel.
  * @param {import('../problems.js').Problem[]} problems
  * @param {(problem: import('../problems.js').Problem) => void} onPick
+ * @param {string} [noun] What the title calls the document.
  */
-export function showProblems({ panel, title, list }, problems, onPick) {
+export function showProblems({ panel, title, list }, problems, onPick, noun) {
   /** @type {any} */
   const document = /** @type {any} */ (globalThis).document;
   panel.hidden = problems.length === 0;
-  title.textContent = problems.length === 0 ? '' : problemsTitle(problems);
+  title.textContent = problems.length === 0 ? '' : problemsTitle(problems, noun);
   list.replaceChildren(
     ...problems.map((problem) => {
       const { kind, place, message } = describeProblem(problem);

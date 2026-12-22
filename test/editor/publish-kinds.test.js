@@ -11,6 +11,7 @@ import { dirname, join } from 'node:path';
 import { loadConfig } from '../../src/config.js';
 import { documentChecksApi, publishApi } from '../../src/editor/api-publish.js';
 import { runPublish } from '../../src/editor/publish.js';
+import { runPublish as publishPost } from '../helpers/post-publish.js';
 import { editorKinds } from '../../src/editor/kinds.js';
 import { restoreIndex } from '../../src/editor/publish-names.js';
 import { createEditorHandler } from '../../src/editor/routes.js';
@@ -577,7 +578,7 @@ for (const [kind, path] of /** @type {const} */ ([
     const now = path.replace('Dune', 'dune');
     write(now, `${text}More.\n`);
     const head = git(repo, 'rev-parse', 'HEAD');
-    const done = await runPublish({
+    const done = await publishPost({
       source: { file: at(now), slug: 'dune', kind, dir: dirname(at(now)) },
       root: repo,
       timezone: 'UTC',

@@ -23,10 +23,11 @@ function element(tag, className, text) {
  *
  * @param {object} options
  * @param {string} options.name Image path.
+ * @param {string} [options.noun] What the choices call the document.
  * @param {() => Promise<any>} options.load Reads the answer of the server.
  * @param {(setting: 'location' | 'camera', value: string | null) => Promise<void>} options.save Writes or removes the override; rejects with the reason.
  */
-export function openLocationPanel({ name, load, save }) {
+export function openLocationPanel({ name, noun, load, save }) {
   const dialog = /** @type {HTMLDialogElement} */ (element('dialog', 'location-panel'));
   dialog.setAttribute('aria-label', `Location and camera of ${name}`);
   const body = element('div');
@@ -44,7 +45,7 @@ export function openLocationPanel({ name, load, save }) {
   async function render() {
     let model;
     try {
-      model = panelModel(await load());
+      model = panelModel(await load(), noun);
     } catch (error) {
       message.textContent = error instanceof Error ? error.message : String(error);
       message.hidden = false;

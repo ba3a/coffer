@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { runPublish } from '../../src/editor/publish.js';
+import { runPublish } from '../helpers/post-publish.js';
 import { normalizeMediaConfig } from '../../src/media/config.js';
 import { versionOf } from '../../src/editor/save.js';
 

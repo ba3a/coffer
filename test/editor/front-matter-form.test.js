@@ -7,8 +7,9 @@ import { join } from 'node:path';
 import { fieldsOfPage } from '../helpers/form-fields.js';
 import { startDev } from '../../src/dev.js';
 import { createFrontMatterForm, groupProblems, smallestChange } from '../../src/editor/assets/front-matter.js';
-import { fieldProblems, mergeFrontMatter, readFrontMatter } from '../../src/editor/front-matter.js';
-import { problemsOf, versionOf } from '../../src/editor/save.js';
+import { fieldProblems, mergeFrontMatter, readFrontMatter } from '../helpers/post-fields.js';
+import { versionOf } from '../../src/editor/save.js';
+import { problemsOf } from '../helpers/post-save.js';
 
 const CONFIG = `sites:
   - id: pro

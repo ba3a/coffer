@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 
 import { NotFoundError, assertInside, assertSafeName } from '../../api.js';
-import { discoverPosts, listPostFiles } from '../posts.js';
+import { PostError, discoverPosts, listPostFiles, parsePostSource } from '../posts.js';
 
 export { NotFoundError };
 
@@ -38,7 +38,7 @@ export function resolvePost(site, blogId, slug) {
   if (post === undefined) {
     throw new NotFoundError(`Post "${slug}" not found in blog "${blogId}".`);
   }
-  assertInside(blog.dir, post.file);
+  assertInside(blog.dir, post.file, 'post');
   return { blog, post, file: post.file };
 }
 
@@ -63,6 +63,44 @@ export function resolvePostFile(site, blogId, slug) {
   if (entry === undefined) {
     throw new NotFoundError(`Post "${slug}" not found in blog "${blogId}".`);
   }
-  assertInside(blog.dir, entry.file);
+  assertInside(blog.dir, entry.file, 'post');
   return { blog, ...entry };
+}
+
+/**
+ * The problems of a post text: what `parsePostSource` reports, without the
+ * file path in front.
+ *
+ * @param {{ file: string, slug: string, kind: 'folder' | 'file', dir: string }} source
+ * @param {string} text
+ * @param {string} [timezone]
+ * @returns {string[]}
+ */
+export function postProblems(source, text, timezone) {
+  try {
+    parsePostSource({ ...source, text }, { timezone });
+    return [];
+  } catch (error) {
+    if (!(error instanceof PostError)) throw error;
+    const prefix = `${source.file}: `;
+    return error.errors.map((message) => (message.startsWith(prefix) ? message.slice(prefix.length) : message));
+  }
+}
+
+/**
+ * The title of a post text with its own typography settings, which come before those of the blog.
+ *
+ * @param {Parameters<typeof postProblems>[0]} source
+ * @param {string} text
+ * @param {string} [timezone]
+ * @returns {{ title: string, lang?: string, typography?: object } | null} Null for a text with errors.
+ */
+export function postTitleSettings(source, text, timezone) {
+  try {
+    const { title, lang, typography } = parsePostSource({ ...source, text }, { timezone });
+    return { title, lang: lang ?? undefined, typography: typography ?? undefined };
+  } catch (error) {
+    if (!(error instanceof PostError)) throw error;
+    return null;
+  }
 }

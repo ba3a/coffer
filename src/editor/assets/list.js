@@ -1,5 +1,5 @@
 const box = document.getElementById('filter');
-const rows = [...document.querySelectorAll('.post')];
+const rows = [...document.querySelectorAll('.document')];
 
 function apply() {
   const words = box.value.toLowerCase().split(/\s+/).filter(Boolean);
@@ -18,7 +18,7 @@ if (forms) {
   forms.addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = event.target;
-    const errorBox = form.querySelector('.new-post-error');
+    const errorBox = form.querySelector('.new-document-error');
     const data = new FormData(form);
     const values = {};
     for (const field of form.querySelectorAll('[data-value]')) {
