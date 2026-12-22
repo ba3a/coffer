@@ -182,8 +182,8 @@ export const MANIFEST_VERSION = 1;
  * One Atom feed listed in the manifest.
  *
  * @typedef {object} ManifestFeed
- * @property {'blog' | 'tag' | 'series' | 'project'} type What the feed lists.
- * @property {string | null} blog Id of the blog; null for a project feed, which lists the posts of every blog.
+ * @property {'blog' | 'tag' | 'series' | 'project' | 'collection'} type What the feed lists.
+ * @property {string | null} blog Id of the blog; null for a project feed, which lists the posts of every blog, and for the feed of a collection.
  * @property {string} url Site-relative URL of the feed.
  * @property {string} selfUrl Absolute URL of the feed, as its self link says.
  * @property {string} file Path of the feed file, relative to the site's output directory.
@@ -497,7 +497,8 @@ async function buildSite(config, loaded, options, outRoot, version, report) {
   const { reportVideoWarnings, reportTypographyWarnings } = createFindings({ siteId: site.id, warnings, report });
   const feedLinks = createFeedLinks();
   // By the instance whose pages advertise the feed first.
-  for (const { instance, entry } of listOf('core.feeds')) feedLinks.add(instance.id, entry);
+  // By plugin too: a collection may have the id of a blog.
+  for (const { instance, entry } of listOf('core.feeds')) feedLinks.add(`${instance.plugin}/${instance.id}`, entry);
   /** The feeds of a page that belongs to no instance. @param {FeedLink[]} [specific] */
   const feedLinksFor = (specific) => feedLinks.linksFor(null, specific);
   const urls = createUrlClaims({ warn: (message) => warnings.push(message) });

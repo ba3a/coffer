@@ -10,7 +10,7 @@ import { isRealPathInside, posix } from '../api.js';
 import { itemsOf } from './discover.js';
 
 /** @typedef {import('./items.js').Item} Item */
-/** @typedef {import('../../markdown/render.js').RenderResult} Rendered */
+/** A rendered text, with its form for feeds. @typedef {import('../../markdown/render.js').RenderResult & { feedHtml: string }} Rendered */
 
 /**
  * @typedef {object} ItemTexts

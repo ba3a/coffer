@@ -92,7 +92,7 @@ Each site's output contains `.coffer-manifest.json`, which records what the buil
 | `tags`             | Every tag page: blog id, tag `path`, `url`, `file`, shown `name`, post `count` and the `posts` (URLs, newest first) it lists. |
 | `series`           | Every series page: blog id, series `slug`, `url`, `file`, shown `name`, part `count` and the `posts` (URLs, in reading order). Each entry of `posts` has a `series` field (`slug`, `number`, `count`), or null. |
 | `redirects`        | Every alias redirect: `from`, `to` (site-relative URLs) and `status`.                                          |
-| `feeds`            | Every Atom feed: `type` (`blog`, `tag`, `series` or `project`), blog id (null for a project feed), `url`, `selfUrl` (absolute), `file`, the `page` it belongs to, `title`, number of `entries`, and the `tag` path, `series` slug or `project` slug. See [Feeds](feeds.md). |
+| `feeds`            | Every Atom feed: `type` (`blog`, `tag`, `series`, `project` or `collection`), blog id (null for a project or collection feed), `url`, `selfUrl` (absolute), `file`, the `page` it belongs to, `title`, number of `entries`, and the `tag` path, `series` slug or `project` slug. See [Feeds](feeds.md). |
 | `sitemap`          | The site-relative URLs listed in `sitemap.xml`, sorted. See [SEO and link previews](seo.md). |
 | `buildInfo`        | The content of `build-info.json`: `builtAt`, `engineVersion`, `sources` and `nextScheduledAt`. See [Scheduled rebuilds](scheduling.md). |
 | `cv`               | The [CV](cv.md): `url`, `file`, `source` and `downloads` (`format`, `url`, `file`), or null. |

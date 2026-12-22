@@ -108,7 +108,7 @@ The editor uses Markdown: plain text with a few marks, such as `**bold**`. It is
 - **🗺️ Maps of your walks.** Add the track from your phone or watch as a GPX file, and the post gets a map. A track shows the exact route, so add only what you want to share.
 - **🎬 Videos that wait for a click.** Link a YouTube or Vimeo video, among others. By default their player loads only when a reader clicks.
 - **🔎 Search and subscriptions.** Readers can search your posts, or follow new ones in a feed reader.
-- **🗂️ Your own kinds of pages.** Add a photo gallery or a reading list with a few lines of settings. You write its entries in text files.
+- **🗂️ Your own kinds of pages.** Add a photo gallery or a reading list with a few lines of settings. You write its entries in text files. Readers can follow it in a feed reader, and the menu can link to it.
 - **🏷️ Topics and series.** Sort posts by topic and subtopic. Link the parts of a long story in order.
 - **🕒 Write now, publish later.** Give a post a future date, and it waits for that day.
 - **📄 Your CV in three forms.** Write it once in one text file, and get a web page, a Word file, a PDF and a short profile on the front page. You edit that file outside the post editor.
@@ -134,7 +134,7 @@ coffer is a static site engine. It turns a folder of Markdown and photos into pl
 - **Originals out of git.** A lock file goes into git, the content into an S3-compatible store such as Cloudflare R2, and git hooks keep them in step.
 - **Project documentation.** Guides pulled from the project's own repository, plus a reference generated from its source.
 - **Several project sections.** In releases after 0.5.3, `projects` can be a list, such as `made` and `games`. Each section has its own address, page of projects and navigation entry. The home page shows the featured projects of the first one.
-- **Features off by name.** In releases after 0.5.3, `disable: [home, cv]` on a site turns off `blogs`, `home`, `projects` or `cv`. Their settings and files stay.
+- **Features off by name.** In releases after 0.5.3, `disable: [home, cv]` on a site turns off `blogs`, `home`, `projects`, `cv` or `collections`. Their settings and files stay.
 - **Blogs and feeds.** A tag tree with a page for every subtree, series, full-post index pages if you want them, and Atom feeds per blog, tag, series and project.
 - **Animations.** In releases after 0.4.0, animated GIF, APNG and WebP originals are published as animated WebP with every frame, delay and the loop count. GIF, APNG and lossless WebP stay lossless. A press kit download of an APNG stays a PNG file. They are never resized. `images.maxAnimationPixels` limits their size. Under `prefers-reduced-motion: reduce`, pages show a still of the first frame, without JavaScript.
 - **Large animations become videos.** In releases after 0.5.2, an animation in a text whose animated WebP is larger than `images.animationToVideoBytes` (default 5 MiB) becomes a silent VP9 WebM video with every frame and delay, when ffmpeg is installed. ffmpeg is optional. Without it, or for an animation that cannot become a video (transparency, a cover, a project picture, an image in a link), the animated WebP stays and the build warns with the reason. The build lists each large animation. A machine without ffmpeg publishes other files, so CI needs ffmpeg too. `null` turns conversion off.

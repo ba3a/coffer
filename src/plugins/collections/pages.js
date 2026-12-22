@@ -3,10 +3,12 @@
  * the page of every item, the pages of the index and the manifest entry.
  */
 
-import { dirname, relative, resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 
 import {
   excerptOf,
+  feedUrlFor,
   firstPageAliases,
   imageFileUrl,
   paginate,
@@ -16,6 +18,7 @@ import {
   typesetTitle,
 } from '../api.js';
 import { indexUrl, itemsOf, rebuildDatesOf } from './discover.js';
+import { writeFeed } from './feed.js';
 import { createFilePublisher } from './files.js';
 import { textsOf } from './prepare.js';
 import { fieldViews } from './views.js';
@@ -45,7 +48,19 @@ function onOnePage(texts) {
 }
 
 /**
- * Writes the page of one item and gives its entry of the manifest.
+ * The template of the index or of an item: that of the theme for this collection, else the generic one.
+ *
+ * @param {any} ctx
+ * @param {'index' | 'item'} page
+ */
+function templateOf(ctx, page) {
+  const own = `collections/${ctx.instance.options.id}/${page}.njk`;
+  const { theme } = ctx.site;
+  return theme && existsSync(join(theme, 'templates', own)) ? own : `collection-${page}.njk`;
+}
+
+/**
+ * Writes the page of one item and gives its entry of the manifest and what the feed needs of it.
  *
  * @param {any} ctx
  * @param {Item} item
@@ -80,8 +95,10 @@ async function writeItem(ctx, item) {
   ctx.output.page({
     url: item.url,
     type: 'collection-item',
-    template: 'collection-item.njk',
+    template: templateOf(ctx, 'item'),
     sitemap: item.published,
+    // A preview renders drafts and scheduled items; the index of the search never holds them.
+    search: collection.search && item.published,
     modified: item.date,
     // What the page loads is that of its own texts, given in "data".
     assets: false,
@@ -95,6 +112,7 @@ async function writeItem(ctx, item) {
       collection: { id: collection.id, title: collection.title, url: indexUrl(collection) },
       item: { slug: item.slug, url: item.url, title: item.title, date: item.date, draft: item.draft, unpublished: !item.published },
       fields,
+      searchable: collection.search && item.published,
       ...assets,
       styles: [...STYLES, ...assets.styles],
       page: {
@@ -105,7 +123,7 @@ async function writeItem(ctx, item) {
       },
     },
   });
-  return {
+  const entry = {
     slug: item.slug,
     url: item.url,
     file: `${item.url.slice(1)}index.html`,
@@ -116,6 +134,13 @@ async function writeItem(ctx, item) {
     published: item.published,
     files: [...files.values()],
   };
+  /** The same texts as a feed reader shows them. @type {import('./feed.js').WrittenItem} */
+  const forFeed = {
+    item,
+    fields: fields.map((field) => (field.html === undefined ? field : { ...field, html: texts.fields.get(field.key)?.feedHtml })),
+    body: texts.body?.feedHtml ?? '',
+  };
+  return { entry, forFeed };
 }
 
 /**
@@ -157,8 +182,9 @@ export async function pages(ctx) {
   const url = indexUrl(collection);
   const items = itemsOf(ctx);
 
-  const listed = [];
-  for (const item of items) listed.push(await writeItem(ctx, item));
+  const written = [];
+  for (const item of items) written.push(await writeItem(ctx, item));
+  const listed = written.map(({ entry }) => entry);
 
   const listPages = paginate(items, collection.index.pageSize, url);
   const source = posix(relative(ctx.paths.configDir, collection.dir));
@@ -174,7 +200,7 @@ export async function pages(ctx) {
     ctx.output.page({
       url: listPage.url,
       type: 'collection-index',
-      template: 'collection-index.njk',
+      template: templateOf(ctx, 'index'),
       title,
       assets: false,
       meta: {
@@ -187,11 +213,13 @@ export async function pages(ctx) {
         collection: { id: collection.id, title, url },
         items: cards,
         pagination,
+        pageFeed: collection.feed ? { url: feedUrlFor(url), title: ctx.t('feeds.blog', { title }) } : null,
         styles: [...STYLES],
         page: { title, heading: typesetTitle(title, site.resolvedTypography), description: site.description, content: '' },
       },
     });
   }
+  if (collection.feed) writeFeed(ctx, written.map(({ forFeed }) => forFeed));
   ctx.manifest.set('collections', [{ id: collection.id, prefix, url, items: listed }]);
 
   // An item that waits for its date: the site must be built again then.

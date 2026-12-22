@@ -3,6 +3,7 @@
 import { definePlugin } from '../api.js';
 import { config } from './config.js';
 import { discover } from './discover.js';
+import { feedLinks, navEntries } from './nav.js';
 import { pages } from './pages.js';
 import { prepare } from './prepare.js';
 import { COLLECTION_SURFACES } from './surfaces.js';
@@ -16,6 +17,7 @@ export default definePlugin({
   templates: './templates',
   i18n: './i18n',
   assets: './assets',
+  slots: { nav: navEntries, 'core.feeds': feedLinks },
   config,
   discover,
   prepare,
