@@ -1,6 +1,7 @@
 /** The built-in plugin `blogs` (specs/plugins.md, section 14.1). */
 
 import { definePlugin } from '../api.js';
+import { newCommand } from './commands.js';
 import { config, configAll } from './config.js';
 import { discover } from './discover.js';
 import { oldPostAddress, postKind } from './editor/kind.js';
@@ -26,5 +27,6 @@ export default definePlugin({
   discover,
   prepare,
   pages,
+  commands: { new: newCommand },
   editor: { kinds: { post: postKind }, redirect: oldPostAddress },
 });

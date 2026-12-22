@@ -13,6 +13,7 @@ import { buildSites } from '../../src/build.js';
 import { ConfigError, loadConfig, normalizeConfig } from '../../src/config.js';
 import { run } from '../../src/cli.js';
 import { watchedPaths } from '../../src/dev.js';
+import { watchedByPlugins } from '../../src/plugins/watch.js';
 import { RESERVED_OUTPUT_NAMES } from '../../src/plugins/api.js';
 import { rebuildNeeded } from '../../src/rebuild-needed.js';
 import { pngBytes } from '../helpers/media.js';
@@ -435,10 +436,10 @@ describe('the commands', () => {
 });
 
 describe('the watch list', () => {
-  it('has the folder of every section', () => {
+  it('has the folder of every section', async () => {
     const file = resolve('/work/coffer.yaml');
     const config = normalizeConfig({ sites: [{ ...BASE, projects: [{ id: 'a', dir: 'content/a' }, { id: 'b', dir: 'content/b' }] }] }, { file });
-    const paths = watchedPaths(config);
+    const paths = watchedPaths(config, await watchedByPlugins(config, config.sites[0]));
     assert.ok(paths.includes(resolve('/work/content/a')) && paths.includes(resolve('/work/content/b')), paths.join('\n'));
   });
 });

@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { normalizeTag } from './posts.js';
-import { parseAuthorYaml } from '../api.js';
+import { ListedError, parseAuthorYaml } from '../api.js';
 
 /** Name of the optional file in a blog's directory that describes its tags. */
 export const TAGS_FILE_NAME = 'tags.yaml';
@@ -50,15 +50,13 @@ export const TAG_META_KEYS = Object.freeze(['name', 'description', 'location', '
  * Raised when `tags.yaml` cannot be read or validated. Every problem is listed
  * in {@link TagsError#errors}; the message joins them.
  */
-export class TagsError extends Error {
+export class TagsError extends ListedError {
   /**
    * @param {string[]} errors One entry per problem, each starting with the file path.
    */
   constructor(errors) {
-    super(errors.join('\n'));
+    super(errors);
     this.name = 'TagsError';
-    /** @type {string[]} */
-    this.errors = errors;
   }
 }
 

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { isValidLinkUrl, readFrontMatter } from '../api.js';
+import { isValidLinkUrl, ListedError, readFrontMatter } from '../api.js';
 
 /** Name of the home page's content file, inside a site's content directory. */
 export const HOME_FILE_NAME = 'home.md';
@@ -37,15 +37,13 @@ export const MAX_LATEST_POSTS = 50;
  * {@link HomeError#errors}; each entry starts with the file path and names the
  * field.
  */
-export class HomeError extends Error {
+export class HomeError extends ListedError {
   /**
    * @param {string[]} errors One entry per problem.
    */
   constructor(errors) {
-    super(errors.join('\n'));
+    super(errors);
     this.name = 'HomeError';
-    /** @type {string[]} */
-    this.errors = errors;
   }
 }
 

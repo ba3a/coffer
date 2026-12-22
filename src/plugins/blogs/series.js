@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { parseAuthorYaml } from '../api.js';
+import { ListedError, parseAuthorYaml } from '../api.js';
 
 /** Name of the optional file in a blog's directory that describes its series. */
 export const SERIES_FILE_NAME = 'series.yaml';
@@ -46,15 +46,13 @@ export const SERIES_META_KEYS = Object.freeze(['name', 'description']);
  * Raised when `series.yaml` cannot be read or validated. Every problem is
  * listed in {@link SeriesError#errors}; the message joins them.
  */
-export class SeriesError extends Error {
+export class SeriesError extends ListedError {
   /**
    * @param {string[]} errors One entry per problem, each starting with the file path.
    */
   constructor(errors) {
-    super(errors.join('\n'));
+    super(errors);
     this.name = 'SeriesError';
-    /** @type {string[]} */
-    this.errors = errors;
   }
 }
 

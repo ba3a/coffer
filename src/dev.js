@@ -8,7 +8,9 @@ import { loadConfig } from './config.js';
 import { createEditorHandler } from './editor/routes.js';
 import { generateToken, isLoopbackHost } from './editor/token.js';
 import { openUrl } from './open-url.js';
-import { projectSectionsOf } from './plugins/projects/sections.js';
+import { coreSettings } from './plugins/builtin.js';
+import { mountDevRoutes } from './plugins/dev-routes.js';
+import { watchedByPlugins } from './plugins/watch.js';
 import { ENGINE_I18N_DIR } from './render/i18n.js';
 import { startServer } from './serve.js';
 
@@ -143,21 +145,20 @@ function ignoredPath(path) {
 }
 
 /**
- * The files and directories a rebuild depends on.
+ * The files and directories a rebuild depends on: those of the core, and those that the plugins asked to watch.
  *
  * @param {import('./config.js').CofferConfig} config
+ * @param {Iterable<string>} [added] What the instances gave to `ctx.dev.watch`.
  * @returns {string[]}
  */
-export function watchedPaths(config) {
+export function watchedPaths(config, added = []) {
   /** @type {Set<string>} */
   const paths = new Set([config.file, ENGINE_THEME_DIR, ENGINE_I18N_DIR]);
   for (const site of config.sites) {
     paths.add(site.contentDir);
     if (site.theme) paths.add(site.theme);
-    for (const section of projectSectionsOf(site)) paths.add(section.dir);
-    for (const blog of site.blogs) paths.add(blog.dir);
   }
-  return [...paths];
+  return [...new Set([...paths, ...added])];
 }
 
 /**
@@ -196,6 +197,7 @@ function editorLink(base, token) {
  * @property {import('./open-url.js').Opener} [openUrl] Replaces how `open` opens the link; used by tests.
  * @property {string} [out] Directory of the preview build (default `.cache/dev` beside the configuration).
  * @property {Date} [now] Replaces the clock of the build; used by tests.
+ * @property {readonly import('./plugins/api.js').Plugin[]} [plugins] Plugins to load besides the built-in ones; used by tests.
  * @property {boolean} [watch] Watch for changes (default true); without it only `rebuild()` builds again.
  * @property {number} [debounceMs] Quiet time after the last change before a rebuild.
  * @property {import('./cli.js').Io} [io] Where progress and errors are written (default nowhere).
@@ -233,7 +235,7 @@ function editorLink(base, token) {
  */
 export async function startDev(options = {}) {
   const io = options.io ?? { out: () => {}, err: () => {} };
-  const configOptions = { cwd: options.cwd, configPath: options.configPath };
+  const configOptions = { cwd: options.cwd, configPath: options.configPath, plugins: options.plugins };
   let config = loadConfig(configOptions);
   const out = resolve(options.cwd ?? process.cwd(), options.out ?? join(config.dir, DEV_OUT_DIR));
   const firstPort = options.port ?? DEFAULT_DEV_PORT;
@@ -265,8 +267,14 @@ export async function startDev(options = {}) {
   }, HEARTBEAT_MS);
   heartbeat.unref();
 
-  /** @type {import('./serve.js').ServeOptions['intercept']} */
-  const intercept = (request, response, url) => {
+  /** The routes of the plugins, by site. @type {Map<string, Awaited<ReturnType<typeof mountDevRoutes>>>} */
+  const pluginRoutes = new Map();
+
+  /**
+   * @param {string} siteId
+   * @returns {NonNullable<import('./serve.js').ServeOptions['intercept']>}
+   */
+  const interceptFor = (siteId) => (request, response, url) => {
     if (url.pathname === EVENTS_PATH) {
       openStream(response);
       return true;
@@ -281,6 +289,8 @@ export async function startDev(options = {}) {
       response.end(request.method === 'HEAD' ? undefined : body);
       return true;
     }
+    const routed = pluginRoutes.get(siteId)?.(request, response, url) ?? false;
+    if (routed !== false) return routed;
     if (phase === 'ready') return false;
     if (request.method !== 'GET' && request.method !== 'HEAD') return false;
     const body = Buffer.from(overlayPage(phase === 'error' ? 'error' : 'building', failure ?? ''));
@@ -324,7 +334,7 @@ export async function startDev(options = {}) {
       // The configuration is read again on every build: a removed blog must show.
       site: () => {
         const current = config.sites.find((site) => site.id === siteId);
-        return current ?? { ...initial, id: siteId, blogs: [], instances: [] };
+        return current ?? /** @type {any} */ ({ ...coreSettings(initial, config.plugins ?? []), id: siteId, instances: [] });
       },
       root: config.dir,
       outDir: join(out, siteId),
@@ -348,7 +358,7 @@ export async function startDev(options = {}) {
         dir: join(out, site.id),
         port: firstPort === 0 ? 0 : firstPort + index,
         host: options.host,
-        intercept: editorToken === null ? intercept : withEditor(makeEditor(editorToken, site.id), intercept),
+        intercept: editorToken === null ? interceptFor(site.id) : withEditor(makeEditor(editorToken, site.id), interceptFor(site.id)),
         transform,
         headers: { 'Cache-Control': 'no-store' },
       });
@@ -388,6 +398,8 @@ export async function startDev(options = {}) {
   let watcher = null;
   /** @type {Set<string>} */
   let watching = new Set();
+  /** What the instances of the plugins asked to watch. @type {Set<string>} */
+  let pluginPaths = new Set();
 
   /**
    * Starts to watch the paths of a new configuration and stops watching those it dropped.
@@ -396,7 +408,7 @@ export async function startDev(options = {}) {
    */
   const syncWatched = (next) => {
     if (watcher === null) return;
-    const wanted = new Set(watchedPaths(next));
+    const wanted = new Set(watchedPaths(next, pluginPaths));
     const added = [...wanted].filter((path) => !watching.has(path));
     const removed = [...watching].filter((path) => !wanted.has(path));
     if (added.length > 0) watcher.add(added);
@@ -410,8 +422,14 @@ export async function startDev(options = {}) {
     changed = [];
     phase = 'building';
     failure = null;
+    /** @type {Set<string>} */
+    const added = new Set();
+    let built = false;
     try {
       config = loadConfig(configOptions);
+      for (const site of config.sites) {
+        pluginRoutes.set(site.id, await mountDevRoutes(config, site, join(out, site.id), (problem) => io.err(`error: ${site.id}: ${problem}\n`)));
+      }
       const ids = config.sites.map((site) => site.id);
       if (ids.length !== sites.length || ids.some((id, index) => id !== sites[index]?.id)) {
         io.err(
@@ -426,19 +444,31 @@ export async function startDev(options = {}) {
         // The editor keeps the report in memory; the report file of a real build stays as it is.
         ...(editorToken === null ? {} : { onReport: (report) => { for (const editor of editors) editor.setReport(report); } }),
         now: options.now,
+        watch: (path) => added.add(path),
         siteIds: config.sites.map((site) => site.id).filter((id) => servers.has(id)),
       });
       for (const result of results) {
         for (const warning of result.warnings) io.err(`warning: ${result.id}: ${warning}\n`);
       }
+      built = true;
       phase = 'ready';
       io.out(`Built in ${((Date.now() - started) / 1000).toFixed(1)} s${reason}\n`);
-      syncWatched(config);
     } catch (error) {
       phase = 'error';
       failure = describeBuildError(error);
       io.err(`Build failed${reason}:\n${failure}\nThe server keeps running; fix the problem and save.\n`);
     }
+    // A failed build stops before every instance has asked, and a site without a server is not built. The paths of
+    // the earlier builds stay after a failure.
+    for (const site of config.sites.filter((entry) => !built || !servers.has(entry.id))) {
+      try {
+        for (const path of await watchedByPlugins(config, site)) added.add(path);
+      } catch (error) {
+        io.err(`watcher: ${describeBuildError(error)}\n`);
+      }
+    }
+    pluginPaths = built ? added : new Set([...pluginPaths, ...added]);
+    syncWatched(config);
     notifyPages();
     for (const editor of editors) editor.recheck();
   };
@@ -467,7 +497,7 @@ export async function startDev(options = {}) {
   /** @type {NodeJS.Timeout | null} */
   let timer = null;
   if (options.watch !== false) {
-    watching = new Set(watchedPaths(config));
+    watching = new Set(watchedPaths(config, pluginPaths));
     watcher = chokidar.watch([...watching], {
       ignoreInitial: true,
       ignored: ignoredPath,

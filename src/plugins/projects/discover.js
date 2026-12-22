@@ -19,13 +19,14 @@ export const indexUrlOf = (ctx) => `/${prefixOf(ctx.site, ctx.instance.options)}
 /** @param {any} ctx */
 export function discover(ctx) {
   const { dir, id } = /** @type {import('./config.js').ProjectsConfig} */ (ctx.instance.options);
+  // First: `coffer dev` must see the fix of whatever fails below.
+  ctx.dev.watch(dir);
   // The address of the index is the projects', so that no other page takes it unnoticed.
   ctx.urls.claim(indexUrlOf(ctx), {
     source: relative(ctx.paths.configDir, dir).split(sep).join('/'),
     type: 'project-index',
     inFile: inFileOf('project-index', id),
   });
-  ctx.dev.watch(dir);
   stateOf(ctx).ctx = ctx;
   // The block at the end of a post, the badge near its title and the feeds of its projects. They are known once the
   // links are checked, which is before the first page of a post is written. A page takes a variable once, so the

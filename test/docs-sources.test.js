@@ -8,7 +8,8 @@ import { dirname, isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { buildSites } from '../src/build.js';
-import { parseDocsFetchArgs, run } from '../src/cli.js';
+import { run } from '../src/cli.js';
+import { parseDocsFetchArgs } from '../src/plugins/projects/commands.js';
 import { loadConfig } from '../src/config.js';
 import {
   checkDocsConfig,
