@@ -1,0 +1,29 @@
+{% extends "base.njk" %}
+
+{% block main %}
+<article class="post bookshelf-book"{% if book.published %} data-pagefind-body{% endif %}>
+<header class="post-header">
+<p><a href="{{ shelf.url | url }}">{{ shelf.title }}</a></p>
+<h1>{{ page.heading or page.title }}</h1>
+<p class="post-meta">
+{% if book.author %}<span>{{ 'bookshelf.by' | t({ author: book.author }) }}</span>{% endif %}
+<time datetime="{{ book.added | date('iso') }}">{{ 'bookshelf.added' | t({ date: (book.added | date) }) }}</time>
+</p>
+</header>
+<div class="post-body">
+{{ page.content | safe }}
+</div>
+{% block posts %}
+{% if posts.length %}
+<section class="bookshelf-posts">
+<h2>{{ 'bookshelf.posts' | t }}</h2>
+<ul>
+{% for post in posts %}
+<li><a href="{{ post.url | url }}">{{ post.titleHtml | safe }}</a></li>
+{% endfor %}
+</ul>
+</section>
+{% endif %}
+{% endblock %}
+</article>
+{% endblock %}

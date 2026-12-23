@@ -28,6 +28,14 @@ describe('the feed links of a page', () => {
     for (const id of ['a', 'b', 'c']) feeds.add(id, link(id));
     assert.deepEqual(feeds.linksFor('b', [link('tag')]), [link('b'), link('tag'), link('a'), link('c')]);
     assert.deepEqual(feeds.linksFor(null, [link('project')]), [link('project'), link('a'), link('b'), link('c')]);
-    assert.deepEqual(feeds.own('c'), link('c'));
+  });
+
+  it('keep every feed of an owner, in the order of registration', () => {
+    const feeds = createFeedLinks();
+    feeds.add('a', link('a'));
+    feeds.add('b', link('b'));
+    feeds.add('a', link('new'));
+    assert.deepEqual(feeds.linksFor('a', [link('tag')]), [link('a'), link('new'), link('tag'), link('b')]);
+    assert.deepEqual(feeds.linksFor('b'), [link('b'), link('a'), link('new')]);
   });
 });

@@ -1,0 +1,6 @@
+nav: Bookshelf
+field: Book
+by: "by {author}"
+added: "Added {date}"
+posts: Posts about this book
+read: "This post is about"

@@ -74,7 +74,7 @@ function isMapping(value) {
  *
  * @param {unknown} node
  * @param {string} prefix
- * @param {Map<string, StringEntry>} into
+ * @param {[string, StringEntry][]} into Every string, also one whose key is there already.
  * @param {string} file For error messages.
  */
 function flatten(node, prefix, into, file) {
@@ -84,9 +84,9 @@ function flatten(node, prefix, into, file) {
   for (const [name, value] of Object.entries(node)) {
     const key = prefix ? `${prefix}.${name}` : name;
     if (typeof value === 'string') {
-      into.set(key, value);
+      into.push([key, value]);
     } else if (typeof value === 'number' || typeof value === 'boolean') {
-      into.set(key, String(value));
+      into.push([key, String(value)]);
     } else if (isMapping(value)) {
       const names = Object.keys(value);
       if (names.length > 0 && names.every((n) => PLURAL_CATEGORIES.has(n))) {
@@ -98,7 +98,7 @@ function flatten(node, prefix, into, file) {
           }
           forms[category] = text;
         }
-        into.set(key, forms);
+        into.push([key, forms]);
       } else {
         flatten(value, key, into, file);
       }
@@ -113,9 +113,10 @@ function flatten(node, prefix, into, file) {
  *
  * @param {string} file
  * @param {Map<string, StringEntry>} into
+ * @param {{ unique?: boolean }} [options] `unique` refuses a file that names a key twice, such as `a.b` and `a: { b }`.
  * @returns {boolean} True when the file existed.
  */
-function readStrings(file, into) {
+function readStrings(file, into, { unique = false } = {}) {
   if (!existsSync(file)) return false;
   let document;
   try {
@@ -124,7 +125,15 @@ function readStrings(file, into) {
     throw new I18nError(`${file}: ${error instanceof Error ? error.message : String(error)}`);
   }
   if (document === null || document === undefined) return true;
-  flatten(document, '', into, file);
+  /** @type {[string, StringEntry][]} */
+  const read = [];
+  flatten(document, '', read, file);
+  const keys = new Set();
+  for (const [key, value] of read) {
+    if (unique && keys.has(key)) throw new I18nError(`${file}: the UI string "${key}" is defined twice`);
+    keys.add(key);
+    into.set(key, value);
+  }
   return true;
 }
 
@@ -174,7 +183,7 @@ export function loadPluginStrings(plugins, { engineDir = ENGINE_I18N_DIR } = {})
       }
       /** @type {Map<string, StringEntry>} */
       const strings = new Map();
-      readStrings(file, strings);
+      readStrings(file, strings, { unique: true });
       const merged = byTag.get(tag) ?? new Map();
       for (const [own, value] of strings) {
         const key = external ? `${name}.${own}` : own;

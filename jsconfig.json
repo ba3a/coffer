@@ -11,7 +11,10 @@
     "strict": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
-    "paths": { "heic-decode": ["./src/images/heic-decode.d.ts"] }
+    "paths": {
+      "heic-decode": ["./src/images/heic-decode.d.ts"],
+      "coffer/plugin": ["./src/plugins/api.js"]
+    }
   },
   "include": ["bin/**/*.js", "src/**/*.js", "scripts/**/*.js", "test/**/*.js"],
   "exclude": ["src/editor/assets/**"]

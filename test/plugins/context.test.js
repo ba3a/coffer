@@ -310,9 +310,63 @@ describe('a plugin in a site', () => {
     assert.match(built.read('404.html'), /<em>slotted<\/em>/);
   });
 
-  it('refuses a "nav" filler, which nothing would show', async () => {
-    const built = await build([plugin({ slots: { nav: () => '' } })]);
-    await failsWith(built.promise, 'plugin "bookshelf": the slot "nav" cannot be filled yet');
+  it('adds what a "nav" and a "core.feeds" filler give to every page', async () => {
+    const listed = plugin({
+      slots: {
+        nav: () => [{ rank: 45, label: 'Shelf', url: '/notes/one/' }],
+        'core.feeds': () => [{ url: '/books/feed.xml', title: 'Books feed' }],
+      },
+    });
+    const built = await build([listed]);
+    await built.promise;
+    assert.match(built.read('404.html'), /href="\/notes\/one\/"[^>]*>Shelf</);
+    assert.match(built.read('404.html'), /title="Books feed" href="\/books\/feed\.xml"/);
+  });
+
+  it('advertises every feed that a "core.feeds" filler gives, in order', async () => {
+    const feeds = [{ url: '/books/feed.xml', title: 'All books' }, { url: '/books/new.xml', title: 'New books' }];
+    const built = await build([plugin({ slots: { 'core.feeds': () => feeds } })]);
+    await built.promise;
+    for (const file of ['404.html', 'notes/one/index.html']) {
+      assert.match(built.read(file), /title="All books" href="\/books\/feed\.xml">[\s\S]*title="New books" href="\/books\/new\.xml">/);
+    }
+  });
+
+  it('keeps the type of a strong claim after a fallback claim of the same instance', async () => {
+    const built = await build(
+      [
+        claiming('/books/', (ctx) => {
+          ctx.urls.claim('/books/', { source: 'other.yaml', type: 'other', strength: 'fallback' });
+          page(ctx, '/books/');
+        }),
+      ],
+    );
+    const { manifest } = await built.result();
+    assert.equal(manifest.pages.find(({ url }) => url === '/books/')?.type, 'bookshelf:book');
+  });
+
+  it('refuses a strings file of a plugin that names one key twice', async () => {
+    const i18n = plugin({ i18n: './twice' });
+    await assert.rejects(
+      async () => (await build([i18n], { 'module/twice/en.yaml': 'a.b: one\na:\n  b: two\n' })).promise,
+      /en\.yaml: the UI string "a\.b" is defined twice/,
+    );
+  });
+
+  it('builds a site whose theme leaves the title of the blog feeds empty, as before', async () => {
+    const built = await build([], { 'theme/i18n/en.yaml': 'feeds:\n  blog: ""\n' }, { site: '    theme: theme\n' });
+    await built.promise;
+    assert.match(built.read('404.html'), /title="" href="\/notes\/feed\.xml"/);
+  });
+
+  it('refuses a list filler that does not give its entries', async () => {
+    const nav = 'plugin "bookshelf": the slot "nav" must give a list of { rank, url } and one of "key" and "label"';
+    for (const result of ['', [{ url: '/', label: 'x' }], [{ rank: 1, url: '/' }], [{ rank: 1, url: '/', label: 'x', title: 'y' }], Promise.reject(new Error('late'))]) {
+      const built = await build([plugin({ slots: { nav: () => result } })]);
+      await failsWith(built.promise, nav);
+    }
+    const built = await build([plugin({ slots: { 'core.feeds': () => [{ url: '/feed.xml' }] } })]);
+    await failsWith(built.promise, 'plugin "bookshelf": the slot "core.feeds" must give a list of { url, title }');
   });
 
   it('collects the lists of the instances of a plugin of many', async () => {

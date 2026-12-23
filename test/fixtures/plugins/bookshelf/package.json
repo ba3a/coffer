@@ -1,0 +1,8 @@
+{
+  "name": "coffer-plugin-bookshelf",
+  "private": true,
+  "type": "module",
+  "peerDependencies": {
+    "coffer": "*"
+  }
+}
