@@ -281,7 +281,7 @@ npx coffer serve example/dist/workshop
 # live preview with drafts, reloads on save
 npx coffer dev --config example/coffer.yaml
 
-# the same, with the post editor; it prints the link to open
+# the same, with the editor; it prints the link to open
 npx coffer dev --edit --config example/coffer.yaml
 # workshop editor: http://localhost:4000/__coffer/edit/?token=...
 

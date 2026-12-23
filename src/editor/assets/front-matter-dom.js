@@ -86,13 +86,14 @@ export function mountFrontMatterForm({ root, call, getText, replaceText, onError
    *
    * @param {string[]} images
    * @param {string[]} videos
+   * @param {string[]} [others] The other files, for a `file` field.
    */
-  function setFiles(images, videos) {
+  function setFiles(images, videos, others = []) {
     for (const element of /** @type {any[]} */ (inputs)) {
       const kind = element.dataset.media;
       if (kind === undefined) continue;
       const value = element.value;
-      const names = kind === 'image' ? images : [...images, ...videos];
+      const names = kind === 'image' ? images : [...images, ...videos, ...others];
       element.replaceChildren(...['', ...names].map((name) => new Option(name, name)));
       showValue(element, value);
     }

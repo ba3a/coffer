@@ -26,6 +26,9 @@ const CREATE_FIELD_MEMBERS = { key: true, type: true, required: true, default: t
 /** The members of a field of the front-matter form, checked in the same way. @type {Record<keyof import('../plugins/api.js').EditorField, true>} */
 const EDITOR_FIELD_MEMBERS = { ...CREATE_FIELD_MEMBERS, first: true };
 
+/** The keys of the fields of a form. */
+const FIELD_KEY = /^[a-zA-Z][a-zA-Z0-9_]*$/;
+
 /** The types that the form shows in a text area, so that line breaks stay. */
 export const MULTILINE_TYPES = new Set(['text', 'markdown']);
 
@@ -114,6 +117,14 @@ export function editorKinds({ site, config, root, outDir, now = new Date() }) {
         return { id };
       };
       const { policy, convert, publishChecks } = kind;
+      /** @returns {string | null} */
+      const coverField = () => {
+        if (typeof kind.cover !== 'function') return kind.cover?.field ?? null;
+        const cover = synchronous(kind.cover(ectx()), 'cover');
+        if (cover === undefined) return null;
+        if (typeof cover?.field !== 'string' || !FIELD_KEY.test(cover.field)) fail('cover must return { field } or undefined');
+        return cover.field;
+      };
       return {
         plugin: instance.plugin,
         instance: instance.id,
@@ -124,7 +135,7 @@ export function editorKinds({ site, config, root, outDir, now = new Date() }) {
         roots: [root, site.contentDir].filter((folder) => typeof folder === 'string'),
         /** @param {string} id */
         fields: (id) => checkFields(synchronous(kind.fields(ectx(), id), 'fields'), fail, 'fields'),
-        coverField: kind.cover?.field ?? null,
+        coverField: coverField(),
         policy:
           policy === undefined ? undefined : (/** @type {string} */ id, /** @type {string} */ text) => checkPolicy(synchronous(policy(ectx(), id, text), 'policy'), fail),
         convert: convert === undefined ? undefined : (/** @type {string} */ id) => madeId(synchronous(convert(ectx(), id), 'convert'), 'convert'),
@@ -507,7 +518,7 @@ function checkFields(fields, fail, from) {
   for (const field of /** @type {unknown[]} */ (fields)) {
     if (!isObject(field)) fail(`${from}: every field must be an object`);
     const { key, type, required, label, placeholder, values, of, first } = /** @type {Record<string, unknown>} */ (field);
-    if (typeof key !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(key)) fail(`${from}: a "key" must match [a-zA-Z][a-zA-Z0-9_]*`);
+    if (typeof key !== 'string' || !FIELD_KEY.test(key)) fail(`${from}: a "key" must match [a-zA-Z][a-zA-Z0-9_]*`);
     // The create form asks the title itself.
     if ((create && key === 'title') || keys.has(key)) fail(`${from}: the key "${key}" is asked twice`);
     if (!create && key === 'more') fail(`${from}: the key "more" is the name of the YAML box of the form`);

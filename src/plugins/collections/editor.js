@@ -5,10 +5,11 @@
  */
 
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { stringify } from 'yaml';
 
 import {
+  ConvertError,
   EditorInputError,
   NotFoundError,
   PAGE_URL_NAME,
@@ -18,6 +19,7 @@ import {
   assertSafeName,
   authorFlowList,
   basePathOf,
+  convertToFolder,
   formatDate,
   isInsideDir,
   isRealPathInside,
@@ -335,6 +337,46 @@ function create(ectx, { title: given, values }) {
   return { id: slug };
 }
 
+/**
+ * The cover of an item is its first field of type `image`.
+ *
+ * @param {EditorContext} ectx
+ */
+function cover(ectx) {
+  const field = collectionOf(ectx).item.fields.find(({ type }) => type === 'image');
+  return field === undefined ? undefined : { field: field.key };
+}
+
+/**
+ * Moves `{slug}.md` to `{slug}/index.md`, so that the media of the item have a
+ * folder. The files that the item uses stay where they are.
+ *
+ * @param {EditorContext} ectx
+ * @param {string} id
+ * @returns {{ id: string }}
+ * @throws {ConvertError} When a reference would not point at the same file after the move.
+ */
+function convert(ectx, id) {
+  const collection = collectionOf(ectx);
+  const { kind, file } = findItem(ectx, id);
+  const named = collection.item.fields.filter(namesFiles);
+  if (kind === 'file') {
+    // A default is not in the file, so it cannot be moved up with the other paths.
+    const parts = parse(file, file, readFileSync(file, 'utf8'));
+    // A text with errors is refused by the conversion itself.
+    const data = 'errors' in parts ? undefined : parts.data;
+    for (const { key, default: fallback } of named) {
+      if (fallback === undefined || data === undefined || Object.hasOwn(data, key)) continue;
+      for (const value of [fallback].flat()) {
+        if (!existsSync(resolve(dirname(file), String(value)))) continue;
+        throw new ConvertError(409, `Cannot convert: "${key}" takes its default file "${value}", which the new folder would not find. Write "${key}" in the front matter first.`);
+      }
+    }
+  }
+  convertToFolder({ file, name: id, noun: 'item', fields: named.map(({ key }) => key) });
+  return { id };
+}
+
 /** @type {(ectx: EditorContext, id: string) => import('../api.js').PublishCheck[]} */
 function publishChecks(ectx, id) {
   const collection = collectionOf(ectx);
@@ -372,5 +414,7 @@ export const itemKind = {
   fields,
   create,
   createFields,
+  cover,
+  convert,
   publishChecks,
 };

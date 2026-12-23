@@ -36,6 +36,7 @@
  * @typedef {object} DeckState
  * @property {Card[]} cards
  * @property {Video[]} videos By name.
+ * @property {string[]} files The other files, for the picker of a `file` field.
  * @property {Upload[]} uploads
  * @property {{ id: number, message: string }[]} refusals Refused files and other notices, such as a video over the size limit of the site.
  * @property {string | null} highlight Name of the card or video to show, after a duplicate upload.
@@ -163,7 +164,7 @@ export function uploadName(file, pasted) {
 /**
  * @param {object} options
  * @param {SendFile} options.send Uploads one file.
- * @param {() => Promise<{ images: Card[], videos: Video[], flat?: boolean }>} options.load Reads the deck.
+ * @param {() => Promise<{ images: Card[], videos: Video[], files?: string[], flat?: boolean }>} options.load Reads the deck.
  * @param {() => boolean | Promise<boolean>} [options.confirmConvert] Offers **Convert to a folder post** when files are added to a flat post; false cancels the add.
  * @param {() => Promise<void>} [options.convert] Converts the post to a folder post; rejects with the reason.
  * @param {(state: DeckState) => void} options.onChange Called after every change of the state.
@@ -172,7 +173,7 @@ export function uploadName(file, pasted) {
  */
 export function createDeck({ send, load, onChange, onError = () => {}, confirmConvert = () => true, convert = async () => {}, onVideo = () => {} }) {
   /** @type {DeckState} */
-  const state = { cards: [], videos: [], uploads: [], refusals: [], highlight: null, flat: false };
+  const state = { cards: [], videos: [], files: [], uploads: [], refusals: [], highlight: null, flat: false };
   let nextId = 1;
   /** @type {{ id: number, file: File, name: string | undefined }[]} */
   const queue = [];
@@ -186,6 +187,7 @@ export function createDeck({ send, load, onChange, onError = () => {}, confirmCo
       const deck = await load();
       state.cards = sortCards(deck.images);
       state.videos = sortVideos(deck.videos);
+      state.files = deck.files ?? [];
       state.flat = deck.flat === true;
       changed();
     } catch (error) {

@@ -318,7 +318,7 @@ describe('editing an item', () => {
   it('gives a flat item no folder for uploads', async () => {
     const answer = await call(api('gallery', 'new', 'images'), { method: 'POST', body: TINY_PNG });
     assert.equal(answer.status, 409, answer.text);
-    assert.equal(answer.body.error, 'This item has no folder for images.');
+    assert.equal(answer.body.error, 'A flat item has no folder for images. Convert it to a folder item first.');
     assert.deepEqual(readdirSync(at('content/gallery')).sort(), ['new.md', 'old']);
   });
 
@@ -326,6 +326,174 @@ describe('editing an item', () => {
     const answer = await call(api('gallery', 'old', 'images'), { method: 'POST', body: TINY_PNG });
     assert.equal(answer.status, 201, answer.text);
     assert.equal(readdirSync(at('content/gallery/old')).length, 2);
+  });
+});
+
+const version = async (/** @type {string} */ instance, /** @type {string} */ id) => (await call(api(instance, id))).body.version;
+
+/** @param {string} instance @param {string} id @param {string} name @param {Buffer | string} content */
+const upload = (instance, id, name, content) =>
+  fetch(`${url}/__coffer/edit/${api(instance, id, 'images')}`, {
+    method: 'POST',
+    headers: { Cookie: 'coffer_editor=secret', 'X-Coffer-Editor': '1', Origin: url, 'X-File-Name': name },
+    body: content,
+  });
+
+const restart = (/** @type {string} */ yaml) => {
+  write('coffer.yaml', yaml);
+  const config = loadConfig({ configPath: at('coffer.yaml') });
+  editor.close();
+  editor = createEditorHandler({ token: 'secret', site: config.sites[0], root: repo, config: () => config });
+};
+
+describe('the cover of an item', () => {
+  it('is the first image field: an upload can be set as cover, and removed, and nothing else changes', async () => {
+    const lines = ['title: Old boat', 'date: 2024-01-01', 'kind: oil', '# Why it is here', 'owner: me # not a field'];
+    write('content/gallery/old/index.md', item(lines, 'The *body*.'));
+    assert.equal((await upload('gallery', 'old', 'boat.png', TINY_PNG)).status, 201);
+    const set = await send(api('gallery', 'old', 'cover'), { name: 'boat.png', baseVersion: await version('gallery', 'old') });
+    assert.equal(set.status, 200, set.text);
+    assert.equal(read('content/gallery/old/index.md'), item([...lines, 'picture: boat.png'], 'The *body*.'));
+    const [card] = (await call(api('gallery', 'old', 'images'))).body.images;
+    assert.deepEqual([card.name, card.cover, card.noCover], ['boat.png', true, undefined]);
+    const held = await call(api('gallery', 'old', 'images/boat.png'), { method: 'DELETE' });
+    assert.equal(held.status, 409, held.text);
+    const unset = await send(api('gallery', 'old', 'cover'), { name: null, baseVersion: set.body.version });
+    assert.equal(unset.status, 200, unset.text);
+    assert.equal(read('content/gallery/old/index.md'), item(lines, 'The *body*.'));
+  });
+
+  it('is not offered by a collection without an image field', async () => {
+    await create('news', 'Hello');
+    write('content/news/hello/a.png', TINY_PNG);
+    const [card] = (await call(api('news', 'hello', 'images'))).body.images;
+    assert.equal(card.noCover, true);
+    const set = await send(api('news', 'hello', 'cover'), { name: 'a.png', baseVersion: await version('news', 'hello') });
+    assert.equal(set.status, 409, set.text);
+    assert.equal(set.body.error, 'This item has no cover.');
+  });
+
+  it('refuses a file behind a link that leads out of the item folder', async () => {
+    write('outside/secret.png', TINY_PNG);
+    link('content/gallery/old/linked', at('outside'));
+    const before = read('content/gallery/old/index.md');
+    for (const [path, body] of /** @type {[string, object][]} */ ([
+      ['cover', { name: 'linked/secret.png' }],
+      ['images/linked%2Fsecret.png/rename', { to: 'mine.png' }],
+    ])) {
+      const answer = await send(api('gallery', 'old', path), { ...body, baseVersion: await version('gallery', 'old') });
+      assert.equal(answer.status, 400, answer.text);
+    }
+    assert.equal(read('content/gallery/old/index.md'), before);
+    assert.deepEqual(readdirSync(at('outside')), ['secret.png']);
+    assert.deepEqual((await call(api('gallery', 'old', 'images'))).body.images, []);
+  });
+});
+
+describe('renaming a file of an item', () => {
+  /** @param {string} name @param {string} to */
+  const rename = async (name, to) => send(api('notes', 'n', `images/${encodeURIComponent(name)}/rename`), { to, baseVersion: await version('notes', 'n') });
+
+  it('updates the image and file field values, comments and unknown keys stay', async () => {
+    const text = (/** @type {string} */ name) =>
+      item(['title: N', `cover: ${name}.png # the face`, `download: "${name}.png"`, 'files:', `  - ${name}.png`, '  # kept', 'other: kept']);
+    write('content/notes/n/index.md', text('a'));
+    write('content/notes/n/a.png', TINY_PNG);
+    const renamed = await rename('a.png', 'b.png');
+    assert.equal(renamed.status, 200, renamed.text);
+    assert.equal(read('content/notes/n/index.md'), text('b'));
+    assert.deepEqual(readdirSync(at('content/notes/n')).sort(), ['b.png', 'index.md']);
+  });
+
+  it('refuses, and changes nothing, when a field names the file in a way it cannot rewrite', async () => {
+    const text = item(['title: N', 'cover: a#1.png', 'files: [a#1.png]']);
+    write('content/notes/n/index.md', text);
+    write('content/notes/n/a#1.png', TINY_PNG);
+    const renamed = await rename('a#1.png', 'b.png');
+    assert.equal(renamed.status, 409, renamed.text);
+    assert.match(renamed.body.error, /"cover" would not point at the file after the rename/);
+    assert.equal(read('content/notes/n/index.md'), text);
+    assert.deepEqual(readdirSync(at('content/notes/n')).sort(), ['a#1.png', 'index.md']);
+  });
+});
+
+describe('the picker of a file field', () => {
+  it('gets the other files of the item folder too, such as a PDF copied there', async () => {
+    write('content/notes/n/index.md', item(['title: N']));
+    write('content/notes/n/manual.pdf', '%PDF-1.4');
+    write('content/notes/n/.hidden');
+    write('content/notes/n/draft.md');
+    assert.deepEqual((await call(api('notes', 'n', 'images'))).body.files, ['manual.pdf']);
+    write('content/gallery/old/manual.pdf');
+    assert.equal((await call(api('gallery', 'old', 'images'))).body.files, undefined);
+  });
+});
+
+describe('converting a flat item', () => {
+  /** @param {string} instance @param {string} id */
+  const convert = async (instance, id) => send(api(instance, id, 'convert'), { baseVersion: await version(instance, id) });
+
+  it('turns {slug}.md into {slug}/index.md and lifts the fields, the images of the body and links', async () => {
+    const fields = (/** @type {string} */ up) => [
+      'title: N',
+      `cover: ${up}a.png # the face`,
+      `download: ${up}manual.pdf`,
+      `files: [${up}a.png, ${up}manual.pdf]`,
+      'other: kept',
+    ];
+    write('content/gallery/flat.md', item(['title: Flat', 'date: 2025-01-01', 'kind: ink', 'picture: a.png # it', 'owner: me'], '![x](a.png) and [y](a.png).'));
+    write('content/gallery/a.png', TINY_PNG);
+    assert.equal((await call(api('gallery', 'flat', 'images'))).body.flat, true);
+    const done = await convert('gallery', 'flat');
+    assert.equal(done.status, 200, done.text);
+    const text = item(['title: Flat', 'date: 2025-01-01', 'kind: ink', 'picture: ../a.png # it', 'owner: me'], '![x](../a.png) and [y](../a.png).');
+    assert.equal(done.body.text, text);
+    assert.equal(read('content/gallery/flat/index.md'), text);
+    assert.ok(!existsSync(at('content/gallery/flat.md')));
+    assert.ok(existsSync(at('content/gallery/a.png')));
+    assert.equal((await upload('gallery', 'flat', 'new.png', TINY_PNG)).status, 201);
+
+    write('content/notes/n.md', item(fields('')));
+    write('content/notes/a.png', TINY_PNG);
+    write('content/notes/manual.pdf');
+    assert.equal((await convert('notes', 'n')).status, 200);
+    assert.equal(read('content/notes/n/index.md'), item(fields('../')));
+  });
+
+  it('refuses, and changes nothing, when it would lose a reference or a folder is there', async () => {
+    write('content/notes/a.png', TINY_PNG);
+    for (const [name, lines, message] of /** @type {[string, string[], RegExp][]} */ ([
+      ['story', ['title: N', 'story: "![x](a.png)"'], /the field "story"/],
+      ['other', ['title: N', 'photo: a.png'], /the field "photo"/],
+      ['taken', ['title: N'], /exists beside the item already/],
+    ])) {
+      if (name === 'taken') mkdirSync(at('content/notes/taken'));
+      write(`content/notes/${name}.md`, item(lines));
+      const done = await convert('notes', name);
+      assert.equal(done.status, 409, done.text);
+      assert.match(done.body.error, message);
+      assert.equal(read(`content/notes/${name}.md`), item(lines));
+      assert.ok(!existsSync(at(`content/notes/${name}/index.md`)));
+    }
+  });
+
+  it('refuses when a field takes its default file, which the new folder would not find', async () => {
+    restart(CONFIG.replace('- { key: download, type: file }', '- { key: download, type: file, default: manual.pdf }'));
+    write('content/notes/manual.pdf');
+    write('content/notes/n.md', item(['title: N']));
+    const done = await convert('notes', 'n');
+    assert.equal(done.status, 409, done.text);
+    assert.match(done.body.error, /"download" takes its default file "manual.pdf"/);
+    assert.ok(existsSync(at('content/notes/n.md')));
+    write('content/notes/n.md', item(['title: N', 'download: manual.pdf']));
+    assert.equal((await convert('notes', 'n')).status, 200);
+    assert.equal(read('content/notes/n/index.md'), item(['title: N', 'download: ../manual.pdf']));
+  });
+
+  it('refuses a folder item', async () => {
+    const done = await convert('gallery', 'old');
+    assert.equal(done.status, 409, done.text);
+    assert.equal(done.body.error, '"old" is a folder item already.');
   });
 });
 
@@ -401,6 +569,37 @@ describe('Publish', () => {
     const { done } = await publish('gallery', 'new');
     assert.match(/** @type {any} */ (done).text, /"pushed":true/);
     assert.deepEqual(committed(), ['content/gallery/new.md']);
+  });
+
+  it('commits the removal of {slug}.md after a convert, so the pushed site has the item once', async () => {
+    write('content/gallery/new.md', item(['title: New', 'date: 2025-01-01', 'kind: ink']));
+    git(repo, 'commit', '-am', 'second');
+    git(repo, 'push');
+    await send(api('gallery', 'new', 'convert'), { baseVersion: (await call(api('gallery', 'new'))).body.version });
+    const { checks, done } = await publish('gallery', 'new');
+    assert.equal(checks.body.message, 'Update: New', checks.text);
+    assert.match(/** @type {any} */ (done).text, /"pushed":true/);
+    assert.deepEqual(git(repo, 'ls-tree', '-r', '--name-only', 'HEAD', 'content/gallery').trim().split('\n'), [
+      'content/gallery/new/index.md',
+      'content/gallery/old/index.md',
+    ]);
+    assert.equal(git(repo, 'status', '--porcelain', '--untracked-files=all'), '');
+  });
+
+  it('does the same for a converted post', async () => {
+    restart(`${CONFIG}    blogs:\n      - { id: journal, dir: content/journal, prefix: journal }\n`);
+    write('content/journal/dovetails.md', item(['title: Dovetails', 'date: 2026-05-01'], 'Text.'));
+    git(repo, 'add', '.');
+    git(repo, 'commit', '-m', 'second');
+    git(repo, 'push');
+    const post = (/** @type {string} */ rest) => `api/blogs/journal/post/dovetails/${rest}`;
+    const converted = await send(post('convert'), { baseVersion: (await call(post('document'))).body.version });
+    assert.equal(converted.status, 200, converted.text);
+    const checks = await call(post('publish'));
+    assert.equal(checks.status, 200, checks.text);
+    const done = await send(post('publish'), { message: checks.body.message, baseVersion: converted.body.version });
+    assert.match(done.text, /"pushed":true/);
+    assert.deepEqual(git(repo, 'ls-tree', '-r', '--name-only', 'HEAD', 'content/journal').trim().split('\n'), ['content/journal/dovetails/index.md']);
   });
 
   it('refuses a link in the item folder that leads out of it', async () => {

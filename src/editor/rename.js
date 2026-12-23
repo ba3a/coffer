@@ -1,6 +1,7 @@
 import { existsSync, lstatSync, readdirSync, renameSync } from 'node:fs';
-import { dirname, join, posix } from 'node:path';
+import { dirname, join, posix, resolve } from 'node:path';
 
+import { readFrontMatter } from '../core/front-matter.js';
 import { IMAGE_EXTENSIONS } from '../images/defaults.js';
 import { changeProblem } from './media-references.js';
 import { VIDEO_EXTENSIONS, sanitizeName, withImageExtension } from './names.js';
@@ -65,6 +66,21 @@ function nameTaken(folder, name, except) {
 }
 
 /**
+ * A field that names a file takes its value as a path, so `#` or `?` is a part
+ * of the name, which the rewrite of addresses does not take.
+ *
+ * @param {string} file The document.
+ * @param {string} text Its text after the rewrite.
+ * @param {string[]} keys The fields that name files.
+ * @param {string} source The file before the rename.
+ * @returns {string | undefined} The first field that names it still.
+ */
+function staleField(file, text, keys, source) {
+  const data = readFrontMatter(file, text, [])?.data ?? {};
+  return keys.find((key) => [data[key]].flat().some((value) => typeof value === 'string' && resolve(dirname(file), value) === source));
+}
+
+/**
  * Renames an image file of a document and rewrites every reference to it.
  *
  * @param {object} options
@@ -119,6 +135,10 @@ export function renameImage({ document, name, to, baseVersion }) {
     redo,
   });
   if (problem !== null) throw new RenameError(409, problem);
+  const stale = staleField(document.file, text, keys, join(dirname(document.file), name));
+  if (stale !== undefined) {
+    throw new RenameError(409, `"${stale}" would not point at the file after the rename. The editor cannot rewrite it. Change it by hand first.`);
+  }
   renameSync(file, destination);
   let saved;
   try {

@@ -43,6 +43,7 @@ const FORMATS = new Set(SHARP_IMAGE_FORMATS);
  * @typedef {object} Deck
  * @property {DeckCard[]} images Unused first, then by name.
  * @property {DeckVideo[]} videos `.mp4` and `.webm` files, by name; they are not cards.
+ * @property {string[]} [files] The other files, by name, for the picker of a `file` field. Only with such a field.
  */
 
 /**
@@ -330,5 +331,12 @@ export async function listDeck({ document, site = {}, root = document.mediaDir }
     });
   }
   images.sort((a, b) => Number(a.used.length > 0) - Number(b.used.length > 0) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  return { images, videos };
+  if (!document.fields.some(({ type }) => type === 'file')) return { images, videos };
+  // A download such as a PDF: the editor uploads none, but a field can name one that was copied here.
+  const media = [...IMAGE_EXTENSIONS, ...VIDEO_EXTENSIONS, '.md'];
+  const others = files
+    .map(({ name }) => name)
+    .filter((name) => !media.includes(posix.extname(name).toLowerCase()))
+    .sort();
+  return { images, videos, files: others };
 }

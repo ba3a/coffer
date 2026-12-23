@@ -277,7 +277,8 @@ export class EditorInputError extends Error {
  *   the site applies, and the editor writes no `images:` setting.
  * @property {(ectx: EditorContext, id: string) => PublishCheck[]} [publishChecks] Added to the checks of the editor.
  *   Not async; a thrown error refuses Publish.
- * @property {{ field: string }} [cover]
+ * @property {{ field: string } | ((ectx: EditorContext) => { field: string } | undefined)} [cover] The field that the
+ *   cover action of the deck writes. A function gives it for one instance; `undefined` for no cover.
  */
 
 /**
@@ -421,7 +422,7 @@ export function definePlugin(definition) {
       convert: fn,
       policy: fn,
       publishChecks: fn,
-      cover: shape({ field: string }, { required: ['field'] }),
+      cover: (value, field) => (typeof value === 'function' ? value : shape({ field: string }, { required: ['field'] })(value, field)),
     },
     { required: ['label', 'list', 'locate', 'fields'] },
   );
@@ -489,7 +490,7 @@ export function definePlugin(definition) {
   if (plugin.shortForm && plugin.instances !== 'many') fail('shortForm', `needs "instances" to be 'many'`);
   // The name of a kind is a segment of its addresses.
   for (const [name, { cover }] of Object.entries(plugin.editor.kinds ?? {})) {
-    if (cover !== undefined && !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(cover.field)) {
+    if (typeof cover === 'object' && !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(cover.field)) {
       fail(`editor.kinds.${name}.cover.field`, 'must match [a-zA-Z][a-zA-Z0-9_]*');
     }
     if (!/^[a-z][a-z0-9-]*$/.test(name)) fail(`editor.kinds.${name}`, 'is not a kind name; it must match [a-z][a-z0-9-]*');
