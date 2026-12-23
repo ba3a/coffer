@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import { join } from 'node:path';
 import { stringify } from 'yaml';
 
-import { slugify } from '../api.js';
+import { authorFlowList, slugify } from '../api.js';
 import { normalizeTag, parseDateValue, parsePostSource, PostError } from './posts.js';
 
 /**
@@ -162,7 +162,7 @@ export function createPost(options) {
     `date: ${date}`,
     tags.length === 0
       ? 'tags: []'
-      : `tags: ${stringify(tags, { collectionStyle: 'flow', flowCollectionPadding: false, lineWidth: 0 }).trimEnd()}`,
+      : `tags: ${authorFlowList(tags)}`,
     'draft: true',
     '---',
     '',

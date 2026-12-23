@@ -89,6 +89,15 @@ test('build errors are listed with the refusal', async () => {
   assert.deepEqual(flow.state.errors, [{ message: 'bad' }]);
 });
 
+test('build errors of the publish itself are listed too', async () => {
+  const body = { refused: 'build-errors', error: 'The build has 1 error(s).', errors: [{ message: 'bad' }] };
+  const { flow } = setup({ publish: async () => ({ status: 409, body }) });
+  await flow.start();
+  await flow.publish(true);
+  assert.equal(flow.state.kind, 'refused');
+  assert.deepEqual(flow.state.errors, [{ message: 'bad' }]);
+});
+
 test('warnings need one more click before anything is published', async () => {
   const { flow, requests } = setup({ checks: async () => ({ status: 200, body: { ...CHECKS, warnings: [{ message: 'no alt' }] } }) });
   await flow.start();

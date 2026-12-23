@@ -36,6 +36,7 @@ export {
   validateFields,
 } from '../core/fields.js';
 export { readFrontMatter } from '../core/front-matter.js';
+export { authorFlowList } from '../core/author-yaml.js';
 export { fileForUrl, posix, writeOutput } from '../core/output.js';
 export { PROJECTS_POST_FIELD, projectsNamedBy, unknownProjectMessage, validateProjects } from '../core/post-projects.js';
 export { siteUrl } from '../render/templates.js';

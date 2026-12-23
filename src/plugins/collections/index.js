@@ -3,6 +3,7 @@
 import { definePlugin } from '../api.js';
 import { config } from './config.js';
 import { discover } from './discover.js';
+import { itemKind } from './editor.js';
 import { feedLinks, navEntries } from './nav.js';
 import { pages } from './pages.js';
 import { prepare } from './prepare.js';
@@ -17,6 +18,7 @@ export default definePlugin({
   templates: './templates',
   i18n: './i18n',
   assets: './assets',
+  editor: { kinds: { item: itemKind } },
   slots: { nav: navEntries, 'core.feeds': feedLinks },
   config,
   discover,

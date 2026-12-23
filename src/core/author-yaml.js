@@ -1,4 +1,4 @@
-import { isPair, isScalar, parseDocument, visit } from 'yaml';
+import { Document, isPair, isScalar, parseDocument, visit } from 'yaml';
 
 /** @param {string} text */
 function parenthesesBalance(text) {
@@ -8,6 +8,24 @@ function parenthesesBalance(text) {
     else if (char === ')' && (open -= 1) < 0) return false;
   }
   return open === 0;
+}
+
+/**
+ * A list as the text of one `[a, b]` value that {@link parseAuthorYaml} reads
+ * back as the same list.
+ *
+ * @param {readonly unknown[]} values
+ * @returns {string}
+ */
+export function authorFlowList(values) {
+  const document = new Document(values);
+  visit(document, {
+    Scalar(_, node) {
+      if (typeof node.value === 'string' && !parenthesesBalance(node.value)) node.type = 'QUOTE_DOUBLE';
+    },
+  });
+  /** @type {import('yaml').YAMLSeq} */ (document.contents).flow = true;
+  return document.toString({ flowCollectionPadding: false, lineWidth: 0 }).trimEnd();
 }
 
 /**

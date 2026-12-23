@@ -116,6 +116,11 @@ export function createPublishFlow(deps) {
     }
     if (removeDraft) await deps.onPublished?.();
     const text = body.error ?? `The server answered ${status}.`;
+    // The build without "draft" refuses after the click; its errors are listed as those of the checks.
+    if (body.refused === 'build-errors') {
+      set({ kind: 'refused', code: body.refused, reason: text, errors: body.errors ?? [], warnings: body.warnings ?? [] });
+      return;
+    }
     set({ kind: 'error', message: text, step: body.step, output: body.output });
   }
 

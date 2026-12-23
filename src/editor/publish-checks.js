@@ -56,6 +56,15 @@ export const GITHUB_FILE_LIMIT = 100 * 1024 * 1024;
 const refuse = (code, message) => ({ ok: false, code, message });
 
 /**
+ * @param {{ errors: import('../report.js').ReportIssue[], warnings: import('../report.js').ReportIssue[] }} built A build with errors.
+ * @returns {PublishRefusal}
+ */
+export function buildRefusal({ errors, warnings }) {
+  const message = `The build of the site has ${errors.length} error(s). Fix them and publish again.`;
+  return { ok: false, code: 'build-errors', message, errors, warnings };
+}
+
+/**
  * @typedef {object} PublishCheckOptions
  * @property {import('./publish-document.js').PublishDocument} document
  * @property {string} root Folder of the configuration file: git runs here.
@@ -260,10 +269,7 @@ export async function inspectPublish(options) {
   let warnings = /** @type {import('../report.js').ReportIssue[]} */ ([]);
   if (config !== undefined) {
     const built = await checkBuild({ config, siteId, now, buildOptions });
-    if (built.errors.length > 0) {
-      const message = `The build of the site has ${built.errors.length} error(s). Fix them and publish again.`;
-      return { result: { ok: false, code: 'build-errors', message, errors: built.errors, warnings: built.warnings } };
-    }
+    if (built.errors.length > 0) return { result: buildRefusal(built) };
     warnings = built.warnings;
   }
 

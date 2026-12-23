@@ -47,7 +47,7 @@ const LEADS_OUT = 'is a link that leads outside the folder of the collection, or
  * @param {(path: string, message: string) => void} fail
  * @returns {{ slug: string, kind: 'folder' | 'file', file: string }[]}
  */
-function listItemFiles(dir, fail) {
+export function listItemFiles(dir, fail) {
   /** @type {{ slug: string, kind: 'folder' | 'file', file: string }[]} */
   const found = [];
   for (const name of readdirSync(dir).sort()) {
@@ -102,6 +102,23 @@ function namedFiles(collection, values) {
   });
 }
 
+/** The field specs that an item is checked against: a title is what a post must have, and so must an item. @param {CollectionConfig} collection */
+export const itemSpecs = (collection) => collection.item.fields.map((spec) => (spec.key === 'title' ? { ...spec, required: true } : spec));
+
+/**
+ * What is wrong with the text below the front matter of an item.
+ *
+ * @param {CollectionConfig} collection
+ * @param {string} body
+ * @returns {string | undefined}
+ */
+export function bodyProblem(collection, body) {
+  const empty = body.trim() === '';
+  if (collection.item.body === 'required' && empty) return 'the item has no text below its front matter, and "item.body" is "required"';
+  if (collection.item.body === 'none' && !empty) return 'the item has text below its front matter, and "item.body" is "none"; remove the text';
+  return undefined;
+}
+
 /**
  * Reads and checks every item. Problems are reported; an item with a problem in its front matter is not returned, and
  * the errors fail the build at the end of the phase.
@@ -127,8 +144,7 @@ export function readItems(ctx) {
     return [];
   }
 
-  // A title is what a post must have, and so must an item.
-  const specs = collection.item.fields.map((spec) => (spec.key === 'title' ? { ...spec, required: true } : spec));
+  const specs = itemSpecs(collection);
   /** @type {Map<string, string>} */
   const slugs = new Map();
   /** @type {Item[]} */
@@ -153,9 +169,8 @@ export function readItems(ctx) {
     const { values, problems, unknown } = validateFields(specs, parts.data, { timezone });
     for (const { message } of problems) fail(file, message);
     for (const key of unknown) ctx.report.warning(shown(file), unknownFieldMessage(key));
-    const empty = parts.body.trim() === '';
-    if (collection.item.body === 'required' && empty) fail(file, 'the item has no text below its front matter, and "item.body" is "required"');
-    if (collection.item.body === 'none' && !empty) fail(file, 'the item has text below its front matter, and "item.body" is "none"; remove the text');
+    const wrongBody = bodyProblem(collection, parts.body);
+    if (wrongBody !== undefined) fail(file, wrongBody);
 
     const parsed = values.date === undefined ? undefined : parseDateValue(values.date, timezone);
     const date = parsed === undefined || 'error' in parsed ? null : parsed.date;

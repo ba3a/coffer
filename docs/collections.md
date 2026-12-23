@@ -132,6 +132,10 @@ The templates are `collection-index.njk` and `collection-item.njk`. A theme repl
 
 The file `collection-fields.njk` has the macros that show a field.
 
+## Editor
+
+[`coffer dev --edit`](editor.md#collection-items) lists, creates, edits and publishes the items of each collection.
+
 ## Feed
 
 With `feed: true`, `/{prefix}/feed.xml` is an [Atom feed](feeds.md) of the published items, newest first, up to `feeds.limit`. An entry has the title of the item, its fields and its body. Its date is the value of the `sort.by` field.

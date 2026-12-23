@@ -2,7 +2,7 @@
 
 `coffer dev --edit` serves an editor for blog posts in your browser. You write Markdown on the left and see the real page, built by coffer in your theme, on the right. You can drop photos and videos on it, put them in the post, and publish the post with one button.
 
-The editor is part of [`coffer dev`](authoring.md#the-live-preview-coffer-dev). It runs on your machine and is never part of a build. It changes only posts: not projects, the home page, `tags.yaml` or `coffer.yaml`.
+The editor is part of [`coffer dev`](authoring.md#the-live-preview-coffer-dev). It runs on your machine and is never part of a build. It changes posts and [collection items](#collection-items): not projects, the home page, `tags.yaml` or `coffer.yaml`.
 
 ## Starting it
 
@@ -102,7 +102,7 @@ The build refuses a video over [`maxMediaFileBytes`](configuration.md#size-limit
 
 1. Saves the post.
 2. Builds the site as `coffer build` does and shows errors and warnings. Errors stop the process.
-3. For a draft, asks whether to remove `draft` or push it as a draft.
+3. For a draft, asks whether to remove `draft` or push it as a draft. If you remove `draft`, it builds the site again with the text as you will push it. If this build, the lock or the commit fails, it puts `draft` back and commits nothing.
 4. Shows the files that will be committed: the post and the files in its folder, images and videos included. Nothing outside the folder is included, and other staged work stays as it is.
 5. Asks for a commit message. The default is `Publish: {title}` or `Update: {title}`.
 6. Commits, then pushes the current branch to its upstream. Hooks run. With [media originals](media.md) and no installed hooks, the editor locks and uploads the originals first.
@@ -121,9 +121,21 @@ If the commit works and the push fails, the commit stays and the button changes 
 
 Publish handles one post. Changes to other files are listed as not included. Git must be on the `PATH`. Git cannot ask for a password in the browser, so set up a credential helper or an SSH key first.
 
+## Collection items
+
+The list page has one group for each [collection](collections.md) too, in the order of its index. An item with `draft: true` or a date in the future is marked, as a post is. A wrong field value does not hide an item: open it and correct the value in the form. An item with no usable title, such as `title: 1984`, or with front matter that cannot be read, is listed with its problem and cannot be opened. Correct its file in a text editor.
+
+**New item** asks for a collection, a title and the required fields. It writes `{dir}/{slug}/index.md` with `draft: true`, and makes the slug from the title as for a post. It never overwrites an item. It does not ask for `draft`, for `image` and `file` fields, or for a field with a `default`: add a file on the page of the item. An item with `draft: true` needs its required values too, so the build fails until you give them.
+
+The form has one control for each field of `item.fields`: a text field or area, a date or date-time picker, a number field, a checkbox, a select, a list of values separated by commas, or a choice of the files of the deck. The deck holds pictures and videos only, and the editor uploads no other file. For a file such as a PDF, copy it into the folder of the item and write its name in the front matter with a text editor. Other keys, `draft` among them when it is not a field, are in **More front matter**. With `item.body: none` there is no text pane.
+
+An item that is a folder has a deck for its pictures and videos. An item that is one `{slug}.md` file has no folder: move it to `{slug}/index.md` to add files in the editor. There is no cover action.
+
+**Publish** works as for a post. It commits the folder or the file of the item, and nothing else. It also refuses a link in the item folder that leads outside it. The editor does not open an item that it reaches through a link.
+
 ## The editor API
 
-The API through which a plugin makes its documents editable (`editor.kinds`, see `coffer/plugin`) is experimental. It can change in a minor release. Today only the built-in `blogs` plugin uses it.
+The API through which a plugin makes its documents editable (`editor.kinds`, see `coffer/plugin`) is experimental. It can change in a minor release. The built-in `blogs` and `collections` plugins use it.
 
 ## Limits
 
