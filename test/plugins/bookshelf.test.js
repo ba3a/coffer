@@ -4,14 +4,19 @@
  */
 
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { buildSites } from '../../src/build.js';
+import { run } from '../../src/cli.js';
 import { ConfigError, loadConfig } from '../../src/config.js';
+import { startDev } from '../../src/dev.js';
+import { createEditorHandler } from '../../src/editor/routes.js';
 import { ReportError } from '../../src/report.js';
 import { pngBytes } from '../helpers/media.js';
 
@@ -181,5 +186,233 @@ describe('the sample plugin bookshelf', () => {
         assert.match(specifier, /^(coffer\/plugin$|node:|\.\/)/, `${file} imports ${specifier}`);
       }
     }
+  });
+});
+
+/** @param {string[]} argv */
+async function cli(argv) {
+  let out = '';
+  let err = '';
+  const code = await run(argv, { out: (text) => { out += text; }, err: (text) => { err += text; } });
+  return { code, out, err };
+}
+
+/** @param {string} dir @param {string} path */
+const at = (dir, path) => join(dir, ...path.split('/'));
+const contentOf = (/** @type {string} */ dir) => readdirSync(at(dir, 'content/books')).sort();
+
+describe('the command "bookshelf import" of the sample', () => {
+  it('is listed by "coffer help"', async () => {
+    const help = await cli(['help', '--config', join(siteWith(), 'coffer.yaml')]);
+    assert.equal(help.code, 0, help.err);
+    assert.match(help.out, / {2}bookshelf import <file>\n {18}Add the books of a YAML list/);
+  });
+
+  it('writes a file for each book of the list, which the build then reads', async () => {
+    const dir = siteWith({
+      'list.yaml': '- { title: "Ivanhoe: a Romance", author: Walter Scott, added: 2025-04-01, text: A knight. }\n- { title: Kim, added: 2025-04-02, draft: true }\n',
+    });
+    const done = await cli(['bookshelf', 'import', join(dir, 'list.yaml'), '--config', join(dir, 'coffer.yaml')]);
+    assert.equal(done.code, 0, done.err);
+    assert.match(done.out, /^Created .+ivanhoe-a-romance\.md\nCreated .+kim\.md\n$/);
+    assert.equal(
+      readFileSync(at(dir, 'content/books/ivanhoe-a-romance.md'), 'utf8'),
+      '---\ntitle: "Ivanhoe: a Romance"\nauthor: "Walter Scott"\nadded: "2025-04-01"\n---\n\nA knight.\n',
+    );
+    const site = await build(dir);
+    assert.deepEqual(site.warnings, []);
+    assert.match(site.read('books/ivanhoe-a-romance/index.html'), /by Walter Scott[\s\S]+A knight\./);
+    assert.ok(!existsSync(join(site.out, 'books', 'kim')));
+  });
+
+  it('writes no book when one of the list is wrong or is there already', async () => {
+    const dir = siteWith({
+      'list.yaml': [
+        '- { title: New, added: 2025-04-01 }',
+        '- { title: DUNE, added: 2025-04-01 }',
+        '- { title: Shelved, added: 2025-04-01, shelf: 2 }',
+        '- { title: Undated }',
+        '- { title: new, added: 2025-04-01 }',
+        '- text',
+      ].join('\n'),
+    });
+    const before = readFileSync(at(dir, 'content/books/dune.md'), 'utf8');
+    const books = contentOf(dir);
+    const done = await cli(['bookshelf', 'import', join(dir, 'list.yaml'), '--config', join(dir, 'coffer.yaml')]);
+    assert.equal(done.code, 1);
+    assert.equal(done.out, '');
+    assert.match(done.err, /book 2: a book with the slug "dune" already exists/);
+    assert.match(done.err, /book 3: unknown key "shelf"/);
+    assert.match(done.err, /book 4: added: is required/);
+    assert.match(done.err, /book 5: two books have the slug "new"/);
+    assert.match(done.err, /book 6: must be a mapping/);
+    assert.match(done.err, /No book was written\./);
+    assert.deepEqual(contentOf(dir), books);
+    assert.equal(readFileSync(at(dir, 'content/books/dune.md'), 'utf8'), before);
+  });
+
+  it('refuses a file that is no list, and a site that has no bookshelf', async () => {
+    const dir = siteWith({ 'list.yaml': 'title: Kim\n' });
+    const config = ['--config', join(dir, 'coffer.yaml')];
+    assert.match((await cli(['bookshelf', 'import', join(dir, 'list.yaml'), ...config])).err, /must be a list of books/);
+    assert.match((await cli(['bookshelf', 'import', join(dir, 'none.yaml'), ...config])).err, /cannot be read/);
+    assert.match((await cli(['bookshelf', 'import', 'x', '--site', 'b', ...config])).err, /no site with a bookshelf "b" \(known: a\)/);
+    assert.equal((await cli(['bookshelf', 'import', ...config])).code, 1);
+  });
+});
+
+describe('the dev routes of the sample', () => {
+  it('list the books and add one, for a page of the dev server only', async () => {
+    const dir = siteWith();
+    const dev = await startDev({ cwd: dir, port: 0, watch: false, out: join(dir, 'preview'), io: { out: () => {}, err: () => {} } });
+    try {
+      const url = `${new URL(dev.sites[0].url).origin}/__coffer/bookshelf/books`;
+      const books = /** @type {any} */ (await (await fetch(url)).json());
+      assert.deepEqual(books.map((/** @type {any} */ book) => book.slug), ['dune', 'emma', 'later', 'unfinished']);
+      const post = (/** @type {string} */ body, /** @type {Record<string, string>} */ headers = { 'X-Coffer-Editor': '1', Origin: new URL(url).origin }) =>
+        fetch(url, { method: 'POST', headers, body });
+      const kim = JSON.stringify({ title: 'Kim', added: '2025-04-01' });
+      assert.equal((await post(kim, {})).status, 403);
+      assert.equal((await post(kim, { 'X-Coffer-Editor': '1', Origin: 'https://evil.example' })).status, 403);
+      assert.ok(!existsSync(at(dir, 'content/books/kim.md')));
+      assert.equal((await post('{')).status, 400);
+      assert.equal((await post('{"title":"Kim"}')).status, 400);
+      assert.equal((await post(JSON.stringify({ title: 'x'.repeat(70_000) }))).status, 413);
+      assert.equal((await post(kim)).status, 201);
+      assert.equal((await post(kim)).status, 409);
+      assert.equal(readFileSync(at(dir, 'content/books/kim.md'), 'utf8'), '---\ntitle: "Kim"\nadded: "2025-04-01"\n---\n');
+    } finally {
+      await dev.close();
+    }
+  });
+});
+
+describe('the editor kind of the sample', () => {
+  /** @type {string} */
+  let dir;
+  /** @type {ReturnType<typeof createEditorHandler>} */
+  let editor;
+  /** @type {import('node:http').Server} */
+  let server;
+  /** @type {string} */
+  let url;
+
+  before(async () => {
+    dir = siteWith({ 'content/books/broken.md': '---\ntitle: [\n---\n' });
+    const config = loadConfig({ cwd: dir });
+    editor = createEditorHandler({ token: 'secret', site: config.sites[0], root: dir, config: () => config });
+    server = createServer((request, response) => {
+      editor(request, response, new URL(request.url ?? '/', 'http://localhost'));
+    });
+    await new Promise((done) => server.listen(0, '127.0.0.1', () => done(undefined)));
+    url = `http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}`;
+  });
+
+  after(async () => {
+    editor.close();
+    server.closeAllConnections();
+    await new Promise((done) => server.close(done));
+  });
+
+  /** @param {string} path @param {string} [method] @param {any} [body] @param {Record<string, string>} [headers] */
+  async function call(path, method = 'GET', body, headers = {}) {
+    const response = await fetch(`${url}/__coffer/edit/${path}`, {
+      method,
+      body,
+      headers: { Cookie: 'coffer_editor=secret', ...(method !== 'GET' && { 'X-Coffer-Editor': '1', Origin: url }), ...headers },
+    });
+    const text = await response.text();
+    const json = response.headers.get('content-type')?.startsWith('application/json');
+    return { status: response.status, text, body: /** @type {any} */ (json ? JSON.parse(text) : undefined) };
+  }
+
+  const api = (/** @type {string} */ id, rest = 'document') => `api/bookshelf/bookshelf/book/${id}/${rest}`;
+  const create = (/** @type {string} */ title, /** @type {Record<string, unknown>} */ values) =>
+    call('api/documents', 'POST', JSON.stringify({ plugin: 'bookshelf', instance: 'bookshelf', kind: 'book', title, values }));
+
+  it('lists the books with their badges, and those that cannot be read', async () => {
+    const listed = (await call('api/documents')).body.groups.find((/** @type {any} */ group) => group.plugin === 'bookshelf').entries;
+    assert.deepEqual(
+      listed.map((/** @type {any} */ entry) => [entry.id, entry.title, entry.badge, entry.error !== undefined]),
+      [
+        ['broken', undefined, undefined, true],
+        ['dune', 'Dune', null, false],
+        ['emma', 'Emma', null, false],
+        ['later', 'Later', 'Scheduled', false],
+        ['unfinished', 'Unfinished', 'Draft', false],
+      ],
+    );
+    assert.match((await call('')).text, /href="\/__coffer\/edit\/bookshelf\/bookshelf\/book\/dune">Dune</);
+  });
+
+  it('opens a book with its form and saves it', async () => {
+    assert.equal((await call('bookshelf/bookshelf/book/dune')).status, 200);
+    const got = await call(api('dune'));
+    assert.equal(got.status, 200, got.text);
+    assert.equal(got.body.file, 'content/books/dune.md');
+    assert.equal(got.body.pageUrl, '/site/books/dune/');
+    const text = got.body.text.replace('author: Frank Herbert', 'author: F. Herbert');
+    const saved = await call(api('dune'), 'PUT', JSON.stringify({ text, baseVersion: got.body.version }));
+    assert.equal(saved.status, 200, saved.text);
+    assert.deepEqual(saved.body.problems, []);
+    assert.equal(readFileSync(at(dir, 'content/books/dune.md'), 'utf8'), text);
+  });
+
+  it('creates a draft, never over a book, and uploads its pictures into its own folder', async () => {
+    const made = await create('Kim', { author: 'Kipling', added: '2025-04-01' });
+    assert.equal(made.status, 201, made.text);
+    assert.equal(readFileSync(at(dir, 'content/books/kim.md'), 'utf8'), '---\ntitle: "Kim"\nauthor: "Kipling"\nadded: "2025-04-01"\ndraft: true\n---\n');
+    assert.equal((await create('KIM', { added: '2025-04-01' })).status, 409);
+    assert.equal((await create('Other', { added: 'soon' })).status, 400);
+    const sent = await call(api('kim', 'images'), 'POST', pngBytes(Buffer.alloc(8 * 8 * 4, 9), 8, 8), { 'X-File-Name': 'map.png' });
+    assert.equal(sent.status, 201, sent.text);
+    assert.ok(existsSync(at(dir, 'content/books/kim/map.png')));
+  });
+
+  it('publishes a book with its pictures, and no link in their folder', async () => {
+    const git = (/** @type {string[]} */ ...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    execFileSync('git', ['init', '--bare', '-b', 'main', join(dir, 'remote.git')], { stdio: 'ignore' });
+    // The build before Publish refuses it.
+    rmSync(at(dir, 'content/books/broken.md'));
+    writeFileSync(join(dir, '.gitignore'), 'remote.git/\nnode_modules/\ndist/\n.cache/\n');
+    git('init', '-b', 'main');
+    for (const [key, value] of [['core.autocrlf', 'false'], ['user.name', 't'], ['user.email', 't@example.com']]) git('config', key, value);
+    git('add', '.');
+    git('commit', '-m', 'first');
+    git('remote', 'add', 'origin', join(dir, 'remote.git'));
+    git('push', '-u', 'origin', 'main');
+    assert.equal((await create('Nostromo', { added: '2025-04-01' })).status, 201);
+    assert.equal((await call(api('nostromo', 'images'), 'POST', pngBytes(Buffer.alloc(8 * 8 * 4, 9), 8, 8), { 'X-File-Name': 'port.png' })).status, 201);
+
+    const link = at(dir, 'content/books/nostromo/notes');
+    symlinkSync(at(dir, 'content/notes'), link, 'junction');
+    try {
+      const refused = await call(api('nostromo', 'publish'));
+      assert.match(refused.text, /content\/books\/nostromo\/notes\\?" is a link/);
+    } finally {
+      unlinkSync(link);
+    }
+
+    const checks = await call(api('nostromo', 'publish'));
+    assert.equal(checks.status, 200, checks.text);
+    const { version } = (await call(api('nostromo'))).body;
+    const done = await call(api('nostromo', 'publish'), 'POST', JSON.stringify({ message: checks.body.message, baseVersion: version }));
+    assert.equal(done.status, 200, done.text);
+    assert.deepEqual(git('show', '--name-only', '--format=', 'HEAD').trim().split('\n').sort(), ['content/books/nostromo.md', 'content/books/nostromo/port.png']);
+  });
+
+  it('follows no link to a book or to its pictures', async () => {
+    const link = at(dir, 'content/books/emma');
+    symlinkSync(at(dir, 'content/notes'), link, 'junction');
+    try {
+      const opened = await call(api('emma'));
+      assert.equal(opened.status, 400, opened.text);
+      const sent = await call(api('emma', 'images'), 'POST', pngBytes(Buffer.alloc(4, 9), 1, 1), { 'X-File-Name': 'map.png' });
+      assert.equal(sent.status, 400, sent.text);
+      assert.ok(!existsSync(at(dir, 'content/notes/map.png')));
+    } finally {
+      unlinkSync(link);
+    }
+    assert.equal((await call(api('Dune'))).status, 404);
   });
 });

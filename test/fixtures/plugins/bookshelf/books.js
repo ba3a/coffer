@@ -62,45 +62,80 @@ export const postsAbout = (ctx, slug) =>
     .flatMap((/** @type {any} */ blog) => blog.all())
     .filter((/** @type {any} */ post) => post.extra.book === slug);
 
-/** @param {any} ctx @returns {Book[]} Every book, also drafts and those of a later date. */
-function readBooks(ctx) {
-  const { dir } = ctx.instance.options;
-  const shown = (/** @type {string} */ path) => posix(relative(ctx.paths.configDir, path));
-  /** @type {Book[]} */
+/**
+ * One file of the folder of the books. `values` and `parts` are absent for a
+ * file that cannot be read; a value that is wrong is in `problems` only.
+ *
+ * @typedef {object} Found
+ * @property {string} slug
+ * @property {string} path
+ * @property {string[]} problems
+ * @property {string[]} warnings
+ * @property {Record<string, unknown>} [values]
+ * @property {{ body: string, bodyLine: number }} [parts]
+ */
+
+/**
+ * Reads the front matter of a book.
+ *
+ * @param {string} text
+ * @param {string} timezone
+ * @returns {Omit<Found, 'slug' | 'path'>}
+ */
+export function readBook(text, timezone) {
+  /** @type {string[]} */
+  const unread = [];
+  const parts = readFrontMatter('book', text, unread);
+  if (parts === undefined) return { problems: unread.map((message) => message.slice('book: '.length)), warnings: [] };
+  const { values, problems, unknown } = validateFields(BOOK_FIELDS, parts.data, { timezone });
+  return { parts, values, problems: problems.map(({ message }) => message), warnings: unknown.map(unknownFieldMessage) };
+}
+
+/**
+ * Every file of the folder that is a book, or that looks like one and is wrong.
+ * The build, the editor and the dev route read the books with it.
+ *
+ * @param {string} dir
+ * @param {string} timezone
+ * @returns {Found[]}
+ */
+export function scanBooks(dir, timezone) {
+  /** @type {Found[]} */
   const books = [];
   for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
-    const file = join(dir, entry.name);
+    const path = join(dir, entry.name);
     if (entry.name.startsWith('.')) continue;
+    const bad = (/** @type {string} */ slug, /** @type {string} */ problem) => books.push({ slug, path, problems: [problem], warnings: [] });
     // Other folders hold pictures.
     if (entry.isDirectory()) {
-      if (existsSync(join(file, 'index.md'))) ctx.report.error(shown(file), 'a book is a file "{slug}.md", not a folder; move the file');
+      if (existsSync(join(path, 'index.md'))) bad(entry.name, 'a book is a file "{slug}.md", not a folder; move the file');
       continue;
     }
     if (!entry.name.endsWith('.md')) continue;
     const slug = entry.name.slice(0, -'.md'.length);
-    if (!SLUG_RE.test(slug)) {
-      ctx.report.error(shown(file), `"${slug}" (the file name) must be made of letters, digits, ".", "_" and "-"`);
-      continue;
-    }
-    if (!isRealPathInside(dir, file)) {
-      ctx.report.error(shown(file), 'is a link that leads outside the folder of the books, or to nothing');
-      continue;
-    }
-    /** @type {string[]} */
-    const unread = [];
-    const parts = readFrontMatter(shown(file), readFileSync(file, 'utf8'), unread);
-    for (const message of unread) ctx.report.error(undefined, message);
-    if (parts === undefined) continue;
-    const { values, problems, unknown } = validateFields(BOOK_FIELDS, parts.data, { timezone: ctx.site.timezone });
-    for (const { message } of problems) ctx.report.error(shown(file), message);
-    for (const key of unknown) ctx.report.warning(shown(file), unknownFieldMessage(key));
+    if (!SLUG_RE.test(slug)) bad(slug, `"${slug}" (the file name) must be made of letters, digits, ".", "_" and "-"`);
+    else if (!isRealPathInside(dir, path)) bad(slug, 'is a link that leads outside the folder of the books, or to nothing');
+    else books.push({ slug, path, ...readBook(readFileSync(path, 'utf8'), timezone) });
+  }
+  return books;
+}
+
+/** @param {any} ctx @returns {Book[]} Every book, also drafts and those of a later date. */
+function readBooks(ctx) {
+  const shown = (/** @type {string} */ path) => posix(relative(ctx.paths.configDir, path));
+  /** @type {Book[]} */
+  const books = [];
+  for (const { slug, path, problems, warnings, values, parts } of scanBooks(ctx.instance.options.dir, ctx.site.timezone)) {
+    for (const message of problems) ctx.report.error(shown(path), message);
+    for (const message of warnings) ctx.report.warning(shown(path), message);
+    if (values === undefined || parts === undefined || problems.length > 0) continue;
     const added = parseDateValue(values.added, ctx.site.timezone);
-    if (problems.length > 0 || 'error' in added) continue;
+    if ('error' in added) continue;
     const draft = values.draft === true;
     books.push({
       slug,
-      file,
-      source: shown(file),
+      file: path,
+      source: shown(path),
       url: `${indexUrl(ctx)}${slug}/`,
       title: /** @type {string} */ (values.title),
       author: /** @type {string | undefined} */ (values.author),
