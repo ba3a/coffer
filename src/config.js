@@ -24,6 +24,7 @@ import { patternGroupNames, templateProblem } from './video/urls.js';
 import { parseAuthorYaml } from './core/author-yaml.js';
 import { ID_PROBLEM, ID_RE } from './core/ids.js';
 import { withBuiltIns } from './plugins/builtin.js';
+import { folderProblems, loadPlugins } from './plugins/load.js';
 import { RESERVED_OUTPUT_NAMES } from './core/urls.js';
 import {
   canonicalLang,
@@ -1273,7 +1274,8 @@ function normalizeSite(raw, index, baseDir, registry, plugins, problems) {
  *   it resolve against its directory. `label` is how the file is named in
  *   messages (default: base name). `registry` holds the deployment strategies
  *   (default: those of the engine). `plugins` are the loaded plugins, whose
- *   keys are accepted and whose `config` and `configAll` run (default: none) besides the built-in ones.
+ *   keys are accepted and whose `config` and `configAll` run (default: none) besides the built-in ones
+ *   and those that the key `plugins` of the file names, which are loaded and run.
  * @returns {CofferConfig}
  * @throws {ConfigError} When any rule is violated; all problems are reported at once.
  */
@@ -1282,19 +1284,16 @@ export function normalizeConfig(raw, source) {
   const dir = dirname(file);
   const label = source.label ?? file.slice(dir.length + 1);
   const problems = new Problems(label);
-  const plugins = withBuiltIns(source.plugins ?? []);
-  const broken = pluginProblems(plugins, SITE_KEYS);
-  if (broken.length > 0) {
-    for (const problem of broken) problems.add('', problem);
-    throw new ConfigError(problems.list);
-  }
+  // First: without its plugins, the keys of the file would be unknown.
+  const { plugins, dirs } = withExternal(raw, file, source, problems);
+  if (problems.list.length > 0) throw new ConfigError(problems.list);
 
   /** @type {SiteConfig[]} */
   const sites = [];
   if (!isMapping(raw)) {
     problems.add('', 'must be a mapping with a "sites" list');
   } else {
-    rejectUnknownKeys(raw, ['sites', 'media'], '', problems);
+    rejectUnknownKeys(raw, ['sites', 'media', 'plugins'], '', problems);
     const list = raw.sites;
     if (list === undefined || list === null) {
       problems.add('sites', 'is required');
@@ -1336,8 +1335,31 @@ export function normalizeConfig(raw, source) {
     sites,
     ...(media === undefined ? {} : { media }),
     plugins,
-    ...(source.pluginDirs === undefined ? {} : { pluginDirs: source.pluginDirs }),
+    ...(dirs.size === 0 ? {} : { pluginDirs: dirs }),
   };
+}
+
+/**
+ * The loaded plugins of a configuration: the built-in ones, the given ones and
+ * those of the key `plugins`; what is wrong with them goes to `problems`.
+ *
+ * @param {unknown} raw The parsed configuration.
+ * @param {string} file
+ * @param {{ plugins?: readonly import('./plugins/api.js').Plugin[], pluginDirs?: ReadonlyMap<string, string> }} given
+ * @param {Problems} problems
+ */
+function withExternal(raw, file, given, problems) {
+  const known = withBuiltIns(given.plugins ?? []);
+  const external = loadPlugins(isMapping(raw) ? raw.plugins : undefined, { file, loaded: known });
+  for (const { path, message } of external.problems) problems.add(path, message);
+  const plugins = external.plugins.length === 0 ? known : Object.freeze([...known, ...external.plugins]);
+  const dirs = new Map([...(given.pluginDirs ?? []), ...external.dirs]);
+  if (external.problems.length === 0) {
+    let broken = pluginProblems(plugins, SITE_KEYS);
+    if (broken.length === 0 && external.plugins.length > 0) broken = folderProblems(plugins, dirs);
+    for (const problem of broken) problems.add('', problem);
+  }
+  return { plugins, dirs };
 }
 
 /**
@@ -1367,6 +1389,40 @@ export function findConfigFile(options = {}) {
   throw new ConfigError([
     `${CONFIG_FILE_NAME}: not found in ${cwd} or any parent directory (use --config <path>)`,
   ]);
+}
+
+/**
+ * The external plugins that the configuration names, without a check of the
+ * sites: for the command names of the CLI and `coffer help`. Without a
+ * configuration file there are none.
+ *
+ * @param {{ cwd?: string, configPath?: string, plugins?: readonly import('./plugins/api.js').Plugin[] }} [options]
+ *   As for {@link loadConfig}.
+ * @returns {{ plugins: readonly import('./plugins/api.js').Plugin[], errors: string[], unread?: string }}
+ *   `plugins` are the built-in, the given and the external ones; only the
+ *   built-in and given ones when `errors` are those of a plugin. `unread` says
+ *   why the file could not be read, so that its plugins are not known.
+ */
+export function loadPluginList(options = {}) {
+  const known = withBuiltIns(options.plugins ?? []);
+  const cwd = resolve(options.cwd ?? process.cwd());
+  let file;
+  let raw;
+  try {
+    file = findConfigFile({ ...options, cwd });
+    const document = parseAuthorYaml(readFileSync(file, 'utf8'), { prettyErrors: false, uniqueKeys: true });
+    if (document.errors.length > 0) throw new ConfigError([`${file}: ${document.errors[0].message.split('\n')[0]}`]);
+    raw = document.toJS();
+  } catch (error) {
+    if (!(error instanceof ConfigError)) throw error;
+    // No file and none asked for: a folder that is not a site.
+    const none = file === undefined && options.configPath === undefined;
+    return { plugins: known, errors: [], ...(none ? {} : { unread: error.message }) };
+  }
+  const label = options.configPath ?? (posix(relative(cwd, file)) || file);
+  const problems = new Problems(label);
+  const { plugins } = withExternal(raw, file, options, problems);
+  return { plugins: problems.list.length > 0 ? known : plugins, errors: problems.list };
 }
 
 /**

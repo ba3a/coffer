@@ -13,6 +13,7 @@
   },
   "exports": {
     ".": "./src/index.js",
+    "./plugin": "./src/plugins/api.js",
     "./package.json": "./package.json"
   },
   "files": [

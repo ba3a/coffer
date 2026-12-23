@@ -67,7 +67,9 @@ export function createHost(plugins, site, { path, context = {}, instances: confi
     });
   const runs = runsOf(order);
   const discoverRuns = runsOf(discoverOrder);
-  const contexts = createContexts(runs, context, collecting);
+  // Posts may keep the keys of a plugin that is switched off.
+  const unusedPostKeys = plugins.filter((plugin) => disabled.includes(plugin.name)).flatMap((plugin) => plugin.postKeys);
+  const contexts = createContexts(runs, { ...context, unusedPostKeys }, collecting);
 
   let finished = 0;
   /** @type {Phase | undefined} */

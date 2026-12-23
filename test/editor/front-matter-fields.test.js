@@ -172,6 +172,7 @@ const extra = definePlugin({
   instances: 'one',
   trigger: 'always',
   uses: [{ name: 'posts' }],
+  postKeys: ['mood'],
   discover: (ctx) => {
     ctx.services.extend('posts').forEach((/** @type {any} */ blog) => blog.frontMatter.add({ key: 'mood', type: 'enum', values: ['calm', 'wild'], label: 'Mood' }));
   },

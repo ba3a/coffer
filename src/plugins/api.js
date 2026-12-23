@@ -298,9 +298,11 @@ export class EditorInputError extends Error {
  * @property {readonly string[]} [urlKeys] Subkeys of `urls` it owns; built-ins only.
  * @property {'key' | 'always' | ((site: Record<string, any>, paths?: { configDir: string, contentDir: string }) => unknown)} [trigger] A function is for built-ins only.
  *   It gets the mapping of the site and, in a configuration, the folders of the site (`contentDir` may be `undefined` when the site names none that is valid).
+ * @property {readonly string[]} [postKeys] Front-matter keys that it adds to posts. An external plugin names here
+ *   each key it gives `posts.frontMatter.add`, so that the key gives no warning while the plugin is disabled.
  * @property {readonly string[]} [provides] Services it provides.
  * @property {readonly ServiceUse[]} [uses] Services it needs.
- * @property {Readonly<Record<string, (ctx: any) => object>>} [extensions] For a provided service, what makes its
+ * @property {Readonly<Record<string, (ctx: any, site?: { unusedPostKeys?: readonly string[] }) => object>>} [extensions] For a provided service, what makes its
  *   extension points for one instance, before `discover`; `ctx.services.extend` gives them (section 7.3).
  * @property {'*' | readonly string[]} [extendedBy] Plugins whose `discover` runs first.
  * @property {Readonly<Record<string, SurfaceOptions>>} [surfaces]
@@ -321,7 +323,7 @@ export class EditorInputError extends Error {
  * @property {{ kinds?: Readonly<Record<string, EditorKind>>, redirect?: EditorRedirect }} [editor]
  */
 
-/** @typedef {Readonly<PluginDefinition & Required<Pick<PluginDefinition, 'shortForm' | 'keys' | 'urlKeys' | 'trigger' | 'provides' | 'uses' | 'extensions' | 'extendedBy' | 'surfaces' | 'slots' | 'commands' | 'dev' | 'editor'>>>} Plugin */
+/** @typedef {Readonly<PluginDefinition & Required<Pick<PluginDefinition, 'shortForm' | 'keys' | 'urlKeys' | 'trigger' | 'postKeys' | 'provides' | 'uses' | 'extensions' | 'extendedBy' | 'surfaces' | 'slots' | 'commands' | 'dev' | 'editor'>>>} Plugin */
 
 /**
  * Checks the shape of a plugin.
@@ -438,6 +440,7 @@ export function definePlugin(definition) {
       urlKeys: names,
       trigger: (value, field) =>
         value === 'key' || value === 'always' || typeof value === 'function' ? value : fail(field, "must be 'key', 'always' or a function"),
+      postKeys: names,
       provides: names,
       uses: (value, field) =>
         Array.isArray(value) ? Object.freeze(Array.from(value, (item, i) => use(item, `${field}[${i}]`))) : fail(field, 'must be a list'),
@@ -467,6 +470,7 @@ export function definePlugin(definition) {
         keys: [],
         urlKeys: [],
         trigger: 'key',
+        postKeys: [],
         provides: [],
         uses: [],
         extensions: {},
@@ -509,7 +513,9 @@ export function definePlugin(definition) {
   for (const service of Object.keys(plugin.extensions)) {
     if (!plugin.provides.includes(service)) fail(`extensions.${service}`, 'is not a service in "provides"');
   }
-  return plugin;
+  // Not enumerable: a copy of the fields is not a plugin of `definePlugin`.
+  // The mark holds the address of the copy of coffer that made the plugin; `load.js` reads it.
+  return Object.freeze(Object.defineProperty({ ...plugin }, Symbol.for('coffer.plugin'), { value: import.meta.url }));
 }
 
 /**

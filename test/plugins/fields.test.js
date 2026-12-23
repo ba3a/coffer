@@ -177,6 +177,7 @@ describe('the front matter of a post', () => {
       instances: 'one',
       trigger: 'always',
       uses: [{ name: 'posts' }],
+      postKeys: fields.map((/** @type {any} */ field) => field.key),
       discover: (ctx) => ctx.services.extend('posts').forEach((/** @type {any} */ posts) => fields.forEach((field) => posts.frontMatter.add(field))),
       prepare: (ctx) => ctx.services.all('posts').forEach((/** @type {any} */ posts) => seen.push(...posts.all().map((/** @type {any} */ view) => view.extra))),
     });

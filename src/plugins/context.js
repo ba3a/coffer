@@ -9,6 +9,7 @@
 import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
 
+import { BUILT_INS } from '../core/ids.js';
 import { surfaceId } from '../core/surfaces.js';
 import { PluginError } from './api.js';
 
@@ -37,12 +38,13 @@ import { PluginError } from './api.js';
  * @property {(path: string) => void} [watch] Adds an absolute path to the watch list; does nothing in a build without one.
  * @property {(instance: Instance, plugin: Plugin) => Record<string, unknown>} [members] The members of one instance
  *   that the core implements: those of `INJECTED`, each a function or a plain object.
+ * @property {readonly string[]} [unusedPostKeys] The `postKeys` of the disabled plugins.
  */
 
 /** The members of `ctx` that the caller of the host implements. */
 const INJECTED = ['media', 'images', 'templates', 'urls', 'links', 'output', 'manifest', 'buildInfo', 'engine'];
 
-const SOURCES = ['settings', 'paths', 'mode', 'report', 't', 'watch', 'members'];
+const SOURCES = ['settings', 'paths', 'mode', 'report', 't', 'watch', 'members', 'unusedPostKeys'];
 
 /**
  * The phases of each member that is not available in all of them. A key can name one function of a member:
@@ -247,7 +249,7 @@ export function createContexts(runs, sources, collecting = []) {
               }
             };
             inTime();
-            return guard(points, 'services.extend', 'services.extend', inTime);
+            return guard(declaredPostKeys(plugin, name, points, fail), 'services.extend', 'services.extend', inTime);
           });
         return Object.freeze(offered);
       },
@@ -352,7 +354,7 @@ export function createContexts(runs, sources, collecting = []) {
       if (next !== 'discover') return;
       for (const { plugin, instance } of runs) {
         for (const [name, make] of Object.entries(plugin.extensions)) {
-          const points = make(contexts.get(instance));
+          const points = make(contexts.get(instance), { unusedPostKeys: sources.unusedPostKeys ?? [] });
           if (!isPlain(points)) {
             ignoreRejection(points);
             throw new PluginError(`plugin "${plugin.name}": the extension point of "${name}" must be a plain object`);
@@ -397,6 +399,28 @@ export function createContexts(runs, sources, collecting = []) {
       for (const byInstance of services.values()) for (const api of byInstance.values()) Object.freeze(api);
     },
   };
+}
+
+/**
+ * For an external plugin, the extension points of `posts` that refuse a
+ * front-matter key that is not in its `postKeys`: without it, the key would give
+ * an unknown-key warning on a site that disables the plugin.
+ *
+ * @param {Plugin} plugin The one that extends.
+ * @param {string} service
+ * @param {object} points
+ * @param {(problem: string) => never} fail
+ */
+function declaredPostKeys(plugin, service, points, fail) {
+  const { frontMatter } = /** @type {Record<string, any>} */ (points);
+  if (BUILT_INS.includes(plugin.name) || service !== 'posts' || typeof frontMatter?.add !== 'function') return points;
+  /** @param {any} spec */
+  const add = (spec) => {
+    // First the checks of the blogs: a spec that they refuse says why.
+    frontMatter.add(spec);
+    if (!plugin.postKeys.includes(spec.key)) fail(`adds the post key "${spec.key}", which is not in its "postKeys"`);
+  };
+  return { ...points, frontMatter: { ...frontMatter, add } };
 }
 
 /**

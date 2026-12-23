@@ -4,7 +4,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { BuildError, buildSites, DEFAULT_OUT_DIR } from './build.js';
 import { CardError } from './cards.js';
 import { checkOutput } from './check/index.js';
-import { ConfigError, loadConfig } from './config.js';
+import { ConfigError, loadConfig, loadPluginList } from './config.js';
 import { runDeploy } from './deploy/command.js';
 import { DEFAULT_DEV_PORT, startDev } from './dev.js';
 import { ListedError } from './core/errors.js';
@@ -574,18 +574,9 @@ const commands = {
       throw error;
     }
   },
-  help: (_args, io, services) => {
-    io.out(usageOf(withBuiltIns(services.plugins ?? [])));
-    return 0;
-  },
-  '--help': (_args, io, services) => {
-    io.out(usageOf(withBuiltIns(services.plugins ?? [])));
-    return 0;
-  },
-  '-h': (_args, io, services) => {
-    io.out(usageOf(withBuiltIns(services.plugins ?? [])));
-    return 0;
-  },
+  help: (args, io, services) => help(args, io, services),
+  '--help': (args, io, services) => help(args, io, services),
+  '-h': (args, io, services) => help(args, io, services),
   '--version': (_args, io) => {
     io.out(`${readVersion()}\n`);
     return 0;
@@ -595,6 +586,45 @@ const commands = {
     return 0;
   },
 };
+
+/**
+ * The value of `--config` in the arguments of a command that coffer does not know yet.
+ *
+ * @param {string[]} args
+ */
+function configPathIn(args) {
+  for (const [index, arg] of args.entries()) {
+    if (arg === '--config') return args[index + 1];
+    if (arg.startsWith('--config=')) return arg.slice('--config='.length);
+  }
+  return undefined;
+}
+
+/**
+ * The loaded plugins, those of the configuration included, which runs their
+ * code. What keeps one from loading is printed.
+ *
+ * @param {string[]} args
+ * @param {Io} io
+ * @param {Services} services
+ */
+function pluginsForNames(args, io, services) {
+  const { plugins, errors, unread } = loadPluginList({ configPath: configPathIn(args), plugins: services.plugins });
+  if (errors.length > 0) io.err(`${errors.join('\n')}\n`);
+  if (unread !== undefined) io.err(`coffer: the commands of external plugins are not known: ${unread}\n`);
+  return { plugins, failed: errors.length > 0 };
+}
+
+/**
+ * @param {string[]} args
+ * @param {Io} io
+ * @param {Services} services
+ */
+function help(args, io, services) {
+  const { plugins, failed } = pluginsForNames(args, io, services);
+  io.out(usageOf(plugins));
+  return failed ? 1 : 0;
+}
 
 /**
  * Runs a command of a plugin.
@@ -611,7 +641,7 @@ async function runPluginCommand({ plugin, command }, args, io, services) {
     io.err(`coffer: ${parsed.error}\n`);
     return 1;
   }
-  const load = () => loadConfig({ configPath: parsed?.configPath, plugins: services.plugins });
+  const load = () => loadConfig({ configPath: parsed?.configPath ?? configPathIn(args), plugins: services.plugins });
   try {
     return (await command.run(parsed, io, commandContext(plugin, load, services))) ?? 0;
   } catch (error) {
@@ -632,10 +662,10 @@ async function runPluginCommand({ plugin, command }, args, io, services) {
 export async function run(argv, io, services = {}) {
   const [name, ...args] = argv;
   if (name === undefined) {
-    io.err(usageOf(withBuiltIns(services.plugins ?? [])));
+    io.err(usageOf(pluginsForNames([], io, services).plugins));
     return 1;
   }
-  const plugins = withBuiltIns(services.plugins ?? []);
+  let plugins = withBuiltIns(services.plugins ?? []);
   const clashes = commandProblems(plugins);
   if (clashes.length > 0) {
     io.err(`${clashes.join('\n')}\n`);
@@ -643,11 +673,16 @@ export async function run(argv, io, services = {}) {
   }
   if (Object.hasOwn(commands, name)) return commands[/** @type {keyof typeof commands} */ (name)](args, io, services);
 
-  const table = commandTable(plugins);
   // A name can be several words, such as "docs fetch".
+  const named = (/** @type {string} */ full) => full.split(' ').every((word, index) => argv[index] === word);
+  let table = commandTable(plugins);
+  // The configuration is read only for a name that coffer does not know: a built-in command loads it itself.
+  if (![...table.keys()].some(named)) {
+    ({ plugins } = pluginsForNames(args, io, services));
+    table = commandTable(plugins);
+  }
   for (const [full, entry] of table) {
-    const words = full.split(' ');
-    if (words.every((word, index) => argv[index] === word)) return runPluginCommand(entry, argv.slice(words.length), io, services);
+    if (named(full)) return runPluginCommand(entry, argv.slice(full.split(' ').length), io, services);
   }
   const subcommands = [...table.keys()].filter((full) => full.startsWith(`${name} `)).map((full) => full.slice(name.length + 1));
   if (subcommands.length > 0) {

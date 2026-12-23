@@ -3,6 +3,8 @@
  * `/__coffer/{plugin}/`.
  */
 
+import { isSameOriginWrite } from '../editor/guard.js';
+import { isLoopbackHost } from '../editor/token.js';
 import { PluginError } from './api.js';
 import { coreSettings, instancesOf } from './builtin.js';
 
@@ -25,11 +27,12 @@ const METHODS = /** @type {const} */ (['get', 'post', 'put', 'delete']);
  * @param {import('../config.js').SiteConfig} site
  * @param {string} outDir Output folder of the site in the dev build.
  * @param {(message: string) => void} problem Gets what a handler throws.
+ * @param {string} [host] The address the dev server listens on (default: `localhost`).
  * @returns {Promise<(request: Request, response: Response, url: URL) => false | Promise<true>>} Answers a request of
  *   a route, and returns false for any other.
  * @throws {PluginError} For a route that is not valid or is added twice.
  */
-export async function mountDevRoutes(config, site, outDir, problem) {
+export async function mountDevRoutes(config, site, outDir, problem, host) {
   const plugins = config.plugins ?? [];
   const instances = instancesOf(site);
   /** @type {{ method: string, path: string, handler: (request: Request, response: Response, url: URL) => unknown }[]} */
@@ -68,6 +71,11 @@ export async function mountDevRoutes(config, site, outDir, problem) {
     const route = found.find(({ path }) => !path.endsWith('/*')) ?? found[0];
     if (route === undefined) return false;
     return (async () => {
+      if (!mayAnswer(request, method === 'GET', host)) {
+        response.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+        response.end('Forbidden\n');
+        return /** @type {const} */ (true);
+      }
       try {
         await route.handler(request, response, url);
       } catch (error) {
@@ -78,4 +86,31 @@ export async function mountDevRoutes(config, site, outDir, problem) {
       return /** @type {const} */ (true);
     })();
   };
+}
+
+/**
+ * Whether a route answers a request (section 12). A route has no token, so:
+ * a write comes from a page of this server, opened on this computer; and a
+ * server that listens on a loopback address answers its own names only, so that
+ * another name that resolves to this computer (DNS rebinding) reads nothing.
+ *
+ * @param {Request} request
+ * @param {boolean} read
+ * @param {string | undefined} listening
+ */
+function mayAnswer(request, read, listening) {
+  const named = loopbackName(request.headers.host);
+  if (read) return named || !isLoopbackHost(listening);
+  const from = request.socket.remoteAddress?.replace(/^::ffff:/, '');
+  return named && from !== undefined && isLoopbackHost(from) && isSameOriginWrite(request);
+}
+
+/** @param {string | undefined} header The `Host` of a request. */
+function loopbackName(header) {
+  if (header === undefined) return false;
+  try {
+    return isLoopbackHost(new URL(`http://${header}`).hostname);
+  } catch {
+    return false;
+  }
 }
