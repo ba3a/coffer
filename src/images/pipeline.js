@@ -669,6 +669,8 @@ export function createImagePipeline(options) {
   const producing = new Map();
   /** @type {Set<string>} */
   const published = new Set();
+  /** Every file the two `publish` methods wrote: it follows the location policy. @type {Set<string>} */
+  const written = new Set();
   /** @type {Map<string, Promise<DownloadImage>>} */
   const downloading = new Map();
 
@@ -1134,6 +1136,12 @@ export function createImagePipeline(options) {
     },
 
     /**
+     * @param {string} file Absolute path of a file of an output directory.
+     * @returns {boolean} Whether `publish` or `publishDownload` wrote it.
+     */
+    wrote: (file) => written.has(file),
+
+    /**
      * Copies a download into the output of a site, to the given address.
      *
      * @param {DownloadImage} image
@@ -1145,6 +1153,7 @@ export function createImagePipeline(options) {
       assertMediaFileSize({ file: image.path, limit: options.maxFileBytes, name: `the download ${address} (from ${image.source})` });
       mkdirSync(dirname(target), { recursive: true });
       copyFileSync(image.path, target);
+      written.add(target);
     },
 
     /**
@@ -1167,6 +1176,7 @@ export function createImagePipeline(options) {
           name: `the image file /${IMAGES_OUT_DIR}/${image.key}/${entry.file} (from ${image.source})`,
         });
         if (!existsSync(file)) copyFileSync(join(image.dir, entry.file), file);
+        written.add(file);
       }
       published.add(id);
     },

@@ -115,7 +115,21 @@ The build resolves the policy of every image of every post, of the cover and of 
   ```
 
   Without such a post it prints `Posts publishing exact locations: none`. Only images that really have a position count: a post with `location: keep` whose photos have none is not listed.
-- The manifest records each image's policy and the coordinates it publishes, see [Images](images.md#the-manifest). `coffer check` reads back the images that the manifest lists under `images` and the press kit downloads, and fails when they do not match, see [Checking a finished build](checks.md). It does not read back the pictures of the `file` fields of a [collection](collections.md#media) or the files of a project's brand folder, which are published unchanged.
+- The manifest records each image's policy and the coordinates it publishes, see [Images](images.md#the-manifest). `coffer check` reads back the images that the manifest lists under `images` and the press kit downloads, and fails when they do not match, see [Checking a finished build](checks.md). For the files that coffer copies as they are, see below.
+
+## Files that are copied as they are
+
+Some files reach the output without the image or video pipeline: the `assets` folder of a theme or a plugin, a project's brand files and fonts, documentation references, SVG files and the files that a plugin writes itself. The last step of a build reads each of them. It fails the build when one holds a location that the site's `location.default` does not allow:
+
+```
+assets/shed.jpg: this published file holds a location. coffer copies it as it is: remove the location from its source, or set location: { default: keep } on the site
+```
+
+- The check reads photos, videos, XMP in any picture or SVG, and pictures inside an SVG, CSS or HTML file as a `data:` address. A file whose metadata cannot be read fails too.
+- With `coarse`, a photo or video passes when its position is already rounded. A position in XMP fails.
+- With `keep`, nothing is checked. The levels below the site (tag, post, image) do not apply to these files.
+- coffer changes none of these files, so nothing is lost without your knowledge.
+- The check covers location only. Camera data in these files and in videos stays.
 
 ## Videos
 

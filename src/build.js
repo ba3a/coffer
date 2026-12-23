@@ -8,6 +8,7 @@ import { createFindings } from './core/findings.js';
 import { NAV_RANK, createNav, fillList } from './core/nav.js';
 import { resolveNow } from './core/dates.js';
 import { outputServes, posix, writeOutput } from './core/output.js';
+import { checkPublishedPositions } from './core/published-positions.js';
 import { createPageImages } from './core/page-images.js';
 import { createPageHelpers } from './core/page-helpers.js';
 import { pluginFolders } from './core/plugin-folders.js';
@@ -796,6 +797,10 @@ async function buildSite(config, loaded, options, outRoot, version, report) {
 
   pluginMembers.enter('finish');
   await host.runPhase('finish');
+
+  // Last, so that every way to publish a file is covered.
+  const positions = await checkPublishedPositions({ outDir, policy: site.location.default, applied: (file) => images.wrote(file) || textMedia.wroteVideo(file) });
+  for (const issue of positions) report.addError({ site: site.id, ...issue });
 
   // What the deployed site says about itself, for the scheduled job that decides whether to rebuild (see docs/scheduling.md). The posts waiting
   // for their date are judged against the same "now" that decided which posts this build published.
