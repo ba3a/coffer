@@ -93,6 +93,9 @@ beforeEach(() => {
   git(base, 'init', '--bare', '-b', 'main', remote);
   git(repo, 'init', '-b', 'main');
   git(repo, 'config', 'core.autocrlf', 'false');
+  // Publish runs git with the environment of the test run, which may have no identity.
+  git(repo, 'config', 'user.name', 't');
+  git(repo, 'config', 'user.email', 't@example.com');
   writeFileSync(join(repo, 'coffer.yaml'), CONFIG);
   git(repo, 'add', '.');
   git(repo, 'commit', '-m', 'first');

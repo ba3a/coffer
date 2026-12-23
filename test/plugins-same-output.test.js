@@ -61,16 +61,20 @@ test('a new list keeps the hashes of other platforms for unchanged files and nam
   assert.deepEqual(made.dropped, ['b.webp: dropped the hashes of linux', 'c.webp: dropped the hashes of linux']);
 });
 
-test('only a binary file can have a hash for each platform', () => {
+test('only a binary file and an asset of Pagefind can have a hash for each platform', () => {
   const list = { platform: 'win32', files: { 'a.webp': '1', 'b.html': '2' } };
   const added = addPlatform(list, new Map([['a.webp', '3'], ['b.html', '2']]), 'linux');
   assert.deepEqual(added.files, { 'a.webp': { win32: '1', linux: '3' }, 'b.html': '2' });
   assert.deepEqual(differences(added, new Map([['a.webp', '3'], ['b.html', '2']]), 'linux'), []);
   assert.deepEqual(differences(added, new Map([['a.webp', '1'], ['b.html', '2']]), 'darwin'), ['a.webp: no hash for darwin']);
   assert.throws(() => addPlatform(list, new Map([['a.webp', '1'], ['b.html', '9']]), 'linux'), /b\.html: changed/);
-  for (const file of ['a.md', 'a.geojson', 'a.new']) {
+  const asset = 's/pagefind/pagefind-ui.js';
+  assert.deepEqual(addPlatform({ platform: 'win32', files: { [asset]: '1' } }, new Map([[asset, '2']]), 'linux').files, {
+    [asset]: { win32: '1', linux: '2' },
+  });
+  for (const file of ['a.md', 'a.geojson', 'a.new', 'a.js', 's/pagefind/own.js', 's/assets/pagefind-ui.js']) {
     const one = { platform: 'win32', files: { [file]: '1' } };
-    assert.throws(() => addPlatform(one, new Map([[file, '2']]), 'linux'), /only binary files may differ/);
+    assert.throws(() => addPlatform(one, new Map([[file, '2']]), 'linux'), /only binary files and assets of Pagefind may differ/);
   }
   assert.throws(() => addPlatform(list, new Map([['a.webp', '3'], ['b.html', '2']]), 'win32'), /win32 made the list/);
 });
