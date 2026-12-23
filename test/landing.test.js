@@ -124,3 +124,13 @@ test('the brand folder and the share card exist', () => {
   assert.ok(existsSync(join(root, 'site', 'brand')), 'site/brand exists');
   assert.ok(existsSync(join(root, 'site', 'card.png')), 'site/card.png exists');
 });
+
+test('site/landing.md tells of collections and plugins, and of the plugin API in the technical half', () => {
+  const text = readFileSync(join(root, 'site', 'landing.md'), 'utf8').replaceAll('\r\n', '\n');
+  const section = (/** @type {string} */ id) => text.split(marker(id))[1]?.split('<div class="section-marker"')[0] ?? '';
+  const features = section('features');
+  assert.match(features, /your own kinds of pages/);
+  assert.match(features, /plugin/);
+  assert.match(section('under-the-hood'), /plugin API/i);
+  assert.match(text, /collections/);
+});
