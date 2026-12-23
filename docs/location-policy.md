@@ -122,7 +122,7 @@ The build resolves the policy of every image of every post, of the cover and of 
 Some files reach the output without the image or video pipeline: the `assets` folder of a theme or a plugin, a project's brand files and fonts, documentation references, SVG files and the files that a plugin writes itself. The last step of a build reads each of them. It fails the build when one holds a location that the site's `location.default` does not allow:
 
 ```
-assets/shed.jpg: this published file holds a location. coffer copies it as it is: remove the location from its source, or set location: { default: keep } on the site
+assets/shed.jpg: this published file holds a location. coffer copies it as it is: remove the location from its source (or replace a damaged file), or set location: { default: keep } on the site
 ```
 
 - The check reads photos, videos, XMP in any picture or SVG, and pictures inside an SVG, CSS or HTML file as a `data:` address. A file whose metadata cannot be read fails too.

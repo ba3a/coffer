@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { run } from '../src/cli.js';
 import { describeBuildError, EVENTS_PATH, injectReloadScript, localUrl, overlayPage, startDev } from '../src/dev.js';
 import { startServer } from '../src/serve.js';
+import { solidImage } from './helpers/images.js';
 
 const NOW = new Date('2026-06-01T12:00:00Z');
 
@@ -504,7 +505,7 @@ test('the helpers escape errors and describe them', () => {
 
 test('coffer dev serves /favicon.ico and /apple-touch-icon.png from the theme assets', async () => {
   const ico = Buffer.from([0, 0, 1, 0, 1, 0, 1, 2, 3, 4, 5, 6]);
-  const touch = Buffer.from('89504e470d0a1a0a0000000d49484452' + '00000000'.repeat(2), 'hex');
+  const touch = await solidImage(180, 180, 'png');
   write('coffer.yaml', CONFIG.replace('    title: Pro\n', '    title: Pro\n    theme: theme\n    favicon: assets/brand/favicon.ico\n    appleTouchIcon: assets/brand/touch.png\n'));
   mkdirSync(join(dir, 'theme', 'assets', 'brand'), { recursive: true });
   writeFileSync(join(dir, 'theme', 'assets', 'brand', 'favicon.ico'), ico);

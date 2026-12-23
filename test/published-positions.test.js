@@ -37,6 +37,11 @@ test('a position is found in a picture, a video, an SVG and a data address', asy
   }
 });
 
+test('a damaged picture is reported, not a crash', async () => {
+  const header = Buffer.from('89504e470d0a1a0a0000000d49484452' + '00000000'.repeat(2), 'hex');
+  assert.match((await positionProblem(header, '.png', 'strip')) ?? '', /cannot be read/);
+});
+
 test('a file without a position passes, also one that only talks about one', async () => {
   for (const [bytes, extension] of /** @type {[Buffer, string][]} */ ([
     [PLAIN, '.jpg'],

@@ -99,7 +99,8 @@ export async function positionProblem(bytes, extension, policy, depth = 0) {
   }
   if (mediaKindOf(bytes, lower) === null) return null;
   if (startsAsWebm(bytes) || (startsAsMp4(bytes) && !isPictureFtyp(bytes))) return videoProblem(bytes, policy);
-  return pictureProblem(bytes, policy);
+  // A damaged file makes a reader throw: the build then names the file.
+  return pictureProblem(bytes, policy).catch(() => UNREADABLE);
 }
 
 /**
@@ -123,7 +124,7 @@ export async function checkPublishedPositions({ outDir, policy, applied }) {
     const file = path.slice(outDir.length).split(/[\\/]/).filter(Boolean).join('/');
     issues.push({
       file,
-      message: `this published file ${problem}. coffer copies it as it is: remove the location from its source, or set location: { default: keep } on the site`,
+      message: `this published file ${problem}. coffer copies it as it is: remove the location from its source (or replace a damaged file), or set location: { default: keep } on the site`,
     });
   }
   return issues.sort((a, b) => (a.file < b.file ? -1 : 1));
