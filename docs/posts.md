@@ -58,7 +58,13 @@ The text of the post.
 | `images`         | no       | Mapping of image paths to `{ location, camera }` overrides for single images, for example `images: { IMG_1.jpg: { location: strip } }`. See [Location and camera metadata](location-policy.md). |
 | `map`            | no       | `false` suppresses the map of the post, `::map` directives included. Without it, a map appears when the post has a track or a photo with a published position, at the end of the text or where a `::map` directive stands. `true` changes nothing: a map is never made from nothing. See [Maps and GPX tracks](maps.md#the-map). |
 
-Keys that coffer does not know are kept in the post's `frontMatter` and otherwise ignored.
+`slug` is also accepted and changes nothing: the slug is the folder or file name. A key that a plugin adds to posts is known too.
+
+Any other key gives a warning, in drafts and scheduled posts also, and is ignored. It often is a misspelt key:
+
+```
+content/blog/first-walk/index.md: sumary: unknown front-matter key; it is ignored
+```
 
 ### Tags
 

@@ -1,7 +1,7 @@
 import { BUILD_INFO_FILE_NAME, checkBuildInfoUrl, compareBuildInfo, fetchBuildInfo } from './build-info.js';
-import { loadProjects } from './content/projects.js';
-import { displayAddress, readRemoteCommits, redactUrl } from './docs/sources.js';
+import { displayAddress, readRemoteCommits, redactUrl } from './core/sources.js';
 import { PLACEHOLDER_URL } from './init/command.js';
+import { BUILT_IN_PLUGINS, instancesOf } from './plugins/builtin.js';
 
 /**
  * `coffer rebuild-needed`: decides whether the deployed site is out of date.
@@ -44,7 +44,7 @@ export class RebuildUsageError extends Error {
  * @property {string} [site] Id of the site; may be left out when the configuration has one site.
  * @property {Date} [now] The moment to judge scheduled posts against (default the clock).
  * @property {import('./build-info.js').HttpOptions} [http] How the deployed file is fetched (limits; tests).
- * @property {Pick<import('./docs/sources.js').FetchOptions, 'timeoutMs' | 'exec' | 'env'>} [git] How git is run (tests).
+ * @property {Pick<import('./core/sources.js').FetchOptions, 'timeoutMs' | 'exec' | 'env'>} [git] How git is run (tests).
  */
 
 /**
@@ -78,23 +78,24 @@ function deployedAddress(site) {
 }
 
 /**
- * The git documentation sources the site is configured with.
+ * One git documentation source that a plugin says the site is built from.
  *
- * A project counts when it has a git `docs.source`, whatever else it has: a project with a
- * landing file and no guides is compared too, because a push to its repository changes the page.
- *
- * @param {import('./config.js').SiteConfig} site
- * @returns {{ slug: string, source: { git: string, ref: string }, landing: string | null }[]}
+ * @typedef {{ slug: string, source: { git: string, ref: string }, landing: string | null }} ConfiguredSource
  */
-function configuredSources(site) {
-  if (!site.projects) return [];
-  /** @type {{ slug: string, source: { git: string, ref: string }, landing: string | null }[]} */
-  const sources = [];
-  for (const project of loadProjects(site.projects.dir)) {
-    const docs = /** @type {import('./docs/sources.js').DocsConfig | null | undefined} */ (project.fields.docs);
-    if (docs && 'git' in docs.source) sources.push({ slug: project.slug, source: docs.source, landing: project.landing?.file ?? null });
-  }
-  return sources;
+
+/**
+ * The git documentation sources the site is configured with: what the `docsSources` of its plugins give.
+ *
+ * @param {import('./config.js').CofferConfig} config
+ * @param {import('./config.js').SiteConfig} site
+ * @returns {ConfiguredSource[]}
+ */
+function configuredSources(config, site) {
+  const instances = instancesOf(site);
+  return (config.plugins ?? BUILT_IN_PLUGINS).flatMap((plugin) => {
+    const own = instances.filter((instance) => instance.plugin === plugin.name);
+    return plugin.docsSources === undefined || own.length === 0 ? [] : plugin.docsSources(own);
+  });
 }
 
 /**
@@ -109,8 +110,8 @@ function configuredSources(site) {
  * @param {RebuildOptions} options
  * @returns {Promise<RebuildAnswer>}
  * @throws {RebuildUsageError} For a site that cannot be chosen or an address that cannot be used.
- * @throws {import('./docs/sources.js').DocsSourceError} When a configured source cannot be asked for its commit.
- * @throws {import('./content/projects.js').ProjectError} When the projects cannot be read.
+ * @throws {import('./core/sources.js').DocsSourceError} When a configured source cannot be asked for its commit.
+ * @throws {import('./core/errors.js').ListedError} When a plugin cannot read its sources.
  */
 export async function rebuildNeeded({ config, url, site: siteId, now = new Date(), http, git }) {
   const site = pickSite(config, siteId);
@@ -125,7 +126,7 @@ export async function rebuildNeeded({ config, url, site: siteId, now = new Date(
     return answer([{ code: 'deployed-unavailable', message: `the deployed ${shownUrl} cannot be used: ${fetched.reason}` }]);
   }
 
-  const configured = configuredSources(site);
+  const configured = configuredSources(config, site);
   const commits = await readRemoteCommits(configured, git);
   /** @type {Map<string, import('./build-info.js').BuildInfoSource>} */
   const current = new Map();

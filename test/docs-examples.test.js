@@ -11,17 +11,19 @@ import { parse } from 'yaml';
 
 import { normalizeConfig } from '../src/config.js';
 import { renderMarkdown } from '../src/markdown/render.js';
+import { BUILT_IN_PLUGINS } from '../src/plugins/builtin.js';
 import { resolveVideoRules } from '../src/video/rules.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const docsDir = join(root, 'docs');
 
-/** The keys of a site, read from the list that `normalizeConfig` checks. */
+/** The keys of a site: those of the core, read from the list that `normalizeConfig` checks, and those of the built-in plugins. */
 const SITE_KEYS = (() => {
   const source = readFileSync(join(root, 'src', 'config.js'), 'utf8');
   const list = /const SITE_KEYS = \[([\s\S]*?)\];/.exec(source);
   assert.ok(list, 'src/config.js has the SITE_KEYS list');
-  return [.../** @type {string} */ (list[1]).matchAll(/'([^']+)'/g)].map((match) => /** @type {string} */ (match[1]));
+  const core = [.../** @type {string} */ (list[1]).matchAll(/'([^']+)'/g)].map((match) => /** @type {string} */ (match[1]));
+  return [...core, ...BUILT_IN_PLUGINS.flatMap((plugin) => plugin.keys)];
 })();
 
 /**

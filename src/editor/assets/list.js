@@ -1,5 +1,5 @@
 const box = document.getElementById('filter');
-const rows = [...document.querySelectorAll('.post')];
+const rows = [...document.querySelectorAll('.document')];
 
 function apply() {
   const words = box.value.toLowerCase().split(/\s+/).filter(Boolean);
@@ -12,23 +12,29 @@ function apply() {
 box.addEventListener('input', apply);
 apply();
 
-const form = document.getElementById('new-post-form');
-if (form) {
-  const errorBox = document.getElementById('new-post-error');
-  form.addEventListener('submit', async (event) => {
+// One listener for the forms of every kind.
+const forms = document.getElementById('new-documents');
+if (forms) {
+  forms.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const values = Object.fromEntries(new FormData(form));
-    const body = { blog: values.blog, title: values.title, date: values.date, tags: values.tags, slug: values.slug };
+    const form = event.target;
+    const errorBox = form.querySelector('.new-document-error');
+    const data = new FormData(form);
+    const values = {};
+    for (const field of form.querySelectorAll('[data-value]')) {
+      values[field.dataset.value] = field.type === 'checkbox' ? field.checked : field.value;
+    }
+    const body = { plugin: form.dataset.plugin, kind: form.dataset.kind, instance: data.get('instance'), title: data.get('title'), values };
     errorBox.hidden = true;
     try {
-      const response = await fetch('/__coffer/edit/api/posts', {
+      const response = await fetch('/__coffer/edit/api/documents', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Coffer-Editor': '1' },
         body: JSON.stringify(body),
       });
       const answer = await response.json();
       if (!response.ok) throw new Error(answer.error ?? `The server answered ${response.status}.`);
-      location.href = `/__coffer/edit/${encodeURIComponent(answer.blog)}/${encodeURIComponent(answer.slug)}`;
+      location.href = answer.page;
     } catch (error) {
       errorBox.textContent = error instanceof Error ? error.message : String(error);
       errorBox.hidden = false;

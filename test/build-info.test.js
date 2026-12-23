@@ -21,9 +21,10 @@ import { checkOutput } from '../src/check/index.js';
 import { TYPOGRAPHY_RULES_VERSION } from '../src/typography/version.js';
 import { parseRebuildNeededArgs, run } from '../src/cli.js';
 import { loadConfig, RESERVED_OUTPUT_NAMES } from '../src/config.js';
-import { commitFromLsRemote, readRemoteCommits } from '../src/docs/sources.js';
+import { commitFromLsRemote, readRemoteCommits } from '../src/core/sources.js';
 import { readVersion } from '../src/version.js';
 import { TINY_PNG } from './helpers/images.js';
+import { listen } from './helpers/listen.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const fixture = join(root, 'example', 'sample-tool');
@@ -379,10 +380,9 @@ async function withServer(routes, body) {
       response.end(route.body ?? '');
     }
   });
-  await new Promise((done) => server.listen(0, '127.0.0.1', () => done(undefined)));
-  const address = /** @type {import('node:net').AddressInfo} */ (server.address());
+  const origin = await listen(server);
   try {
-    await body(`http://127.0.0.1:${address.port}`, server);
+    await body(origin, server);
   } finally {
     server.closeAllConnections();
     await new Promise((done) => server.close(() => done(undefined)));
@@ -483,7 +483,7 @@ test('fetchBuildInfo only fetches http and https addresses without credentials',
 test('readRemoteCommits asks git ls-remote through the safety layer', async () => {
   /** @type {{ args: string[], env: Record<string, string>, cwd: string }[]} */
   const calls = [];
-  const exec = async (/** @type {string[]} */ args, /** @type {import('../src/docs/sources.js').GitCall} */ call) => {
+  const exec = async (/** @type {string[]} */ args, /** @type {import('../src/core/sources.js').GitCall} */ call) => {
     calls.push({ args, env: call.env, cwd: call.cwd });
     return { code: 0, stdout: `${SHA_A}\trefs/heads/main\n`, stderr: '', timedOut: false };
   };
@@ -893,6 +893,26 @@ function landingSiteFiles(url) {
   delete files['content/projects/lathe/index.md'];
   return files;
 }
+
+test('build-info.json lists the sources of the projects of every section by slug', { skip: NO_GIT }, async () => {
+  await inTemp(async (parent) => {
+    const repo = makeRepository(parent);
+    const url = pathToFileURL(repo).href;
+    const sha = git(repo, ['rev-parse', 'HEAD']);
+    const docs = `docs:\n  source: { git: "${url}", ref: main }\n${NO_GUIDES}`;
+    const files = siteFiles(docs, { 'past.md': postText('2026-05-01') });
+    files['coffer.yaml'] = SITE_CONFIG.replace('projects: { dir: content/projects }', 'projects: [{ id: made, dir: content/projects }, { id: games, dir: content/games }]');
+    for (const [name, content] of Object.entries(siteFiles(docs))) {
+      if (name.startsWith('content/projects/lathe/')) files[name.replace('projects/lathe', 'games/tumble')] = content;
+    }
+    await inSite(files, async (dir) => {
+      const [result] = await buildSites(loadConfig({ configPath: join(dir, 'coffer.yaml') }), { out: join(dir, 'out'), now: new Date('2026-06-01T12:00:00Z') });
+      const info = JSON.parse(readFileSync(join(dir, 'out', 'demo', BUILD_INFO_FILE_NAME), 'utf8'));
+      assert.deepEqual(info.sources, { lathe: { url, ref: 'main', sha }, tumble: { url, ref: 'main', sha } });
+      assert.deepEqual(result.manifest.buildInfo, info);
+    });
+  });
+});
 
 test('the manifest and build-info.json name the landing file and the commit it was read at', { skip: NO_GIT }, async () => {
   await inTemp(async (parent) => {

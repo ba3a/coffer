@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { buildSites } from '../src/build.js';
 import { checkOutput } from '../src/check/index.js';
 import { loadConfig } from '../src/config.js';
-import { MAX_GUIDE_FILE_BYTES, MAX_GUIDE_PAGES, githubRefOf, githubUrl, planGuides, slugOf, titleFromName } from '../src/docs/guides.js';
+import { MAX_GUIDE_FILE_BYTES, MAX_GUIDE_PAGES, githubRefOf, githubUrl, planGuides, slugOf, titleFromName } from '../src/plugins/projects/docs/guides.js';
 import { ReportError } from '../src/report.js';
 import { TINY_PNG } from './helpers/images.js';
 
@@ -656,8 +656,8 @@ test('the address on GitHub is made of encoded segments, with the anchor kept', 
 
 test('the ref of links: the configured one for git, the commit for a folder that is a repository of its own, else main', () => {
   const sha = 'c'.repeat(40);
-  /** @param {import('../src/docs/sources.js').FetchedDocs['source']} source @param {string} dir */
-  const fetched = (source, dir) => /** @type {import('../src/docs/sources.js').FetchedDocs} */ ({ slug: 'x', root: dir, source, github: 'o/r', guides: [] });
+  /** @param {import('../src/core/sources.js').FetchedDocs['source']} source @param {string} dir */
+  const fetched = (source, dir) => /** @type {import('../src/core/sources.js').FetchedDocs} */ ({ slug: 'x', root: dir, source, github: 'o/r', guides: [] });
   assert.equal(githubRefOf(fetched({ type: 'git', git: 'https://example.org/o/r.git', ref: 'release/1', sha }, fixture)), 'release/1');
   assert.equal(githubRefOf(fetched({ type: 'path', path: 'x', sha, dirty: false }, fixture)), 'main');
   const dir = mkdtempSync(join(tmpdir(), 'coffer-ref-'));

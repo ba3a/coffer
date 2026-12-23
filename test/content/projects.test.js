@@ -10,7 +10,7 @@ import {
   listProjectKinds,
   registerProjectKind,
   unregisterProjectKind,
-} from '../../src/content/project-kinds.js';
+} from '../../src/plugins/projects/project-kinds.js';
 import {
   PROJECT_STATUSES,
   ProjectError,
@@ -19,7 +19,7 @@ import {
   parseProjectSource,
   projectUrl,
   showcaseOf,
-} from '../../src/content/projects.js';
+} from '../../src/plugins/projects/projects.js';
 import { TINY_PNG } from '../helpers/images.js';
 
 const COMMON = 'name: Lathe\npitch: Turns wood.\nkind: tool\nstatus: released\ncard: card.png\n';

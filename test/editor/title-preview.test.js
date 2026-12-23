@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { fieldsOfPage } from '../helpers/form-fields.js';
 import { buildSites } from '../../src/build.js';
 import { loadConfig } from '../../src/config.js';
 import { startDev } from '../../src/dev.js';
@@ -56,7 +57,7 @@ async function start() {
   const login = await fetch(`${url}/__coffer/edit/?token=${token}`, { redirect: 'manual' });
   const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0];
   const headers = { Cookie: cookie, 'X-Coffer-Editor': '1', Origin: new URL(url).origin, 'Content-Type': 'application/json' };
-  return { base: `${url}/__coffer/edit/api/posts/notes`, headers };
+  return { base: `${url}/__coffer/edit/api/blogs/notes/post`, headers };
 }
 
 /**
@@ -67,7 +68,7 @@ async function start() {
  * @returns {Promise<any>}
  */
 async function ask(base, headers, slug, text) {
-  const response = await fetch(`${base}/${slug}/front-matter`, { method: 'POST', headers, body: JSON.stringify({ text }) });
+  const response = await fetch(`${base}/${slug}/front-matter`, { method: 'POST', headers, body: JSON.stringify({ text, fields: fieldsOfPage(await (await fetch(`${base.replace('/api/', '/')}/${slug}`, { headers })).text()) }) });
   return response.json();
 }
 
@@ -127,7 +128,7 @@ test('the source is never typeset on save', async () => {
   const answer = await ask(base, headers, 'en-post', EN);
   assert.notEqual(answer.typesetTitle, EN_TITLE);
   assert.equal(readFileSync(file, 'utf8'), EN);
-  const saved = await fetch(`${base}/en-post`, { method: 'PUT', headers, body: JSON.stringify({ text: EN, baseVersion: versionOf(readFileSync(file)) }) });
+  const saved = await fetch(`${base}/en-post/document`, { method: 'PUT', headers, body: JSON.stringify({ text: EN, baseVersion: versionOf(readFileSync(file)) }) });
   assert.equal(saved.status, 200);
   assert.equal(readFileSync(file, 'utf8'), EN);
   assert.deepEqual(readdirSync(join(dir, 'content/notes/en-post')), ['index.md']);

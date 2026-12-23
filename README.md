@@ -71,7 +71,7 @@ Putting the site online is optional. In the folder of the site, double-click `bo
 
 ### The example site
 
-The example site is a made-up woodworker's journal. It builds from a fresh clone with no other setup.
+The example site is a made-up woodworker's journal with a photo gallery. It builds from a fresh clone with no other setup.
 
 ```
 git clone <the address of this repository>

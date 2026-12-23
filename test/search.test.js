@@ -154,8 +154,9 @@ test('the example site is searchable in English, with snippets', async () => {
 
     // Guides are indexed under a filter of their own, so a blog's search never finds them.
     const filters = await search.filters();
-    assert.deepEqual(Object.keys(filters).sort(), ['blog', 'guides']);
+    assert.deepEqual(Object.keys(filters).sort(), ['blog', 'collection', 'guides']);
     assert.deepEqual(Object.keys(filters.blog), ['journal']);
+    assert.deepEqual(Object.keys(filters.collection), ['gallery']);
     assert.deepEqual(Object.keys(filters.guides), ['kerfcalc']);
     assert.deepEqual(await search.search('alphabetically', { blog: 'journal' }), []);
     assert.deepEqual(

@@ -1,0 +1,10 @@
+# UI strings of the collections, English.
+collections:
+  empty: Nothing here yet.
+  "yes": "Yes"
+  "no": "No"
+  kind: Items
+  kind_noun: item
+  kind_new: New item
+  kind_instance: Collection
+  kind_create: Create item

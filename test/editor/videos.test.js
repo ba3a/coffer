@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { loadPost, savePost } from '../../src/editor/save.js';
+import { loadPost, savePost } from '../helpers/post-save.js';
 
 /** @type {string} */
 let dir;

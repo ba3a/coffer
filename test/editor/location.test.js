@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { startDev } from '../../src/dev.js';
 import { ImageActionError } from '../../src/editor/image-actions.js';
+import { postDocument } from '../helpers/post-document.js';
 import { describeLocation, setImagePolicy, withImagePolicy } from '../../src/editor/location.js';
 import { versionOf } from '../../src/editor/save.js';
 import { menuItems, runMenuAction } from '../../src/editor/assets/deck.js';
@@ -58,10 +59,10 @@ afterEach(async () => {
 
 const folder = () => join(dir, 'content/devlog/live');
 const index = () => join(folder(), 'index.md');
-const source = () => ({ file: index(), slug: 'live', kind: /** @type {'folder'} */ ('folder'), dir: folder() });
+const source = () => postDocument(index());
 const version = () => versionOf(readFileSync(index()));
 const describe = (/** @type {string} */ name = 'gps.jpg', /** @type {any} */ site = {}) =>
-  describeLocation({ source: source(), name, site: { timezone: 'UTC', ...site }, blogDir: join(dir, 'content/devlog'), root: dir });
+  describeLocation({ document: source(), name, site: { timezone: 'UTC', ...site }, root: dir });
 
 test('the answer reads the position of a HEIC and a WebP photo, as the build does', async () => {
   writeFileSync(join(folder(), 'gps.heic'), await geotaggedHeic());
@@ -104,7 +105,7 @@ test('the answer for a photo with GPS follows the resolver at each level', async
   assert.equal(post.location.level, 'post');
   assert.equal(post.published.location, 'exact');
 
-  const saved = setImagePolicy({ source: source(), name: 'gps.jpg', setting: 'location', value: 'strip', baseVersion: version() });
+  const saved = setImagePolicy({ document: source(), name: 'gps.jpg', setting: 'location', value: 'strip', baseVersion: version() });
   assert.ok(saved.ok);
   const image = await describe();
   assert.equal(image.location.level, 'image');
@@ -120,22 +121,22 @@ test('a photo without GPS has no position to publish', async () => {
 });
 
 test('an images override is written and removed; the YAML keeps its comments', () => {
-  const first = setImagePolicy({ source: source(), name: 'gps.jpg', setting: 'location', value: 'coarse', baseVersion: version() });
+  const first = setImagePolicy({ document: source(), name: 'gps.jpg', setting: 'location', value: 'coarse', baseVersion: version() });
   assert.ok(first.ok);
   const written = readFileSync(index(), 'utf8');
   assert.match(written, /# keep this comment/);
   assert.match(written, /^images:\n {2}gps\.jpg:\n {4}location: coarse$/m);
 
-  const second = setImagePolicy({ source: source(), name: 'gps.jpg', setting: 'camera', value: 'keep', baseVersion: version() });
+  const second = setImagePolicy({ document: source(), name: 'gps.jpg', setting: 'camera', value: 'keep', baseVersion: version() });
   assert.ok(second.ok);
   assert.match(readFileSync(index(), 'utf8'), /location: coarse\n {4}camera: keep/);
 
-  setImagePolicy({ source: source(), name: 'gps.jpg', setting: 'location', value: null, baseVersion: version() });
+  setImagePolicy({ document: source(), name: 'gps.jpg', setting: 'location', value: null, baseVersion: version() });
   const half = readFileSync(index(), 'utf8');
   assert.doesNotMatch(half, /location: coarse/);
   assert.match(half, /camera: keep/);
 
-  const last = setImagePolicy({ source: source(), name: 'gps.jpg', setting: 'camera', value: null, baseVersion: version() });
+  const last = setImagePolicy({ document: source(), name: 'gps.jpg', setting: 'camera', value: null, baseVersion: version() });
   assert.ok(last.ok);
   assert.equal(readFileSync(index(), 'utf8'), POST);
 });
@@ -149,7 +150,7 @@ test('an existing key with a comment is kept when its setting changes', () => {
 });
 
 test('a stale version, a bad value and a video are refused', () => {
-  assert.equal(setImagePolicy({ source: source(), name: 'gps.jpg', setting: 'location', value: 'strip', baseVersion: 'old' }).ok, false);
+  assert.equal(setImagePolicy({ document: source(), name: 'gps.jpg', setting: 'location', value: 'strip', baseVersion: 'old' }).ok, false);
   assert.equal(readFileSync(index(), 'utf8'), POST);
   for (const args of [
     { name: 'gps.jpg', setting: 'location', value: 'maybe' },
@@ -158,7 +159,7 @@ test('a stale version, a bad value and a video are refused', () => {
     { name: 'glue.mp4', setting: 'location', value: 'keep' },
     { name: 'none.jpg', setting: 'location', value: 'keep' },
   ]) {
-    assert.throws(() => setImagePolicy({ source: source(), ...args, baseVersion: version() }), ImageActionError, JSON.stringify(args));
+    assert.throws(() => setImagePolicy({ document: source(), ...args, baseVersion: version() }), ImageActionError, JSON.stringify(args));
   }
 });
 
@@ -198,7 +199,7 @@ test('the routes answer and write', async () => {
   const login = await fetch(`${url}/__coffer/edit/?token=${token}`, { redirect: 'manual' });
   const cookie = /** @type {string} */ (login.headers.get('set-cookie')).split(';')[0];
   const headers = { Cookie: cookie, 'X-Coffer-Editor': '1', Origin: new URL(url).origin, 'Content-Type': 'application/json' };
-  const api = `${url}/__coffer/edit/api/posts/devlog/live/images/gps.jpg/location`;
+  const api = `${url}/__coffer/edit/api/blogs/devlog/post/live/images/gps.jpg/location`;
 
   const read = await fetch(api, { headers });
   assert.equal(read.status, 200);
@@ -219,4 +220,62 @@ test('the routes answer and write', async () => {
   const cleared = await fetch(api, { method: 'POST', headers, body: JSON.stringify({ setting: 'location', value: null, baseVersion: version() }) });
   assert.equal(cleared.status, 200);
   assert.equal(readFileSync(index(), 'utf8'), POST);
+});
+
+const HOLDER = POST.replace('![A gauge](gps.jpg)', '![A](gps.jpg) ![B](sub/gps.jpg)');
+
+/** @param {string} front Lines of `images:`, or none. */
+async function twoImages(front) {
+  mkdirSync(join(folder(), 'sub'));
+  writeFileSync(join(folder(), 'sub/gps.jpg'), await geotaggedPhoto());
+  writeFileSync(index(), HOLDER.replace('summary: Short\n', `summary: Short\n${front}`));
+}
+
+const set = (/** @type {string} */ name, /** @type {string | null} */ value, /** @type {'location' | 'camera'} */ setting = 'location') =>
+  setImagePolicy({ document: source(), name, setting, value, baseVersion: version() });
+const policyOf = async (/** @type {string} */ name) => {
+  const answer = await describe(name, { location: { default: 'coarse', camera: 'strip' } });
+  return [answer.location.value, answer.cameraPolicy.value];
+};
+
+test('a setting of an image in a folder never edits the bare entry, and starts with its settings', async () => {
+  await twoImages('images:\n  gps.jpg: {location: strip, camera: keep}\n');
+  assert.ok(set('sub/gps.jpg', 'keep').ok);
+  assert.deepEqual(await policyOf('sub/gps.jpg'), ['keep', 'keep']);
+  assert.deepEqual(await policyOf('gps.jpg'), ['strip', 'keep']);
+});
+
+test('"use the post\'s policy" for an image in a folder keeps the bare entry off it', async () => {
+  await twoImages('images:\n  gps.jpg: {location: keep}\n');
+  assert.ok(set('sub/gps.jpg', null).ok);
+  assert.match(readFileSync(index(), 'utf8'), /sub\/gps\.jpg: \{\}/);
+  assert.deepEqual(await policyOf('sub/gps.jpg'), ['coarse', 'strip']);
+  assert.deepEqual(await policyOf('gps.jpg'), ['keep', 'strip']);
+  assert.ok(set('sub/gps.jpg', 'strip').ok);
+  assert.deepEqual(await policyOf('sub/gps.jpg'), ['strip', 'strip']);
+});
+
+test('a setting that would also apply to another image is refused, until that one has its own entry', async () => {
+  await twoImages('');
+  const before = readFileSync(index(), 'utf8');
+  assert.throws(() => set('gps.jpg', 'keep'), /also change the settings of "sub\/gps\.jpg".*"sub\/gps\.jpg: \{\}"/);
+  assert.equal(readFileSync(index(), 'utf8'), before);
+  writeFileSync(index(), before.replace('summary: Short\n', 'summary: Short\nimages:\n  sub/gps.jpg: {}\n'));
+  assert.ok(set('gps.jpg', 'keep').ok);
+  assert.deepEqual(await policyOf('sub/gps.jpg'), ['coarse', 'strip']);
+  assert.deepEqual(await policyOf('gps.jpg'), ['keep', 'strip']);
+});
+
+test('an entry that others alias is not changed through them', async () => {
+  await twoImages('images:\n  gps.jpg: &g {location: strip}\n  sub/gps.jpg: *g\n');
+  assert.ok(set('sub/gps.jpg', 'keep').ok);
+  assert.deepEqual(await policyOf('gps.jpg'), ['strip', 'strip']);
+  assert.deepEqual(await policyOf('sub/gps.jpg'), ['keep', 'strip']);
+});
+
+test('a setting the address of the text would miss is refused', async () => {
+  writeFileSync(index(), POST.replace('(gps.jpg)', '(GPS.JPG)'));
+  const same = existsSync(join(folder(), 'GPS.JPG'));
+  if (same) assert.throws(() => set('gps.jpg', 'strip'), /refers to "gps\.jpg" as "GPS\.JPG"/);
+  else assert.ok(set('gps.jpg', 'strip').ok);
 });

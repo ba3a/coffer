@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { startDev } from '../../src/dev.js';
-import { createPost, NewPostError } from '../../src/new-post.js';
+import { createPost, NewPostError } from '../../src/plugins/blogs/new-post.js';
 
 const CONFIG = `sites:
   - id: pro
@@ -47,21 +47,24 @@ async function open() {
   const token = new URL(lines.join('').match(/editor: (\S+)/)?.[1] ?? 'http://x/').searchParams.get('token');
   const login = await fetch(`${url}/__coffer/edit/?token=${token}`, { redirect: 'manual' });
   const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0];
-  const create = (/** @type {unknown} */ body) =>
-    fetch(`${url}/__coffer/edit/api/posts`, {
+  // A list is sent as it is: the server refuses a body that is not an object.
+  const create = (/** @type {any} */ input) => {
+    const { blog: instance, title, ...values } = input;
+    return fetch(`${url}/__coffer/edit/api/documents`, {
       method: 'POST',
       headers: { Cookie: cookie, 'X-Coffer-Editor': '1', Origin: new URL(url).origin, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      body: JSON.stringify(Array.isArray(input) ? input : { plugin: 'blogs', kind: 'post', instance, title, values }),
     });
+  };
   return { url, cookie, create };
 }
 
-test('POST api/posts makes the file that coffer new makes, as a folder post', async () => {
+test('POST api/documents makes the file that coffer new makes, as a folder post', async () => {
   const { url, cookie, create } = await open();
   const input = { blog: 'devlog', title: 'Hello: World', date: '2026-05-01 10:30', tags: ['Wood/Boxes', 'joinery'], slug: 'hello' };
   const response = await create(input);
   assert.equal(response.status, 201);
-  assert.deepEqual(await response.json(), { blog: 'devlog', slug: 'hello' });
+  assert.deepEqual(await response.json(), { plugin: 'blogs', instance: 'devlog', kind: 'post', id: 'hello', page: '/__coffer/edit/blogs/devlog/post/hello' });
   const made = readFileSync(join(dir, 'content/devlog/hello/index.md'), 'utf8');
 
   // The same input through `coffer new` gives the same file.
@@ -82,15 +85,15 @@ test('POST api/posts makes the file that coffer new makes, as a folder post', as
   assert.equal(page.status, 200);
 });
 
-test('POST api/posts makes the slug and date from the title, and takes tags as text', async () => {
+test('POST api/documents makes the slug and date from the title, and takes tags as text', async () => {
   const { create } = await open();
   const response = await create({ blog: 'devlog', title: 'A Fine Day', date: '', tags: 'a, b/c', slug: '' });
   assert.equal(response.status, 201);
-  assert.equal(/** @type {any} */ (await response.json()).slug, 'a-fine-day');
+  assert.equal(/** @type {any} */ (await response.json()).id, 'a-fine-day');
   assert.match(readFileSync(join(dir, 'content/devlog/a-fine-day/index.md'), 'utf8'), /tags: \[a, b\/c\]/);
 });
 
-test('POST api/posts never overwrites a post and says what coffer new says', async () => {
+test('POST api/documents never overwrites a post and says what coffer new says', async () => {
   const { create } = await open();
   for (const slug of ['taken', 'flat']) {
     const before = readFileSync(join(dir, `content/devlog/${slug === 'taken' ? 'taken/index.md' : 'flat.md'}`), 'utf8');
@@ -111,7 +114,7 @@ test('POST api/posts never overwrites a post and says what coffer new says', asy
   assert.equal(existsSync(join(dir, 'content/devlog/flat/index.md')), false);
 });
 
-test('POST api/posts answers 400 with the messages of coffer new, 404 for an unknown blog', async () => {
+test('POST api/documents answers 400 with the messages of coffer new, 404 for an unknown blog', async () => {
   const { create } = await open();
   let response = await create({ blog: 'devlog', title: '   ', date: 'not a date', tags: ['bad tag!'], slug: 'Bad Slug' });
   assert.equal(response.status, 400);
@@ -124,22 +127,23 @@ test('POST api/posts answers 400 with the messages of coffer new, 404 for an unk
 
   response = await create({ blog: 'nope', title: 'X' });
   assert.equal(response.status, 404);
+  assert.equal(/** @type {any} */ (await response.json()).error, 'Blog "nope" not found.');
   response = await create({ title: 'X' });
   assert.equal(response.status, 400);
   response = await create([]);
   assert.equal(response.status, 400);
 });
 
-test('POST api/posts is guarded like every write', async () => {
+test('POST api/documents is guarded like every write', async () => {
   const { url } = await open();
-  const response = await fetch(`${url}/__coffer/edit/api/posts`, { method: 'POST', body: '{}' });
+  const response = await fetch(`${url}/__coffer/edit/api/documents`, { method: 'POST', body: '{}' });
   assert.equal(response.status, 403);
 });
 
 test('the list page has the New post form with the blogs', async () => {
   const { url, cookie } = await open();
   const html = await (await fetch(`${url}/__coffer/edit/`, { headers: { Cookie: cookie } })).text();
-  assert.match(html, /<form id="new-post-form"/);
+  assert.match(html, /<form id="new-post-form" class="new-document-form"/);
   assert.match(html, /<option value="devlog">devlog<\/option>/);
   assert.match(html, /name="title"[^>]*required/);
 });

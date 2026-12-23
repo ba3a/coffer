@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 
 import { buildSites } from '../src/build.js';
 import { loadConfig } from '../src/config.js';
-import { SURFACES } from '../src/text-media.js';
+import { SURFACES } from '../src/core/surfaces.js';
 import { TINY_PNG } from './helpers/images.js';
 import { mp4Bytes } from './helpers/media.js';
 
@@ -14,7 +14,8 @@ import { mp4Bytes } from './helpers/media.js';
 // of relative addresses in raw HTML, apply to every surface. The tests are
 // generated from the list of surfaces of the engine.
 
-const TEXT_SURFACES = Object.entries(SURFACES).flatMap(([id, surface]) => (surface.text ? [id] : []));
+const ALL_TEXT_SURFACES = Object.entries(SURFACES).flatMap(([id, surface]) => (surface.text ? [id] : []));
+const TEXT_SURFACES = ALL_TEXT_SURFACES;
 
 /** The texts whose loader accepts plain Markdown only. It refuses raw HTML, images and videos with an error of its own. */
 const PLAIN = new Set(TEXT_SURFACES.filter((surface) => /** @type {Record<string, { plain?: boolean }>} */ (SURFACES)[surface]?.plain));
@@ -23,6 +24,7 @@ const RICH_SURFACES = TEXT_SURFACES.filter((surface) => !PLAIN.has(surface));
 /** Where each text of a surface is, and how a finding names the file. */
 const FILES = /** @type {Record<string, string>} */ ({
   'post-body': 'index.md',
+  'collection-item': 'gallery/one/index.md',
   'home-page': 'home.md',
   'cv-page': 'cv.yaml',
   'project-page': 'index.md',
@@ -64,10 +66,14 @@ function siteOf(texts, extra = {}) {
       '    blogs:',
       '      - { id: journal, dir: content/journal, prefix: journal, title: Journal }',
       '    projects: { dir: content/projects }',
+      '    collections:',
+      '      - { id: gallery, item: { fields: [{ key: title, type: string }] } }',
       '',
     ].join('\n'),
     'content/home.md': `---\ntitle: Demo\n---\n\n${textOf('home-page')}\n`,
     'content/cv.yaml': `basics:\n  name: Demo Person\n  summary: |\n${indented(textOf('cv-page'))}\n`,
+    'content/gallery/one/index.md': `---\ntitle: One\n---\n\n${textOf('collection-item')}\n`,
+    'content/gallery/one/shared.png': TINY_PNG,
     'content/journal/first/index.md': `---\ntitle: First\ndate: 2026-01-10\n---\n\n${textOf('post-body')}\n`,
     'content/projects/tumble/project.yaml': [
       'name: Tumble',
@@ -149,10 +155,12 @@ async function errorsOf(texts, extra = {}) {
  * @param {RegExp} what
  * @returns {boolean} Whether a finding about the file of the surface matches.
  */
-const reported = (errors, surface, what) => errors.some((line) => line.includes(/** @type {string} */ (FILES[surface])) && what.test(line));
+const reported = (errors, surface, what) =>
+  // An error of the renderer names the file with the separators of the system.
+  errors.some((line) => line.replaceAll('\\', '/').includes(/** @type {string} */ (FILES[surface])) && what.test(line));
 
 test('the test covers every Markdown text of SURFACES', () => {
-  assert.deepEqual(TEXT_SURFACES.filter((surface) => FILES[surface] === undefined), [], 'a surface without a file in this test');
+  assert.deepEqual(ALL_TEXT_SURFACES.filter((surface) => FILES[surface] === undefined), [], 'a surface without a file in this test');
 });
 
 describe('a text of plain Markdown', () => {

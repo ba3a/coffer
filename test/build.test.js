@@ -5,10 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 
-import { BuildError, DEPLOY_EXCLUDES, MANIFEST_FILE_NAME, buildSites, postUrl } from '../src/build.js';
+import { BuildError, DEPLOY_EXCLUDES, MANIFEST_FILE_NAME, buildSites } from '../src/build.js';
 import { parseBuildArgs, run } from '../src/cli.js';
 import { ConfigError, loadConfig } from '../src/config.js';
-import { PostError } from '../src/content/posts.js';
+import { PostError } from '../src/plugins/blogs/posts.js';
+import { postUrl } from '../src/plugins/blogs/urls.js';
 import * as engine from '../src/index.js';
 
 const NOW = new Date('2026-06-01T12:00:00Z');
@@ -734,6 +735,53 @@ test('coffer build reports an invalid tags.yaml with its file and exits 1', asyn
   });
 });
 
+/** @param {string} root A tree with the folder `notes`. */
+const ignoresCase = (root) => existsSync(join(root, 'NOTES'));
+
+test('aliases that differ only in case build', async () => {
+  await inTree(
+    { 'coffer.yaml': configYaml(), 'notes/one.md': post('One', '2026-01-01', 'aliases: [Old, old]\n') },
+    async (root) => {
+      const [result] = await buildSites(loadConfig({ configPath: join(root, 'coffer.yaml') }), { out: join(root, 'out'), now: NOW });
+      for (const slug of ['Old', 'old']) assert.match(pageAt(result.outDir, `/log/${slug}/`), /url=\/log\/one\//);
+    },
+  );
+});
+
+test('an alias that differs from the slug of its own post only in case keeps the post', async () => {
+  await inTree(
+    { 'coffer.yaml': configYaml(), 'notes/one.md': post('One', '2026-01-01', 'aliases: [One]\n') },
+    async (root) => {
+      const [result] = await buildSites(loadConfig({ configPath: join(root, 'coffer.yaml') }), { out: join(root, 'out'), now: NOW });
+      assert.match(pageAt(result.outDir, '/log/one/'), /Some words in the body of One/);
+      assert.match(readFileSync(join(result.outDir, '_redirects'), 'utf8'), /^\/log\/One\/ \/log\/one\/ 301$/m);
+      const warned = result.warnings.filter((warning) => warning.includes('/log/One/'));
+      if (ignoresCase(root)) {
+        assert.equal(warned.length, 1);
+        assert.match(warned[0], /one\.md: alias for \/log\/One\/: .*no redirect page is written/);
+      } else {
+        assert.deepEqual(warned, []);
+        assert.match(pageAt(result.outDir, '/log/One/'), /url=\/log\/one\//);
+      }
+    },
+  );
+});
+
+test('aliases of two posts that differ only in case fail where they are one file', async () => {
+  await inTree(
+    {
+      'coffer.yaml': configYaml(),
+      'notes/one.md': post('One', '2026-01-01', 'aliases: [Old]\n'),
+      'notes/two.md': post('Two', '2026-01-02', 'aliases: [old]\n'),
+    },
+    async (root) => {
+      const building = buildSites(loadConfig({ configPath: join(root, 'coffer.yaml') }), { out: join(root, 'out'), now: NOW });
+      if (ignoresCase(root)) await assert.rejects(building, /alias for \/log\/old\/ would replace log\/old\/index\.html/);
+      else await building;
+    },
+  );
+});
+
 // Series -----------------------------------------------------------------
 
 /**
@@ -1019,7 +1067,7 @@ function png(width, height) {
  *
  * @param {string} settings Extra site settings, one line each, indented by four spaces.
  * @param {Record<string, Buffer | string>} brand File name to content.
- * @returns {Promise<import('../src/config.js').SiteConfig>}
+ * @returns {Promise<string>} A feed of the built site.
  */
 async function buildWithBrand(settings, brand) {
   const yaml = configYaml().replace('    lang: en\n', `    lang: en\n    theme: theme\n${settings}`);
@@ -1029,24 +1077,23 @@ async function buildWithBrand(settings, brand) {
       writeFileSync(join(root, 'theme', 'assets', 'brand', name), content);
     }
     const config = loadConfig({ configPath: join(root, 'coffer.yaml') });
-    await buildSites(config, { out: join(root, 'out'), now: NOW });
-    return config.sites[0];
+    const [result] = await buildSites(config, { out: join(root, 'out'), now: NOW });
+    return readFileSync(join(result.outDir, result.manifest.feeds[0].file), 'utf8');
   });
 }
 
-test('a square PNG icon of 128 px or more and a PNG logo are accepted and their addresses kept', async () => {
-  const site = await buildWithBrand('    icon: assets/brand/icon.png\n    logo: assets/brand/logo.png\n', {
+test('a square PNG icon of 128 px or more and a PNG logo are accepted and their addresses are in the feeds', async () => {
+  const feed = await buildWithBrand('    icon: assets/brand/icon.png\n    logo: assets/brand/logo.png\n', {
     'icon.png': await png(128, 128),
     'logo.png': await png(400, 200),
   });
-  assert.equal(site.iconUrl, 'https://demo.example/assets/brand/icon.png');
-  assert.equal(site.logoUrl, 'https://demo.example/assets/brand/logo.png');
+  assert.match(feed, /<icon>https:\/\/demo\.example\/assets\/brand\/icon\.png<\/icon>/);
+  assert.match(feed, /<logo>https:\/\/demo\.example\/assets\/brand\/logo\.png<\/logo>/);
 });
 
 test('a site without icon and logo has no addresses for them', async () => {
-  const site = await buildWithBrand('', {});
-  assert.equal(site.iconUrl, undefined);
-  assert.equal(site.logoUrl, undefined);
+  const feed = await buildWithBrand('', {});
+  assert.doesNotMatch(feed, /<icon>|<logo>/);
 });
 
 test('an icon that is missing, not a PNG, not square or smaller than 128 px fails the build and names the setting and the site', async () => {

@@ -8,6 +8,7 @@ import sharp from 'sharp';
 
 import { startDev } from '../../src/dev.js';
 import { THUMB_QUERY, markersOf, thumbUrl } from '../../src/editor/assets/deck.js';
+import { postDocument } from '../helpers/post-document.js';
 import { listDeck } from '../../src/editor/deck.js';
 import { ACCEPT_ATTRIBUTE } from '../../src/editor/names.js';
 import { versionOf } from '../../src/editor/save.js';
@@ -94,7 +95,7 @@ test('deck cards of GIF, APNG and animated WebP files are marked animated; still
   writeFileSync(join(folder(), 'one.png'), apngWithSkippedDefault(ANIMATION));
   writeFileSync(join(folder(), 'photo.jpg'), await solidImage(40, 30, 'jpeg'));
   writeFileSync(join(folder(), 'flat.webp'), await solidImage(40, 30, 'webp'));
-  const { images } = await listDeck({ source: { file: join(folder(), 'index.md'), slug: 'live', kind: 'folder', dir: folder() } });
+  const { images } = await listDeck({ document: postDocument(join(folder(), 'index.md')) });
   const animated = Object.fromEntries(images.map((entry) => [entry.name, entry.animated]));
   assert.deepEqual(animated, { 'flat.webp': false, 'one.png': false, 'photo.jpg': false, 'roll.webp': true, 'spin.gif': true, 'walk.png': true });
   for (const name of ['spin.gif', 'walk.png', 'roll.webp']) {
@@ -154,7 +155,7 @@ const version = () => versionOf(readFileSync(join(folder(), 'index.md')));
 
 test('the route saves a GIF and an APNG unchanged, returns animated cards and shows a damaged APNG problem', async () => {
   const { url, headers } = await start();
-  const api = `${url}/__coffer/edit/api/posts/devlog/live`;
+  const api = `${url}/__coffer/edit/api/blogs/devlog/post/live`;
   /** @param {Buffer} bytes @param {string} name */
   const upload = (bytes, name) => fetch(`${api}/images`, { method: 'POST', headers: { ...headers, 'X-File-Name': name }, body: bytes });
 
@@ -184,7 +185,7 @@ test('the route saves a GIF and an APNG unchanged, returns animated cards and sh
 
 test('the preview shows the uploaded animations moving', async () => {
   const { url, headers } = await start();
-  const api = `${url}/__coffer/edit/api/posts/devlog/live`;
+  const api = `${url}/__coffer/edit/api/blogs/devlog/post/live`;
   for (const [bytes, name] of /** @type {[Buffer, string][]} */ ([
     [gif, 'spin.gif'],
     [apng, 'walk.png'],
@@ -210,7 +211,7 @@ test('rename, cover and delete work on a GIF and an APNG', async () => {
   writeFileSync(join(folder(), 'index.md'), '---\ntitle: A post\ndate: 2026-01-10\n---\n\n![A spin](spin.gif)\n');
   const { url, headers } = await start();
   const json = { ...headers, 'Content-Type': 'application/json' };
-  const api = `${url}/__coffer/edit/api/posts/devlog/live`;
+  const api = `${url}/__coffer/edit/api/blogs/devlog/post/live`;
 
   const renamed = await fetch(`${api}/images/spin.gif/rename`, { method: 'POST', headers: json, body: JSON.stringify({ to: 'turn', baseVersion: version() }) });
   assert.equal(renamed.status, 200);

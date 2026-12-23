@@ -5,8 +5,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { checkPublish } from '../../src/editor/publish-checks.js';
-import { publishChecksApi } from '../../src/editor/api-publish.js';
+import { checkPublish } from '../helpers/post-publish.js';
+import { publishChecksApi } from '../helpers/post-publish.js';
 
 /** @type {string} */
 let base;

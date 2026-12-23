@@ -239,6 +239,8 @@ test('defaults are applied to a minimal site', () => {
     maxMediaFileBytes: 25 * 1024 * 1024,
     typography: {},
     resolvedTypography: { enabled: true, locale: 'en', hanging: true, hangLines: false, initials: false, headings: 'locale', widows: true, feeds: true, dashStyle: 'locale', keep: [] },
+    // The plugin "home" runs on every site.
+    instances: [{ plugin: 'home', id: 'home', options: undefined }],
   });
 });
 
@@ -450,7 +452,7 @@ test('unknown keys are rejected so typos do not pass silently', () => {
   });
   assert.equal(errors.length, 4);
   assert.match(errors[0], /^coffer\.yaml: extra: unknown key/);
-  assert.match(errors[1], /^coffer\.yaml: sites\[0\]\.titel: unknown key/);
+  assert.match(errors[1], /^coffer\.yaml: sites\[0\]: unknown key "titel"/);
   assert.match(errors[2], /^coffer\.yaml: sites\[0\]\.urls\.blog: unknown key/);
   assert.match(errors[3], /^coffer\.yaml: sites\[0\]\.location\.gps: unknown key/);
 });

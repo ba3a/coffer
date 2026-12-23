@@ -4,10 +4,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { fieldsOfPage } from '../helpers/form-fields.js';
 import { startDev } from '../../src/dev.js';
 import { createFrontMatterForm, groupProblems, smallestChange } from '../../src/editor/assets/front-matter.js';
-import { fieldProblems, mergeFrontMatter, readFrontMatter } from '../../src/editor/front-matter.js';
-import { problemsOf, versionOf } from '../../src/editor/save.js';
+import { fieldProblems, mergeFrontMatter, readFrontMatter } from '../helpers/post-fields.js';
+import { versionOf } from '../../src/editor/save.js';
+import { problemsOf } from '../helpers/post-save.js';
 
 const CONFIG = `sites:
   - id: pro
@@ -195,14 +197,15 @@ async function start() {
   const url = dev.sites[0].url;
   const login = await fetch(`${url}/__coffer/edit/?token=${token}`, { redirect: 'manual' });
   const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0];
-  const base = `${url}/__coffer/edit/api/posts/devlog/live`;
+  const base = `${url}/__coffer/edit/api/blogs/devlog/post/live`;
   const headers = { Cookie: cookie, 'X-Coffer-Editor': '1', Origin: new URL(url).origin, 'Content-Type': 'application/json' };
-  return { base, headers };
+  const fields = fieldsOfPage(await (await fetch(`${url}/__coffer/edit/blogs/devlog/post/live`, { headers })).text());
+  return { base, headers, fields };
 }
 
 test('the front matter API reads, merges and reports problems by field', async () => {
-  const { base, headers } = await start();
-  const read = /** @type {any} */ (await (await fetch(`${base}/front-matter`, { method: 'POST', headers, body: JSON.stringify({ text: TEXT }) })).json());
+  const { base, headers, fields } = await start();
+  const read = /** @type {any} */ (await (await fetch(`${base}/front-matter`, { method: 'POST', headers, body: JSON.stringify({ fields, text: TEXT }) })).json());
   assert.equal(read.form.title, 'A post');
   assert.deepEqual(read.problems, []);
 
@@ -210,7 +213,7 @@ test('the front matter API reads, merges and reports problems by field', async (
     await fetch(`${base}/front-matter`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ text: TEXT, form: { ...read.form, title: '', date: 'soon' }, more: read.more }),
+      body: JSON.stringify({ fields, text: TEXT, form: { ...read.form, title: '', date: 'soon' }, more: read.more }),
     })
   ).json());
   assert.ok(merged.text.includes('# keep me\nzeta: 1\n'));
@@ -218,24 +221,24 @@ test('the front matter API reads, merges and reports problems by field', async (
   // The API writes nothing.
   assert.equal(readFileSync(join(dir, 'content/devlog/live/index.md'), 'utf8'), TEXT);
 
-  const bad = await fetch(`${base}/front-matter`, { method: 'POST', headers, body: JSON.stringify({ form: {} }) });
+  const bad = await fetch(`${base}/front-matter`, { method: 'POST', headers, body: JSON.stringify({ fields, form: {} }) });
   assert.equal(bad.status, 400);
   const noHeader = await fetch(`${base}/front-matter`, { method: 'POST', headers: { ...headers, 'X-Coffer-Editor': '' }, body: '{}' });
   assert.equal(noHeader.status, 403);
 });
 
 test('a merged text with errors is saved', async () => {
-  const { base, headers } = await start();
+  const { base, headers, fields } = await start();
   const file = join(dir, 'content/devlog/live/index.md');
   const merged = /** @type {any} */ (await (
     await fetch(`${base}/front-matter`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ text: TEXT, form: { title: '', date: 'soon', tags: '', summary: '', draft: false }, more: '' }),
+      body: JSON.stringify({ fields, text: TEXT, form: { title: '', date: 'soon', tags: '', summary: '', draft: false }, more: '' }),
     })
   ).json());
   assert.ok(merged.problems.length >= 2);
-  const saved = await fetch(base, { method: 'PUT', headers, body: JSON.stringify({ text: merged.text, baseVersion: versionOf(readFileSync(file)) }) });
+  const saved = await fetch(`${base}/document`, { method: 'PUT', headers, body: JSON.stringify({ text: merged.text, baseVersion: versionOf(readFileSync(file)) }) });
   assert.equal(saved.status, 200);
   const body = /** @type {any} */ (await saved.json());
   assert.ok(body.problems.length >= 2);

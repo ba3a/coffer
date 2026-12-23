@@ -1,24 +1,22 @@
 import { existsSync, statSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 
-import { BuildError, buildSites, DEFAULT_OUT_DIR, DOCS_REPOS_CACHE_DIR } from './build.js';
+import { BuildError, buildSites, DEFAULT_OUT_DIR } from './build.js';
 import { CardError } from './cards.js';
 import { checkOutput } from './check/index.js';
-import { ConfigError, loadConfig } from './config.js';
+import { ConfigError, loadConfig, loadPluginList } from './config.js';
 import { runDeploy } from './deploy/command.js';
 import { DEFAULT_DEV_PORT, startDev } from './dev.js';
-import { HomeError } from './content/home.js';
-import { PostError } from './content/posts.js';
-import { loadProjects, ProjectError } from './content/projects.js';
-import { describeFetched, DocsSourceError, fetchDocsSources, planDocsFetch, redactUrl } from './docs/sources.js';
-import { SeriesError } from './content/series.js';
-import { TagsError } from './content/tags.js';
+import { ListedError } from './core/errors.js';
+import { DocsSourceError, redactUrl } from './core/sources.js';
 import { FontError } from './font-metrics.js';
 import { runHooks } from './hooks.js';
 import { runInit } from './init/command.js';
 import { MarkdownError } from './markdown/render.js';
 import { runMedia } from './media/command.js';
-import { createPost, NewPostError, splitTags } from './new-post.js';
+import { PluginError } from './plugins/api.js';
+import { BUILT_IN_PLUGINS, withBuiltIns } from './plugins/builtin.js';
+import { commandContext, commandHelp, commandProblems, commandTable } from './plugins/commands.js';
 import { formatRebuildAnswer, rebuildNeeded, RebuildUsageError } from './rebuild-needed.js';
 import { I18nError } from './render/i18n.js';
 import { ReportError, formatExactLocations, formatLargeAnimations } from './report.js';
@@ -29,7 +27,24 @@ import { runWrite } from './write/command.js';
 
 export { readVersion };
 
-export const USAGE = `Usage: coffer <command> [options]
+/**
+ * The text of `coffer help`. The commands of the plugins stand at the places of their names, and the others before
+ * `config`.
+ *
+ * @param {readonly import('./plugins/api.js').Plugin[]} plugins
+ */
+function usageOf(plugins) {
+  const table = commandTable(plugins);
+  /** @param {string} name */
+  const take = (name) => {
+    const entry = table.get(name);
+    table.delete(name);
+    return entry === undefined ? '' : commandHelp(name, entry.command.usage);
+  };
+  const create = take('new');
+  const fetch = take('docs fetch');
+  const others = [...table.keys()].map(take).join('');
+  return `Usage: coffer <command> [options]
 
 Commands:
   init [dir]      Make a new site with one blog (dir defaults to the working
@@ -53,15 +68,10 @@ Commands:
                   included, each site on its own port, built into .cache/dev
                   (--config <path>, --port <number> for the first site
                   [default: ${DEFAULT_DEV_PORT}], --host <address>,
-                  --edit to serve the post editor, see docs/editor.md,
+                  --edit to serve the editor, see docs/editor.md,
                   --open with --edit to open the editor of the first site
                   in the browser)
-  new <blog> "Title"
-                  Create {blogDir}/{slug}/index.md as a draft, with the front
-                  matter filled in and a slug made from the title
-                  (--date <date>, --tags <a,b/c>, --slug <slug>,
-                  --config <path>; <blog> may be written site/blog)
-  check           Check a finished build: links, anchors, preview metadata,
+${create}  check           Check a finished build: links, anchors, preview metadata,
                   feeds and the sitemap; exits 1 on any failure
                   (--config <path>, --out <dir> [default: ${DEFAULT_OUT_DIR}],
                   --w3c to also validate feeds at validator.w3.org)
@@ -89,11 +99,7 @@ Commands:
                   each change and asks first; needs a terminal; exits 1 on a
                   failure or without a yes, 2 for a usage error, see
                   docs/deploy.md)
-  docs fetch      Fetch the documentation sources of the tool projects
-                  (git repositories into the cache, folders in place) and
-                  print the commit of each; exits 1 if any cannot be fetched
-                  (--config <path>, --project <slug> for one project)
-  media           Keep original photos and videos outside git, in a media store:
+${fetch}  media           Keep original photos and videos outside git, in a media store:
                   status, lock, push, pull, gitignore (see docs/media.md)
                   (--config <path>; status: --remote;
                   pull: --force, --restore, --dry-run)
@@ -109,13 +115,16 @@ Commands:
                   below the baseUrl of the site; needed while that is the
                   placeholder https://example.org], --config <path>,
                   --site <id> [needed when there are several sites], --json)
-  config          Check coffer.yaml and list the configured sites
+${others}  config          Check coffer.yaml and list the configured sites
                   (--config <path> selects another file)
   help            Show this help text
   --version, -v   Print the coffer version
 
 Run "coffer help" to see this message again.
 `;
+}
+
+export const USAGE = usageOf(BUILT_IN_PLUGINS);
 
 /**
  * @typedef {object} Io
@@ -128,7 +137,7 @@ Run "coffer help" to see this message again.
  *
  * @typedef {object} Services
  * @property {import('./check/w3c.js').W3cOptions} [w3c] Replaces the network and the clock of `check --w3c`.
- * @property {Partial<Pick<import('./docs/sources.js').FetchOptions, 'exec' | 'timeoutMs' | 'env'>>} [docs] Replaces git, the time limit and the environment of `docs fetch`.
+ * @property {Partial<Pick<import('./core/sources.js').FetchOptions, 'exec' | 'timeoutMs' | 'env'>>} [docs] Replaces git, the time limit and the environment of `docs fetch`.
  * @property {{ signal?: AbortSignal, out?: string, watch?: boolean, openUrl?: import('./open-url.js').Opener }} [dev] Lets a test stop `dev` (the signal), keep its build elsewhere (`out`), not watch or replace what `--open` opens the browser with.
  * @property {Date} [now] Replaces the clock of `new` and `rebuild-needed`.
  * @property {import('./build-info.js').HttpOptions} [http] Replaces the limits (and `fetch`) of `rebuild-needed` and `deploy verify`.
@@ -137,6 +146,7 @@ Run "coffer help" to see this message again.
  * @property {{ write?: import('./init/command.js').WriteContent }} [init] Replaces how `init` fills a file, so that a test can make it fail.
  * @property {{ cwd?: string, run?: import('./run-command.js').Runner, nodeVersion?: string }} [write] Replaces the folder, the child processes and the Node.js version of `write`.
  * @property {{ registry?: import('./deploy/strategy.js').StrategyRegistry, runner?: import('./deploy/strategy.js').CommandRunner, env?: Record<string, string | undefined>, prompt?: import('./deploy/prompt.js').Prompt, wait?: (milliseconds: number) => Promise<unknown> }} [deploy] Replaces the strategies, the external commands, the environment, the questions and the pauses of `deploy`.
+ * @property {readonly import('./plugins/api.js').Plugin[]} [plugins] Plugins to load besides the built-in ones, for their commands and for `dev`.
  * @property {NodeJS.ReadableStream & { isTTY?: boolean }} [stdin] Replaces the standard input that `hooks run pre-push` reads the refs of the push from, and that `deploy setup` asks on.
  */
 
@@ -220,31 +230,6 @@ export function parseCheckArgs(args) {
       options.w3c = true;
       continue;
     }
-    const [flag, inline] = arg.startsWith('--') && arg.includes('=')
-      ? [arg.slice(0, arg.indexOf('=')), arg.slice(arg.indexOf('=') + 1)]
-      : [arg, undefined];
-    if (!Object.hasOwn(valued, flag)) return { error: `unexpected argument "${arg}"` };
-    const value = inline ?? args[i + 1];
-    if (value === undefined || value === '') return { error: `${flag} needs a value` };
-    if (inline === undefined) i += 1;
-    options[valued[flag]] = value;
-  }
-  return options;
-}
-
-/**
- * Reads the options of `coffer docs fetch`.
- *
- * @param {string[]} args
- * @returns {{ configPath?: string, project?: string } | { error: string }}
- */
-export function parseDocsFetchArgs(args) {
-  /** @type {{ configPath?: string, project?: string }} */
-  const options = {};
-  /** @type {Record<string, 'configPath' | 'project'>} */
-  const valued = { '--config': 'configPath', '--project': 'project' };
-  for (let i = 0; i < args.length; i += 1) {
-    const arg = args[i];
     const [flag, inline] = arg.startsWith('--') && arg.includes('=')
       ? [arg.slice(0, arg.indexOf('=')), arg.slice(arg.indexOf('=') + 1)]
       : [arg, undefined];
@@ -367,45 +352,7 @@ export function parseDevArgs(args) {
   return options;
 }
 
-/**
- * Reads the options of `coffer new`.
- *
- * @param {string[]} args
- * @returns {{ blog: string, title: string, configPath?: string, date?: string, tags: string[], slug?: string } | { error: string }}
- */
-export function parseNewArgs(args) {
-  /** @type {string[]} */
-  const positional = [];
-  /** @type {{ configPath?: string, date?: string, tags: string[], slug?: string }} */
-  const options = { tags: [] };
-  /** @type {Record<string, 'configPath' | 'date' | 'tags' | 'slug'>} */
-  const valued = { '--config': 'configPath', '--date': 'date', '--tags': 'tags', '--slug': 'slug' };
-  for (let i = 0; i < args.length; i += 1) {
-    const arg = args[i];
-    if (!arg.startsWith('--')) {
-      positional.push(arg);
-      continue;
-    }
-    const [flag, inline] = arg.includes('=')
-      ? [arg.slice(0, arg.indexOf('=')), arg.slice(arg.indexOf('=') + 1)]
-      : [arg, undefined];
-    if (!Object.hasOwn(valued, flag)) return { error: `unexpected argument "${arg}"` };
-    const value = inline ?? args[i + 1];
-    if (value === undefined || value === '') return { error: `${flag} needs a value` };
-    if (inline === undefined) i += 1;
-    const key = valued[flag];
-    if (key === 'tags') options.tags.push(...splitTags(value));
-    else options[key] = value;
-  }
-  if (positional.length === 0) return { error: 'new needs a blog and a title: coffer new <blog> "Title"' };
-  if (positional.length === 1) return { error: 'new needs a title: coffer new <blog> "Title"' };
-  if (positional.length > 2) {
-    return { error: `unexpected argument "${positional[2]}" (put a title with spaces in quotes)` };
-  }
-  return { blog: positional[0], title: positional[1], ...options };
-}
-
-/** @type {Record<string, Command>} */
+/** @type {Record<import('./core/command-names.js').CoreCommand, Command>} */
 const commands = {
   init: (args, io, services) => runInit(args, io, services),
   write: (args, io, services) => runWrite(args, io, services),
@@ -428,6 +375,7 @@ const commands = {
         openUrl: services.dev?.openUrl,
         out: services.dev?.out,
         watch: services.dev?.watch,
+        plugins: services.plugins,
         io,
       });
     } catch (error) {
@@ -454,48 +402,6 @@ const commands = {
     });
     await running.close();
     return 0;
-  },
-  new: (args, io, services) => {
-    const parsed = parseNewArgs(args);
-    if ('error' in parsed) {
-      io.err(`coffer: ${parsed.error}\n`);
-      return 1;
-    }
-    try {
-      const config = loadConfig({ configPath: parsed.configPath });
-      const [siteId, blogId] = parsed.blog.includes('/') ? parsed.blog.split('/', 2) : [undefined, parsed.blog];
-      const matches = config.sites.flatMap((site) =>
-        site.id === (siteId ?? site.id)
-          ? site.blogs.filter((blog) => blog.id === blogId).map((blog) => ({ site, blog }))
-          : [],
-      );
-      if (matches.length !== 1) {
-        const known = config.sites.flatMap((site) => site.blogs.map((blog) => `${site.id}/${blog.id}`));
-        io.err(
-          `coffer: ${matches.length === 0 ? `no blog "${parsed.blog}"` : `"${parsed.blog}" names several blogs; write site/blog`} (known: ${known.join(', ') || 'none'})\n`,
-        );
-        return 1;
-      }
-      const { site, blog } = matches[0];
-      const post = createPost({
-        blog,
-        timezone: site.timezone,
-        title: parsed.title,
-        date: parsed.date,
-        tags: parsed.tags,
-        slug: parsed.slug,
-        now: services.now,
-      });
-      const shown = relative(process.cwd(), post.file).split(sep).join('/');
-      io.out(`Created ${shown.startsWith('..') ? post.file : shown} (a draft; remove "draft: true" to publish)\n`);
-      return 0;
-    } catch (error) {
-      if (error instanceof ConfigError || error instanceof NewPostError) {
-        io.err(`${error.errors.join('\n')}\n`);
-        return 1;
-      }
-      throw error;
-    }
   },
   serve: async (args, io) => {
     const parsed = parseServeArgs(args);
@@ -558,11 +464,7 @@ const commands = {
     } catch (error) {
       if (
         error instanceof ConfigError ||
-        error instanceof PostError ||
-        error instanceof ProjectError ||
-        error instanceof SeriesError ||
-        error instanceof TagsError ||
-        error instanceof HomeError ||
+        error instanceof ListedError ||
         error instanceof ReportError ||
         error instanceof DocsSourceError
       ) {
@@ -620,72 +522,6 @@ const commands = {
       throw error;
     }
   },
-  docs: async (args, io, services) => {
-    const [subcommand, ...rest] = args;
-    if (subcommand !== 'fetch') {
-      io.err(`coffer: ${subcommand === undefined ? 'docs needs a subcommand' : `unknown docs subcommand "${subcommand}"`} (known: fetch)\n`);
-      return 1;
-    }
-    const parsed = parseDocsFetchArgs(rest);
-    if ('error' in parsed) {
-      io.err(`coffer: ${parsed.error}\n`);
-      return 1;
-    }
-    try {
-      const config = loadConfig({ configPath: parsed.configPath });
-      /** @type {import('./docs/sources.js').DocsEntry[]} */
-      const entries = [];
-      let projectCount = 0;
-      for (const site of config.sites) {
-        if (!site.projects) continue;
-        for (const project of loadProjects(site.projects.dir)) {
-          projectCount += 1;
-          if (parsed.project !== undefined && project.slug !== parsed.project) continue;
-          if (!project.fields.docs) continue;
-          entries.push({
-            site: site.id,
-            slug: project.slug,
-            docs: /** @type {import('./docs/sources.js').DocsConfig} */ (project.fields.docs),
-          });
-        }
-      }
-      const plan = planDocsFetch(entries);
-      if (plan.conflicts.length > 0) {
-        io.err(`${plan.conflicts.join('\n')}\n`);
-        return 1;
-      }
-      if (parsed.project !== undefined && entries.length === 0) {
-        io.err(`coffer: no project "${parsed.project}" with a docs source (${projectCount} project(s) read)\n`);
-        return 1;
-      }
-      /** @type {import('./docs/sources.js').FetchedDocs[]} */
-      const fetched = [];
-      /** @type {string[]} */
-      const failures = [];
-      for (const run of plan.runs) {
-        try {
-          const result = await fetchDocsSources(run, {
-            cacheDir: join(config.dir, '.cache', DOCS_REPOS_CACHE_DIR),
-            ...services.docs,
-          });
-          fetched.push(...result.values());
-        } catch (error) {
-          if (!(error instanceof DocsSourceError)) throw error;
-          failures.push(...error.errors);
-        }
-      }
-      if (failures.length > 0) throw new DocsSourceError(failures);
-      for (const entry of fetched) io.out(`${describeFetched(entry)}\n`);
-      if (fetched.length === 0) io.out('no project has a docs source\n');
-      return 0;
-    } catch (error) {
-      if (error instanceof ConfigError || error instanceof ProjectError || error instanceof DocsSourceError) {
-        io.err(`${error.errors.join('\n')}\n`);
-        return 1;
-      }
-      throw error;
-    }
-  },
   'rebuild-needed': async (args, io, services) => {
     const parsed = parseRebuildNeededArgs(args);
     if ('error' in parsed) {
@@ -710,7 +546,7 @@ const commands = {
         io.err(`coffer: ${error.message}\n`);
         return 2;
       }
-      if (error instanceof ConfigError || error instanceof ProjectError || error instanceof DocsSourceError) {
+      if (error instanceof ConfigError || error instanceof ListedError || error instanceof DocsSourceError) {
         io.err(`${error.errors.join('\n')}\n`);
         return 1;
       }
@@ -738,18 +574,9 @@ const commands = {
       throw error;
     }
   },
-  help: (_args, io) => {
-    io.out(USAGE);
-    return 0;
-  },
-  '--help': (_args, io) => {
-    io.out(USAGE);
-    return 0;
-  },
-  '-h': (_args, io) => {
-    io.out(USAGE);
-    return 0;
-  },
+  help: (args, io, services) => help(args, io, services),
+  '--help': (args, io, services) => help(args, io, services),
+  '-h': (args, io, services) => help(args, io, services),
   '--version': (_args, io) => {
     io.out(`${readVersion()}\n`);
     return 0;
@@ -759,6 +586,70 @@ const commands = {
     return 0;
   },
 };
+
+/**
+ * The value of `--config` in the arguments of a command that coffer does not know yet.
+ *
+ * @param {string[]} args
+ */
+function configPathIn(args) {
+  for (const [index, arg] of args.entries()) {
+    if (arg === '--config') return args[index + 1];
+    if (arg.startsWith('--config=')) return arg.slice('--config='.length);
+  }
+  return undefined;
+}
+
+/**
+ * The loaded plugins, those of the configuration included, which runs their
+ * code. What keeps one from loading is printed.
+ *
+ * @param {string[]} args
+ * @param {Io} io
+ * @param {Services} services
+ */
+function pluginsForNames(args, io, services) {
+  const { plugins, errors, unread } = loadPluginList({ configPath: configPathIn(args), plugins: services.plugins });
+  if (errors.length > 0) io.err(`${errors.join('\n')}\n`);
+  if (unread !== undefined) io.err(`coffer: the commands of external plugins are not known: ${unread}\n`);
+  return { plugins, failed: errors.length > 0 };
+}
+
+/**
+ * @param {string[]} args
+ * @param {Io} io
+ * @param {Services} services
+ */
+function help(args, io, services) {
+  const { plugins, failed } = pluginsForNames(args, io, services);
+  io.out(usageOf(plugins));
+  return failed ? 1 : 0;
+}
+
+/**
+ * Runs a command of a plugin.
+ *
+ * @param {{ plugin: import('./plugins/api.js').Plugin, command: import('./plugins/api.js').PluginCommand }} entry
+ * @param {string[]} args The arguments after the name.
+ * @param {Io} io
+ * @param {Services} services
+ * @returns {Promise<number>}
+ */
+async function runPluginCommand({ plugin, command }, args, io, services) {
+  const parsed = command.parse(args);
+  if (parsed !== null && typeof parsed === 'object' && 'error' in parsed) {
+    io.err(`coffer: ${parsed.error}\n`);
+    return 1;
+  }
+  const load = () => loadConfig({ configPath: parsed?.configPath ?? configPathIn(args), plugins: services.plugins });
+  try {
+    return (await command.run(parsed, io, commandContext(plugin, load, services))) ?? 0;
+  } catch (error) {
+    if (!(error instanceof ConfigError || error instanceof ListedError)) throw error;
+    io.err(`${error.errors.join('\n')}\n`);
+    return 1;
+  }
+}
 
 /**
  * Dispatches a command line to the matching command.
@@ -771,13 +662,34 @@ const commands = {
 export async function run(argv, io, services = {}) {
   const [name, ...args] = argv;
   if (name === undefined) {
-    io.err(USAGE);
+    io.err(usageOf(pluginsForNames([], io, services).plugins));
     return 1;
   }
-  const command = Object.hasOwn(commands, name) ? commands[name] : undefined;
-  if (command === undefined) {
-    io.err(`coffer: unknown command "${name}"\n\n${USAGE}`);
+  let plugins = withBuiltIns(services.plugins ?? []);
+  const clashes = commandProblems(plugins);
+  if (clashes.length > 0) {
+    io.err(`${clashes.join('\n')}\n`);
     return 1;
   }
-  return command(args, io, services);
+  if (Object.hasOwn(commands, name)) return commands[/** @type {keyof typeof commands} */ (name)](args, io, services);
+
+  // A name can be several words, such as "docs fetch".
+  const named = (/** @type {string} */ full) => full.split(' ').every((word, index) => argv[index] === word);
+  let table = commandTable(plugins);
+  // The configuration is read only for a name that coffer does not know: a built-in command loads it itself.
+  if (![...table.keys()].some(named)) {
+    ({ plugins } = pluginsForNames(args, io, services));
+    table = commandTable(plugins);
+  }
+  for (const [full, entry] of table) {
+    if (named(full)) return runPluginCommand(entry, argv.slice(full.split(' ').length), io, services);
+  }
+  const subcommands = [...table.keys()].filter((full) => full.startsWith(`${name} `)).map((full) => full.slice(name.length + 1));
+  if (subcommands.length > 0) {
+    const problem = args[0] === undefined ? `${name} needs a subcommand` : `unknown ${name} subcommand "${args[0]}"`;
+    io.err(`coffer: ${problem} (known: ${subcommands.join(', ')})\n`);
+    return 1;
+  }
+  io.err(`coffer: unknown command "${name}"\n\n${usageOf(plugins)}`);
+  return 1;
 }

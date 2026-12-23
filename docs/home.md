@@ -39,7 +39,7 @@ A site without `home.md` still gets a home page. Its heading is the site's title
 
 1. On a site with a [CV](cv.md), the profile, whose heading is the person's name; otherwise the title. Then the about text.
 2. The site's `links`, as a navigation block.
-3. The **showcase**: a card for each featured project, in the order the projects declare, each with its picture, kind, status, name and pitch, and a link to the projects page. It is left out when the site has no featured project. Which projects are featured, and in what order, is set in their `project.yaml` (see [Projects](projects.md)).
+3. The **showcase**: a card for each featured project, in the order the projects declare, each with its picture, kind, status, name and pitch, and a link to the projects page. It is left out when the site has no featured project. Which projects are featured, and in what order, is set in their `project.yaml` (see [Projects](projects.md)). With [several projects sections](projects.md#several-sections), the showcase and the link are those of the first section.
 4. The latest posts of the **first blog** in the site's `blogs` list, newest first, each with its date and summary, and a link to the whole blog. A draft or a future-dated post appears only in a preview build (`--drafts`) and is marked there.
 5. The secondary links.
 
@@ -60,7 +60,7 @@ A blog whose `prefix` is empty has its index at `/`, which is the address of the
 | `latest`   | the list of latest posts                 |
 | `secondary`| the secondary links                      |
 
-It receives `page` (`title`, `description`, `content` = the rendered about text), `site`, `nav`, `blog` and `blogUrl` (the first blog and its URL; absent for a site without blogs), `posts` (the latest posts, the same objects as in `blog-index.njk`), `secondaryLinks`, `showcase` (the featured projects, in order; see [Projects](projects.md) for what a project holds) and `projectsUrl` (the address of the projects page; null for a site without projects).
+It receives `page` (`title`, `description`, `content` = the rendered about text), `site`, `nav`, `blog` (the first blog: its `id`, `title`, `url` and `lang`) and `blogUrl` (its URL); both are absent for a site without blogs, `posts` (the latest posts, the same objects as in `blog-index.njk`), `secondaryLinks`, `showcase` (the featured projects, in order; see [Projects](projects.md) for what a project holds) and `projectsUrl` (the address of the projects page; null for a site without projects).
 
 To show the showcase your own way, create `templates/home.njk` in the theme:
 

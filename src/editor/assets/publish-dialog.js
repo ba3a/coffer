@@ -116,6 +116,11 @@ export function createPublishFlow(deps) {
     }
     if (removeDraft) await deps.onPublished?.();
     const text = body.error ?? `The server answered ${status}.`;
+    // The build without "draft" refuses after the click; its errors are listed as those of the checks.
+    if (body.refused === 'build-errors') {
+      set({ kind: 'refused', code: body.refused, reason: text, errors: body.errors ?? [], warnings: body.warnings ?? [] });
+      return;
+    }
     set({ kind: 'error', message: text, step: body.step, output: body.output });
   }
 
@@ -230,10 +235,11 @@ export function reviewActions(draft) {
  * The text of the notice about the date or the draft state.
  *
  * @param {{ draft: boolean, scheduled: string | null }} state
+ * @param {string} [noun] What the text calls the document.
  * @returns {string | null}
  */
-export function dateNotice(state) {
-  if (state.draft) return 'This post is a draft: it will be pushed but not shown on the site.';
+export function dateNotice(state, noun = 'document') {
+  if (state.draft) return `This ${noun} is a draft: it will be pushed but not shown on the site.`;
   if (state.scheduled !== null) return `Scheduled for ${scheduledDate(state.scheduled)}`;
   return null;
 }

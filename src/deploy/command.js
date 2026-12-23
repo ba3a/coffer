@@ -9,6 +9,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { DEFAULT_OUT_DIR } from '../build.js';
 import { checkOutput } from '../check/index.js';
 import { ConfigError, loadConfig } from '../config.js';
+import { publishesRoot } from '../core/urls.js';
 import { PLACEHOLDER_URL } from '../init/command.js';
 import { runCommand } from '../run-command.js';
 import { STRATEGIES } from './registry.js';
@@ -99,7 +100,7 @@ async function runVerify(site, io, http) {
     io.err(`coffer deploy verify: site "${site.id}" has the placeholder address ${PLACEHOLDER_URL}; set its baseUrl to the address of the deployed site.\n`);
     return 1;
   }
-  const { failures, warnings, build } = await verifyDeployment(site.baseUrl, http);
+  const { failures, warnings, build } = await verifyDeployment(site.baseUrl, http, { rootPublished: publishesRoot(site) });
   for (const warning of warnings) io.err(`warning: ${warning}\n`);
   for (const failure of failures) io.err(`${failure}\n`);
   if (build) io.out(`builtAt: ${build.builtAt}\nengineVersion: ${build.engineVersion}\n`);

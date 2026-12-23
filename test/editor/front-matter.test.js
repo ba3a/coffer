@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { parsePostSource } from '../../src/content/posts.js';
-import { fieldProblems, formatDate, mergeFrontMatter, readFrontMatter, splitTags } from '../../src/editor/front-matter.js';
-import { problemsOf } from '../../src/editor/save.js';
+import { parsePostSource } from '../../src/plugins/blogs/posts.js';
+import { formatDate, splitTags } from '../../src/editor/front-matter.js';
+import { fieldProblems, mergeFrontMatter, readFrontMatter } from '../helpers/post-fields.js';
+import { problemsOf } from '../helpers/post-save.js';
 
 const SOURCE = { file: '/site/blog/dovetails/index.md', slug: 'dovetails', kind: /** @type {'folder'} */ ('folder'), dir: '/site/blog/dovetails' };
 

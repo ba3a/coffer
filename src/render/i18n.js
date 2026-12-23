@@ -1,7 +1,9 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
+
+import { canonicalLang } from '../core/config-helpers.js';
 
 /** Directory holding the UI strings of the default theme (`en.yaml`, `ru.yaml`, ...). */
 export const ENGINE_I18N_DIR = fileURLToPath(new URL('../../i18n/', import.meta.url));
@@ -35,7 +37,14 @@ export const DATE_STYLES = Object.freeze(['short', 'medium', 'long', 'full']);
  * @property {string} lang BCP 47 language tag of the site.
  * @property {string | null} [themeDir] Theme directory; its `i18n/{lang}.yaml` overrides the engine's strings.
  * @property {string} [engineDir] Directory with the engine's strings (defaults to the one shipped with coffer).
+ * @property {PluginStrings} [pluginStrings] The strings of the plugins, from {@link loadPluginStrings}.
  * @property {MissingHandler} [onMissing] Receives each missing-string message once, as it is found.
+ */
+
+/**
+ * The strings of the plugins of each language tag, by key.
+ *
+ * @typedef {ReadonlyMap<string, ReadonlyMap<string, StringEntry>>} PluginStrings
  */
 
 /**
@@ -65,7 +74,7 @@ function isMapping(value) {
  *
  * @param {unknown} node
  * @param {string} prefix
- * @param {Map<string, StringEntry>} into
+ * @param {[string, StringEntry][]} into Every string, also one whose key is there already.
  * @param {string} file For error messages.
  */
 function flatten(node, prefix, into, file) {
@@ -75,9 +84,9 @@ function flatten(node, prefix, into, file) {
   for (const [name, value] of Object.entries(node)) {
     const key = prefix ? `${prefix}.${name}` : name;
     if (typeof value === 'string') {
-      into.set(key, value);
+      into.push([key, value]);
     } else if (typeof value === 'number' || typeof value === 'boolean') {
-      into.set(key, String(value));
+      into.push([key, String(value)]);
     } else if (isMapping(value)) {
       const names = Object.keys(value);
       if (names.length > 0 && names.every((n) => PLURAL_CATEGORIES.has(n))) {
@@ -89,7 +98,7 @@ function flatten(node, prefix, into, file) {
           }
           forms[category] = text;
         }
-        into.set(key, forms);
+        into.push([key, forms]);
       } else {
         flatten(value, key, into, file);
       }
@@ -104,9 +113,10 @@ function flatten(node, prefix, into, file) {
  *
  * @param {string} file
  * @param {Map<string, StringEntry>} into
+ * @param {{ unique?: boolean }} [options] `unique` refuses a file that names a key twice, such as `a.b` and `a: { b }`.
  * @returns {boolean} True when the file existed.
  */
-function readStrings(file, into) {
+function readStrings(file, into, { unique = false } = {}) {
   if (!existsSync(file)) return false;
   let document;
   try {
@@ -115,7 +125,15 @@ function readStrings(file, into) {
     throw new I18nError(`${file}: ${error instanceof Error ? error.message : String(error)}`);
   }
   if (document === null || document === undefined) return true;
-  flatten(document, '', into, file);
+  /** @type {[string, StringEntry][]} */
+  const read = [];
+  flatten(document, '', read, file);
+  const keys = new Set();
+  for (const [key, value] of read) {
+    if (unique && keys.has(key)) throw new I18nError(`${file}: the UI string "${key}" is defined twice`);
+    keys.add(key);
+    into.set(key, value);
+  }
   return true;
 }
 
@@ -131,11 +149,62 @@ function langChain(lang) {
 }
 
 /**
- * Loads the strings for a language: the engine's file, then the theme's file
- * on top of it, so that a theme only lists what it changes.
+ * Reads the `{lang}.yaml` files of the plugins (specs/plugins.md, section 9.3).
+ * The keys of an external plugin get the prefix `{name}.`; a built-in plugin
+ * writes its keys in full.
+ *
+ * @param {readonly import('../core/plugin-folders.js').PluginFolders[]} plugins
+ * @param {{ engineDir?: string }} [options]
+ * @returns {PluginStrings}
+ * @throws {I18nError} For a key that two plugins, or a plugin and the engine,
+ *   define, and for a file that no language would read.
+ */
+export function loadPluginStrings(plugins, { engineDir = ENGINE_I18N_DIR } = {}) {
+  /** The one that defines each key. @type {Map<string, string>} */
+  const owners = new Map();
+  for (const file of readdirSync(engineDir).filter((name) => name.endsWith('.yaml'))) {
+    /** @type {Map<string, StringEntry>} */
+    const strings = new Map();
+    readStrings(join(engineDir, file), strings);
+    for (const key of strings.keys()) owners.set(key, 'coffer');
+  }
+
+  /** @type {Map<string, Map<string, StringEntry>>} */
+  const byTag = new Map();
+  for (const { name, external, i18n } of plugins) {
+    if (i18n === undefined) continue;
+    for (const entry of readdirSync(i18n).sort()) {
+      if (entry.startsWith('.')) continue;
+      const file = join(i18n, entry);
+      const tag = /^(.+)\.yaml$/.exec(entry)?.[1];
+      // Another name, or another spelling of a tag, is a file that is never read.
+      if (tag === undefined || canonicalLang(tag) !== tag) {
+        throw new I18nError(`${file}: the name of a strings file must be a language tag and ".yaml", such as "en.yaml" or "pt-BR.yaml"`);
+      }
+      /** @type {Map<string, StringEntry>} */
+      const strings = new Map();
+      readStrings(file, strings, { unique: true });
+      const merged = byTag.get(tag) ?? new Map();
+      for (const [own, value] of strings) {
+        const key = external ? `${name}.${own}` : own;
+        const owner = owners.get(key) ?? name;
+        if (owner !== name) throw new I18nError(`${file}: the UI string "${key}" is defined by both "${owner}" and "${name}"`);
+        owners.set(key, name);
+        merged.set(key, value);
+      }
+      byTag.set(tag, merged);
+    }
+  }
+  return byTag;
+}
+
+/**
+ * Loads the strings for a language: the engine's file, then those of the
+ * plugins, then the theme's file on top, so that a theme only lists what it
+ * changes.
  *
  * @param {string} lang
- * @param {{ themeDir?: string | null, engineDir?: string }} [options]
+ * @param {{ themeDir?: string | null, engineDir?: string, pluginStrings?: PluginStrings }} [options]
  * @returns {{ strings: Map<string, StringEntry>, found: boolean }} `found` is false when no file exists for the language.
  */
 export function loadStrings(lang, options = {}) {
@@ -146,14 +215,18 @@ export function loadStrings(lang, options = {}) {
   /** @type {Map<string, StringEntry>} */
   const strings = new Map();
   let found = false;
-  /** @type {string[]} */
-  const dirs = [engineDir];
-  if (options.themeDir) dirs.push(join(options.themeDir, 'i18n'));
-  for (const dir of dirs) {
+  /** @param {string} dir */
+  const read = (dir) => {
     for (const tag of langChain(lang)) {
       if (readStrings(join(dir, `${tag}.yaml`), strings)) found = true;
     }
+  };
+  read(engineDir);
+  // `found` is about the engine and the theme: a plugin alone does not give a language its strings.
+  for (const tag of langChain(lang)) {
+    for (const [key, value] of options.pluginStrings?.get(tag) ?? []) strings.set(key, value);
   }
+  if (options.themeDir) read(join(options.themeDir, 'i18n'));
   return { strings, found };
 }
 
@@ -232,15 +305,15 @@ export class Translator {
    * @param {TranslatorOptions} options
    */
   constructor(options) {
-    const { lang, themeDir = null, engineDir, onMissing } = options;
+    const { lang, themeDir = null, engineDir, pluginStrings, onMissing } = options;
     /** @type {string} */
     this.lang = lang;
     this.onMissing = onMissing;
-    const own = loadStrings(lang, { themeDir, engineDir });
+    const own = loadStrings(lang, { themeDir, engineDir, pluginStrings });
     this.strings = own.strings;
     this.rules = pluralRules(lang);
     this.isFallbackLang = lang.split('-')[0] === FALLBACK_LANG;
-    this.fallback = this.isFallbackLang ? own.strings : loadStrings(FALLBACK_LANG, { themeDir, engineDir }).strings;
+    this.fallback = this.isFallbackLang ? own.strings : loadStrings(FALLBACK_LANG, { themeDir, engineDir, pluginStrings }).strings;
     this.fallbackRules = pluralRules(FALLBACK_LANG);
     /** @type {Set<string>} */
     this.reported = new Set();

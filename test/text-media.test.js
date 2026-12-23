@@ -4,7 +4,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { SURFACES, createTextMedia, renderText } from '../src/text-media.js';
+import { SURFACES } from '../src/core/surfaces.js';
+import { createTextMedia, renderText } from '../src/core/text-media.js';
 import { mp4Bytes, webmBytes } from './helpers/media.js';
 
 const root = mkdtempSync(join(tmpdir(), 'coffer-text-media-'));
@@ -23,7 +24,7 @@ writeFileSync(join(repo, 'docs', 'clip.webm'), WEBM);
 writeFileSync(join(contentDir, 'photo.png'), 'picture');
 writeFileSync(join(repo, 'docs', 'photo.png'), 'picture');
 
-/** @typedef {import('../src/text-media.js').TextSurfaceId} TextSurfaceId */
+/** @typedef {import('../src/core/text-media.js').TextSurfaceId} TextSurfaceId */
 
 const TEXT_SURFACES = /** @type {TextSurfaceId[]} */ (
   Object.entries(SURFACES).flatMap(([id, surface]) => (surface.text ? [id] : []))
@@ -58,12 +59,12 @@ function setUp() {
       throw new Error(message);
     },
   });
-  const page = /** @type {import('../src/text-media.js').PageImages} */ (
+  const page = /** @type {import('../src/core/text-media.js').PageImages} */ (
     /** @type {unknown} */ ({ policyFor: () => ({ location: { value: 'strip' }, camera: { value: 'strip' } }) })
   );
   /**
    * @param {TextSurfaceId} surface
-   * @param {import('../src/text-media.js').Lookup} [lookup]
+   * @param {import('../src/core/text-media.js').Lookup} [lookup]
    */
   const mediaFor = (surface, lookup = textMedia.contentLookup(join(contentDir, 'index.md')), pageUrl = `/${surface}/`) =>
     textMedia.mediaFor(surface, { lookup, pageUrl, page });
@@ -84,6 +85,7 @@ test('the surfaces are the Markdown texts of the specification, and the post cov
     'readme-section',
     'press-kit-short',
     'press-kit-long',
+    'collection-item',
   ]);
   assert.deepEqual(Object.keys(SURFACES).filter((id) => !(/** @type {Record<string, { text: boolean }>} */ (SURFACES)[id]?.text)), ['post-cover']);
 });

@@ -267,7 +267,7 @@ test('the failure post names the problems panel by its visible heading', () => {
   /** @type {import('../src/editor/problems.js').Problem} */
   const problem = { kind: 'error', message: 'broken link' };
   for (const problems of [[problem], [problem, problem]]) {
-    assert.ok(text.includes(`**${problemsTitle(problems)}**`), problemsTitle(problems));
+    assert.ok(text.includes(`**${problemsTitle(problems, 'post')}**`), problemsTitle(problems, 'post'));
   }
   // The label of the panel is not shown on the screen.
   assert.ok(!text.includes('Problems of this post'));

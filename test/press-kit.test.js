@@ -9,7 +9,7 @@ import sharp from 'sharp';
 import { buildSites } from '../src/build.js';
 import { checkOutput } from '../src/check/index.js';
 import { loadConfig } from '../src/config.js';
-import { parseProjectSource } from '../src/content/projects.js';
+import { parseProjectSource } from '../src/plugins/projects/projects.js';
 import { orientPixels } from '../src/images/decode.js';
 import { pngChunks } from '../src/images/containers.js';
 import { readPublishedMetadata } from '../src/images/metadata.js';

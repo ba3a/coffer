@@ -59,7 +59,7 @@ A relative image is read from the repository (through the same containment as ev
 
 ### The template
 
-`docs.njk` extends `base.njk`, so the header, footer, theme switch and styles are the site's. It writes: breadcrumbs (projects, the project, the documentation, the page); a `<nav>` with the label "{project}: documentation pages" listing the pages in order with the current one marked `aria-current="page"`; the page; previous and next links; and, when the `github` repository is known, a link "View this page on GitHub" to the file. On a narrow screen (360 px) the sidebar is above the text; from 60 rem it is beside it and stays in view. No script is needed and nothing is animated. Each part is a block (`docs_breadcrumbs`, `docs_sidebar`, `docs_header`, `toc`, `docs_body`, `docs_pager`, `docs_source`); a theme can replace one (`{% extends "coffer:docs.njk" %}`). The template receives `project`, `projectsUrl`, `toc` and `docs` (`isIndex`, `generated`, `indexUrl`, `url`, `titleId`, `sidebar` (`{ title, url, current }`), `previous`, `next` and `sourceUrl`).
+`docs.njk` extends `base.njk`, so the header, footer, theme switch and styles are the site's. It writes: breadcrumbs (projects, the project, the documentation, the page); a `<nav>` with the label "{project}: documentation pages" listing the pages in order with the current one marked `aria-current="page"`; the page; previous and next links; and, when the `github` repository is known, a link "View this page on GitHub" to the file. On a narrow screen (360 px) the sidebar is above the text; from 60 rem it is beside it and stays in view. No script is needed and nothing is animated. Each part is a block (`docs_breadcrumbs`, `docs_sidebar`, `docs_header`, `toc`, `docs_body`, `docs_pager`, `docs_source`); a theme can replace one (`{% extends "coffer:docs.njk" %}`). The template receives `project`, `projectsUrl`, `projectsTitle` (the `title` of the projects section, or null), `toc` and `docs` (`isIndex`, `generated`, `indexUrl`, `url`, `titleId`, `sidebar` (`{ title, url, current }`), `previous`, `next` and `sourceUrl`).
 
 ### README sections on the project page
 
@@ -201,7 +201,7 @@ The `dokka` adapter reads a list of records `{name, description, location, searc
 - a `searchKeys` entry, or the `description`, that ends in a dot and the identifier (`com.example.Tool`) is a qualified name; so is the `description` followed by the identifier when the description is a dotted owner (`com.example.Tool` and `spacing` give `com.example.Tool.spacing`);
 - a record without a usable identifier is left out.
 
-A file that is missing, is not valid JSON, or has a location that leaves the folder (an absolute address, a scheme, `..`) fails the build, with the place of the problem (`docs.reference.index: scripts/pages.json: [3].location: ...`). More adapters can be added in `src/docs/symbols.js` (`INDEX_ADAPTERS`): a default file name and a function from the text of the file to a list of `{name, url, keys}`.
+A file that is missing, is not valid JSON, or has a location that leaves the folder (an absolute address, a scheme, `..`) fails the build, with the place of the problem (`docs.reference.index: scripts/pages.json: [3].location: ...`). More adapters can be added in `src/plugins/projects/docs/symbols.js` (`INDEX_ADAPTERS`): a default file name and a function from the text of the file to a list of `{name, url, keys}`.
 
 In guides:
 

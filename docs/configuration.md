@@ -49,8 +49,55 @@ A file can list several sites. Each site is built on its own, with its own langu
 | ------- | -------- | ----------------------------------------------- |
 | `sites` | yes      | A non-empty list of sites, built in file order. |
 | `media` | no       | Where the original photos and videos are kept when they stay out of git, and which files they are (see [`media`](#media) below and [Media originals](media.md)). Without it nothing changes. |
+| `plugins` | no     | External plugins to load, see [`plugins`](#plugins). A plugin is code that runs on your computer. |
 
-Unknown keys are errors everywhere in the file, so a misspelled key never passes silently.
+Unknown keys are errors everywhere in the file, so a misspelled key never passes silently. For a key of a site, the message names the features that can own keys: `sites[0]: unknown key "titel" (no loaded plugin owns it; loaded plugins: blogs, collections, projects, cv, home)`. The names of your [plugins](#plugins) follow these.
+
+## `plugins`
+
+> **A plugin is code that runs with your rights.** It can read, change and delete your files, and it can use the network. It runs in the build, in `coffer dev` and in every other command that reads `coffer.yaml`, the git hooks included. `coffer`, `coffer help`, `-h`, `--help` and a mistyped command load the plugins too, to list their commands, also from a `coffer.yaml` in a parent folder. Add only a plugin that you trust.
+
+The plugin API is experimental: a release can change it, and the changelog says so. [Plugins](plugins.md) describes it and how to write a plugin.
+
+```yaml
+plugins:
+  - coffer-plugin-bookshelf
+  - ./plugins/now-page
+sites:
+  - id: workshop
+    bookshelf: { dir: content/books }
+```
+
+Each entry is one of these:
+
+- A path that starts with `./` or `../`, from the folder of `coffer.yaml`: a folder with `index.js`, or a `.js` file.
+- A package name. Node finds it from the folder of `coffer.yaml`, so install it there first.
+
+coffer loads only the plugins of this list. It searches no folder for more.
+
+A plugin is an ES module (or a CommonJS module) whose default export is made with `definePlugin` from `coffer/plugin`:
+
+```js
+import { definePlugin } from 'coffer/plugin';
+
+export default definePlugin({ name: 'now-page', apiVersion: 1, instances: 'one' });
+```
+
+- A loaded plugin is available to every site. The site key equal to its `name` turns it on for a site; a plugin with `trigger: 'always'` runs on every site. [`disable`](#disable) turns it off.
+- The page types of a plugin are `{name}:{type}`, its surface ids `{name}:{id}` and its templates `{name}/{file}`. It writes only the manifest key and the `build-info.json` key of its name. Its commands are `coffer {name} {command}`.
+- A package lists `coffer` as a peer dependency, so that the plugin and the site use one copy of coffer. A plugin that uses another copy fails to load. A plugin from a local path needs `coffer` in the `node_modules` of the site.
+- coffer loads a plugin synchronously: it cannot use a top-level `await`, and a package needs an export that `require()` can use (not the `import` condition alone).
+- A key that a plugin adds to posts must be in its `postKeys`. A post can then keep the key while the plugin is disabled, with no warning.
+- A plugin reads new code only when coffer starts. Restart `coffer dev` after you change one.
+- The routes that a plugin adds to `coffer dev` have no token. A `POST`, `PUT` or `DELETE` must come from a page of the preview that you opened on this computer at `localhost`, with the header `X-Coffer-Editor: 1`. A preview that listens on this computer only answers only a `localhost` name.
+
+A plugin that cannot load fails the command, and no plugin is skipped. The errors are:
+
+- `plugins[0]: cannot find "{entry}" from {folder}`
+- `plugins[0]: "{entry}" does not export a plugin made with definePlugin`
+- `plugins[0]: two plugins are named "{name}"`
+- `plugin "{name}" is written for plugin API {version}; this coffer supports {versions}`
+- an error that says what else is wrong with the entry, such as a module that throws while it loads.
 
 ## Site keys
 
@@ -83,8 +130,49 @@ Unknown keys are errors everywhere in the file, so a misspelled key never passes
 | `video`          | no       | see below    | How videos load, whether their previews are fetched, and which addresses are videos (see [Videos](videos.md)).                                                |
 | `analytics`      | no       | none         | An optional analytics snippet, a third-party script in production builds only (see [Analytics](analytics.md)). |
 | `projects`       | no       | none         | Where the site's projects live. Without it the site has no projects.                                                                                         |
+| `collections`    | no       | `[]`         | Content types described in the configuration, such as a gallery. Each can have a feed, search entries and a navigation entry, see [Collections](collections.md). |
 | `maxMediaFileBytes` | no    | 25 MiB (26214400) | The largest media file in bytes that a build publishes: an image variant, viewer or still file, a press kit download or SVG logo, a local video, a trailer or a brand file. A larger file fails the build; the message names the file, its size and the limit. A positive integer, or `null` for no limit. Without it the limit is the one of the deployment strategy in `deploy` (25 MiB for `cloudflare-pages`), or 25 MiB without a `deploy` block. See [Size limit of media files](#size-limit-of-media-files). |
 | `deploy`         | no       | none         | How the site is deployed (see [`deploy`](#deploy) below). Without it nothing deploys.                                                                       |
+| `disable`        | no       | `[]`         | Features to turn off, see [`disable`](#disable). |
+
+## `disable`
+
+A list of features that the site does not build: `blogs`, `home`, `projects`, `cv`, `collections` and the names of your [plugins](#plugins). Their settings and files can stay, so you can switch a feature off and on again.
+
+```yaml
+disable: [home, cv]
+```
+
+| Name | What is turned off | Its keys |
+| ---- | ------------------ | -------- |
+| `blogs` | Every blog, with its tag, series and search pages and its feeds. | `blogs`, `urls.tags`, `urls.series` |
+| `home` | The home page, from `home.md`. | none |
+| `projects` | The projects and their documentation. | `projects`, `urls.projects`, `urls.docs` |
+| `cv` | The CV page and its downloads, from `cv.yaml`. | `urls.cv` |
+| `collections` | Every [collection](collections.md). | `collections` |
+
+- A disabled feature publishes no page and has no navigation entry. `coffer new`, `coffer docs fetch`, the editor and `coffer rebuild-needed` skip disabled blogs and projects.
+- The build warns once for each key of a disabled feature that the site still has: `sites[0].blogs: not used, because the plugin "blogs" is disabled`. The keys are still checked.
+- A link to a page of a disabled feature is a broken link, and `projects:` in a post names an unknown project when `projects` is disabled. Both fail the build.
+- A disabled plugin does not run, but coffer still loads its code.
+- A name that is no loaded plugin, a name written twice and a value that is not a list fail the configuration.
+- With every feature disabled, the build writes the 404 page, `robots.txt`, `sitemap.xml`, the theme assets, the manifest and `build-info.json`.
+- When nothing is published at `/` (`home` is disabled and no blog has an empty `prefix`), the build warns: `sites[0]: nothing is published at /`. The default theme then links to no page at `/`: the navigation has no home entry, the site title is plain text and the 404 page has no link to the home page. The CV names its own page as the address of the person. [`coffer deploy verify`](deploy.md#coffer-deploy-verify) does not request the home page. A `base.njk` or `404.njk` of your theme that still links to `/` makes `coffer check` and `coffer deploy` fail; put the link inside `{% if rootPublished %}`.
+
+## `collections`
+
+A list of content types without code. Each entry has an `id` and the fields of its items:
+
+```yaml
+collections:
+  - id: gallery
+    item:
+      fields:
+        - { key: title, type: string, required: true }
+        - { key: picture, type: image }
+```
+
+[Collections](collections.md) describes every key, the field types, the pages and the templates.
 
 ## Size limit of media files
 
@@ -149,7 +237,7 @@ Prefixes of generated sections. All four are optional.
 | `series`   | `series`  | Segment under a blog that holds the series pages.                |
 | `cv`       | `cv`      | Address of the [CV](cv.md) page, on a site with a `cv.yaml`.      |
 
-Values are single or nested path segments without a slash at either end. `tags` and `series` must differ, and `projects` must not equal the prefix of a blog. When the site has projects, `projects` must also not start with a name the build writes itself: `assets`, `img`, `cards`, `404.html`, `_redirects`, `robots.txt`, `sitemap.xml`, `feed.xml` or `build-info.json`. A project page that would be written to the same file as another page (for example the folder `journal` under `made` when a blog has the prefix `made/journal`) fails the build and the message names the `project.yaml`.
+Values are single or nested path segments without a slash at either end. `tags` and `series` must differ, and `projects` must not equal the prefix of a blog. With a list of projects sections, `urls.projects` is an error: each section has its own [`prefix`](#projects). When the site has projects, `projects` must also not start with a name the build writes itself: `assets`, `img`, `cards`, `404.html`, `_redirects`, `robots.txt`, `sitemap.xml`, `feed.xml` or `build-info.json`. A project page that would be written to the same file as another page (for example the folder `journal` under `made` when a blog has the prefix `made/journal`) fails the build and the message names the `project.yaml`.
 
 ## `images`
 
@@ -308,8 +396,25 @@ The other keys are the settings of the strategy; see [Deployment](deploy.md). Se
 
 ## `projects`
 
+One mapping (one section, at the prefix `urls.projects`):
+
+```yaml
+projects: { dir: content/projects }
+```
+
+Or a list of [several sections](projects.md#several-sections):
+
+```yaml
+projects:
+  - { id: made, dir: content/made, title: Things I made }
+  - { id: games, dir: content/games, prefix: play, latestPosts: 3 }
+```
+
 | Key           | Required | Default | Description                                                                     |
 | ------------- | -------- | ------- | ------------------------------------------------------------------------------- |
+| `id`          | in a list | -      | Name of the section: letters, digits, `.`, `_` and `-`, unique in the list.     |
+| `prefix`      | no       | the `id` | List only. Address of the section's projects page and project pages. It follows the rules of `urls.projects` and must differ from the prefixes of the blogs and of the other sections, also in letter case between sections. |
+| `title`       | no       | "Projects" | List only. Title of the section's projects page and navigation entry.         |
 | `dir`         | yes      | -       | Directory that holds one folder per project, relative to the configuration file. Must be inside the content directory, so that the pictures and links in a project's text are found; a folder outside it is a configuration error. |
 | `latestPosts` | no       | `5`     | How many of its latest devlog posts a project's page lists, a whole number from 0 to 50. With `0` the list is left out. It does not limit the project's feed or the list in the manifest. See [Posts about a project](projects.md#posts-about-a-project). |
 

@@ -24,7 +24,7 @@ function startsAsVideo(bytes) {
  * reason never names coordinates.
  *
  * @param {Buffer} bytes The published file.
- * @param {import('../text-media.js').PublishedVideoFile} entry
+ * @param {import('../core/text-media.js').PublishedVideoFile} entry
  * @returns {string | null}
  */
 function locationProblem(bytes, entry) {
@@ -59,7 +59,7 @@ function locationProblem(bytes, entry) {
  * checked for location data.
  *
  * @param {string} outDir Output directory of the site.
- * @param {{ videoFiles?: readonly import('../text-media.js').PublishedVideoFile[] }} manifest
+ * @param {{ videoFiles?: readonly import('../core/text-media.js').PublishedVideoFile[] }} manifest
  * @returns {{ checked: number, findings: { file: string, message: string }[] }}
  */
 export function checkVideoFiles(outDir, manifest) {

@@ -5,10 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { resolveTypography } from '../src/typography/settings.js';
 
-import { parseNewArgs, run } from '../src/cli.js';
+import { run } from '../src/cli.js';
+import { parseNewArgs } from '../src/plugins/blogs/commands.js';
 import { loadConfig } from '../src/config.js';
-import { discoverPosts } from '../src/content/posts.js';
-import { createPost, formatLocalDate, NewPostError, slugify } from '../src/new-post.js';
+import { discoverPosts } from '../src/plugins/blogs/posts.js';
+import { createPost, formatLocalDate, NewPostError, slugify } from '../src/plugins/blogs/new-post.js';
 
 // 10:30 UTC is 14:30 in Samara (UTC+4) and 12:30 in Berlin in summer.
 const NOW = new Date('2026-06-01T10:30:00Z');
@@ -188,6 +189,20 @@ test('new reports a bad blog, date, tag and an unusable title', async () => {
     assert.equal(slug.code, 1);
     assert.match(slug.err, /cannot make a slug from "日本語"; give one with --slug/);
     assert.equal(existsSync(join(dir, 'content', 'devlog', '日本語')), false);
+  });
+});
+
+test('new names "disable" when it turns off the blogs', async () => {
+  await withProject(async (dir) => {
+    const config = join(dir, 'coffer.yaml');
+    writeFileSync(config, readFileSync(config, 'utf8').replace('  - id: personal\n', '  - id: personal\n    disable: [blogs]\n'));
+
+    const off = await runNew(['notes', 'Title', '--config', config]);
+    assert.equal(off.code, 1);
+    assert.match(off.err, /no blog "notes" \(known: pro\/devlog\); "disable" turns off "blogs" on the site "personal"/);
+
+    const other = await runNew(['pro/notes', 'Title', '--config', config]);
+    assert.doesNotMatch(other.err, /disable/);
   });
 });
 

@@ -9,7 +9,7 @@ import ts from 'typescript';
 import { BuildError, buildSites } from '../src/build.js';
 import { loadConfig } from '../src/config.js';
 import { ReportError } from '../src/report.js';
-import { SURFACES as TEXT_MEDIA_SURFACES } from '../src/text-media.js';
+import { SURFACES as TEXT_MEDIA_SURFACES } from '../src/core/surfaces.js';
 import { fakeFfmpeg } from './helpers/ffmpeg.js';
 import { TINY_PNG } from './helpers/images.js';
 import {
@@ -68,6 +68,7 @@ const PHOTO = Object.freeze({ ...TEXT, mp4: 'refused-photo', webm: 'refused-phot
 /** @type {Readonly<Record<string, Readonly<Record<string, string>>>>} */
 const EXPECTATIONS = Object.freeze({
   'post-body': TEXT,
+  'collection-item': TEXT,
   'post-cover': COVER,
   'home-page': TEXT,
   'cv-page': PHOTO,
@@ -123,6 +124,7 @@ function placeOf({ surface, format }) {
   const markdown = extension === '.mp4' || extension === '.webm' ? `::video[${alt}]{src="${name}"}` : `![${alt}](${name})`;
   const places = /** @type {Record<string, [string, string]>} */ ({
     'post-body': [`content/journal/${slug}`, `/journal/${slug}/`],
+    'collection-item': [`content/gallery/${slug}`, `/gallery/${slug}/`],
     'post-cover': [`content/journal/${slug}`, `/journal/${slug}/`],
     'home-page': ['content', '/'],
     'cv-page': ['content', '/cv/'],
@@ -164,9 +166,12 @@ async function siteOf(cells) {
       '    blogs:',
       '      - { id: journal, dir: content/journal, prefix: journal, title: Journal }',
       '    projects: { dir: content/projects }',
+      '    collections:',
+      '      - { id: gallery, item: { fields: [{ key: title, type: string }] } }',
       '',
     ].join('\n'),
     'content/home.md': `---\ntitle: Demo\n---\n\n${textOf('home-page')}\n`,
+    'content/gallery/first/index.md': '---\ntitle: First\n---\n\nText.\n',
     'content/journal/first/index.md': '---\ntitle: First\ndate: 2026-01-10\n---\n\nText.\n',
     'content/projects/tumble/project.yaml': [
       'name: Tumble',
@@ -214,6 +219,7 @@ ${photo ? `  image: ${placeOf(photo).name}
   for (const cell of cells) {
     const place = placeOf(cell);
     files[place.path] = await /** @type {Format} */ (FORMATS[cell.format]).bytes(idOf(cell));
+    if (cell.surface === 'collection-item') files[`${dirname(place.path)}/index.md`] = `---\ntitle: ${place.alt}\n---\n\n${place.markdown}\n`;
     if (cell.surface === 'post-body' || cell.surface === 'post-cover') {
       const cover = cell.surface === 'post-cover';
       files[`${dirname(place.path)}/index.md`] =
@@ -523,7 +529,7 @@ test('the made-up site builds without any cell', async () => {
 // only for surfaces of its list.
 
 /** The functions that take a surface as their first argument. */
-const SURFACE_FUNCTIONS = Object.freeze(['mediaFor', 'renderText']);
+const SURFACE_FUNCTIONS = Object.freeze(['mediaFor', 'forText', 'renderText']);
 
 /**
  * How a source file uses the shared resolver.
@@ -588,9 +594,16 @@ const unlisted = (used, listed) => used.filter((surface) => !listed.includes(sur
 const sourceDirectory = new URL('../src/', import.meta.url);
 
 test('the build renders every text of the list through the shared resolver, and no other', () => {
-  const { surfaces, problems } = surfaceUses(readFileSync(new URL('build.js', sourceDirectory), 'utf8'));
-  assert.deepEqual(problems, []);
-  assert.deepEqual(unlisted(surfaces, SURFACES), [], 'surfaces that build.js uses and SURFACES does not list');
+  // build.js and the built-in plugins that render their own texts.
+  const plugins = ['blogs', 'collections', 'cv', 'home', 'projects'].flatMap((plugin) =>
+    readdirSync(new URL(`plugins/${plugin}/`, sourceDirectory))
+      .filter((name) => name.endsWith('.js'))
+      .map((name) => `plugins/${plugin}/${name}`),
+  );
+  const uses = ['build.js', ...plugins].map((name) => surfaceUses(readFileSync(new URL(name, sourceDirectory), 'utf8')));
+  assert.deepEqual(uses.flatMap((use) => use.problems), []);
+  const surfaces = [...new Set(uses.flatMap((use) => use.surfaces))].sort();
+  assert.deepEqual(unlisted(surfaces, SURFACES), [], 'surfaces that the build uses and SURFACES does not list');
   const texts = Object.entries(TEXT_MEDIA_SURFACES).flatMap(([id, surface]) => (surface.text ? [id] : []));
   assert.deepEqual(surfaces, texts.sort());
 });
@@ -600,7 +613,7 @@ test('only the shared resolver and the deck of the editor call the Markdown rend
     .map((name) => name.replaceAll('\\', '/'))
     .filter((name) => name.endsWith('.js') && !name.startsWith('editor/assets/') && name !== 'markdown/render.js')
     .filter((name) => /\brenderMarkdown\(/.test(readFileSync(new URL(name, sourceDirectory), 'utf8').replace(/^\s*(?:\/\*\*|\*|\/\/).*$/gm, '')));
-  assert.deepEqual(callers.sort(), ['editor/deck.js', 'text-media.js']);
+  assert.deepEqual(callers.sort(), ['core/text-media.js', 'editor/deck.js']);
 });
 
 test('a direct render, an unlisted surface and a surface that cannot be read are found', () => {

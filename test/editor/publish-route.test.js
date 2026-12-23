@@ -8,6 +8,7 @@ import { join } from 'node:path';
 
 import { createEditorHandler } from '../../src/editor/routes.js';
 import { versionOf } from '../../src/editor/save.js';
+import { listen } from '../helpers/listen.js';
 
 const TOKEN = 'a'.repeat(32);
 const POST = '---\ntitle: Dovetails\ndate: 2026-05-01\ndraft: true\n---\n\nText.\n';
@@ -48,7 +49,7 @@ function post(options = {}) {
     Origin: `http://127.0.0.1:${port}`,
   };
   const body = options.body ?? { message: 'Publish: Dovetails', removeDraft: false, baseVersion: versionOf(readFileSync(postFile())) };
-  return fetch(`http://127.0.0.1:${port}/__coffer/edit/api/posts/journal/dovetails/publish`, {
+  return fetch(`http://127.0.0.1:${port}/__coffer/edit/api/blogs/journal/post/dovetails/publish`, {
     method: 'POST',
     headers: options.headers ?? defaults,
     body: JSON.stringify(body),
@@ -100,8 +101,7 @@ beforeEach(async () => {
       response.writeHead(404).end();
     }
   });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
-  port = /** @type {import('node:net').AddressInfo} */ (server.address()).port;
+  port = Number(new URL(await listen(server)).port);
 });
 
 afterEach(async () => {

@@ -13,6 +13,22 @@ nav:
   search: Поиск
   search_blog: "Поиск: {title}"
   feeds: Ленты
+editor:
+  kind:
+    post: "Записи"
+    post_noun: "запись"
+    post_new: "Новая запись"
+    post_instance: "Блог"
+    post_create: "Создать запись"
+  field:
+    title: "Заголовок"
+    summary: "Краткое описание"
+    draft: "Черновик"
+    projects: "Проекты"
+    date: "Дата"
+    tags: "Теги"
+    slug: "Slug"
+
 post:
   published: "Опубликовано {date}"
   updated: "Обновлено {date}"

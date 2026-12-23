@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { startDev } from '../src/dev.js';
-import { parseLocated, problemsOfPost } from '../src/editor/problems.js';
+import { parseLocated, problemsOfFile } from '../src/editor/problems.js';
 import { cursorPosition, describeProblem, problemsTitle } from '../src/editor/assets/problems.js';
 
 const REPORT = {
@@ -37,7 +37,7 @@ test('parseLocated reads file, line, column and message', () => {
 });
 
 test('the problems of a post are its own errors, warnings and heading changes, by line', () => {
-  const problems = problemsOfPost(REPORT, 'content/devlog/a/index.md', 'pro');
+  const problems = problemsOfFile(REPORT, 'content/devlog/a/index.md', 'pro');
   assert.deepEqual(
     problems.map((problem) => [problem.kind, problem.line, problem.column]),
     [
@@ -54,8 +54,8 @@ test('the problems of a post are its own errors, warnings and heading changes, b
 });
 
 test('no report, or another post, gives no problems', () => {
-  assert.deepEqual(problemsOfPost(null, 'content/devlog/a/index.md'), []);
-  assert.deepEqual(problemsOfPost(REPORT, 'content/devlog/c/index.md', 'pro'), []);
+  assert.deepEqual(problemsOfFile(null, 'content/devlog/a/index.md'), []);
+  assert.deepEqual(problemsOfFile(REPORT, 'content/devlog/c/index.md', 'pro'), []);
 });
 
 test('the panel moves the cursor to the line and column, kept inside the text', () => {
@@ -68,7 +68,7 @@ test('the panel moves the cursor to the line and column, kept inside the text', 
   assert.equal(cursorPosition(doc, 0, 1), 0);
   assert.deepEqual(describeProblem({ kind: 'warning', line: 4, column: 2, message: 'm' }), { kind: 'Warning', place: '4:2', message: 'm' });
   assert.equal(describeProblem({ kind: 'error', message: 'm' }).place, '');
-  assert.equal(problemsTitle([{ kind: 'error', message: 'a' }]), '1 problem in this post');
+  assert.equal(problemsTitle([{ kind: 'error', message: 'a' }], 'post'), '1 problem in this post');
 });
 
 const CONFIG = `sites:
@@ -125,7 +125,7 @@ test('the editor shows a typography and a video warning of the open post only, a
   const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0];
 
   const get = async (/** @type {string} */ slug) => {
-    const response = await fetch(`${url}/__coffer/edit/api/posts/devlog/${slug}/problems`, { headers: { Cookie: cookie } });
+    const response = await fetch(`${url}/__coffer/edit/api/blogs/devlog/post/${slug}/problems`, { headers: { Cookie: cookie } });
     assert.equal(response.status, 200, await response.clone().text());
     return /** @type {any} */ (await response.json()).problems;
   };
@@ -141,7 +141,7 @@ test('the editor shows a typography and a video warning of the open post only, a
 
   const page = await (await fetch(`${url}/__coffer/edit/devlog/mine`, { headers: { Cookie: cookie } })).text();
   assert.match(page, /id="problems"/);
-  const stream = await fetch(`${url}/__coffer/edit/api/posts/devlog/mine/events`, { headers: { Cookie: cookie } });
+  const stream = await fetch(`${url}/__coffer/edit/api/blogs/devlog/post/mine/events`, { headers: { Cookie: cookie } });
   const reader = /** @type {ReadableStream<Uint8Array>} */ (stream.body).getReader();
   let text = '';
   while (!text.includes('event: problems')) text += new TextDecoder().decode((await reader.read()).value);
@@ -150,7 +150,7 @@ test('the editor shows a typography and a video warning of the open post only, a
   assert.equal(JSON.parse(frame).length, 2);
 
   assert.equal(existsSync(join(dir, '.coffer', 'report.json')), false);
-  const denied = await fetch(`${url}/__coffer/edit/api/posts/devlog/mine/problems`);
+  const denied = await fetch(`${url}/__coffer/edit/api/blogs/devlog/post/mine/problems`);
   assert.equal(denied.status, 403);
 });
 

@@ -11,7 +11,7 @@ import {
   parseDateValue,
   parsePostSource,
   resolveNow,
-} from '../../src/content/posts.js';
+} from '../../src/plugins/blogs/posts.js';
 import * as engine from '../../src/index.js';
 
 /**

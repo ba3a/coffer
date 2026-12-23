@@ -13,6 +13,8 @@ Every blog has these feeds, next to the pages they belong to:
 | Series               | `{blog}/{series}/{slug}/feed.xml`    | every part of the series                                        |
 | Project              | `{projects}/{slug}/feed.xml`        | the latest posts about the project, from every blog of the site |
 
+A [collection](collections.md#feed) with `feed: true` has a feed of its items at `/{prefix}/feed.xml`.
+
 `{tags}` and `{series}` are the URL segments from the site's `urls` setting (`tags` and `series` by default), so for the blog `journal` the feed of the tag `workshop/boxes` is `/journal/tags/workshop/boxes/feed.xml`. A blog at the site root has its feed at `/feed.xml`. `{projects}` is `urls.projects` (`made` by default), so the feed of the project `kerfcalc` is `/made/kerfcalc/feed.xml`.
 
 A **project feed** lists the published posts that are about the project: those that carry the project's `tag` or a tag below it, and those that name the project in `projects:` (see [Posts about a project](projects.md#posts-about-a-project)). The posts of every blog of the site are in it, each with its own address. Every project of a site that has a blog has a feed, also one that no post is about yet (it then has no entries), so the address a page links to always exists. A site without a blog has no project feeds. The build stops when a project's feed would be written over another file or feed.
@@ -55,7 +57,7 @@ Videos in feed content are figures in click mode, whatever `video.load` says, be
 
 ## Finding the feeds
 
-Every page lists the feeds of the site's blogs in its `<head>` as `<link rel="alternate" type="application/atom+xml">`, so readers can discover them from any address. Beyond that:
+Every page lists the feeds of the site's blogs and collections in its `<head>` as `<link rel="alternate" type="application/atom+xml">`, so readers can discover them from any address. Beyond that:
 
 - a tag page also advertises its own tag feed, and a series page its series feed;
 - a post advertises the feeds of its tags and of its series, and the feed of each project it is about;
@@ -67,7 +69,7 @@ A theme can change this: `base.njk` writes the head links in its `feed_links` bl
 
 ## The manifest
 
-Each feed is recorded in `.coffer-manifest.json` under `feeds`: `type` (`blog`, `tag`, `series` or `project`), `blog` (null for a project feed), `url`, `selfUrl` (absolute), `file`, `page`, `title`, `entries` and the `tag`, `series` or `project` (slug) it belongs to. See [Building a site](build.md).
+Each feed is recorded in `.coffer-manifest.json` under `feeds`: `type` (`blog`, `tag`, `series`, `project` or `collection`), `blog` (null for a project or collection feed), `url`, `selfUrl` (absolute), `file`, `page`, `title`, `entries` and the `tag`, `series` or `project` (slug) it belongs to. See [Building a site](build.md).
 
 ## The local validator
 

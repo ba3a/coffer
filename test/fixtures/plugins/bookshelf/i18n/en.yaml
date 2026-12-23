@@ -1,0 +1,11 @@
+nav: Bookshelf
+field: Book
+by: "by {author}"
+added: "Added {date}"
+posts: Posts about this book
+read: "This post is about"
+kind: Books
+kind_noun: book
+kind_new: New book
+kind_instance: Bookshelf
+kind_create: Create book

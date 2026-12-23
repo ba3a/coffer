@@ -8,9 +8,9 @@ import exifr from 'exifr';
 
 import { buildSites } from '../src/build.js';
 import { run } from '../src/cli.js';
-import { ProjectError, loadProjects } from '../src/content/projects.js';
+import { ProjectError, loadProjects } from '../src/plugins/projects/projects.js';
 import { loadConfig } from '../src/config.js';
-import { registerProjectKind, unregisterProjectKind } from '../src/content/project-kinds.js';
+import { registerProjectKind, unregisterProjectKind } from '../src/plugins/projects/project-kinds.js';
 import { ReportError } from '../src/report.js';
 import { TINY_JPEG, TINY_PNG, geotaggedPhoto } from './helpers/images.js';
 
@@ -490,7 +490,7 @@ test('a theme can override one block of the project page', async () => {
 });
 
 test('the game fields are read: stores with a link are kept, the others are dropped', async () => {
-  const { loadProjects } = await import('../src/content/projects.js');
+  const { loadProjects } = await import('../src/plugins/projects/projects.js');
   await inSite(
     project(
       'tumble',
@@ -801,7 +801,7 @@ const LANDING = {
  * Loads the projects of a temporary folder.
  *
  * @param {Record<string, string | Buffer>} files Paths below the projects folder.
- * @returns {{ projects: import('../src/content/projects.js').Project[], errors: string[], dir: string }}
+ * @returns {{ projects: import('../src/plugins/projects/projects.js').Project[], errors: string[], dir: string }}
  */
 function load(files) {
   const dir = mkdtempSync(join(tmpdir(), 'coffer-landing-'));
@@ -825,7 +825,7 @@ function load(files) {
 /**
  * @param {Record<string, unknown>} extra
  * @param {Record<string, string | Buffer>} [more]
- * @returns {{ errors: string[], file: string, projects: import('../src/content/projects.js').Project[], dir: string }}
+ * @returns {{ errors: string[], file: string, projects: import('../src/plugins/projects/projects.js').Project[], dir: string }}
  */
 function loadWith(extra, more = {}) {
   const result = load({

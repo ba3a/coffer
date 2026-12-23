@@ -7,8 +7,8 @@ export {
   MANIFEST_VERSION,
   NOT_FOUND_URL,
   buildSites,
-  postUrl,
 } from './build.js';
+export { postUrl } from './plugins/blogs/urls.js';
 export {
   CONFIG_FILE_NAME,
   ConfigError,
@@ -25,7 +25,7 @@ export {
   MAX_LATEST_POSTS,
   loadHome,
   parseHomeSource,
-} from './content/home.js';
+} from './plugins/home/home.js';
 export {
   PostError,
   discoverPosts,
@@ -33,7 +33,7 @@ export {
   parseDateValue,
   parsePostSource,
   resolveNow,
-} from './content/posts.js';
+} from './plugins/blogs/posts.js';
 export {
   SERIES_FILE_NAME,
   SERIES_META_KEYS,
@@ -45,7 +45,7 @@ export {
   parseSeriesMeta,
   seriesUrl,
   unusedSeriesWarnings,
-} from './content/series.js';
+} from './plugins/blogs/series.js';
 export {
   TAGS_FILE_NAME,
   TAG_META_KEYS,
@@ -57,7 +57,7 @@ export {
   tagPaths,
   tagUrl,
   unusedTagWarnings,
-} from './content/tags.js';
+} from './plugins/blogs/tags.js';
 export {
   DEFAULT_CODE_THEMES,
   DEFAULT_TOC_MIN_HEADINGS,
@@ -154,7 +154,7 @@ export {
   readKindFields,
   registerProjectKind,
   unregisterProjectKind,
-} from './content/project-kinds.js';
+} from './plugins/projects/project-kinds.js';
 export {
   PROJECT_FILE_NAME,
   PROJECT_PAGE_FILE_NAME,
@@ -165,7 +165,7 @@ export {
   parseProjectSource,
   projectUrl,
   showcaseOf,
-} from './content/projects.js';
+} from './plugins/projects/projects.js';
 export { checkOutput, checkSite } from './check/index.js';
 export { checkImages } from './check/output-images.js';
 export { W3C_VALIDATOR_URL, parseW3cResponse, validateFeedsOnline } from './check/w3c.js';

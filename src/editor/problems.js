@@ -1,13 +1,13 @@
 /**
- * The problems of one post: the errors and warnings of the last dev build
- * whose file is the open post. Other files never appear.
+ * The problems of one document: the errors and warnings of the last dev build
+ * whose file is the open document. Other files never appear.
  */
 
 /**
  * @typedef {object} Problem
  * @property {'error' | 'warning' | 'heading'} kind `heading` is a heading whose case typography changed.
  * @property {string} message
- * @property {number} [line] 1-based line in the post file.
+ * @property {number} [line] 1-based line in the file.
  * @property {number} [column] 1-based column; only with `line`.
  */
 
@@ -32,11 +32,11 @@ export function parseLocated(text) {
 
 /**
  * @param {import('../report.js').ReportData | null | undefined} report The last dev build's report, kept in memory.
- * @param {string} file Path of the open post, relative to the configuration file, with forward slashes.
+ * @param {string} file Path of the open file, relative to the configuration file, with forward slashes.
  * @param {string} [siteId] Findings of another site are left out.
  * @returns {Problem[]} Ordered by line; findings without a line come first.
  */
-export function problemsOfPost(report, file, siteId) {
+export function problemsOfFile(report, file, siteId) {
   if (report === null || report === undefined) return [];
   /** @type {Problem[]} */
   const found = [];

@@ -37,7 +37,10 @@ Both folders are optional.
 For a template name such as `page.njk`, coffer looks in this order and uses the first match:
 
 1. `templates/` of the site's theme;
-2. the engine's default theme (`theme/templates/` in coffer).
+2. the `templates` folder of the [plugin](plugins.md) that renders, if it has one;
+3. the engine's default theme (`theme/templates/` in coffer).
+
+The templates of an external plugin are `{name}/{file}`, such as `bookshelf/book.njk`. A theme replaces one at `templates/bookshelf/book.njk`.
 
 A template the theme does not have is therefore taken from the engine, so a theme can start with a single file.
 
@@ -53,6 +56,7 @@ Templates in the engine refer to each other by plain names (`{% extends "base.nj
 | -------- | --------------------------------------------------------------------- |
 | `head`   | `<meta>` tags, the theme script, the stylesheet, the stylesheets in the page's `styles` list (the viewer's, on pages with images) and `<title>`; add stylesheets and feed links here |
 | `theme_script` | the inline script that applies the saved colour scheme (nested in `head`) |
+| `structured_data` | the JSON-LD of the page, and what plugins add to the head (the slot `head`, see below); nested in `head` |
 | `feed_links` | the `<link rel="alternate">` elements that advertise feeds (nested in `head`) |
 | `header` | the site title and the navigation (inside `<header>`)                 |
 | `nav`    | the navigation list; nested in `header`, so it can be replaced alone  |
@@ -62,7 +66,9 @@ Templates in the engine refer to each other by plain names (`{% extends "base.nj
 | `scripts`| scripts at the end of `<body>`; by default one `<script defer>` for each address in the page's `scripts` list, which holds the carousel script on pages with a carousel (see [Carousels](carousels.md)), the scripts of the image viewer on pages with images (see [The image viewer](viewer.md)) and `/assets/video.js` on any page whose text has a video (see [Videos](videos.md#without-javascript)); before them, a `<script type="application/json" id="coffer-viewer">` element with the list of images when the page's `viewerData` is not empty |
 | `analytics` | the analytics snippet, after `scripts`: `partials/analytics.njk`, empty unless the site configures analytics and the build is not a preview (see [Analytics](analytics.md)) |
 
-Besides the base templates, the theme layer has these for projects (see [Projects](projects.md#templates)): `project-index.njk`, `project.njk`, `project-tool.njk`, `project-game.njk`, `project-card.njk` and `project-picture.njk`.
+The slot `head` of `base.njk` is in the block `structured_data`, after the `jsonLd` script. It gets `{ url }`, the canonical address of the page (`meta.url`). The CV page gets its JSON-LD (the schema.org `Person`) there, from the `cv` plugin, and not in the variable `jsonLd`: `cv.njk` receives no `jsonLd`. A theme whose `base.njk` is a full copy of the default one must add `{% slot "head", { url: meta.url } %}` after the `jsonLd` script, or the CV page loses its JSON-LD without a message. The same holds for a `base.njk` that replaces the block `structured_data` or the whole `head` block without `{{ super() }}`. A custom `cv.njk` no longer gets `jsonLd`. The slot returns nothing on a page without `url`. The home page keeps the variable `jsonLd`.
+
+Besides the base templates, the theme layer has these for projects (see [Projects](projects.md#templates)): `project-index.njk`, `project.njk`, `project-tool.njk`, `project-game.njk`, `project-card.njk` and `project-picture.njk`. [Collections](collections.md#pages) have `collection-index.njk` and `collection-item.njk`, and one collection can have its own in `collections/{id}/`.
 
 To change only the footer, create `templates/page.njk` in the theme:
 
@@ -91,6 +97,19 @@ To change a block on every page at once, override it in `templates/base.njk`:
 
 {% block footer %}...{% endblock %}
 ```
+
+## Slots
+
+A slot is a named place where [plugins](plugins.md#slots) add HTML: `{% slot "name", data %}`. A slot with no filler renders nothing.
+
+| Slot | Template | `data` |
+| --- | --- | --- |
+| `head` | `base.njk`, block `structured_data` | `{ url }` |
+| `footer` | `base.njk`, after the block `footer` | none |
+| `body-end` | `base.njk`, at the end of `<body>` | none |
+| `post.after-body` | `post.njk`, in the block `project_blocks` | `{ blog, slug, url }` |
+
+A template that replaces a part with a slot, without `{{ super() }}`, must keep the slot, or the page loses what plugins add. `footer` and `body-end` are outside their neighbour blocks, so only a full copy of `base.njk` can drop them.
 
 ## Colours, fonts and the theme switch
 
@@ -216,7 +235,7 @@ Font files in `fonts/` replace the bundled font; the template should use `fontFa
 | `home.njk`       | the home page       | `about`, `links`, `showcase`, `latest`, `secondary` (see [Home](home.md)) |
 | `404.njk`        | `404.html`          | `head` is extended with a `noindex` tag                                 |
 
-`post.njk` receives `post` (`slug`, `url`, `title`, `date`, `tags`, `tagLinks` (the tags as `{ path, name, url }`), `summary`, `draft`, `unpublished`, `readingMinutes`, `series`), `share` (`text`, `url` and `file` of the post's share summary; null for a blog without one), `projectBlocks` (the projects the post is about, each `{ slug, name, pitch, url, kind, docsUrl, storeLinks, feed, posts }`; empty for most posts), `series` (the same object as `post.series`: `slug`, `name`, `url`, `number`, `count`, `previous` and `next` as `{ title, url }`; null when the post is in no series), `toc` (a list of `{ id, text, depth }`, empty for short posts), `blog` and `page.content` (the rendered body). `blog-index.njk` receives `pagination` (`page`, `pages`, `previous` and `next`, the addresses of the neighbouring pages or null; null for a list that is a single page; `tag.njk` and `series.njk` receive it too), `posts`, a list of the same `post` objects, newest first (with `tagLinks` filled, and two more fields, `index` and `html`, described below), `tagsUrl`, the address of the tag tree, and `pageFeed` (`url`, `title`), the feed that belongs to the page (the blog's, the tag's or the series'). Every page template receives `feedLinks`, a list of `{ url, title }`, which `base.njk` turns into `<link rel="alternate" type="application/atom+xml">` elements in the `feed_links` block of the head; see [Feeds](feeds.md). `tag.njk` receives the same, plus `tag` (`path`, `name`, `description`, `url`, `count`), `ancestors` (`{ path, name, url }`, top down) and `children` (`{ path, name, description, url, count }`); `tag-index.njk` receives `tree`, the nested list of the same tag objects with their `children`. See [Tags](tags.md). Static files of a theme go in its `assets/` folder and are copied to `assets/` of the output (see [Building a site](build.md)).
+`post.njk` receives `post` (`slug`, `url`, `title`, `date`, `tags`, `tagLinks` (the tags as `{ path, name, url }`), `summary`, `draft`, `unpublished`, `readingMinutes`, `series`), `share` (`text`, `url` and `file` of the post's share summary; null for a blog without one), `projectBlocks` (the projects the post is about, each `{ slug, name, pitch, url, kind, docsUrl, storeLinks, feed, posts }`; empty for most posts, and undefined when the site has no projects), `series` (the same object as `post.series`: `slug`, `name`, `url`, `number`, `count`, `previous` and `next` as `{ title, url }`; null when the post is in no series), `toc` (a list of `{ id, text, depth }`, empty for short posts), `blog` and `page.content` (the rendered body). `blog-index.njk` receives `pagination` (`page`, `pages`, `previous` and `next`, the addresses of the neighbouring pages or null; null for a list that is a single page; `tag.njk` and `series.njk` receive it too), `posts`, a list of the same `post` objects, newest first (with `tagLinks` filled, and two more fields, `index` and `html`, described below), `tagsUrl`, the address of the tag tree, and `pageFeed` (`url`, `title`), the feed that belongs to the page (the blog's, the tag's or the series'). Every page template receives `feedLinks`, a list of `{ url, title }`, which `base.njk` turns into `<link rel="alternate" type="application/atom+xml">` elements in the `feed_links` block of the head; see [Feeds](feeds.md). `tag.njk` receives the same, plus `tag` (`path`, `name`, `description`, `url`, `count`), `ancestors` (`{ path, name, url }`, top down) and `children` (`{ path, name, description, url, count }`); `tag-index.njk` receives `tree`, the nested list of the same tag objects with their `children`. See [Tags](tags.md). Static files of a theme go in its `assets/` folder and are copied to `assets/` of the output (see [Building a site](build.md)).
 
 On the pages that list posts (the blog index, the tag pages and the series pages), each `post` has `index`, the effective setting of the post (`summary` or `full`: the post's own `index` front matter, else the blog's `index` setting; see [Configuration](configuration.md)), and `html`. For a post whose `index` is `full`, `html` is the whole body of the post, ready to put into the page with `{{ post.html | safe }}`; for a `summary` post it is an empty string. The body is rendered as on the post page (images, code, tables, carousels, maps, footnotes), with two changes so that several posts fit on one page below the `h1` of the page and the `h2` of each title: every heading is one level lower (an `h2` of the text is an `h3`, an `h6` stays an `h6`), and every `id`, footnote and in-text `#id` link starts with the slug of the post and a hyphen (`my-trip-day-two`), so that no two posts on a page share an id. The table of contents, the series box, the project blocks and the share summary are not part of `html`; a post page is not changed. The default `blog-index.njk` shows a full post as the title, the meta line, the tags and `<div class="post-body">{{ post.html | safe }}</div>` in the same `li`; the `item` block can be overridden to lay it out differently. The block is not marked for the search: the post page is what `coffer` indexes, so a search finds each post once.
 
@@ -232,7 +251,7 @@ To change only the line with the date and reading time of a post:
 
 ## Variables
 
-The engine's pages receive `site` (title, content license, links, ...), `page` (title, description, content, ...) and, for the navigation, `nav`, a list of `{ label, url }` or `{ key, url }` items (`key` is a UI string key). Without `nav`, the navigation holds a link to the home page. `lang` and `basePath` are available in every template.
+The engine's pages receive `site` (title, content license, links, ...), `page` (title, description, content, ...) and, for the navigation, `nav`, a list of `{ label, url }` or `{ key, url }` items (`key` is a UI string key). Without `nav`, the navigation holds a link to the home page. `lang`, `basePath` and `rootPublished` are available in every template. `rootPublished` is false when [nothing is published at `/`](configuration.md#disable); link to `/` only when it is true.
 
 Values are escaped. Mark HTML you trust with `| safe`.
 

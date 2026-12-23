@@ -344,3 +344,95 @@ test('Save as new file shows the conflict notice when a file is back with other 
   assert.equal(states.at(-1).kind, 'conflict');
   assert.equal(autosave.stopped, true);
 });
+
+test('after adopt, a page that its own publish stopped saves again', async () => {
+  const fake = server('a');
+  const { autosave, states, time } = setup(fake);
+  // Publish writes the file, the watcher reports it, then publish fails and restores the file.
+  fake.disk('a without draft');
+  await autosave.diskChanged({ state: 'file', version: fake.state.version });
+  assert.equal(autosave.stopped, true);
+  fake.disk('a');
+  await autosave.adopt('a', fake.state.version);
+  assert.equal(autosave.stopped, false);
+  assert.equal(states.at(-1)?.kind, 'saved');
+  autosave.change('a, fixed');
+  await time.advance(AUTOSAVE_DELAY);
+  assert.deepEqual(fake.state.saves, ['a, fixed']);
+  autosave.change('a, fixed again');
+  await autosave.flush();
+  assert.equal(fake.state.text, 'a, fixed again');
+});
+
+test('adopt shows the notice when another program changed the file after that request', async () => {
+  const fake = server('a');
+  const { autosave, states, time } = setup(fake);
+  const version = fake.state.version;
+  fake.disk('theirs');
+  await autosave.adopt('a', version);
+  assert.equal(states.at(-1)?.kind, 'conflict');
+  autosave.change('mine');
+  await time.advance(AUTOSAVE_DELAY);
+  assert.equal(fake.state.text, 'theirs');
+});
+
+test('a save that ends after a conflict notice does not hide it', async () => {
+  const fake = server('a');
+  const time = clock();
+  /** @type {any[]} */
+  const states = [];
+  /** @type {(() => void) | undefined} */
+  let release;
+  let reads = 0;
+  const autosave = createAutosave(
+    {
+      save: async (body, base) => {
+        const answer = await fake.save(body, base);
+        await new Promise((resolve) => (release = /** @type {any} */ (resolve)));
+        return answer;
+      },
+      load: async () => {
+        // A save starts while the disk is read; it ends before the second read.
+        if (reads++ === 0) {
+          autosave.change('b');
+          void autosave.flush();
+          setImmediate(() => release?.());
+        }
+        return { text: 'theirs', version: 'other' };
+      },
+      onState: (state) => states.push(state),
+      ...time,
+    },
+    { text: 'a', version: 'v1' },
+  );
+  await autosave.diskChanged({ state: 'file', version: 'other' });
+  assert.equal(autosave.stopped, true);
+  assert.equal(states.at(-1).kind, 'conflict');
+});
+
+test('a delete during a conflict shows the gone notice', async () => {
+  const fake = server('a');
+  const { autosave, states } = setup(fake);
+  fake.disk('theirs');
+  await autosave.diskChanged({ state: 'file', version: fake.state.version });
+  await autosave.diskChanged({ state: 'missing', reason: 'gone' });
+  assert.deepEqual(states.at(-1), { kind: 'missing', reason: 'gone' });
+});
+
+test('saveNow refuses while the text is not on disk, and says why', async () => {
+  const fake = server('a');
+  const time = clock();
+  let fail = true;
+  const autosave = createAutosave(
+    { save: async (body, base) => (fail ? Promise.reject(new Error('offline')) : fake.save(body, base)), load: fake.load, onState: () => {}, ...time },
+    { text: 'a', version: 'v1' },
+  );
+  autosave.change('b');
+  await assert.rejects(autosave.saveNow(), { message: 'Not saved: offline. Resolve that first.' });
+  fail = false;
+  await autosave.saveNow();
+  assert.deepEqual(fake.state.saves, ['b']);
+  await autosave.diskChanged({ state: 'missing', reason: 'The file was deleted.' });
+  await assert.rejects(autosave.saveNow(), { message: 'Not saved: The file was deleted. Resolve that first.' });
+});
+

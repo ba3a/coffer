@@ -11,6 +11,25 @@ Projects are switched on by `projects.dir` in [`coffer.yaml`](configuration.md).
 
 A site without `projects.dir` has none of this: no projects page, no showcase, no entry in the navigation.
 
+## Several sections
+
+A site can keep its projects in several sections, such as the things made and the games. Give `projects` a list:
+
+```yaml
+projects:
+  - { id: made, dir: content/made, title: Things I made }
+  - { id: games, dir: content/games, prefix: play, latestPosts: 3 }
+```
+
+See [`projects`](configuration.md#projects) for the keys. In this documentation, `/{projects}/` is the prefix of the section and `projects.dir` is its folder.
+
+- Each section has its own projects page at `/{prefix}/`, its own project pages and its own navigation entry, in the order of the list.
+- The title of the projects page and of the navigation entry is `title`, or "Projects" without one. Give each section a title, so that the entries differ.
+- A slug is unique across the site, because posts and links name a project by its slug alone. The same folder name in two sections fails the build, and the message names both `project.yaml` files.
+- `projects:` in a post and `project:slug` links reach the projects of every section. A post about projects of two sections gets the blocks and feeds of both, in the order of the sections.
+- The home page showcase and its "All projects" link are those of the first section.
+- `urls.docs` is the same for every section. `coffer docs fetch`, `coffer rebuild-needed` and `coffer dev` read every section.
+
 ## A project folder
 
 Each project is a folder `{projects.dir}/{slug}/`. The folder name is the slug, which is the last segment of the project's URL; it uses lower-case letters, digits, `-` and `_`. The folder holds:
@@ -105,7 +124,7 @@ A picture written `repo:path` (`card`, and every key of the project's kind that 
 
 ## Order and the showcase
 
-The **projects page** lists every project. The **home page showcase** lists the featured ones. Both use one order: projects with an `order` first, lowest number first, then projects without one by name. Two projects with the same `order` are ordered by name. Nothing else decides the order, so putting a project first is changing one number.
+The **projects page** lists every project of its section. The **home page showcase** lists the featured ones of the first section. Both use one order: projects with an `order` first, lowest number first, then projects without one by name. Two projects with the same `order` are ordered by name. Nothing else decides the order, so putting a project first is changing one number.
 
 Each card shows the picture, the kind, the status, the name and the pitch; the name links to the project's page and the whole card is clickable. Card pictures go through the [image pipeline](images.md) like every picture: resized WebP variants in a `srcset`, `width` and `height` set, lazy loading. The 1200 pixel variant is also the page's preview image in link previews (`og:image`).
 
@@ -148,7 +167,7 @@ An unknown `kind`, a missing required field or a value of the wrong shape fails 
 
 ### Adding a kind
 
-A kind is a name, a template and a schema for its fields. Register it with `registerProjectKind` before the build; the engine does this for `tool` and `game` at the bottom of `src/content/project-kinds.js`, which is the place to add a kind to coffer itself.
+A kind is a name, a template and a schema for its fields. Register it with `registerProjectKind` before the build; the engine does this for `tool` and `game` at the bottom of `src/plugins/projects/project-kinds.js`, which is the place to add a kind to coffer itself.
 
 ```js
 import { registerProjectKind } from 'coffer';
@@ -184,7 +203,7 @@ registerProjectKind({
 
    The build publishes what a kind's `image`, `font-file` and `trailer` fields name and passes the result to the template as `project.media`, by field name, so a kind needs no build code for them (see [The page of a game](#the-page-of-a-game)).
 
-   An absent optional field is `null`, `[]` or `{}`, according to the type, so a template never has to test whether a key exists. `FIELD_TYPES` in `src/content/project-kinds.js` holds the checks; a new type is one entry there.
+   An absent optional field is `null`, `[]` or `{}`, according to the type, so a template never has to test whether a key exists. `FIELD_TYPES` in `src/plugins/projects/project-kinds.js` holds the checks; a new type is one entry there.
 
 A site that only needs another look for `tool` or `game` does not need a new kind: put `project.njk` in the theme and override the blocks (see [Themes and UI strings](themes.md)).
 
@@ -232,7 +251,7 @@ A file that does not exist, has another extension or lies outside the project fo
 
 `accent`, `displayFont` and `displayFontFile` restyle **the body of the page only**: the page is wrapped in `<div class="game-page">` inside `<main>`, so the site header, navigation, theme switch and footer keep the site's look. They reach the page through three CSS custom properties in the `style` attribute of that wrapper, `--project-accent`, `--project-on-accent` (black or white, whichever reads better on the accent) and `--project-font` (the font stack, ending in the theme's heading font), which the rules of `.game-page` in `coffer.css` use. A font file adds one `@font-face` rule in a `<style>` element in the head.
 
-The values are written into CSS, so they are checked twice: `project.yaml` accepts only `#rgb`/`#rrggbb` colours and plain family names, and `src/content/project-style.js`, which builds the CSS, checks them again and builds the text from nothing but the checked values. Family names are always in quotes (except generic ones such as `serif`), and the font's address is the one the build made, `/{projects}/{slug}/display-font-file.woff2` (the name comes from the field name and the extension, never from what was typed). The font file is published unchanged and declared with `font-display: swap`, so text shows at once. A font from the theme is not supported; put the file in the project folder.
+The values are written into CSS, so they are checked twice: `project.yaml` accepts only `#rgb`/`#rrggbb` colours and plain family names, and `src/plugins/projects/project-style.js`, which builds the CSS, checks them again and builds the text from nothing but the checked values. Family names are always in quotes (except generic ones such as `serif`), and the font's address is the one the build made, `/{projects}/{slug}/display-font-file.woff2` (the name comes from the field name and the extension, never from what was typed). The font file is published unchanged and declared with `font-display: swap`, so text shows at once. A font from the theme is not supported; put the file in the project folder.
 
 ## The press kit
 
@@ -342,7 +361,7 @@ The UI strings are `home.projects`, `post.projects`, `projects.title`, `projects
 
 ## In the manifest
 
-`.coffer-manifest.json` lists the projects in showcase order under `projects` (`slug`, `url`, `file`, `source`, `name`, `pitch`, `kind`, `status`, `featured`, `order`, `tag`, `posts`, `feed`, `card`, `files`, `docs`, `downloads`). `docs` is null without a `docs` block, otherwise the fetched source (address without credentials, ref and commit, or folder), the GitHub repository and the guides (see [Where a project's documentation comes from](docs-sources.md#in-the-manifest)). `posts` lists the addresses of all published posts about the project, newest first, and `feed` the address of its feed (null for a site without a blog); the feed is also listed under `feeds` with `type: "project"`, so `coffer check` validates it. `files` lists the files that are published for the project (a local trailer, a font file, which is copied unchanged) as `{ field, source, url, file }`; `files` is empty for most projects. A trailer is also in `videoFiles` with its location policy and its published position. `downloads` lists the logos and screenshots of the press kit as `{ field, source, sha256, url, file, fileName, type, width, height, frames, durationMs, bytes, policy, gps, camera }`: the policy each was published under (null for an SVG, which is published as it is), the position and camera fields it carries, its size in pixels, and its frame count and total frame delay (`1` and `0` for a still picture). Their pages are listed under `pages` and in `sitemap`. Their card pictures are among `images` with `use: "card"` and the project's URL as `post`, so the [checks](checks.md) verify their metadata like any other image.
+`.coffer-manifest.json` lists the projects in showcase order under `projects`, one section after another in the order of the configuration (`slug`, `section` (the id of the section, only with the list form), `url`, `file`, `source`, `name`, `pitch`, `kind`, `status`, `featured`, `order`, `tag`, `posts`, `feed`, `card`, `files`, `docs`, `downloads`). `docs` is null without a `docs` block, otherwise the fetched source (address without credentials, ref and commit, or folder), the GitHub repository and the guides (see [Where a project's documentation comes from](docs-sources.md#in-the-manifest)). `posts` lists the addresses of all published posts about the project, newest first, and `feed` the address of its feed (null for a site without a blog); the feed is also listed under `feeds` with `type: "project"`, so `coffer check` validates it. `files` lists the files that are published for the project (a local trailer, a font file, which is copied unchanged) as `{ field, source, url, file }`; `files` is empty for most projects. A trailer is also in `videoFiles` with its location policy and its published position. `downloads` lists the logos and screenshots of the press kit as `{ field, source, sha256, url, file, fileName, type, width, height, frames, durationMs, bytes, policy, gps, camera }`: the policy each was published under (null for an SVG, which is published as it is), the position and camera fields it carries, its size in pixels, and its frame count and total frame delay (`1` and `0` for a still picture). Their pages are listed under `pages` and in `sitemap`. Their card pictures are among `images` with `use: "card"` and the project's URL as `post`, so the [checks](checks.md) verify their metadata like any other image.
 
 ## Not yet
 

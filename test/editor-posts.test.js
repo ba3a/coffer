@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { NotFoundError, resolvePost } from '../src/editor/posts.js';
+import { NotFoundError, resolvePost } from '../src/plugins/blogs/editor/posts.js';
 import { UnsafePathError, assertSafeName, resolveInside } from '../src/editor/safe-path.js';
 
 /** @type {string} */

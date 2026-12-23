@@ -72,6 +72,19 @@ test('a site that answers passes and says when and with what it was built', asyn
   assert.equal(result.err, '');
 });
 
+test('a site with nothing at "/" passes without a home page', async () => {
+  const result = await verify({ [INFO]: info() }, { config: site(undefined, `${BLOCK}, disable: [home]`) });
+  assert.equal(result.code, 0, result.err);
+  assert.deepEqual(result.requests, [INFO]);
+});
+
+test('a blog at the root keeps the home page required when "home" is disabled', async () => {
+  const config = site(undefined, `${BLOCK}, disable: [home], blogs: [{ id: notes, dir: content/notes, prefix: "" }]`);
+  const result = await verify({ [INFO]: info() }, { config });
+  assert.equal(result.code, 1);
+  assert.deepEqual(result.requests.sort(), [HOME, INFO]);
+});
+
 test('a baseUrl with a path is kept, and redirects are followed', async () => {
   const result = await verify(
     {

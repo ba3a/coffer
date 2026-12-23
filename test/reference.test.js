@@ -9,8 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { buildSites } from '../src/build.js';
 import { checkOutput } from '../src/check/index.js';
 import { loadConfig } from '../src/config.js';
-import { checkDocsConfig } from '../src/docs/sources.js';
-import { checkReferenceConfig } from '../src/docs/reference-config.js';
+import { checkDocsConfig } from '../src/core/sources.js';
+import { checkReferenceConfig } from '../src/core/reference-config.js';
 import {
   backBarHtml,
   commandFor,
@@ -22,7 +22,7 @@ import {
   substitutePlaceholders,
   viewOfReference,
   withoutSecrets,
-} from '../src/docs/reference.js';
+} from '../src/plugins/projects/docs/reference.js';
 import { ReportError } from '../src/report.js';
 import { TINY_PNG } from './helpers/images.js';
 

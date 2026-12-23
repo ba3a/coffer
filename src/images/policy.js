@@ -180,6 +180,70 @@ export function findImageOverride(images, reference) {
 }
 
 /**
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
+function isPlainMapping(value) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Reads the `images:` map of the front matter: image paths mapped to
+ * `{ location, camera }` overrides. A mistake is reported rather than ignored,
+ * because a misspelled key would silently publish an image with the wrong
+ * policy.
+ *
+ * @param {unknown} value The `images` value of the front matter.
+ * @param {(field: string, message: string) => void} fail
+ * @returns {Map<string, ImageOverride>}
+ */
+export function readImageOverrides(value, fail) {
+  /** @type {Map<string, ImageOverride>} */
+  const images = new Map();
+  if (value === undefined || value === null) return images;
+  if (!isPlainMapping(value)) {
+    fail('images', 'must be a mapping of image paths to { location, camera }');
+    return images;
+  }
+  for (const [rawKey, entry] of Object.entries(value)) {
+    const key = normalizeImageKey(rawKey);
+    if (key === '') {
+      fail('images', `"${rawKey}" is not an image path`);
+      continue;
+    }
+    if (images.has(key)) {
+      fail(`images.${rawKey}`, `is the same image as an earlier entry, "${key}"`);
+      continue;
+    }
+    /** @type {ImageOverride} */
+    const override = { location: null, camera: null };
+    if (entry !== null && entry !== undefined) {
+      if (!isPlainMapping(entry)) {
+        fail(`images.${rawKey}`, 'must be a mapping with "location" and "camera"');
+        continue;
+      }
+      let valid = true;
+      for (const [setting, raw] of Object.entries(entry)) {
+        if (setting !== 'location' && setting !== 'camera') {
+          fail(`images.${rawKey}.${setting}`, 'unknown key (expected "location" or "camera")');
+          valid = false;
+        } else if (raw === null || raw === undefined) {
+          continue;
+        } else if (typeof raw !== 'string' || raw.trim() === '') {
+          fail(`images.${rawKey}.${setting}`, 'must be a non-empty string');
+          valid = false;
+        } else {
+          override[setting] = raw.trim();
+        }
+      }
+      if (!valid) continue;
+    }
+    images.set(key, override);
+  }
+  return images;
+}
+
+/**
  * Words for a source, for messages and the build report.
  *
  * @param {PolicySource} source

@@ -1,7 +1,7 @@
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative, sep } from 'node:path';
 
-import { runGit } from '../docs/sources.js';
+import { runGit } from '../core/sources.js';
 import { MediaStoreError } from './store.js';
 
 /**

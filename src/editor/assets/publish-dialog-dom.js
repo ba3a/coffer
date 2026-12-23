@@ -46,12 +46,13 @@ function list(title, items, className) {
  * Opens the dialog and starts the checks.
  *
  * @param {object} options
- * @param {() => Promise<void>} options.flush Saves the post first.
+ * @param {string} [options.noun] What the dialog calls the document.
+ * @param {() => Promise<void>} options.flush Saves the document first.
  * @param {() => Promise<{ status: number, body: any }>} options.checks
  * @param {(request: { message: string, removeDraft: boolean }, onProgress: (text: string) => void) => Promise<{ status: number, body: any }>} options.publish
  * @param {() => Promise<void>} [options.onPublished]
  */
-export function openPublishDialog({ flush, checks, publish, onPublished }) {
+export function openPublishDialog({ noun = 'document', flush, checks, publish, onPublished }) {
   const dialog = /** @type {HTMLDialogElement} */ (element('dialog', 'publish-dialog'));
   dialog.setAttribute('aria-label', 'Publish');
   const body = element('div', 'publish-body');
@@ -80,7 +81,7 @@ export function openPublishDialog({ flush, checks, publish, onPublished }) {
     close.disabled = state.kind === 'running';
     switch (state.kind) {
       case 'checking':
-        body.append(element('p', 'publish-progress', 'Saving and checking the post…'));
+        body.append(element('p', 'publish-progress', `Saving and checking the ${noun}…`));
         break;
       case 'refused': {
         const reason = element('p', 'publish-refusal', state.reason);
@@ -92,7 +93,7 @@ export function openPublishDialog({ flush, checks, publish, onPublished }) {
         break;
       }
       case 'review': {
-        const notice = dateNotice(state);
+        const notice = dateNotice(state, noun);
         if (notice !== null) body.append(element('p', 'publish-notice', notice));
         if (state.warnings.length > 0) body.append(list(`${state.warnings.length} warning${state.warnings.length === 1 ? '' : 's'}`, state.warnings.map(issueText), 'publish-warnings'));
         body.append(list('Files to commit', state.files.map(fileText), 'publish-files'));

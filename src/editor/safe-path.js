@@ -62,15 +62,16 @@ function isInside(parent, child) {
  *
  * @param {string} folder Existing directory.
  * @param {string} name A plain name, checked by {@link assertSafeName}.
+ * @param {string} [noun] What the messages call the document.
  * @returns {string} The resolved path (real path when the file exists).
  * @throws {UnsafePathError} When the name is unsafe or the path leaves the folder.
  */
-export function resolveInside(folder, name) {
+export function resolveInside(folder, name, noun = 'document') {
   assertSafeName(name);
   const root = realpathSync(folder);
   const target = resolve(root, name);
   if (!isInside(root, target)) {
-    throw new UnsafePathError(`"${name}" is outside the post folder.`);
+    throw new UnsafePathError(`"${name}" is outside the ${noun} folder.`);
   }
   let real;
   try {
@@ -82,7 +83,7 @@ export function resolveInside(folder, name) {
     throw error;
   }
   if (!isInside(root, real)) {
-    throw new UnsafePathError(`"${name}" is outside the post folder.`);
+    throw new UnsafePathError(`"${name}" is outside the ${noun} folder.`);
   }
   return real;
 }
@@ -92,13 +93,14 @@ export function resolveInside(folder, name) {
  *
  * @param {string} folder
  * @param {string} path
+ * @param {string} [noun] What the message calls the document.
  * @returns {string} The real path.
  * @throws {UnsafePathError} When the real path is outside the folder.
  */
-export function assertInside(folder, path) {
+export function assertInside(folder, path, noun = 'document') {
   const real = realpathSync(path);
   if (!isInside(realpathSync(folder), real)) {
-    throw new UnsafePathError('The post is outside its folder.');
+    throw new UnsafePathError(`The ${noun} is outside its folder.`);
   }
   return real;
 }

@@ -1,8 +1,8 @@
 # The editor
 
-`coffer dev --edit` serves an editor for blog posts in your browser. You write Markdown on the left and see the real page, built by coffer in your theme, on the right. You can drop photos and videos on it, put them in the post, and publish the post with one button.
+`coffer dev --edit` serves an editor for blog posts, [collection items](#collection-items) and the documents of [plugins](plugins.md#editor-api) in your browser. You write Markdown on the left and see the real page, built by coffer in your theme, on the right. You can drop photos and videos on it, put them in the post, and publish the post with one button.
 
-The editor is part of [`coffer dev`](authoring.md#the-live-preview-coffer-dev). It runs on your machine and is never part of a build. It changes only posts: not projects, the home page, `tags.yaml` or `coffer.yaml`.
+The editor is part of [`coffer dev`](authoring.md#the-live-preview-coffer-dev). It runs on your machine and is never part of a build. It changes posts, [collection items](#collection-items) and the documents of plugins: not projects, the home page, `tags.yaml` or `coffer.yaml`.
 
 ## Starting it
 
@@ -25,17 +25,20 @@ To use the editor from a phone or a tablet, for example to drop photos straight 
 
 ## The post list
 
-The first page lists every post of every blog of the site, newest first. Drafts and scheduled posts are included and marked. A box filters the list by title and tags.
+The first page lists every post of the site, in one group for each blog, newest first in the group. Drafts and scheduled posts are included and marked. A box filters the list by title and tags.
 
 **New post** asks for a blog and a title, and optionally a date, tags and a slug. It does what [`coffer new`](authoring.md#new-posts-coffer-new) does, and always makes a folder post (`{slug}/index.md`), because only a folder post has a place for its images.
 
 A post with broken front matter is listed with its error. Open it to fix it.
 
+The address of a post's editing page is `/__coffer/edit/blogs/{blog}/post/{slug}`. An address of the older form, `/__coffer/edit/{blog}/{slug}`, leads there, so bookmarks keep working.
+
 ## Writing
 
 The left pane is the Markdown file. What you see is what is in the file: coffer never changes your quotes, dashes or `...` in the source. The preview shows them typeset, as the [typography](typography.md) rules of the post's language make them.
 
-- A form above the text holds `title`, `date`, `tags`, `summary` and `draft`. **More front matter** shows all other keys as YAML. Under the title, a muted line shows the title as the page will show it.
+- A form above the text holds `title`, `date`, `tags`, `summary`, `draft` and `projects`. **More front matter** shows all other keys as YAML. Under the title, a muted line shows the title as the page will show it.
+- **Projects** takes the slugs of the [projects](projects.md#posts-about-a-project) the post is about, separated by commas. The form writes the key where it stands, or at the end of the front matter. A value that the field cannot show, such as `projects: name` without brackets, stays in **More front matter**. When a rebuild of `coffer dev` changes the fields of an open page, the form writes nothing and asks you to reload.
 - Directives such as `:::carousel` and `::video` are highlighted. An unknown directive is underlined.
 - Text in an HTML comment is dimmed. Ctrl+/ comments out the selected lines.
 - A line with an image shows a small thumbnail under it. A file that does not exist is underlined in red.
@@ -56,7 +59,7 @@ Animated GIF, APNG and WebP files are saved unchanged. An APNG keeps its name, `
 
 Other formats are refused with the reason.
 
-A post that is a single file (`lathe.md`) has no folder. The editor offers to convert it to `lathe/index.md`. The address of the post does not change.
+A post that is a single file (`lathe.md`) has no folder. The editor offers to convert it to `lathe/index.md`. The address of the post does not change. **Publish** then also commits the removal of `lathe.md`. The editor does not convert, and says why, when a reference or an `images:` setting would not apply to the same file afterwards.
 
 ### Inserting
 
@@ -73,9 +76,9 @@ One image becomes `![alt](file "caption")`. Several images can become a [carouse
 Each card has a menu:
 
 - **Set as cover** writes `cover` in the front matter.
-- **Rename** renames the file and every reference to it in the post.
-- **Delete** removes the file after a confirmation. It is refused while the post uses the image.
-- **Location** shows the position in the original, the [policy](location-policy.md) that applies and what the published image will carry. You can set `strip`, `coarse` or `keep` for this image.
+- **Rename** renames the file and every reference to it in the post. It renames nothing, and says why, when a reference or an `images:` setting would not apply to the same file afterwards. This happens with forms that it cannot rewrite, such as an `images:` map on one line, and while the front matter has errors. A bare file name under `images:` is renamed only when it applies to that image alone. A name in the `photos` list of a map that chooses several images is written out, so that the map still shows them. When entries under `images:` would make the change possible, the editor names them.
+- **Delete** removes the file after a confirmation. It is refused while the text, a link, raw HTML, a map or a front-matter field names the file, while an `images:` entry that applies to this file only sets something for it, and while the front matter has errors. Remove the reference or the entry first. A bare name under `images:` also applies to files of that name in folders. An entry that applies to another file too stays, and does not stop the deletion.
+- **Location** shows the position in the original, the [policy](location-policy.md) that applies and what the published image will carry. You can set `strip`, `coarse` or `keep` for this image. The change applies to this image only. The editor refuses, and says why, when the front matter would also change another file.
 
 ## Videos
 
@@ -99,16 +102,42 @@ The build refuses a video over [`maxMediaFileBytes`](configuration.md#size-limit
 
 1. Saves the post.
 2. Builds the site as `coffer build` does and shows errors and warnings. Errors stop the process.
-3. For a draft, asks whether to remove `draft` or push it as a draft.
+3. For a draft, asks whether to remove `draft` or push it as a draft. If you remove `draft`, it builds the site again with the text as you will push it. If this build, the lock or the commit fails, it puts `draft` back and commits nothing.
 4. Shows the files that will be committed: the post and the files in its folder, images and videos included. Nothing outside the folder is included, and other staged work stays as it is.
 5. Asks for a commit message. The default is `Publish: {title}` or `Update: {title}`.
 6. Commits, then pushes the current branch to its upstream. Hooks run. With [media originals](media.md) and no installed hooks, the editor locks and uploads the originals first.
 
-The editor refuses, and says what to do in a terminal, when the folder is not in a git repository, git is on a detached HEAD or in the middle of a merge or rebase, the branch has no upstream, or the branch is behind its upstream. It never pulls, merges or forces a push.
+The editor refuses, and says what to do in a terminal, when the folder is not in a git repository, git is on a detached HEAD or in the middle of a merge or rebase, the branch has no upstream, or the branch is behind its upstream. It never pulls, merges or forces a push. A message gives a command only when the command leaves your other files and staged work as they are.
+
+It also refuses when git would leave a file out of the commit, or commit it under an old name:
+
+- A file or a folder above it was renamed in case or Unicode form only. `git mv` is not enough: rename it back, or commit the new name in git yourself.
+- A folder of the post holds another git repository that is not a submodule.
+- git is told to ignore the changes of a file (`assume-unchanged` or `skip-worktree`).
+- git ignores the lock file of the media originals.
+- The post is a link to a file elsewhere.
 
 If the commit works and the push fails, the commit stays and the button changes to **Push again**.
 
 Publish handles one post. Changes to other files are listed as not included. Git must be on the `PATH`. Git cannot ask for a password in the browser, so set up a credential helper or an SSH key first.
+
+## Collection items
+
+The list page has one group for each [collection](collections.md) too, in the order of its index. An item with `draft: true` or a date in the future is marked, as a post is. A wrong field value does not hide an item: open it and correct the value in the form. An item with no usable title, such as `title: 1984`, or with front matter that cannot be read, is listed with its problem and cannot be opened. Correct its file in a text editor.
+
+**New item** asks for a collection, a title and the required fields. It writes `{dir}/{slug}/index.md` with `draft: true`, and makes the slug from the title as for a post. It never overwrites an item. It does not ask for `draft`, for `image` and `file` fields, or for a field with a `default`: add a file on the page of the item. An item with `draft: true` needs its required values too, so the build fails until you give them.
+
+The form has one control for each field of `item.fields`: a text field or area, a date or date-time picker, a number field, a checkbox, a select, a list of values separated by commas, or, for `image` and `file` fields, a choice of the files of the deck. A list of files is typed. The editor uploads pictures and videos only. For a file such as a PDF, copy it into the folder of the item and reload the page: the choice of a `file` field then has it. Other keys, `draft` among them when it is not a field, are in **More front matter**. With `item.body: none` there is no text pane.
+
+An item that is a folder has a deck for its pictures and videos, with the actions of [a post](#images). **Set as cover** writes the first field of type `image`; a collection without one has no cover action. **Rename** also renames the file in `image`, `file` and list fields. It refuses, and says why, for a file that a `markdown` field shows.
+
+An item that is one `{slug}.md` file has no folder. When you add a file, the editor offers to convert it to `{slug}/index.md`. The address of the item does not change. The files that the item uses stay where they are, and the editor writes `../` before their names. It does not convert, and says why, when it cannot do this: for example for a picture in a `markdown` field, or a field that takes its default file.
+
+**Publish** works as for a post. It commits the folder or the file of the item, and nothing else; after a convert also the removal of `{slug}.md`. A file outside the folder of the item, such as `../boat.jpg`, is not committed: commit it in git yourself. It also refuses a link in the item folder that leads outside it. The editor does not open an item that it reaches through a link.
+
+## The editor API
+
+The API through which a plugin makes its documents editable (`editor.kinds`, see `coffer/plugin`) is experimental. It can change in a minor release. The built-in `blogs` and `collections` plugins use it.
 
 ## Limits
 

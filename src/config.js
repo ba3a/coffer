@@ -21,7 +21,25 @@ import { DEFAULT_ATTRIBUTION, DEFAULT_MAX_ZOOM, DEFAULT_TILE_URL, isTileUrl } fr
 import { readTypographyInput, resolveTypography } from './typography/settings.js';
 import { PROVIDER_NAMES } from './video/rules.js';
 import { patternGroupNames, templateProblem } from './video/urls.js';
-import { parseAuthorYaml } from './content/author-yaml.js';
+import { parseAuthorYaml } from './core/author-yaml.js';
+import { ID_PROBLEM, ID_RE } from './core/ids.js';
+import { withBuiltIns } from './plugins/builtin.js';
+import { folderProblems, loadPlugins } from './plugins/load.js';
+import { RESERVED_OUTPUT_NAMES } from './core/urls.js';
+import {
+  canonicalLang,
+  checkUrlPath,
+  isMapping,
+  isValidLinkUrl,
+  readList,
+  readMapping,
+  readPath,
+  readString,
+  readText,
+  rejectUnknownKeys,
+} from './core/config-helpers.js';
+import { configurePlugins, loadedNames, pluginProblems, readDisable } from './plugins/configure.js';
+import { keyOf } from './plugins/host.js';
 
 /**
  * The file name coffer looks for when no `--config` path is given.
@@ -36,30 +54,8 @@ export const CONFIG_FILE_NAME = 'coffer.yaml';
  * @property {string} url Absolute `http(s)`/`mailto:` URL, or a site-relative path starting with `/`.
  */
 
-/**
- * One blog of a site.
- *
- * @typedef {object} BlogConfig
- * @property {string} id Identifier, unique within the site.
- * @property {string} dir Absolute path of the directory holding the posts.
- * @property {string} prefix URL prefix without slashes at either end; the empty string for a blog at the site root.
- * @property {string} title Display title of the blog.
- * @property {string} [newPostTemplate] Absolute path of the Markdown file whose text `coffer new` puts below the front matter of a new post; absent when the blog has none.
- * @property {true} [shareSummary] Present when every post of the blog gets a copy-friendly share summary: a `share.txt` file and a collapsed block at the end of the post. Absent when the blog has none.
- * @property {true} [shareHashtags] Present when the share summary ends with hashtags made from the tags of the post. Absent when it does not.
- * @property {BlogIndexConfig} index What the index page of the blog lists.
- * @property {string} lang Canonical BCP 47 language tag of the blog's content: its own `lang`, else the site's.
- * @property {import('./typography/settings.js').TypographyInput} typography The `typography` settings of the blog as written; empty when the blog has none.
- * @property {import('./typography/settings.js').TypographySettings} resolvedTypography The settings of the blog with the site's and the defaults applied.
- */
-
-/**
- * What the index page of a blog lists.
- *
- * @typedef {object} BlogIndexConfig
- * @property {'summary' | 'full'} type `summary` lists a card per post, `full` lists whole posts.
- * @property {number | null} pageSize Posts per page of a `full` index; `null` for a single page. Always `null` for `summary`. Feeds are never paginated.
- */
+/** @typedef {import('./plugins/blogs/config.js').BlogConfig} BlogConfig */
+/** @typedef {import('./plugins/blogs/config.js').BlogIndexConfig} BlogIndexConfig */
 
 /**
  * URL prefixes of the generated sections of a site.
@@ -111,13 +107,7 @@ export const CONFIG_FILE_NAME = 'coffer.yaml';
  * @property {number} maxZoom The deepest zoom level the tile server serves.
  */
 
-/**
- * Where a site keeps its projects.
- *
- * @typedef {object} ProjectsConfig
- * @property {string} dir Absolute path of the directory holding one folder per project.
- * @property {number} latestPosts How many of its latest devlog posts a project's page lists, from 0 to 50; 0 leaves the list out.
- */
+/** @typedef {import('./plugins/projects/config.js').ProjectsConfig} ProjectsConfig */
 
 /**
  * The author named in the site's feeds.
@@ -160,8 +150,8 @@ export const CONFIG_FILE_NAME = 'coffer.yaml';
  * @property {string | null} logo Path, relative to the root of the built site, of the site's PNG logo; null when the site sets none. The build checks the file.
  * @property {string | null} favicon Path, relative to the root of the built site, of the file the build copies to `/favicon.ico` (an `.ico` or PNG file); null when the site sets none. The build checks the file.
  * @property {string | null} appleTouchIcon Path, relative to the root of the built site, of the PNG the build copies to `/apple-touch-icon.png`; null when the site sets none. The build checks the file.
- * @property {string} [iconUrl] Absolute address of `icon`, set by the build once the file is checked; absent without an icon.
- * @property {string} [logoUrl] Absolute address of `logo`, set by the build once the file is checked; absent without a logo.
+ * @property {string} [iconUrl] Absolute address of `icon`, set by the build, on its own copy of the site, once the file is checked; absent without an icon.
+ * @property {string} [logoUrl] Absolute address of `logo`, set by the build, on its own copy of the site, once the file is checked; absent without a logo.
  * @property {AuthorConfig} author Author named in feeds.
  * @property {FeedsConfig} feeds Settings of the Atom feeds.
  * @property {LinkConfig[]} links Links of the site.
@@ -178,6 +168,9 @@ export const CONFIG_FILE_NAME = 'coffer.yaml';
  * @property {SiteVideoConfig} video How the videos of the site load and which addresses are recognised as videos.
  * @property {number | null} maxMediaFileBytes The largest media file in bytes that a build publishes; null for no limit.
  * @property {import('./deploy/strategy.js').DeployConfig} [deploy] How the site is deployed; absent without a `deploy` block.
+ * @property {string[]} [disable] Names of the disabled plugins; absent when none is. The `blogs` and `projects` of a disabled plugin are not in the site.
+ * @property {import('./plugins/host.js').Instance[]} [instances] The instances of the loaded plugins, with their options; absent without one.
+ * @property {string[]} [configWarnings] What the build warns about the configuration; absent without a warning.
  */
 
 /** @typedef {import('./video/rules.js').SiteVideoConfig} SiteVideoConfig */
@@ -193,6 +186,8 @@ export const CONFIG_FILE_NAME = 'coffer.yaml';
  * @property {string} file Absolute path of the configuration file.
  * @property {string} dir Absolute path of the directory holding the configuration file.
  * @property {SiteConfig[]} sites The configured sites, in file order.
+ * @property {readonly import('./plugins/api.js').Plugin[]} [plugins] The loaded plugins, the built-in ones included.
+ * @property {ReadonlyMap<string, string>} [pluginDirs] The folder of the module of each plugin, by name, for its own folders.
  * @property {import('./media/config.js').MediaConfig} [media] Where the originals of the media are kept and which files they are; absent when the file has no `media` block (everything stays in git).
  */
 
@@ -221,35 +216,13 @@ export const DEFAULT_URLS = Object.freeze({
   cv: 'cv',
 });
 
-/**
- * Names at the top of a site's output that the build itself writes: the asset,
- * image and title-card folders, and the files at the root. A site's own pages
- * cannot live at one of them, so `urls.projects` cannot start with one.
- */
-export const RESERVED_OUTPUT_NAMES = Object.freeze([
-  'assets',
-  'img',
-  'cards',
-  'pagefind',
-  '404.html',
-  '_redirects',
-  'robots.txt',
-  'sitemap.xml',
-  'feed.xml',
-  'build-info.json',
-]);
+export { RESERVED_OUTPUT_NAMES, isValidLinkUrl };
 
 /** Preview image used by pages without one, unless the site says otherwise. It ships with the default theme. */
 export const DEFAULT_IMAGE = '/assets/social-default.png';
 
 /** Number of entries in a blog or tag feed unless the site says otherwise. */
 export const DEFAULT_FEED_LIMIT = 20;
-
-/** Number of devlog posts a project's page lists unless the site says otherwise. */
-export const DEFAULT_PROJECT_LATEST_POSTS = 5;
-
-/** The most posts `projects.latestPosts` may ask for. */
-export const MAX_PROJECT_LATEST_POSTS = 50;
 
 const IMAGE_KEYS = ['widths', 'viewerMaxEdge', 'webpQuality', 'jpegQuality', 'maxAnimationPixels', 'animationToVideoBytes', 'sizes', 'carouselSizes'];
 const SITE_KEYS = [
@@ -270,18 +243,17 @@ const SITE_KEYS = [
   'author',
   'feeds',
   'links',
-  'blogs',
   'urls',
   'location',
   'images',
   'tracks',
   'map',
   'analytics',
-  'projects',
   'video',
   'typography',
   'deploy',
   'maxMediaFileBytes',
+  'disable',
 ];
 /** The values of `analytics.provider`. */
 export const ANALYTICS_PROVIDERS = Object.freeze(['none', 'cloudflare', 'custom']);
@@ -291,16 +263,6 @@ export const ANALYTICS_PROVIDERS = Object.freeze(['none', 'cloudflare', 'custom'
  * out of the attribute the token is written into.
  */
 const ANALYTICS_TOKEN_RE = /^[A-Za-z0-9]{8,64}$/;
-const ID_RE = /^[a-z0-9][a-z0-9._-]*$/i;
-const SEGMENT_RE = /^[a-z0-9][a-z0-9._-]*$/i;
-
-/**
- * @param {unknown} value
- * @returns {value is Record<string, unknown>}
- */
-function isMapping(value) {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 /**
  * @param {string} value
@@ -334,53 +296,21 @@ class Problems {
         : `${this.fileLabel}: ${path}: ${message}`,
     );
   }
-}
 
-/**
- * Reports keys of `mapping` that are not in `allowed`.
- *
- * @param {Record<string, unknown>} mapping
- * @param {readonly string[]} allowed
- * @param {string} path
- * @param {Problems} problems
- */
-function rejectUnknownKeys(mapping, allowed, path, problems) {
-  for (const key of Object.keys(mapping)) {
-    if (!allowed.includes(key)) {
-      problems.add(
-        path === '' ? key : `${path}.${key}`,
-        `unknown key (expected one of: ${allowed.join(', ')})`,
-      );
-    }
+  /**
+   * An empty list for the same file, for problems to be listed at another place.
+   */
+  apart() {
+    return new Problems(this.fileLabel);
   }
-}
 
-/**
- * Reads a non-empty string. Returns `undefined` after reporting a problem, and
- * `fallback` when the key is absent and not required.
- *
- * @param {Record<string, unknown>} mapping
- * @param {string} key
- * @param {string} path Path of `mapping`.
- * @param {Problems} problems
- * @param {{ required?: boolean, fallback?: string }} [options]
- * @returns {string | undefined}
- */
-function readString(mapping, key, path, problems, options = {}) {
-  const here = path === '' ? key : `${path}.${key}`;
-  const value = mapping[key];
-  if (value === undefined || value === null) {
-    if (options.required) {
-      problems.add(here, 'is required');
-      return undefined;
-    }
-    return options.fallback;
+  /**
+   * @param {number} at Index in the list.
+   * @param {Problems} other
+   */
+  insert(at, other) {
+    this.list.splice(at, 0, ...other.list);
   }
-  if (typeof value !== 'string' || value.trim() === '') {
-    problems.add(here, 'must be a non-empty string');
-    return undefined;
-  }
-  return value.trim();
 }
 
 /**
@@ -435,83 +365,6 @@ function outputPathProblem(text) {
 }
 
 /**
- * Reads a yes/no switch. An absent key is `false`; a value that is not a
- * boolean is reported and counts as `false`.
- *
- * @param {Record<string, unknown>} mapping
- * @param {string} key
- * @param {string} path Path of `mapping`.
- * @param {Problems} problems
- * @returns {boolean}
- */
-function readFlag(mapping, key, path, problems) {
-  const value = mapping[key];
-  if (value === undefined || value === null) return false;
-  if (typeof value !== 'boolean') {
-    problems.add(path === '' ? key : `${path}.${key}`, 'must be true or false');
-    return false;
-  }
-  return value;
-}
-
-/**
- * Reads a string that may be empty (descriptions, license text).
- *
- * @param {Record<string, unknown>} mapping
- * @param {string} key
- * @param {string} path
- * @param {Problems} problems
- * @returns {string}
- */
-function readText(mapping, key, path, problems) {
-  const value = mapping[key];
-  if (value === undefined || value === null) return '';
-  if (typeof value !== 'string') {
-    problems.add(path === '' ? key : `${path}.${key}`, 'must be a string');
-    return '';
-  }
-  return value.trim();
-}
-
-/**
- * Reads a mapping, or `undefined` when the key is absent.
- *
- * @param {Record<string, unknown>} mapping
- * @param {string} key
- * @param {string} path
- * @param {Problems} problems
- * @returns {Record<string, unknown> | undefined}
- */
-function readMapping(mapping, key, path, problems) {
-  const value = mapping[key];
-  if (value === undefined || value === null) return undefined;
-  if (!isMapping(value)) {
-    problems.add(`${path}.${key}`, 'must be a mapping');
-    return undefined;
-  }
-  return value;
-}
-
-/**
- * Reads a list, or an empty list when the key is absent.
- *
- * @param {Record<string, unknown>} mapping
- * @param {string} key
- * @param {string} path
- * @param {Problems} problems
- * @returns {unknown[]}
- */
-function readList(mapping, key, path, problems) {
-  const value = mapping[key];
-  if (value === undefined || value === null) return [];
-  if (!Array.isArray(value)) {
-    problems.add(`${path}.${key}`, 'must be a list');
-    return [];
-  }
-  return value;
-}
-
-/**
  * Checks and normalizes an absolute https URL: no credentials, query or
  * fragment, no trailing slash.
  *
@@ -538,26 +391,6 @@ export function parseBaseUrl(value) {
 }
 
 /**
- * Checks a URL path made of segments such as `made` or `notes/2024`.
- *
- * @param {string} value
- * @param {boolean} allowEmpty
- * @returns {string | undefined} A problem description, or undefined when valid.
- */
-function checkUrlPath(value, allowEmpty) {
-  if (value === '') {
-    return allowEmpty ? undefined : 'must not be empty';
-  }
-  if (value.startsWith('/') || value.endsWith('/')) {
-    return 'must not start or end with a slash';
-  }
-  if (!value.split('/').every((segment) => SEGMENT_RE.test(segment))) {
-    return 'must be made of letters, digits, ".", "_" and "-", separated by single slashes';
-  }
-  return undefined;
-}
-
-/**
  * Checks an IANA time zone name.
  *
  * @param {string} value
@@ -571,41 +404,6 @@ function canonicalTimeZone(value) {
   } catch {
     return undefined;
   }
-}
-
-/**
- * Checks a language tag.
- *
- * @param {string} value
- * @returns {string | undefined} The canonical tag, or undefined when invalid.
- */
-function canonicalLang(value) {
-  try {
-    return Intl.getCanonicalLocales(value)[0];
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * @param {Record<string, unknown>} mapping
- * @param {string} key
- * @param {string} path
- * @param {string} baseDir
- * @param {Problems} problems
- * @param {{ required?: boolean, fallback?: string | null }} [options]
- * @returns {string | null | undefined} Absolute path.
- */
-function readPath(mapping, key, path, baseDir, problems, options = {}) {
-  const value = readString(mapping, key, path, problems, {
-    required: options.required,
-  });
-  if (value !== undefined) return resolve(baseDir, value);
-  // Absent, or invalid (already reported): the fallback keeps later checks quiet.
-  const { fallback } = options;
-  return fallback === undefined || fallback === null
-    ? fallback
-    : resolve(baseDir, fallback);
 }
 
 /**
@@ -640,200 +438,30 @@ function normalizeLinks(raw, path, problems) {
 }
 
 /**
- * Whether a link target is an http(s) or `mailto:` URL, or a site-relative
- * path starting with a single `/`.
- *
- * @param {string} value
- * @returns {boolean}
- */
-export function isValidLinkUrl(value) {
-  if (value.startsWith('/')) return !value.startsWith('//');
-  try {
-    const parsed = new URL(value);
-    if (parsed.protocol === 'mailto:') return parsed.pathname !== '';
-    return (
-      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
-      parsed.hostname !== ''
-    );
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Reads the `index` setting of a blog: `summary`, `full`, or a mapping with
- * `type` and an optional `pageSize`.
- *
- * @param {Record<string, unknown>} entry The blog entry.
- * @param {string} here Path of the blog entry.
- * @param {string | undefined} id Id of the blog, for messages.
- * @param {Problems} problems
- * @returns {BlogIndexConfig}
- */
-function readBlogIndex(entry, here, id, problems) {
-  /** @type {BlogIndexConfig} */
-  const fallback = { type: 'summary', pageSize: null };
-  const raw = entry.index;
-  if (raw === undefined || raw === null) return fallback;
-  const path = `${here}.index`;
-  const blog = id === undefined ? 'the blog' : `blog "${id}"`;
-  /** @type {unknown} */
-  let type = raw;
-  /** @type {unknown} */
-  let pageSize;
-  if (isMapping(raw)) {
-    for (const key of Object.keys(raw)) {
-      if (key !== 'type' && key !== 'pageSize') {
-        problems.add(`${path}.${key}`, `unknown key (expected one of: type, pageSize) (${blog})`);
-      }
-    }
-    type = raw.type;
-    pageSize = raw.pageSize;
-  }
-  if (type !== 'summary' && type !== 'full') {
-    problems.add(
-      isMapping(raw) ? `${path}.type` : path,
-      `must be "summary" or "full"${isMapping(raw) ? '' : ', or a mapping with "type" and "pageSize"'} (${blog})`,
-    );
-    return fallback;
-  }
-  if (pageSize === undefined || pageSize === null) return { type, pageSize: null };
-  if (type === 'summary') {
-    problems.add(`${path}.pageSize`, `only has an effect with type full (${blog})`);
-    return fallback;
-  }
-  if (typeof pageSize !== 'number' || !Number.isInteger(pageSize) || pageSize < 1) {
-    problems.add(`${path}.pageSize`, `must be a positive whole number (${blog})`);
-    return fallback;
-  }
-  return { type, pageSize };
-}
-
-/**
- * @param {unknown[]} list
- * @param {string} path
- * @param {string} baseDir
- * @param {string} siteTitle
- * @param {string | undefined} siteLang Canonical language of the site; undefined when it is invalid (already reported).
- * @param {Problems} problems
- * @returns {Omit<BlogConfig, 'resolvedTypography'>[]}
- */
-function normalizeBlogs(list, path, baseDir, siteTitle, siteLang, problems) {
-  /** @type {Omit<BlogConfig, 'resolvedTypography'>[]} */
-  const blogs = [];
-  /** @type {Map<string, number>} */
-  const ids = new Map();
-  /** @type {Map<string, number>} */
-  const prefixes = new Map();
-  list.forEach((entry, index) => {
-    const here = `${path}[${index}]`;
-    if (!isMapping(entry)) {
-      problems.add(here, 'must be a mapping');
-      return;
-    }
-    rejectUnknownKeys(entry, ['id', 'dir', 'prefix', 'title', 'newPostTemplate', 'shareSummary', 'shareHashtags', 'index', 'lang', 'typography'], here, problems);
-    const id = readString(entry, 'id', here, problems, { required: true });
-    if (id !== undefined) {
-      if (!ID_RE.test(id)) {
-        problems.add(
-          `${here}.id`,
-          'must be made of letters, digits, ".", "_" and "-"',
-        );
-      } else if (ids.has(id)) {
-        problems.add(`${here}.id`, `duplicates ${path}[${ids.get(id)}].id`);
-      } else {
-        ids.set(id, index);
-      }
-    }
-    const dirValue = readString(entry, 'dir', here, problems, {
-      fallback: id,
-    });
-    const dir = dirValue === undefined ? undefined : resolve(baseDir, dirValue);
-
-    /** @type {string | undefined} */
-    let prefix;
-    const rawPrefix = entry.prefix;
-    if (rawPrefix === undefined || rawPrefix === null) {
-      prefix = id;
-    } else if (typeof rawPrefix !== 'string') {
-      problems.add(`${here}.prefix`, 'must be a string');
-    } else {
-      const trimmed = rawPrefix.trim();
-      const problem = checkUrlPath(trimmed, true);
-      if (problem === undefined) {
-        prefix = trimmed;
-      } else {
-        problems.add(`${here}.prefix`, problem);
-      }
-    }
-    if (prefix !== undefined) {
-      if (prefixes.has(prefix)) {
-        problems.add(
-          `${here}.prefix`,
-          `duplicates ${path}[${prefixes.get(prefix)}].prefix`,
-        );
-      } else {
-        prefixes.set(prefix, index);
-      }
-    }
-    const title = readString(entry, 'title', here, problems, {
-      fallback: siteTitle,
-    });
-    const templateValue = readString(entry, 'newPostTemplate', here, problems);
-    const shareSummary = readFlag(entry, 'shareSummary', here, problems);
-    const shareHashtags = readFlag(entry, 'shareHashtags', here, problems);
-    if (shareHashtags && !shareSummary) {
-      problems.add(`${here}.shareHashtags`, 'only has an effect together with "shareSummary: true"');
-    }
-    const blogIndex = readBlogIndex(entry, here, id, problems);
-    const langText = readString(entry, 'lang', here, problems);
-    let blogLang = siteLang;
-    if (langText !== undefined) {
-      blogLang = canonicalLang(langText);
-      if (blogLang === undefined) problems.add(`${here}.lang`, 'must be a valid language tag such as "en" or "ru"');
-    }
-    const typography = readTypographyInput(entry.typography, `${here}.typography`, (key, message) => problems.add(key, message));
-    if (
-      id !== undefined &&
-      dir !== undefined &&
-      prefix !== undefined &&
-      title !== undefined &&
-      blogLang !== undefined
-    ) {
-      blogs.push({
-        id,
-        dir,
-        prefix,
-        title,
-        ...(templateValue === undefined
-          ? {}
-          : { newPostTemplate: resolve(baseDir, templateValue) }),
-        ...(shareSummary ? { shareSummary: true } : {}),
-        ...(shareHashtags ? { shareHashtags: true } : {}),
-        index: blogIndex,
-        lang: blogLang,
-        typography,
-      });
-    }
-  });
-  return blogs;
-}
-
-/**
  * @param {Record<string, unknown> | undefined} raw
  * @param {string} path
  * @param {Problems} problems
+ * @param {readonly string[]} [ownedByPlugins] The subkeys that the plugin of each validates itself. They keep what was
+ *   written, trimmed when it is a string, for that plugin.
+ * @param {{ start: number }} [at] Receives where the problems of the keys start, after those of unknown keys.
  * @returns {UrlsConfig}
  */
-function normalizeUrls(raw, path, problems) {
+function normalizeUrls(raw, path, problems, ownedByPlugins = [], at = { start: 0 }) {
   const urls = { ...DEFAULT_URLS };
+  at.start = problems.list.length;
   if (raw === undefined) return urls;
   rejectUnknownKeys(raw, Object.keys(DEFAULT_URLS), path, problems);
+  at.start = problems.list.length;
   for (const key of /** @type {(keyof UrlsConfig)[]} */ (
     Object.keys(DEFAULT_URLS)
   )) {
     const value = raw[key];
     if (value === undefined || value === null) continue;
+    if (ownedByPlugins.includes(key)) {
+      // A value that is not valid fails the configuration in the plugin, so it is never used.
+      urls[key] = /** @type {string} */ (typeof value === 'string' ? value.trim() : value);
+      continue;
+    }
     if (typeof value !== 'string') {
       problems.add(`${path}.${key}`, 'must be a string');
       continue;
@@ -845,9 +473,6 @@ function normalizeUrls(raw, path, problems) {
     } else {
       urls[key] = trimmed;
     }
-  }
-  if (urls.tags === urls.series) {
-    problems.add(`${path}.series`, `must differ from ${path}.tags`);
   }
   return urls;
 }
@@ -1367,24 +992,28 @@ function normalizeMaxMediaFileBytes(raw, path, strategy, problems) {
  * @param {number} index
  * @param {string} baseDir
  * @param {import('./deploy/strategy.js').StrategyRegistry} registry
+ * @param {readonly import('./plugins/api.js').Plugin[]} plugins
  * @param {Problems} problems
  * @returns {SiteConfig | undefined}
  */
-function normalizeSite(raw, index, baseDir, registry, problems) {
+function normalizeSite(raw, index, baseDir, registry, plugins, problems) {
   const path = `sites[${index}]`;
   if (!isMapping(raw)) {
     problems.add(path, 'must be a mapping');
     return undefined;
   }
   const before = problems.list.length;
-  rejectUnknownKeys(raw, SITE_KEYS, path, problems);
+  const known = new Set([...SITE_KEYS, ...plugins.map(keyOf)]);
+  for (const key of Object.keys(raw)) {
+    if (!known.has(key)) {
+      problems.add(path, `unknown key "${key}" (no loaded plugin owns it; loaded plugins: ${loadedNames(plugins).join(', ')})`);
+    }
+  }
+  const { disabled, warnings } = readDisable(raw, path, plugins, problems);
 
   const id = readString(raw, 'id', path, problems, { required: true });
   if (id !== undefined && !ID_RE.test(id)) {
-    problems.add(
-      `${path}.id`,
-      'must be made of letters, digits, ".", "_" and "-"',
-    );
+    problems.add(`${path}.id`, ID_PROBLEM);
   }
 
   const baseUrlText = readString(raw, 'baseUrl', path, problems, {
@@ -1401,6 +1030,7 @@ function normalizeSite(raw, index, baseDir, registry, problems) {
   }
 
   const langText = readString(raw, 'lang', path, problems, { fallback: 'en' });
+  /** @type {string | undefined} */
   let lang;
   if (langText !== undefined) {
     lang = canonicalLang(langText);
@@ -1459,20 +1089,18 @@ function normalizeSite(raw, index, baseDir, registry, problems) {
     `${path}.links`,
     problems,
   );
-  const blogs = normalizeBlogs(
-    readList(raw, 'blogs', path, problems),
-    `${path}.blogs`,
-    baseDir,
-    title ?? '',
-    lang,
-    problems,
-  );
+  // The blogs are checked below, when the settings are known; their problems are listed here.
+  const blogProblemsAt = problems.list.length;
   const typography = readTypographyInput(raw.typography, `${path}.typography`, (key, message) => problems.add(key, message));
+  const urlKeysAt = { start: problems.list.length };
   const urls = normalizeUrls(
     readMapping(raw, 'urls', path, problems),
     `${path}.urls`,
     problems,
+    plugins.flatMap((plugin) => plugin.urlKeys),
+    urlKeysAt,
   );
+  const urlProblemsAt = problems.list.length;
   const location = normalizeLocation(
     readMapping(raw, 'location', path, problems),
     `${path}.location`,
@@ -1499,55 +1127,115 @@ function normalizeSite(raw, index, baseDir, registry, problems) {
   const deploy = normalizeDeploy(readMapping(raw, 'deploy', path, problems), `${path}.deploy`, registry, problems);
   const maxMediaFileBytes = normalizeMaxMediaFileBytes(raw, path, deploy === undefined ? undefined : registry[deploy.strategy], problems);
 
-  /** @type {ProjectsConfig | null} */
-  let projects = null;
-  const projectsRaw = readMapping(raw, 'projects', path, problems);
-  if (projectsRaw !== undefined) {
-    rejectUnknownKeys(projectsRaw, ['dir', 'latestPosts'],`${path}.projects`, problems);
-    const dir = readPath(projectsRaw, 'dir', `${path}.projects`, baseDir, problems, {
-      required: true,
-    });
-    let latestPosts = DEFAULT_PROJECT_LATEST_POSTS;
-    const rawLatest = projectsRaw.latestPosts;
-    if (rawLatest !== undefined && rawLatest !== null) {
-      if (
-        typeof rawLatest === 'number' &&
-        Number.isInteger(rawLatest) &&
-        rawLatest >= 0 &&
-        rawLatest <= MAX_PROJECT_LATEST_POSTS
-      ) {
-        latestPosts = rawLatest;
-      } else {
-        problems.add(`${path}.projects.latestPosts`, `must be a whole number from 0 to ${MAX_PROJECT_LATEST_POSTS}`);
-      }
-    }
-    if (typeof dir === 'string') {
-      projects = { dir, latestPosts };
-      const inside = typeof contentDir === 'string' ? relative(contentDir, dir) : '';
-      if (inside === '' || inside.startsWith('..') || isAbsolute(inside)) {
-        problems.add(
-          `${path}.projects.dir`,
-          'must be a folder inside contentDir: the links and images of a project page are resolved against the content directory, and a folder outside it cannot be reached',
-        );
-      }
-      const first = urls.projects.split('/')[0];
-      if (RESERVED_OUTPUT_NAMES.includes(first)) {
-        problems.add(
-          `${path}.urls.projects`,
-          `"${first}" is a name the build writes itself (${RESERVED_OUTPUT_NAMES.join(', ')}); choose another prefix`,
-        );
-      }
-    }
-  }
+  // The key is one mapping (the short form) or a list of sections. A value that is neither is reported here, with
+  // the message of the short form, and the plugin does not see it.
+  const projectsListed = Array.isArray(raw.projects);
+  const projectsMapping = projectsListed ? undefined : readMapping(raw, 'projects', path, problems);
+  const { projects: projectsWritten, ...withoutProjects } = raw;
+  const forPlugins = !projectsListed && projectsMapping === undefined && projectsWritten !== undefined && projectsWritten !== null ? withoutProjects : raw;
+  // `urls.projects` is the prefix of the short form. With a list of sections each one has its own, so a value is an error.
+  const projectsOff = disabled.includes('projects');
+  const urlsWritten = /** @type {Record<string, unknown>} */ (isMapping(raw.urls) ? raw.urls : {});
 
-  for (const blog of blogs) {
-    if (blog.prefix === urls.projects) {
-      problems.add(
-        `${path}.urls.projects`,
-        `collides with the prefix of blog "${blog.id}"`,
-      );
-    }
+  const settings = {
+    id: id ?? '',
+    baseUrl: baseUrl ?? '',
+    lang: lang ?? 'en',
+    timezone: timezone ?? 'UTC',
+    title: title ?? '',
+    description,
+    contentDir: /** @type {string} */ (contentDir),
+    theme: theme ?? null,
+    contentLicense,
+    defaultImage: defaultImage ?? DEFAULT_IMAGE,
+    icon,
+    logo,
+    favicon,
+    appleTouchIcon,
+    author,
+    feeds,
+    links,
+    urls,
+    location,
+    images,
+    tracks,
+    map,
+    analytics,
+    video,
+    typography,
+    resolvedTypography: resolveTypography({ lang: lang ?? 'en', typography }),
+    maxMediaFileBytes,
+    ...(deploy === undefined ? {} : { deploy }),
+  };
+  // Before the return below, so that the problems of the plugins are listed with those of the core.
+  const ofBlogs = problems.apart();
+  const ofBlogUrls = problems.apart();
+  // The problems of the `urls` keys of the other plugins, such as `urls.cv`, by plugin.
+  /** @type {Map<string, ReturnType<typeof problems.apart>>} */
+  const ofOtherUrls = new Map();
+  const ofProjects = problems.apart();
+  const ofProjectUrls = problems.apart();
+  if (projectsListed && !projectsOff && urlsWritten.projects !== undefined && urlsWritten.projects !== null) {
+    ofProjectUrls.add(
+      `${path}.urls.projects`,
+      'not used with a list of projects sections; give each section a "prefix"',
+    );
   }
+  const ofOthers = problems.apart();
+  const { instances, configured } = configurePlugins({
+    plugins,
+    disabled,
+    site: forPlugins,
+    path,
+    // With a list, a written `urls.projects` is reported above and not used, so its value is not checked too.
+    settings: projectsListed && urlsWritten.projects !== undefined ? { ...settings, urls: { ...urls, projects: DEFAULT_URLS.projects } } : settings,
+    paths: { configDir: baseDir, contentDir: settings.contentDir },
+    sinkOf: (plugin, inUrls, hook) => {
+      // The section is listed after the other settings of the site; the checks of `urls.projects` and `urls.docs` come first among those of `urls`.
+      if (plugin === 'projects') return hook === 'config' ? ofProjects : ofProjectUrls;
+      if (plugin === 'blogs') return inUrls ? ofBlogUrls : ofBlogs;
+      // The problems of a `urls` key that another plugin owns, such as `urls.cv`, are listed where the core listed that key.
+      if (!inUrls) return ofOthers;
+      if (!ofOtherUrls.has(plugin)) ofOtherUrls.set(plugin, problems.apart());
+      return /** @type {ReturnType<typeof problems.apart>} */ (ofOtherUrls.get(plugin));
+    },
+    warnings,
+  });
+  // The later place first, so that the earlier index stays right.
+  problems.insert(urlProblemsAt, ofBlogUrls);
+  for (const group of ofOtherUrls.values()) problems.insert(urlProblemsAt, group);
+  // `urls.projects` and `urls.docs` come first among the keys of `urls`, after the unknown ones.
+  problems.insert(urlKeysAt.start, ofProjectUrls);
+  problems.insert(blogProblemsAt, ofBlogs);
+  problems.insert(problems.list.length, ofProjects);
+
+  // A disabled plugin claims no address.
+  const claiming = projectsOff ? [] : /** @type {Partial<BlogConfig>[]} */ (configured.get('blogs') ?? []);
+  // One for each of `claiming`: the entries that are mappings.
+  const written = Array.isArray(raw.blogs) ? raw.blogs.filter(isMapping) : [];
+  /** The blogs that claim their prefix. @type {Partial<BlogConfig>[]} */
+  const claimed = [];
+  claiming.forEach((blog, at) => {
+    // Only a blog with every setting claims its prefix. Without a valid language of the site, it needs its own.
+    const complete = [blog.id, blog.dir, blog.prefix, blog.title, blog.lang].every((value) => value !== undefined)
+      && (lang !== undefined || typeof written[at].lang === 'string' && written[at].lang.trim() !== '');
+    if (complete) claimed.push(blog);
+    // The prefix of the short form is `urls.projects`; with a list of sections it is not used.
+    if (complete && !projectsListed && blog.prefix === urls.projects) {
+      problems.add(`${path}.urls.projects`, `collides with the prefix of blog "${blog.id}"`);
+    }
+  });
+  /** @type {Partial<ProjectsConfig>[]} */
+  const sections = projectsListed ? /** @type {Partial<ProjectsConfig>[]} */ (configured.get('projects') ?? []) : [];
+  // One for each of `sections`: the entries that are mappings.
+  const writtenSections = projectsListed ? /** @type {unknown[]} */ (raw.projects).flatMap((entry, at) => (isMapping(entry) ? [at] : [])) : [];
+  sections.forEach((section, at) => {
+    const blog = claimed.find((other) => other.prefix === section.prefix);
+    if (section.prefix !== undefined && blog) {
+      problems.add(`${path}.projects[${writtenSections[at]}].prefix`, `collides with the prefix of blog "${blog.id}"`);
+    }
+  });
+  problems.insert(problems.list.length, ofOthers);
 
   if (problems.list.length > before) return undefined;
   if (
@@ -1562,38 +1250,17 @@ function normalizeSite(raw, index, baseDir, registry, problems) {
   ) {
     return undefined;
   }
-  const siteLevel = { lang, typography };
+  // `site.projects` and `urls.projects` are those of the first section of a list; the plugin and the commands read
+  // every section from `instances`.
+  const section = sections[0];
   return {
-    id,
-    baseUrl,
-    lang,
-    timezone,
-    title,
-    description,
-    contentDir,
-    theme,
-    contentLicense,
-    defaultImage,
-    icon,
-    logo,
-    favicon,
-    appleTouchIcon,
-    author,
-    feeds,
-    links,
-    blogs: blogs.map((blog) => ({ ...blog, resolvedTypography: resolveTypography(siteLevel, blog) })),
-    urls,
-    location,
-    images,
-    tracks,
-    map,
-    analytics,
-    projects,
-    video,
-    typography,
-    resolvedTypography: resolveTypography(siteLevel),
-    maxMediaFileBytes,
-    ...(deploy === undefined ? {} : { deploy }),
+    ...settings,
+    ...(section?.prefix === undefined ? {} : { urls: { ...urls, projects: section.prefix } }),
+    blogs: instances.filter((instance) => instance.plugin === 'blogs').map((instance) => /** @type {BlogConfig} */ (instance.options)),
+    projects: disabled.includes('projects') ? null : /** @type {ProjectsConfig | null} */ (configured.get('projects')?.[0] ?? null),
+    ...(disabled.length === 0 ? {} : { disable: disabled }),
+    ...(instances.length === 0 ? {} : { instances }),
+    ...(warnings.length === 0 ? {} : { configWarnings: warnings }),
   };
 }
 
@@ -1601,11 +1268,14 @@ function normalizeSite(raw, index, baseDir, registry, problems) {
  * Validates a parsed configuration and applies defaults.
  *
  * @param {unknown} raw The parsed YAML document.
- * @param {{ file: string, label?: string, registry?: import('./deploy/strategy.js').StrategyRegistry }} source
+ * @param {{ file: string, label?: string, registry?: import('./deploy/strategy.js').StrategyRegistry,
+ *   plugins?: readonly import('./plugins/api.js').Plugin[], pluginDirs?: ReadonlyMap<string, string> }} source
  *   `file` is the absolute path of the configuration file; relative paths inside
  *   it resolve against its directory. `label` is how the file is named in
  *   messages (default: base name). `registry` holds the deployment strategies
- *   (default: those of the engine).
+ *   (default: those of the engine). `plugins` are the loaded plugins, whose
+ *   keys are accepted and whose `config` and `configAll` run (default: none) besides the built-in ones
+ *   and those that the key `plugins` of the file names, which are loaded and run.
  * @returns {CofferConfig}
  * @throws {ConfigError} When any rule is violated; all problems are reported at once.
  */
@@ -1614,13 +1284,16 @@ export function normalizeConfig(raw, source) {
   const dir = dirname(file);
   const label = source.label ?? file.slice(dir.length + 1);
   const problems = new Problems(label);
+  // First: without its plugins, the keys of the file would be unknown.
+  const { plugins, dirs } = withExternal(raw, file, source, problems);
+  if (problems.list.length > 0) throw new ConfigError(problems.list);
 
   /** @type {SiteConfig[]} */
   const sites = [];
   if (!isMapping(raw)) {
     problems.add('', 'must be a mapping with a "sites" list');
   } else {
-    rejectUnknownKeys(raw, ['sites', 'media'], '', problems);
+    rejectUnknownKeys(raw, ['sites', 'media', 'plugins'], '', problems);
     const list = raw.sites;
     if (list === undefined || list === null) {
       problems.add('sites', 'is required');
@@ -1632,7 +1305,7 @@ export function normalizeConfig(raw, source) {
       /** @type {Map<string, number>} */
       const seen = new Map();
       list.forEach((entry, index) => {
-        const site = normalizeSite(entry, index, dir, source.registry ?? STRATEGIES, problems);
+        const site = normalizeSite(entry, index, dir, source.registry ?? STRATEGIES, plugins, problems);
         const id = isMapping(entry) ? entry.id : undefined;
         if (typeof id === 'string' && id.trim() !== '') {
           const key = id.trim();
@@ -1656,7 +1329,37 @@ export function normalizeConfig(raw, source) {
   }
 
   if (problems.list.length > 0) throw new ConfigError(problems.list);
-  return media === undefined ? { file, dir, sites } : { file, dir, sites, media };
+  return {
+    file,
+    dir,
+    sites,
+    ...(media === undefined ? {} : { media }),
+    plugins,
+    ...(dirs.size === 0 ? {} : { pluginDirs: dirs }),
+  };
+}
+
+/**
+ * The loaded plugins of a configuration: the built-in ones, the given ones and
+ * those of the key `plugins`; what is wrong with them goes to `problems`.
+ *
+ * @param {unknown} raw The parsed configuration.
+ * @param {string} file
+ * @param {{ plugins?: readonly import('./plugins/api.js').Plugin[], pluginDirs?: ReadonlyMap<string, string> }} given
+ * @param {Problems} problems
+ */
+function withExternal(raw, file, given, problems) {
+  const known = withBuiltIns(given.plugins ?? []);
+  const external = loadPlugins(isMapping(raw) ? raw.plugins : undefined, { file, loaded: known });
+  for (const { path, message } of external.problems) problems.add(path, message);
+  const plugins = external.plugins.length === 0 ? known : Object.freeze([...known, ...external.plugins]);
+  const dirs = new Map([...(given.pluginDirs ?? []), ...external.dirs]);
+  if (external.problems.length === 0) {
+    let broken = pluginProblems(plugins, SITE_KEYS);
+    if (broken.length === 0 && external.plugins.length > 0) broken = folderProblems(plugins, dirs);
+    for (const problem of broken) problems.add('', problem);
+  }
+  return { plugins, dirs };
 }
 
 /**
@@ -1689,11 +1392,46 @@ export function findConfigFile(options = {}) {
 }
 
 /**
+ * The external plugins that the configuration names, without a check of the
+ * sites: for the command names of the CLI and `coffer help`. Without a
+ * configuration file there are none.
+ *
+ * @param {{ cwd?: string, configPath?: string, plugins?: readonly import('./plugins/api.js').Plugin[] }} [options]
+ *   As for {@link loadConfig}.
+ * @returns {{ plugins: readonly import('./plugins/api.js').Plugin[], errors: string[], unread?: string }}
+ *   `plugins` are the built-in, the given and the external ones; only the
+ *   built-in and given ones when `errors` are those of a plugin. `unread` says
+ *   why the file could not be read, so that its plugins are not known.
+ */
+export function loadPluginList(options = {}) {
+  const known = withBuiltIns(options.plugins ?? []);
+  const cwd = resolve(options.cwd ?? process.cwd());
+  let file;
+  let raw;
+  try {
+    file = findConfigFile({ ...options, cwd });
+    const document = parseAuthorYaml(readFileSync(file, 'utf8'), { prettyErrors: false, uniqueKeys: true });
+    if (document.errors.length > 0) throw new ConfigError([`${file}: ${document.errors[0].message.split('\n')[0]}`]);
+    raw = document.toJS();
+  } catch (error) {
+    if (!(error instanceof ConfigError)) throw error;
+    // No file and none asked for: a folder that is not a site.
+    const none = file === undefined && options.configPath === undefined;
+    return { plugins: known, errors: [], ...(none ? {} : { unread: error.message }) };
+  }
+  const label = options.configPath ?? (posix(relative(cwd, file)) || file);
+  const problems = new Problems(label);
+  const { plugins } = withExternal(raw, file, options, problems);
+  return { plugins: problems.list.length > 0 ? known : plugins, errors: problems.list };
+}
+
+/**
  * Finds, parses and validates the configuration.
  *
- * @param {{ cwd?: string, configPath?: string, registry?: import('./deploy/strategy.js').StrategyRegistry }} [options]
+ * @param {{ cwd?: string, configPath?: string, registry?: import('./deploy/strategy.js').StrategyRegistry,
+ *   plugins?: readonly import('./plugins/api.js').Plugin[], pluginDirs?: ReadonlyMap<string, string> }} [options]
  *   `configPath` is the `--config` value, resolved against `cwd` (default: the
- *   working directory). `registry` is as for {@link normalizeConfig}.
+ *   working directory). `registry` and `plugins` are as for {@link normalizeConfig}.
  * @returns {CofferConfig}
  * @throws {ConfigError} When the file is missing, is not valid YAML or breaks a rule.
  */
@@ -1719,5 +1457,6 @@ export function loadConfig(options = {}) {
       }),
     );
   }
-  return normalizeConfig(document.toJS(), { file, label, registry: options.registry });
+  const { registry, plugins, pluginDirs } = options;
+  return normalizeConfig(document.toJS(), { file, label, registry, plugins, pluginDirs });
 }
