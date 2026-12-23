@@ -94,13 +94,48 @@ export function createAutosave(deps, initial) {
   let stopped = false;
   /** True once a flush asked for keepalive: later requests of the running save use it. */
   let keepaliveWanted = false;
+  /** @type {AutosaveState} */
+  let last = { kind: 'idle' };
 
   /** @param {AutosaveState} state */
-  const emit = (state) => deps.onState(state);
+  const emit = (state) => {
+    last = state;
+    deps.onState(state);
+  };
 
   function cancelTimer() {
     if (timer !== undefined) clearTimer(timer);
     timer = undefined;
+  }
+
+  /**
+   * Stops autosave and shows why. Only a call that sets `stopped` to false
+   * starts it again, and the notice stays until then.
+   *
+   * @param {AutosaveState} state
+   */
+  function stop(state) {
+    stopped = true;
+    cancelTimer();
+    emit(state);
+  }
+
+  /** Shows the conflict notice when the disk holds a version that the editor text is not based on. */
+  async function recheck() {
+    let disk;
+    let seen;
+    do {
+      await running?.catch(() => {});
+      seen = version;
+      try {
+        disk = await deps.load();
+      } catch {
+        return;
+      }
+      // A save of this page during the read makes the answer old: read again.
+      await running?.catch(() => {});
+    } while (!stopped && version !== seen);
+    if (!stopped && disk.version !== version) stop({ kind: 'conflict' });
   }
 
   /** @returns {Promise<void>} */
@@ -118,13 +153,19 @@ export function createAutosave(deps, initial) {
           result = await deps.save(sending, version, { keepalive: false });
         }
       } catch (error) {
-        emit({ kind: 'error', reason: error instanceof Error ? error.message : String(error) });
+        // A notice that stopped autosave during the request stays up.
+        if (!stopped) emit({ kind: 'error', reason: error instanceof Error ? error.message : String(error) });
+        return;
+      }
+      if (stopped) {
+        if (result.status === 200 && result.version !== undefined) {
+          version = result.version;
+          savedText = sending;
+        }
         return;
       }
       if (result.status === 409) {
-        stopped = true;
-        cancelTimer();
-        emit({ kind: 'conflict' });
+        stop({ kind: 'conflict' });
         return;
       }
       if (result.status !== 200 || result.version === undefined) {
@@ -170,6 +211,16 @@ export function createAutosave(deps, initial) {
     },
     flush,
     /**
+     * Saves before an action that reads or replaces the file. It refuses when
+     * the text is not on disk, so the action cannot drop it.
+     *
+     * @returns {Promise<void>}
+     */
+    async saveNow() {
+      await flush();
+      if (stopped || text !== savedText) throw new Error(`${statusText(last).replace(/\.$/, '')}. Resolve that first.`);
+    },
+    /**
      * Handles a report from the disk watcher. The editor's own save gives the
      * version it already knows and shows nothing; any other version shows the
      * conflict notice at once, and a gone file keeps the text.
@@ -180,25 +231,13 @@ export function createAutosave(deps, initial) {
     async diskChanged(report) {
       // Let a save in flight finish: its answer may be the version of this report.
       await running?.catch(() => {});
-      if (stopped) return;
+      // A deleted file replaces a conflict notice: only "Save as new file" can help then.
       if (report.state === 'missing') {
-        stopped = true;
-        cancelTimer();
-        emit({ kind: 'missing', reason: report.reason });
+        stop({ kind: 'missing', reason: report.reason });
         return;
       }
-      if (report.version === version) return;
       // The report may be older than our last save: ask the disk before the notice.
-      let disk;
-      try {
-        disk = await deps.load();
-      } catch {
-        return;
-      }
-      if (stopped || disk.version === version) return;
-      stopped = true;
-      cancelTimer();
-      emit({ kind: 'conflict' });
+      if (!stopped && report.version !== version) await recheck();
     },
     /**
      * Writes the editor text as a new file after the post was deleted.
@@ -228,18 +267,23 @@ export function createAutosave(deps, initial) {
       return version;
     },
     /**
-     * Takes a text that the server saved as part of another request (a rename)
-     * as the saved state, so the next autosave builds on it.
+     * Takes a text that the server saved as part of another request (a rename,
+     * a publish) as the saved state, so the next autosave builds on it. That
+     * request changed the file, so a notice that came during it is old: autosave
+     * starts again, and the disk is read once more for a change of another program.
      *
      * @param {string} nextText
      * @param {string} nextVersion
+     * @returns {Promise<void>} Settles after the disk is read.
      */
     adopt(nextText, nextVersion) {
       cancelTimer();
       text = nextText;
       savedText = nextText;
       version = nextVersion;
+      stopped = false;
       emit({ kind: 'saved', time: now() });
+      return recheck();
     },
     /** True while the conflict notice is up and autosave is stopped. */
     get stopped() {

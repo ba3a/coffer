@@ -3,3 +3,8 @@ collections:
   empty: Пока здесь пусто.
   "yes": "Да"
   "no": "Нет"
+  kind: Элементы
+  kind_noun: элемент
+  kind_new: Новый элемент
+  kind_instance: Коллекция
+  kind_create: Создать элемент

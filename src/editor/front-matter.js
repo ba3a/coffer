@@ -1,5 +1,7 @@
 import { isMap, parseDocument, stringify } from 'yaml';
 
+import { authorFlowList } from '../core/author-yaml.js';
+
 /**
  * The front matter form of the editor. The fields come from the kind of the
  * document; the rest of the YAML (**More front matter**) is kept as typed, so
@@ -90,7 +92,9 @@ export function splitTags(text) {
  */
 function flowItem(tag) {
   const plain = stringify(tag, { lineWidth: 0 }).trimEnd();
-  return /[,[\]{}]/.test(tag) || plain.includes('\n') ? JSON.stringify(tag) : plain;
+  if (/[,[\]{}]/.test(tag) || plain.includes('\n')) return JSON.stringify(tag);
+  // As a list of one, so that a text that needs quotes in a list gets them.
+  return authorFlowList([tag]).slice(1, -1);
 }
 
 /**

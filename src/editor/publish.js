@@ -11,7 +11,7 @@ import { createStore } from '../media/stores.js';
 import { formatLock, formatPush, lockMedia, MediaError, pushMedia } from '../media/sync.js';
 import { setFrontMatterKey } from './front-matter.js';
 import { git } from './git.js';
-import { inspectPublish } from './publish-checks.js';
+import { buildRefusal, checkBuild, inspectPublish } from './publish-checks.js';
 import { isThere } from './publish-document.js';
 import { frozen, indexFile, misnamed, real, repositoryPath, restoreIndex, unstaged } from './publish-names.js';
 import { decode, saveText, versionOf } from './save.js';
@@ -19,7 +19,7 @@ import { decode, saveText, versionOf } from './save.js';
 /**
  * Publish: commits the files of one document and pushes the branch. The checks
  * of {@link checkPublish} come first; then, in this order, the draft key is
- * removed (when asked), the media originals are locked, the commit is made
+ * removed (when asked) and the site is built again, the media originals are locked, the commit is made
  * with `git commit --only`, the originals are pushed and `git push` runs.
  * Both git calls run with the hooks of the repository. There is no `--force`
  * and no `--no-verify`.
@@ -91,6 +91,31 @@ async function hooksInstalled(run, toplevel) {
  *   500 with `step` and `error` when the lock, the commit or the media push failed.
  */
 export async function runPublish(options) {
+  /** @type {DraftUndo} */
+  const draft = { restore: null };
+  try {
+    const answer = await publishSteps(options, draft);
+    // Status 200 means that the commit is made.
+    if (answer.status !== 200) draft.restore?.();
+    return answer;
+  } catch (error) {
+    draft.restore?.();
+    throw error;
+  }
+}
+
+/**
+ * How to put a removed `draft` back. It is set from the removal until the commit.
+ *
+ * @typedef {{ restore: (() => void) | null }} DraftUndo
+ */
+
+/**
+ * @param {PublishOptions} options
+ * @param {DraftUndo} draft
+ * @returns {Promise<{ status: number, body: Record<string, unknown> }>}
+ */
+async function publishSteps(options, draft) {
   const { document, root, media, env, onProgress = () => {} } = options;
   const { file, noun } = document;
   const message = options.message.trim();
@@ -138,8 +163,24 @@ export async function runPublish(options) {
     if (edited !== text) {
       const saved = saveText(file, edited, currentVersion, () => []);
       if (!saved.ok) return { status: 409, body: { refused: 'conflict', error: changed, version: saved.version } };
+      draft.restore = () => {
+        // A newer save, or a delete, by another program stays.
+        if (existsSync(file) && versionOf(readFileSync(file)) === saved.version) writeFileSync(file, current);
+      };
+      onProgress('draft', 'Removed "draft" from the front matter.');
+      // The build of the checks left the draft out. This one builds it as it is pushed.
+      if (options.config !== undefined) {
+        onProgress('check', 'Building the site without "draft".');
+        const { config, siteId, now, buildOptions } = options;
+        const built = await checkBuild({ config, siteId, now, buildOptions });
+        const version = versionOf(readFileSync(file));
+        if (version !== saved.version) return { status: 409, body: { refused: 'conflict', error: changed, version } };
+        if (built.errors.length > 0) {
+          const { ok: _no, code, message: text, ...rest } = buildRefusal(built);
+          return { status: 409, body: { refused: code, error: text, ...rest } };
+        }
+      }
     }
-    onProgress('draft', 'Removed "draft" from the front matter.');
   }
 
   const hooks = await hooksInstalled(run, toplevel);
@@ -180,7 +221,7 @@ export async function runPublish(options) {
   const indexBefore = readFileSync(index);
   // Puts the working copy and the index back as they were.
   const undo = () => {
-    if (options.removeDraft === true) writeFileSync(file, current);
+    draft.restore?.();
     if (media !== undefined) {
       if (lockBefore === null) rmSync(media.lockFile, { force: true });
       else writeFileSync(media.lockFile, lockBefore);
@@ -219,6 +260,7 @@ export async function runPublish(options) {
   // Without a path, git would look at all that is staged.
   if (paths.length === 0) return { status: 500, body: { step: 'commit', error: `git add failed: nothing of the ${noun} can be committed.` } };
 
+  const indexStaged = readFileSync(index);
   onProgress('commit', 'Committing.');
   const pending = await run(['diff', '--cached', '--quiet', '--', ...paths], toplevel);
   let commitOutput = '';
@@ -226,10 +268,17 @@ export async function runPublish(options) {
     const committed = await run(['commit', '--only', '-m', message, '--', ...paths], toplevel);
     commitOutput = said(committed);
     if (committed.code !== 0) {
-      return { status: 500, body: { step: 'commit', error: `git commit failed: ${tailOf(commitOutput, 12, 1500)}`, output: commitOutput } };
+      // With "draft" removed, the file and the index must not keep that text. An index that
+      // changed during the commit stays: it may hold work of another program.
+      let left = '';
+      if (draft.restore !== null) {
+        left = readFileSync(index).equals(indexStaged) ? undo() : ' The git index changed during the commit. Check "git status".';
+      }
+      return { status: 500, body: { step: 'commit', error: `git commit failed: ${tailOf(commitOutput, 12, 1500)}${left}`, output: commitOutput } };
     }
     output.push(commitOutput);
   }
+  draft.restore = null;
   const hash = (await run(['rev-parse', 'HEAD'], toplevel)).stdout.trim() || 'HEAD';
   onProgress('commit', `Committed ${hash.slice(0, 7)}.`);
 

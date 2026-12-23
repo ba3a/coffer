@@ -55,8 +55,7 @@ async function save(text, baseVersion, options) {
  */
 async function renameImage(name, to) {
   await form.flush();
-  await autosave.flush();
-  if (autosave.stopped) throw new Error('The file changed on disk. Resolve that first, then rename.');
+  await autosave.saveNow();
   const response = await fetch(`${api}/images/${encodeURIComponent(name)}/rename`, {
     method: 'POST',
     credentials: 'same-origin',
@@ -79,8 +78,7 @@ async function renameImage(name, to) {
  */
 async function setCover(name) {
   await form.flush();
-  await autosave.flush();
-  if (autosave.stopped) throw new Error('The file changed on disk. Resolve that first.');
+  await autosave.saveNow();
   const response = await fetch(`${api}/cover`, {
     method: 'POST',
     credentials: 'same-origin',
@@ -100,8 +98,7 @@ async function setCover(name) {
  */
 async function convertDocument() {
   await form.flush();
-  await autosave.flush();
-  if (autosave.stopped) throw new Error('The file changed on disk. Resolve that first.');
+  await autosave.saveNow();
   const response = await fetch(`${api}/convert`, {
     method: 'POST',
     credentials: 'same-origin',
@@ -122,7 +119,7 @@ async function convertDocument() {
  */
 async function deleteImage(name) {
   await form.flush();
-  await autosave.flush();
+  await autosave.saveNow();
   const response = await fetch(`${api}/images/${encodeURIComponent(name)}`, {
     method: 'DELETE',
     credentials: 'same-origin',
@@ -148,8 +145,7 @@ async function loadLocation(name) {
  */
 async function saveLocation(name, setting, value) {
   await form.flush();
-  await autosave.flush();
-  if (autosave.stopped) throw new Error('The file changed on disk. Resolve that first.');
+  await autosave.saveNow();
   const response = await fetch(`${api}/images/${encodeURIComponent(name)}/location`, {
     method: 'POST',
     credentials: 'same-origin',
@@ -436,8 +432,7 @@ try {
       noun,
       flush: async () => {
         await form.flush();
-        await autosave.flush();
-        if (autosave.stopped) throw new Error('The file changed on disk. Resolve that first, then publish.');
+        await autosave.saveNow();
       },
       checks: async () => {
         const response = await fetch(`${api}/publish`, { credentials: 'same-origin' });
