@@ -175,7 +175,11 @@ export function configurePlugins({ plugins, disabled, site, path, settings, path
           }
           return result;
         } catch (error) {
-          if (!(error instanceof PluginConfigError)) throw error;
+          if (!(error instanceof PluginConfigError)) {
+            // A bug of a plugin of the site: its message must name the plugin.
+            if (!BUILT_INS.includes(plugin.name) && error instanceof Error) error.message = `plugin "${plugin.name}": "${hook}" failed: ${error.message}`;
+            throw error;
+          }
           report(full(from, error.path), error.message, hook);
           return undefined;
         }

@@ -51,7 +51,7 @@ function build(plugins, files, { blogs = '[{ id: notes, dir: content/notes, pref
 
 /** A plugin that uses the service `posts`. @param {Record<string, unknown>} hooks */
 const reader = (hooks) =>
-  definePlugin(/** @type {any} */ ({ name: 'reader', apiVersion: 1, instances: 'one', trigger: 'always', uses: [{ name: 'posts' }], ...hooks }));
+  definePlugin(/** @type {any} */ ({ name: 'reader', apiVersion: 1, instances: 'one', trigger: 'always', uses: [{ name: 'posts' }], postKeys: ['a', 'mood', 'rating', 'shelf'], ...hooks }));
 
 /** A plugin that adds to every blog. @param {(posts: any) => unknown} add */
 const extending = (add) => reader({ discover: (/** @type {any} */ ctx) => ctx.services.extend('posts').forEach(add) });

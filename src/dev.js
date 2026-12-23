@@ -428,7 +428,7 @@ export async function startDev(options = {}) {
     try {
       config = loadConfig(configOptions);
       for (const site of config.sites) {
-        pluginRoutes.set(site.id, await mountDevRoutes(config, site, join(out, site.id), (problem) => io.err(`error: ${site.id}: ${problem}\n`)));
+        pluginRoutes.set(site.id, await mountDevRoutes(config, site, join(out, site.id), (problem) => io.err(`error: ${site.id}: ${problem}\n`), options.host));
       }
       const ids = config.sites.map((site) => site.id);
       if (ids.length !== sites.length || ids.some((id, index) => id !== sites[index]?.id)) {

@@ -61,7 +61,7 @@ const OWN_VARIABLES = ['site', 'nav', 'blog', 'feedLinks', 'meta', 'post', 'seri
  */
 const OWN_FIELDS = Object.freeze([PROJECTS_POST_FIELD]);
 
-/** @type {WeakMap<object, { fields: PostField[], adders: PageAdder[] }>} By the context of the instance. */
+/** @type {WeakMap<object, { fields: PostField[], adders: PageAdder[], unused: readonly string[] }>} By the context of the instance. */
 const added = new WeakMap();
 
 /**
@@ -75,7 +75,7 @@ const byOptions = new WeakMap();
 export function addedTo(ctx) {
   let found = added.get(ctx);
   if (found === undefined) {
-    added.set(ctx, (found = { fields: [...OWN_FIELDS], adders: [] }));
+    added.set(ctx, (found = { fields: [...OWN_FIELDS], adders: [], unused: [] }));
     const options = /** @type {any} */ (ctx).instance?.options;
     if (typeof options === 'object' && options !== null) byOptions.set(options, found.fields);
   }
@@ -110,9 +110,12 @@ function readField(spec) {
  * The extension points of one blog.
  *
  * @param {object} ctx
+ * @param {{ unusedPostKeys?: readonly string[] }} [site] `unusedPostKeys` are the keys of the disabled plugins.
  */
-export function postExtensions(ctx) {
-  const { fields, adders } = addedTo(ctx);
+export function postExtensions(ctx, { unusedPostKeys = [] } = {}) {
+  const found = addedTo(ctx);
+  found.unused = unusedPostKeys;
+  const { fields, adders } = found;
   return {
     frontMatter: {
       /** @param {unknown} spec */

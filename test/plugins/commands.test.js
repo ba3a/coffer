@@ -4,6 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { after, afterEach, before, describe, it } from 'node:test';
@@ -176,12 +177,46 @@ describe('the dev routes of a plugin', () => {
     }, errors);
     assert.equal(await (await fetch(`${a}/status`)).text(), 'a first');
     assert.equal((await fetch(`${a}/status`, { method: 'HEAD' })).status, 200);
-    assert.equal(await (await fetch(`${a}/items/1`, { method: 'POST' })).text(), '/__coffer/shelf/items/1');
+    const write = { method: 'POST', headers: { 'X-Coffer-Editor': '1', Origin: new URL(a).origin } };
+    assert.equal(await (await fetch(`${a}/items/1`, write)).text(), '/__coffer/shelf/items/1');
     assert.equal((await fetch(`${a}/items/1`)).status, 404);
     assert.equal((await fetch(`${a}/status`, { method: 'POST' })).status, 405);
     assert.equal((await fetch(`${b}/status`)).status, 404);
     assert.equal((await fetch(`${a}/fail`)).status, 500);
     assert.deepEqual(errors, ['error: a: /__coffer/shelf/fail: no books\n']);
+  });
+
+  it('takes a write only from a page of this server, and answers no other name of this computer', async () => {
+    let written = 0;
+    const [a] = await start((router) => {
+      for (const method of ['get', 'post', 'put', 'delete']) {
+        router[method]('/x', (/** @type {any} */ _request, /** @type {any} */ response) => {
+          if (method !== 'get') written += 1;
+          response.end('ok');
+        });
+      }
+    });
+    const { origin, port } = new URL(a);
+    /** A request with a `Host` of its own, which `fetch` does not allow. */
+    const status = (/** @type {string} */ method, /** @type {Record<string, string>} */ headers) =>
+      new Promise((done, failed) => {
+        request(`${a}/x`, { method, headers }, (response) => {
+          response.resume();
+          done(response.statusCode);
+        }).on('error', failed).end();
+      });
+    for (const method of ['POST', 'PUT', 'DELETE']) {
+      assert.equal(await status(method, {}), 403);
+      assert.equal(await status(method, { Origin: origin }), 403);
+      assert.equal(await status(method, { 'X-Coffer-Editor': '1', Origin: 'https://evil.example' }), 403);
+      // DNS rebinding: the page and the `Host` are another name for this computer.
+      assert.equal(await status(method, { 'X-Coffer-Editor': '1', Host: `evil.example:${port}`, Origin: `http://evil.example:${port}` }), 403);
+    }
+    assert.equal(written, 0);
+    assert.equal(await status('GET', { Host: `evil.example:${port}` }), 403);
+    assert.equal(await status('GET', {}), 200);
+    assert.equal(await status('PUT', { 'X-Coffer-Editor': '1', Origin: origin }), 200);
+    assert.equal(written, 1);
   });
 
   it('fail the build when a route is added twice', async () => {

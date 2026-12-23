@@ -49,8 +49,55 @@ A file can list several sites. Each site is built on its own, with its own langu
 | ------- | -------- | ----------------------------------------------- |
 | `sites` | yes      | A non-empty list of sites, built in file order. |
 | `media` | no       | Where the original photos and videos are kept when they stay out of git, and which files they are (see [`media`](#media) below and [Media originals](media.md)). Without it nothing changes. |
+| `plugins` | no     | External plugins to load, see [`plugins`](#plugins). A plugin is code that runs on your computer. |
 
-Unknown keys are errors everywhere in the file, so a misspelled key never passes silently. For a key of a site, the message names the features that can own keys: `sites[0]: unknown key "titel" (no loaded plugin owns it; loaded plugins: blogs, collections, projects, cv, home)`.
+Unknown keys are errors everywhere in the file, so a misspelled key never passes silently. For a key of a site, the message names the features that can own keys: `sites[0]: unknown key "titel" (no loaded plugin owns it; loaded plugins: blogs, collections, projects, cv, home)`. The names of your [plugins](#plugins) follow these.
+
+## `plugins`
+
+> **A plugin is code that runs with your rights.** It can read, change and delete your files, and it can use the network. It runs in the build, in `coffer dev` and in every other command that reads `coffer.yaml`, the git hooks included. `coffer help` loads the plugins too, to list their commands. Add only a plugin that you trust.
+
+The plugin API is experimental: a release can change it, and the changelog says so.
+
+```yaml
+plugins:
+  - coffer-plugin-bookshelf
+  - ./plugins/now-page
+sites:
+  - id: workshop
+    bookshelf: { file: content/books.yaml }
+```
+
+Each entry is one of these:
+
+- A path that starts with `./` or `../`, from the folder of `coffer.yaml`: a folder with `index.js`, or a `.js` file.
+- A package name. Node finds it from the folder of `coffer.yaml`, so install it there first.
+
+coffer loads only the plugins of this list. It searches no folder for more.
+
+A plugin is an ES module (or a CommonJS module) whose default export is made with `definePlugin` from `coffer/plugin`:
+
+```js
+import { definePlugin } from 'coffer/plugin';
+
+export default definePlugin({ name: 'now-page', apiVersion: 1, instances: 'one' });
+```
+
+- A loaded plugin is available to every site. The site key equal to its `name` turns it on for a site; a plugin with `trigger: 'always'` runs on every site. [`disable`](#disable) turns it off.
+- The page types of a plugin are `{name}:{type}`, its surface ids `{name}:{id}` and its templates `{name}/{file}`. It writes only the manifest key and the `build-info.json` key of its name. Its commands are `coffer {name} {command}`.
+- A package lists `coffer` as a peer dependency, so that the plugin and the site use one copy of coffer. A plugin that uses another copy fails to load.
+- coffer loads a plugin synchronously: it cannot use a top-level `await`, and a package needs an export that `require()` can use (not the `import` condition alone).
+- A key that a plugin adds to posts must be in its `postKeys`. A post can then keep the key while the plugin is disabled, with no warning.
+- A plugin reads new code only when coffer starts. Restart `coffer dev` after you change one.
+- The routes that a plugin adds to `coffer dev` have no token. A `POST`, `PUT` or `DELETE` must come from a page of the preview that you opened on this computer at `localhost`, with the header `X-Coffer-Editor: 1`. A preview that listens on this computer only answers only a `localhost` name.
+
+A plugin that cannot load fails the command, and no plugin is skipped. The errors are:
+
+- `plugins[0]: cannot find "{entry}" from {folder}`
+- `plugins[0]: "{entry}" does not export a plugin made with definePlugin`
+- `plugins[0]: two plugins are named "{name}"`
+- `plugin "{name}" is written for plugin API {version}; this coffer supports {versions}`
+- an error that says what else is wrong with the entry, such as a module that throws while it loads.
 
 ## Site keys
 
@@ -90,7 +137,7 @@ Unknown keys are errors everywhere in the file, so a misspelled key never passes
 
 ## `disable`
 
-A list of features that the site does not build: `blogs`, `home`, `projects`, `cv` and `collections`. Their settings and files can stay, so you can switch a feature off and on again.
+A list of features that the site does not build: `blogs`, `home`, `projects`, `cv`, `collections` and the names of your [plugins](#plugins). Their settings and files can stay, so you can switch a feature off and on again.
 
 ```yaml
 disable: [home, cv]
@@ -107,7 +154,8 @@ disable: [home, cv]
 - A disabled feature publishes no page and has no navigation entry. `coffer new`, `coffer docs fetch`, the editor and `coffer rebuild-needed` skip disabled blogs and projects.
 - The build warns once for each key of a disabled feature that the site still has: `sites[0].blogs: not used, because the plugin "blogs" is disabled`. The keys are still checked.
 - A link to a page of a disabled feature is a broken link, and `projects:` in a post names an unknown project when `projects` is disabled. Both fail the build.
-- A name that is none of the four, a name written twice and a value that is not a list fail the configuration.
+- A disabled plugin does not run, but coffer still loads its code.
+- A name that is no loaded plugin, a name written twice and a value that is not a list fail the configuration.
 - With every feature disabled, the build writes the 404 page, `robots.txt`, `sitemap.xml`, the theme assets, the manifest and `build-info.json`.
 - When nothing is published at `/` (`home` is disabled and no blog has an empty `prefix`), the build warns: `sites[0]: nothing is published at /`. The default theme then links to no page at `/`: the navigation has no home entry, the site title is plain text and the 404 page has no link to the home page. The CV names its own page as the address of the person. [`coffer deploy verify`](deploy.md#coffer-deploy-verify) does not request the home page. A `base.njk` or `404.njk` of your theme that still links to `/` makes `coffer check` and `coffer deploy` fail; put the link inside `{% if rootPublished %}`.
 

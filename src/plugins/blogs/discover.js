@@ -42,7 +42,7 @@ export function discover(ctx) {
   const refused = new Map();
   discovered.set(ctx, { found, selected, refused });
 
-  const { fields } = addedTo(ctx);
+  const { fields, unused } = addedTo(ctx);
   // Of every post: a bad value in a draft or a scheduled post must not wait for the day the post is built.
   for (const post of found) {
     const view = Object.freeze({
@@ -58,7 +58,7 @@ export function discover(ctx) {
     const problems = fieldProblems(fields, post.frontMatter, view, ctx.site.timezone);
     for (const { message } of problems) ctx.report.error(shown(post.file), message);
     refused.set(post, new Set(problems.map(({ key }) => key)));
-    const known = [...POST_KEYS, ...fields.map(({ key }) => key)];
+    const known = [...POST_KEYS, ...fields.map(({ key }) => key), ...unused];
     for (const key of unknownFieldKeys(known, post.frontMatter)) ctx.report.warning(shown(post.file), unknownFieldMessage(key));
   }
 
