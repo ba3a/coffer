@@ -13,6 +13,7 @@ import { loadConfig } from '../../src/config.js';
 import { createEditorHandler } from '../../src/editor/routes.js';
 import { slugify } from '../../src/slugify.js';
 import { TINY_PNG } from '../helpers/images.js';
+import { listen } from '../helpers/listen.js';
 
 const CONFIG = `sites:
   - id: main
@@ -100,8 +101,7 @@ beforeEach(async () => {
   server = createServer((request, response) => {
     editor(request, response, new URL(request.url ?? '/', 'http://localhost'));
   });
-  await new Promise((done) => server.listen(0, '127.0.0.1', () => done(undefined)));
-  url = `http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}`;
+  url = await listen(server);
 });
 
 afterEach(async () => {

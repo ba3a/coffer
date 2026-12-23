@@ -18,6 +18,7 @@ import { createEditorHandler } from '../../src/editor/routes.js';
 import { versionOf } from '../../src/editor/save.js';
 import { normalizeMediaConfig } from '../../src/media/config.js';
 import { definePlugin } from '../../src/plugins/api.js';
+import { listen } from '../helpers/listen.js';
 
 const CONFIG = `sites:
   - id: pro
@@ -147,8 +148,7 @@ test('the routes of a test kind run the checks with the build, then commit and p
   const config = loadConfig({ configPath: at('coffer.yaml'), plugins: [shelf] });
   const handler = createEditorHandler({ token: 'secret', site: config.sites[0], root: repo, config: () => config });
   const server = createServer((req, res) => void handler(req, res, new URL(req.url ?? '/', 'http://localhost')));
-  await new Promise((done) => server.listen(0, '127.0.0.1', () => done(undefined)));
-  const url = `http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}`;
+  const url = await listen(server);
   try {
     const route = `${url}/__coffer/edit/api/shelf/books/book/dune/publish`;
     const headers = { Cookie: 'coffer_editor=secret', 'X-Coffer-Editor': '1', Origin: url, 'Content-Type': 'application/json' };

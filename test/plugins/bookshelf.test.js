@@ -18,6 +18,7 @@ import { ConfigError, loadConfig } from '../../src/config.js';
 import { startDev } from '../../src/dev.js';
 import { createEditorHandler } from '../../src/editor/routes.js';
 import { ReportError } from '../../src/report.js';
+import { listen } from '../helpers/listen.js';
 import { pngBytes } from '../helpers/media.js';
 
 const ENGINE = fileURLToPath(new URL('../..', import.meta.url));
@@ -304,8 +305,7 @@ describe('the editor kind of the sample', () => {
     server = createServer((request, response) => {
       editor(request, response, new URL(request.url ?? '/', 'http://localhost'));
     });
-    await new Promise((done) => server.listen(0, '127.0.0.1', () => done(undefined)));
-    url = `http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}`;
+    url = await listen(server);
   });
 
   after(async () => {

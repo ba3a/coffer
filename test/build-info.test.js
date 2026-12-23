@@ -24,6 +24,7 @@ import { loadConfig, RESERVED_OUTPUT_NAMES } from '../src/config.js';
 import { commitFromLsRemote, readRemoteCommits } from '../src/core/sources.js';
 import { readVersion } from '../src/version.js';
 import { TINY_PNG } from './helpers/images.js';
+import { listen } from './helpers/listen.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const fixture = join(root, 'example', 'sample-tool');
@@ -379,10 +380,9 @@ async function withServer(routes, body) {
       response.end(route.body ?? '');
     }
   });
-  await new Promise((done) => server.listen(0, '127.0.0.1', () => done(undefined)));
-  const address = /** @type {import('node:net').AddressInfo} */ (server.address());
+  const origin = await listen(server);
   try {
-    await body(`http://127.0.0.1:${address.port}`, server);
+    await body(origin, server);
   } finally {
     server.closeAllConnections();
     await new Promise((done) => server.close(() => done(undefined)));

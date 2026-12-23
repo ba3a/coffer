@@ -37,7 +37,10 @@ Both folders are optional.
 For a template name such as `page.njk`, coffer looks in this order and uses the first match:
 
 1. `templates/` of the site's theme;
-2. the engine's default theme (`theme/templates/` in coffer).
+2. the `templates` folder of the [plugin](plugins.md) that renders, if it has one;
+3. the engine's default theme (`theme/templates/` in coffer).
+
+The templates of an external plugin are `{name}/{file}`, such as `bookshelf/book.njk`. A theme replaces one at `templates/bookshelf/book.njk`.
 
 A template the theme does not have is therefore taken from the engine, so a theme can start with a single file.
 
@@ -94,6 +97,19 @@ To change a block on every page at once, override it in `templates/base.njk`:
 
 {% block footer %}...{% endblock %}
 ```
+
+## Slots
+
+A slot is a named place where [plugins](plugins.md#slots) add HTML: `{% slot "name", data %}`. A slot with no filler renders nothing.
+
+| Slot | Template | `data` |
+| --- | --- | --- |
+| `head` | `base.njk`, block `structured_data` | `{ url }` |
+| `footer` | `base.njk`, after the block `footer` | none |
+| `body-end` | `base.njk`, at the end of `<body>` | none |
+| `post.after-body` | `post.njk`, in the block `project_blocks` | `{ blog, slug, url }` |
+
+A template that replaces a part with a slot, without `{{ super() }}`, must keep the slot, or the page loses what plugins add. `footer` and `body-end` are outside their neighbour blocks, so only a full copy of `base.njk` can drop them.
 
 ## Colours, fonts and the theme switch
 
