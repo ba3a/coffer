@@ -309,7 +309,9 @@ export class EditorInputError extends Error {
  * @property {string} [templates] Folder, relative to the module.
  * @property {string} [i18n] Folder of `{lang}.yaml`.
  * @property {string} [assets] Folder copied to `/assets/{name}/` in the output.
- * @property {Readonly<Record<string, (data: any, ctx: any) => unknown>>} [slots]
+ * @property {Readonly<Record<string, (data: any, ctx: any) => unknown>>} [slots] A filler gives HTML. Those of `nav`
+ *   and `core.feeds` give a list of entries instead, `{ rank, url, key | label }` and `{ url, title }`; they run before
+ *   `discover`, and their `ctx` has `instance`, `instances`, `t` and `site` only.
  * @property {(raw: any, ctx: any) => unknown} [config]
  * @property {(entries: any, ctx: any) => unknown} [configAll]
  * @property {PluginHook} [discover]

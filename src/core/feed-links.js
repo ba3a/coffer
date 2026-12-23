@@ -11,17 +11,15 @@
  */
 
 export function createFeedLinks() {
-  /** @type {Map<string, FeedLink>} */
+  /** @type {Map<string, FeedLink[]>} */
   const feeds = new Map();
   return {
-    /** Registers the site-wide feed of an owner, such as a blog. @param {string} owner @param {FeedLink} link */
+    /** Registers one more site-wide feed of an owner, such as a blog. @param {string} owner @param {FeedLink} link */
     add(owner, link) {
-      feeds.set(owner, link);
+      feeds.set(owner, [...(feeds.get(owner) ?? []), link]);
     },
-    /** @param {string} owner */
-    own: (owner) => feeds.get(owner),
     /**
-     * The feeds a page advertises: that of its owner first, then the ones that
+     * The feeds a page advertises: those of its owner first, then the ones that
      * belong to the page itself, then those of the other owners.
      *
      * @param {string | null} owner
@@ -29,9 +27,9 @@ export function createFeedLinks() {
      * @returns {FeedLink[]}
      */
     linksFor(owner, specific = []) {
-      const own = owner === null ? undefined : feeds.get(owner);
-      const others = [...feeds].filter(([id]) => id !== owner).map(([, link]) => link);
-      return [...(own ? [own] : []), ...specific, ...others];
+      const own = owner === null ? [] : (feeds.get(owner) ?? []);
+      const others = [...feeds].filter(([id]) => id !== owner).flatMap(([, links]) => links);
+      return [...own, ...specific, ...others];
     },
   };
 }

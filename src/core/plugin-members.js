@@ -539,8 +539,12 @@ export function createPluginMembers(core) {
         // Only a fallback claim reports its warning.
         if (given.warning !== undefined && given.strength !== 'fallback') fail('ctx.urls.claim: "warning" is for a \'fallback\' claim only');
         claimer.claim(url, { ...given, source, type: external ? `${plugin.name}:${type}` : type });
-        sources.set(url, source);
-        types.set(url, external ? `${plugin.name}:${type}` : type);
+        // A fallback claim after a strong one of the instance yields, so the page keeps what the strong one says.
+        if (claimer.holds(url)) {
+          const won = /** @type {{ source: string, type: string }} */ (core.urls.claimOf(url));
+          sources.set(url, won.source);
+          types.set(url, won.type);
+        }
         if (given.strength === 'fallback') fallbacks.add(url);
       },
       /** @param {string} prefix @param {unknown} options */

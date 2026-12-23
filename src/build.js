@@ -501,7 +501,7 @@ async function buildSite(config, loaded, options, outRoot, version, report) {
   // What `ctx.site` holds: the core settings, without what belongs to the features.
   const notSettings = new Set([...plugins.flatMap((plugin) => plugin.keys), 'disable', 'instances', 'configWarnings']);
   const settings = Object.fromEntries(Object.entries(site).filter(([key]) => !notSettings.has(key)));
-  /** @param {string} slot */
+  /** @param {'nav' | 'core.feeds'} slot */
   const listOf = (slot) =>
     fillList({ plugins, instances: site.instances ?? [], slot, t: (key, values) => templates.translator.t(key, values), site: settings });
   for (const { entry: { rank, ...entry } } of listOf('nav')) navigation.add(rank, entry);
