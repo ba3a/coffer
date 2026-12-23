@@ -55,9 +55,9 @@ Unknown keys are errors everywhere in the file, so a misspelled key never passes
 
 ## `plugins`
 
-> **A plugin is code that runs with your rights.** It can read, change and delete your files, and it can use the network. It runs in the build, in `coffer dev` and in every other command that reads `coffer.yaml`, the git hooks included. `coffer help` loads the plugins too, to list their commands. Add only a plugin that you trust.
+> **A plugin is code that runs with your rights.** It can read, change and delete your files, and it can use the network. It runs in the build, in `coffer dev` and in every other command that reads `coffer.yaml`, the git hooks included. `coffer`, `coffer help`, `-h`, `--help` and a mistyped command load the plugins too, to list their commands, also from a `coffer.yaml` in a parent folder. Add only a plugin that you trust.
 
-The plugin API is experimental: a release can change it, and the changelog says so.
+The plugin API is experimental: a release can change it, and the changelog says so. [Plugins](plugins.md) describes it and how to write a plugin.
 
 ```yaml
 plugins:
@@ -65,7 +65,7 @@ plugins:
   - ./plugins/now-page
 sites:
   - id: workshop
-    bookshelf: { file: content/books.yaml }
+    bookshelf: { dir: content/books }
 ```
 
 Each entry is one of these:
@@ -85,7 +85,7 @@ export default definePlugin({ name: 'now-page', apiVersion: 1, instances: 'one' 
 
 - A loaded plugin is available to every site. The site key equal to its `name` turns it on for a site; a plugin with `trigger: 'always'` runs on every site. [`disable`](#disable) turns it off.
 - The page types of a plugin are `{name}:{type}`, its surface ids `{name}:{id}` and its templates `{name}/{file}`. It writes only the manifest key and the `build-info.json` key of its name. Its commands are `coffer {name} {command}`.
-- A package lists `coffer` as a peer dependency, so that the plugin and the site use one copy of coffer. A plugin that uses another copy fails to load.
+- A package lists `coffer` as a peer dependency, so that the plugin and the site use one copy of coffer. A plugin that uses another copy fails to load. A plugin from a local path needs `coffer` in the `node_modules` of the site.
 - coffer loads a plugin synchronously: it cannot use a top-level `await`, and a package needs an export that `require()` can use (not the `import` condition alone).
 - A key that a plugin adds to posts must be in its `postKeys`. A post can then keep the key while the plugin is disabled, with no warning.
 - A plugin reads new code only when coffer starts. Restart `coffer dev` after you change one.
@@ -158,6 +158,21 @@ disable: [home, cv]
 - A name that is no loaded plugin, a name written twice and a value that is not a list fail the configuration.
 - With every feature disabled, the build writes the 404 page, `robots.txt`, `sitemap.xml`, the theme assets, the manifest and `build-info.json`.
 - When nothing is published at `/` (`home` is disabled and no blog has an empty `prefix`), the build warns: `sites[0]: nothing is published at /`. The default theme then links to no page at `/`: the navigation has no home entry, the site title is plain text and the 404 page has no link to the home page. The CV names its own page as the address of the person. [`coffer deploy verify`](deploy.md#coffer-deploy-verify) does not request the home page. A `base.njk` or `404.njk` of your theme that still links to `/` makes `coffer check` and `coffer deploy` fail; put the link inside `{% if rootPublished %}`.
+
+## `collections`
+
+A list of content types without code. Each entry has an `id` and the fields of its items:
+
+```yaml
+collections:
+  - id: gallery
+    item:
+      fields:
+        - { key: title, type: string, required: true }
+        - { key: picture, type: image }
+```
+
+[Collections](collections.md) describes every key, the field types, the pages and the templates.
 
 ## Size limit of media files
 

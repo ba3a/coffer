@@ -1,8 +1,8 @@
 # The editor
 
-`coffer dev --edit` serves an editor for blog posts and [collection items](#collection-items) in your browser. You write Markdown on the left and see the real page, built by coffer in your theme, on the right. You can drop photos and videos on it, put them in the post, and publish the post with one button.
+`coffer dev --edit` serves an editor for blog posts, [collection items](#collection-items) and the documents of [plugins](plugins.md#editor-api) in your browser. You write Markdown on the left and see the real page, built by coffer in your theme, on the right. You can drop photos and videos on it, put them in the post, and publish the post with one button.
 
-The editor is part of [`coffer dev`](authoring.md#the-live-preview-coffer-dev). It runs on your machine and is never part of a build. It changes posts and [collection items](#collection-items): not projects, the home page, `tags.yaml` or `coffer.yaml`.
+The editor is part of [`coffer dev`](authoring.md#the-live-preview-coffer-dev). It runs on your machine and is never part of a build. It changes posts, [collection items](#collection-items) and the documents of plugins: not projects, the home page, `tags.yaml` or `coffer.yaml`.
 
 ## Starting it
 

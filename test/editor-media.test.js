@@ -15,6 +15,7 @@ import { versionOf } from '../src/editor/save.js';
 import { findImageOverride, readImageOverrides } from '../src/images/policy.js';
 import { NotFoundError, convertToFolder, definePlugin } from '../src/plugins/api.js';
 import { geotaggedPhoto, solidImage } from './helpers/images.js';
+import { listen } from './helpers/listen.js';
 
 const CONFIG = `sites:
   - id: pro
@@ -108,8 +109,7 @@ before(async () => {
   server = createServer((request, response) => {
     editor(request, response, new URL(request.url ?? '/', 'http://localhost'));
   });
-  await new Promise((done) => server.listen(0, '127.0.0.1', () => done(undefined)));
-  url = `http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}`;
+  url = await listen(server);
 });
 
 beforeEach(async () => {

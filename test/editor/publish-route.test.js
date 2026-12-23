@@ -8,6 +8,7 @@ import { join } from 'node:path';
 
 import { createEditorHandler } from '../../src/editor/routes.js';
 import { versionOf } from '../../src/editor/save.js';
+import { listen } from '../helpers/listen.js';
 
 const TOKEN = 'a'.repeat(32);
 const POST = '---\ntitle: Dovetails\ndate: 2026-05-01\ndraft: true\n---\n\nText.\n';
@@ -100,8 +101,7 @@ beforeEach(async () => {
       response.writeHead(404).end();
     }
   });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
-  port = /** @type {import('node:net').AddressInfo} */ (server.address()).port;
+  port = Number(new URL(await listen(server)).port);
 });
 
 afterEach(async () => {
