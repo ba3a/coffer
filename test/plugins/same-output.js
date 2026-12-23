@@ -31,6 +31,19 @@ export const TEXT = new Set(['', '.css', '.geojson', '.gpx', '.html', '.js', '.j
 /** Extensions of the outputs that may differ between platforms. A new extension goes into one of the two sets. */
 export const BINARY = new Set(['.docx', '.ico', '.jpg', '.mp4', '.pagefind', '.pf_filter', '.pf_fragment', '.pf_index', '.pf_meta', '.png', '.ttf', '.webm', '.webp']);
 
+/** The scripts and styles that Pagefind brings: its package for each platform has its own build of them. */
+const PAGEFIND_ASSET = /\/pagefind\/pagefind-[^/]+\.(?:css|js)$/;
+
+/**
+ * Whether an output file may differ between platforms.
+ *
+ * @param {string} file
+ * @returns {boolean}
+ */
+export function mayDiffer(file) {
+  return BINARY.has(extname(file)) || PAGEFIND_ASSET.test(file);
+}
+
 /**
  * The entries of a ZIP file, by name.
  *
@@ -243,13 +256,13 @@ export function makeReference(previous, hashes, platform) {
 }
 
 /**
- * Adds the hashes of another platform to a list. Only a binary file may differ.
+ * Adds the hashes of another platform to a list. Only a binary file and an asset of Pagefind may differ.
  *
  * @param {Reference} reference
  * @param {Map<string, string>} hashes
  * @param {string} platform
  * @returns {Reference}
- * @throws {Error} When the platform made the list, the files are not the same, or a file that is not binary differs.
+ * @throws {Error} When the platform made the list, the files are not the same, or a file differs that must not.
  */
 export function addPlatform(reference, hashes, platform) {
   if (platform === reference.platform) {
@@ -257,9 +270,9 @@ export function addPlatform(reference, hashes, platform) {
   }
   const wrong = differences(reference, hashes, platform).filter((line) => {
     const file = line.slice(0, line.lastIndexOf(': '));
-    return !BINARY.has(extname(file)) || !hashes.has(file) || !Object.hasOwn(reference.files, file);
+    return !mayDiffer(file) || !hashes.has(file) || !Object.hasOwn(reference.files, file);
   });
-  if (wrong.length > 0) throw new Error(`only binary files may differ between platforms:\n${wrong.join('\n')}`);
+  if (wrong.length > 0) throw new Error(`only binary files and assets of Pagefind may differ between platforms:\n${wrong.join('\n')}`);
   /** @type {Reference['files']} */
   const files = {};
   for (const [file, entry] of Object.entries(reference.files)) {

@@ -13,7 +13,7 @@ import { documentChecksApi, publishApi } from '../../src/editor/api-publish.js';
 import { runPublish } from '../../src/editor/publish.js';
 import { runPublish as publishPost } from '../helpers/post-publish.js';
 import { editorKinds } from '../../src/editor/kinds.js';
-import { restoreIndex } from '../../src/editor/publish-names.js';
+import { linkedAway, restoreIndex } from '../../src/editor/publish-names.js';
 import { createEditorHandler } from '../../src/editor/routes.js';
 import { versionOf } from '../../src/editor/save.js';
 import { normalizeMediaConfig } from '../../src/media/config.js';
@@ -485,7 +485,13 @@ test('a document that is a link to a file elsewhere is refused', { skip: process
   write('elsewhere.md', TEXT);
   unlinkSync(at(DOCUMENT));
   symlinkSync(at('elsewhere.md'), at(DOCUMENT));
-  await refused('not-staged', /is a link/);
+  const before = state();
+  const outside = { name: 'UnsafePathError', message: /outside its folder/ };
+  await assert.rejects(async () => check({ media: media() }), outside);
+  await assert.rejects(async () => publish({ removeDraft: true }, { media: media() }), outside);
+  assert.deepEqual(state(), before);
+  // Publish itself refuses the link too, for a caller that opens the document another way.
+  assert.match(String(linkedAway(repo, at(DOCUMENT), [at('content/books/dune')])?.message), /is a link/);
 });
 
 test('a name that changes during Publish is refused, and everything is put back', insensitive, async () => {

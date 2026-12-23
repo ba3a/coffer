@@ -4,8 +4,8 @@
  *
  *     node test/plugins/make-reference.js
  *
- * When the test fails on another platform for binary files only, add the
- * hashes of that platform, on that platform:
+ * When the test fails on another platform only for binary files and assets of
+ * Pagefind, add the hashes of that platform, on that platform:
  *
  *     node test/plugins/make-reference.js --add-platform
  */
