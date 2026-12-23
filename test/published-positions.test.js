@@ -87,7 +87,7 @@ async function build(location) {
     }
     const config = loadConfig({ cwd: root });
     try {
-      await buildSites(config, { now: new Date('2026-06-01T12:00:00Z') });
+      await buildSites(config, { cwd: root, now: new Date('2026-06-01T12:00:00Z') });
       return { errors: [] };
     } catch (error) {
       return { errors: [error instanceof Error ? error.message : String(error)] };
