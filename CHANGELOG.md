@@ -10,6 +10,8 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 ## Unreleased
 
+## 0.6.0 - 2026-12-24
+
 ### Added
 
 - External plugins: the top-level key `plugins` of `coffer.yaml` loads a plugin from a `./` or `../` path or from a package. A plugin imports the API from `coffer/plugin`, and can add pages, settings, navigation entries, feed links, commands, dev routes and documents for the editor. The API is experimental. **A plugin is code that runs with your rights**, also when you run `coffer help` or `coffer dev`. Documented in `docs/plugins.md` and `docs/configuration.md`.
