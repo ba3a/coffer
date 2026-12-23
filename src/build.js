@@ -268,7 +268,31 @@ export const MANIFEST_VERSION = 1;
  * @property {ManifestVideoFile[]} videoFiles Every local video file the build published, trailers included, sorted by address. `coffer check` reads each one back.
  * @property {ManifestImage[]} images Every image used by a page, with the files made from it; sorted by page, then original.
  * @property {ManifestCv | null} cv The CV of the site, or null.
+ * @property {ManifestCollection[]} [collections] Every collection with its items, in the order of the configuration; absent without collections.
  * @property {ManifestRootFile[]} files The files the build copies to the root of the site from the `favicon` and `appleTouchIcon` settings (`/favicon.ico`, `/apple-touch-icon.png`); empty without those settings. They are files, not pages, so they are not in `pages` or the sitemap.
+ */
+
+/**
+ * A collection listed in the manifest.
+ *
+ * @typedef {object} ManifestCollection
+ * @property {string} id
+ * @property {string} prefix
+ * @property {string} url Site-relative URL of the index, ending in a slash.
+ * @property {ManifestCollectionItem[]} items The built items, in the order of the index.
+ */
+
+/**
+ * @typedef {object} ManifestCollectionItem
+ * @property {string} slug
+ * @property {string} url Site-relative URL, ending in a slash.
+ * @property {string} file Path of the HTML file, relative to the site's output directory.
+ * @property {string} source Path of the Markdown file, relative to the configuration file.
+ * @property {string} title
+ * @property {string | null} date ISO 8601 moment, or null for an item without a date.
+ * @property {boolean} draft
+ * @property {boolean} published False for an item that is only built because of preview mode.
+ * @property {ManifestProjectFile[]} files The published files of its `file` fields.
  */
 
 /**
@@ -370,10 +394,10 @@ export const MANIFEST_VERSION = 1;
  */
 
 /**
- * A file of a project that is published as it is.
+ * A file of a project or of a collection item that is published as it is.
  *
  * @typedef {object} ManifestProjectFile
- * @property {string} field The field of `project.yaml` that names it.
+ * @property {string} field The field that names it: of `project.yaml`, or a `file` field of a collection item.
  * @property {string} source Path of the original, relative to the configuration file.
  * @property {string} url Site-relative address of the published file.
  * @property {string} file Path of the published file, relative to the site's output directory.

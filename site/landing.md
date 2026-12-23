@@ -108,7 +108,7 @@ The editor uses Markdown: plain text with a few marks, such as `**bold**`. It is
 - **🗺️ Maps of your walks.** Add the track from your phone or watch as a GPX file, and the post gets a map. A track shows the exact route, so add only what you want to share.
 - **🎬 Videos that wait for a click.** Link a YouTube or Vimeo video, among others. By default their player loads only when a reader clicks.
 - **🔎 Search and subscriptions.** Readers can search your posts, or follow new ones in a feed reader.
-- **🗂️ Your own kinds of pages.** Add a photo gallery or a reading list with a few lines of settings. You write its entries in text files. Readers can follow it in a feed reader, and the menu can link to it.
+- **🗂️ Your own kinds of pages.** In releases after 0.5.5, you can add your own kinds of pages, such as a photo gallery, with a few lines of settings, and fill them in the same editor as your posts. Readers can follow them in a feed reader, and the menu can link to them.
 - **🏷️ Topics and series.** Sort posts by topic and subtopic. Link the parts of a long story in order.
 - **🕒 Write now, publish later.** Give a post a future date, and it waits for that day.
 - **📄 Your CV in three forms.** Write it once in one text file, and get a web page, a Word file, a PDF and a short profile on the front page. You edit that file outside the post editor.
@@ -268,7 +268,7 @@ The `build-info.json` this site serves, as it was on 2 December 2026. Every buil
 
 ## Build the example site
 
-You need Node.js 24 or newer and git. The optional deployment setup also needs the GitHub CLI `gh`, signed in, and accounts at GitHub and Cloudflare. The example is a made-up woodworker's journal, and it builds from a fresh clone with no other setup.
+You need Node.js 24 or newer and git. The optional deployment setup also needs the GitHub CLI `gh`, signed in, and accounts at GitHub and Cloudflare. The example is a made-up woodworker's journal (in releases after 0.5.5, with a photo gallery), and it builds from a fresh clone with no other setup.
 
 ```bash
 git clone https://github.com/ba3a/coffer.git
@@ -295,16 +295,16 @@ npm install git+https://github.com/ba3a/coffer.git#v0.5.5
 ```console
 $ npx coffer build --config example/coffer.yaml
 warning: workshop: content/projects/kerfcalc/project.yaml: docs.reference: "Kerf.spacing" (Functions) has no documentation
-workshop: 6 post(s), 28 page(s) -> …/dist/workshop
+workshop: 6 post(s), 32 page(s) -> …/dist/workshop
 Posts publishing exact locations (2)
   content/journal/mountain-weekend.md: 1 image(s)
   content/journal/ridge-walk/index.md: 1 image(s), 1 track(s)
 
 $ npx coffer check --config example/coffer.yaml
-workshop: 30 page(s), 12 feed(s), 23 image(s) checked, no failures
+workshop: 34 page(s), 13 feed(s), 29 image(s) checked, no failures
 ```
 
-To start your own site with 0.5.5, copy `example/coffer.yaml` and `example/content`, then change the names and the texts. Pin a release tag, not the main branch.
+To start your own site with 0.5.5, run `git checkout v0.5.5` in the clone, which has the main branch. Then copy `example/coffer.yaml` and `example/content`, and change the names and the texts. Pin a release tag, not the main branch.
 
 One command makes your own site with one blog: `coffer init`. The new site pins the release that made it. Its first posts are a short manual with screenshots, from writing to putting the site online and updating coffer, that you can delete. It writes nothing if a file it needs is already there or the folder belongs to another site. [All options](../docs/init.md)
 

@@ -88,7 +88,7 @@ test('coffer check passes on the example build', async () => {
   const result = await runCheck(['--out', pristine]);
   assert.equal(result.err, '');
   assert.equal(result.code, 0);
-  assert.match(result.out, /^workshop: \d+ page\(s\), 12 feed\(s\), 23 image\(s\) checked, no failures$/m);
+  assert.match(result.out, /^workshop: \d+ page\(s\), 13 feed\(s\), 29 image\(s\) checked, no failures$/m);
 });
 
 test('the executable exits 0 on the example build and non-zero on a broken one', async () => {
@@ -490,8 +490,8 @@ test('--w3c posts every feed as rawdata with output=soap12, one request per seco
     w3c: { fetch: fn, sleep: async (ms) => void pauses.push(ms) },
   });
   assert.equal(result.code, 0, result.err);
-  assert.equal(calls.length, 12);
-  assert.equal(pauses.length, 11);
+  assert.equal(calls.length, 13);
+  assert.equal(pauses.length, 12);
   assert.ok(pauses.every((ms) => ms === W3C_REQUEST_INTERVAL_MS && ms === 1000));
   for (const call of calls) {
     assert.equal(call.url, 'https://validator.w3.org/feed/check.cgi');

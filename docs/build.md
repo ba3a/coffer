@@ -106,7 +106,7 @@ The manifest is for checks and not for visitors. It is excluded from deployment 
 
 ## The example site
 
-`example/` in the coffer repository is a complete small site with made-up content: one site with a home page and links, a blog with the prefix `journal`, three published posts with hierarchical tags (`workshop/boxes/dovetails`, `trips/mountains`) and a `tags.yaml`, a two-part series (`boxes-by-hand`, with a `series.yaml`), a draft and a post dated far in the future. It is what coffer's own tests build.
+`example/` in the coffer repository is a complete small site with made-up content: one site with a home page and links, a blog with the prefix `journal`, three published posts with hierarchical tags (`workshop/boxes/dovetails`, `trips/mountains`) and a `tags.yaml`, a two-part series (`boxes-by-hand`, with a `series.yaml`), a draft and a post dated far in the future, and a [collection](collections.md) of photographs at `/photos/`. It is what coffer's own tests build.
 
 ```
 npm run example
