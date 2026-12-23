@@ -49,6 +49,7 @@ const RENDER_OPTIONS = [
   'typography',
   'carousel',
   'sourceLines',
+  'initial',
 ];
 
 /** What no address may hold: it means something else in a URL or in a file name. */

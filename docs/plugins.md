@@ -240,7 +240,7 @@ Two strong claims on one address, or a claim inside the prefix of another instan
 | --- | --- |
 | `ctx.media.contentLookup(file)` | Where the relative addresses of a file are looked up. |
 | `ctx.media.forText(surface, { lookup, pageUrl, page })` | The media of one text. `page` is what `ctx.images.pageImagesOf` gives. |
-| `ctx.media.renderText(surface, source, media, options)` | Renders Markdown. The result has `html` for a page, `feedHtml` for a feed, `links`, `ids`, `videos`, `readingMinutes` and more. Options: `file` (required), `startLine`, `field`, `anchors`, `finish`, `linkCheck`, `headingShift`, `idPrefix`, `videoIdPrefix`, `leadingImage`, `typography`, `tocMinHeadings`, `wordsPerMinute`, `codeThemes`, `carousel`, `sourceLines`. |
+| `ctx.media.renderText(surface, source, media, options)` | Renders Markdown. The result has `html` for a page, `feedHtml` for a feed, `links`, `ids`, `videos`, `readingMinutes` and more. Options: `file` (required), `startLine`, `field`, `anchors`, `finish`, `linkCheck`, `headingShift`, `idPrefix`, `videoIdPrefix`, `leadingImage`, `typography`, `tocMinHeadings`, `wordsPerMinute`, `codeThemes`, `carousel`, `sourceLines`, `initial` (the text may open with an initial, as a post body does). |
 | `ctx.media.rewriteLinks(file, url, html)` | Resolves the links of a text rendered with `finish: false`. |
 | `ctx.media.renderMaps(rendered, { file, tracks, url, enabled, viewerOffset, report })` | The maps of a text, from the tracks of `loadTracks`. |
 | `ctx.media.fillVideos(html, videos, { feed })` | Puts the videos into a text. |
