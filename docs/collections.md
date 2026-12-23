@@ -2,22 +2,46 @@
 
 A collection is a content type without code: a gallery, a portfolio, a reading list. You describe the fields of its items in `coffer.yaml`. coffer builds a page for each item and an index of them.
 
+The [example site](../README.md) has a collection of this kind, a gallery of photographs. This is its part of `example/coffer.yaml`:
+
 ```yaml
 sites:
   - id: workshop
+    contentDir: content
     collections:
       - id: gallery
+        dir: content/gallery
         prefix: photos
         title: Photographs
         item:
           fields:
-            - { key: title, type: string }
-            - { key: date, type: date }
-            - { key: picture, type: image, required: true }
+            - { key: title, type: string, required: true }
+            - { key: date, type: date, required: true }
             - { key: place, type: string }
+            - { key: picture, type: image, required: true }
         sort: { by: date, order: desc }
         index: { pageSize: 24 }
+        feed: true
+        search: true
+        nav: true
 ```
+
+Each item of the gallery is a folder with its text and its picture:
+
+```text
+content/gallery/
+  walnut-box-lid/
+    index.md
+    lid.jpg
+  crooked-spoon/
+    index.md
+    spoon.jpg
+  three-legged-stool/
+    index.md
+    stool.jpg
+```
+
+`npm run example` builds it. The index is at `/photos/`, and the folder `walnut-box-lid` gives the page `/photos/walnut-box-lid/`. The pictures are made by `example/scripts/make-photos.js`.
 
 ## Keys
 
@@ -42,15 +66,17 @@ An unknown key fails the build. Two collections cannot have the same `prefix`, a
 
 An item is `{dir}/{slug}.md` or `{dir}/{slug}/index.md`, as a post is. The slug is the folder or file name and follows the rules of post slugs. The item is at `/{prefix}/{slug}/`.
 
+This is `content/gallery/walnut-box-lid/index.md` of the example:
+
 ```markdown
 ---
-title: Morning on the ridge
-date: 2026-03-04
-picture: ridge.jpg
-place: North ridge
+title: The lid of the walnut box
+date: 2025-05-18
+place: The shed
+picture: lid.jpg
 ---
 
-Text about the picture.
+The knob is a brass button from my grandmother's tin.
 ```
 
 `title`, `date`, `draft` and `slug` mean what they mean for posts. `date` has this meaning only in a collection with a `date` field:

@@ -29,6 +29,8 @@
 //   they point at no real location of interest.
 // - lid-click.webp: a small animated WebP (a lid closing on a box, four frames),
 //   shown in the walnut box post, so the example build shows an animation.
+// - gallery/*/lid.jpg, spoon.jpg, stool.jpg: the pictures of the gallery
+//   collection, one item folder each. They carry no metadata.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -199,6 +201,38 @@ function logoSvg() {
 }
 
 /**
+ * A small thing on the workbench, seen from above, for the gallery.
+ *
+ * @param {string} base Colour of the bench.
+ * @param {number} seed
+ * @param {string} shapes SVG elements of the thing.
+ * @returns {string}
+ */
+function benchSvg(base, seed, shapes) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800">
+    ${grain(1200, 800, base, seed)}
+    <g stroke="#4b3b21" stroke-width="5">${shapes}</g>
+  </svg>`;
+}
+
+/** The pictures of the gallery, by path below the content directory. */
+const galleryPictures = {
+  'gallery/walnut-box-lid/lid.jpg': benchSvg('#8a6a48', 11, `
+    <rect x="310" y="180" width="580" height="440" rx="24" fill="#5a3a26"/>
+    <rect x="370" y="240" width="460" height="320" rx="12" fill="#6b4630"/>
+    <circle cx="600" cy="400" r="34" fill="#c9a24b"/>`),
+  'gallery/crooked-spoon/spoon.jpg': benchSvg('#4f6b5c', 29, `
+    <path d="M520 420 C 660 380, 780 470, 1010 380 L 1025 430 C 800 540, 660 440, 540 490 Z" fill="#d8b27a"/>
+    <ellipse cx="390" cy="450" rx="180" ry="125" fill="#e6c590" transform="rotate(-14 390 450)"/>
+    <ellipse cx="385" cy="447" rx="125" ry="80" fill="#d8b27a" transform="rotate(-14 385 447)"/>`),
+  'gallery/three-legged-stool/stool.jpg': benchSvg('#6d6a86', 57, `
+    <polygon points="450,330 500,330 420,700 360,700" fill="#9c6b34"/>
+    <polygon points="575,340 625,340 625,720 575,720" fill="#7a5230"/>
+    <polygon points="700,330 750,330 840,700 780,700" fill="#9c6b34"/>
+    <ellipse cx="600" cy="300" rx="260" ry="90" fill="#e6c590"/>`),
+};
+
+/**
  * @param {string} relativePath Path below the content directory.
  * @param {Buffer} data
  */
@@ -310,3 +344,5 @@ save(
     .webp({ lossless: true, delay: [200, 200, 200, 600], loop: 0 })
     .toBuffer(),
 );
+
+for (const [path, svg] of Object.entries(galleryPictures)) save(path, await jpegOf(svg));

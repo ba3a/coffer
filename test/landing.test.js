@@ -84,6 +84,42 @@ test('every relative link and image target of site/landing.md exists', () => {
   }
 });
 
+/**
+ * Versions on the page that a release does not match, and instructions that mix
+ * the release with `main`. A clone gives `main`, whose `example/` can use keys
+ * that the release refuses.
+ *
+ * @param {string} text the page
+ * @param {string} version the version in package.json
+ * @returns {string[]}
+ */
+function releaseProblems(text, version) {
+  // "releases after X" says what is not in X; `engineVersion` is in a dated sample.
+  const current = text.replace(/releases after \d+\.\d+\.\d+|"engineVersion": "[^"]*"/g, '');
+  const found = [...current.matchAll(/(?<![\d.])\d+\.\d+\.\d+(?!\.?\d)/g)]
+    .filter(([named]) => named !== version)
+    .map(([named]) => `names version ${named}, not ${version}`);
+  for (const paragraph of text.split('\n\n')) {
+    if (/\bcopy\b[^\n]*`example\//i.test(paragraph) && !paragraph.includes(`git checkout v${version}`)) {
+      found.push(`says to copy example/ without "git checkout v${version}": ${paragraph}`);
+    }
+  }
+  return found;
+}
+
+test('the release check reports another version and a copy of example/ from main', () => {
+  assert.deepEqual(releaseProblems('It is 1.2.3. In releases after 1.0.0, more. "engineVersion": "0.9.0", --host 0.0.0.0', '1.2.3'), []);
+  assert.deepEqual(releaseProblems('#v1.2.2', '1.2.3'), ['names version 1.2.2, not 1.2.3']);
+  assert.equal(releaseProblems('With 1.2.3, copy `example/content`.', '1.2.3').length, 1);
+  assert.deepEqual(releaseProblems('Run `git checkout v1.2.3`. Then copy `example/content`.', '1.2.3'), []);
+});
+
+test('site/landing.md names the release and takes copied files from its tag', () => {
+  const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  const text = readFileSync(join(root, 'site', 'landing.md'), 'utf8').replaceAll('\r\n', '\n');
+  assert.deepEqual(releaseProblems(text, version), []);
+});
+
 test('the brand folder and the share card exist', () => {
   assert.ok(existsSync(join(root, 'site', 'brand')), 'site/brand exists');
   assert.ok(existsSync(join(root, 'site', 'card.png')), 'site/card.png exists');

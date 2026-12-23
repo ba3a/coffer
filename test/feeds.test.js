@@ -123,6 +123,7 @@ test('the example site gets a blog feed, tag subtree feeds and a series feed, al
         ['tag', '/journal/tags/workshop/feed.xml', 3],
         ['project', '/made/kerfcalc/feed.xml', 2],
         ['project', '/made/tenon-tumble/feed.xml', 2],
+        ['collection', '/photos/feed.xml', 3],
       ],
     );
     for (const feed of feeds) {
@@ -321,17 +322,17 @@ test('pages advertise their feeds in the head; blog, tag and series pages link t
     const result = await build(root);
 
     const blogIndex = page(result, '/journal/');
-    assert.deepEqual(advertised(blogIndex), ['/journal/feed.xml']);
+    assert.deepEqual(advertised(blogIndex), ['/journal/feed.xml', '/photos/feed.xml']);
     assert.deepEqual(visibleFeedLinks(blogIndex), ['/journal/feed.xml']);
     assert.match(blogIndex, /<a rel="alternate" type="application\/atom\+xml" href="\/journal\/feed\.xml">Feed of Workshop journal<\/a>/);
 
     const tag = page(result, '/journal/tags/workshop/boxes/');
-    assert.deepEqual(advertised(tag), ['/journal/feed.xml', '/journal/tags/workshop/boxes/feed.xml']);
+    assert.deepEqual(advertised(tag), ['/journal/feed.xml', '/journal/tags/workshop/boxes/feed.xml', '/photos/feed.xml']);
     assert.deepEqual(visibleFeedLinks(tag), ['/journal/tags/workshop/boxes/feed.xml']);
     assert.match(tag, />Feed of the tag Boxes<\/a>/);
 
     const series = page(result, '/journal/series/boxes-by-hand/');
-    assert.deepEqual(advertised(series), ['/journal/feed.xml', '/journal/series/boxes-by-hand/feed.xml']);
+    assert.deepEqual(advertised(series), ['/journal/feed.xml', '/journal/series/boxes-by-hand/feed.xml', '/photos/feed.xml']);
     assert.deepEqual(visibleFeedLinks(series), ['/journal/series/boxes-by-hand/feed.xml']);
 
     // A post advertises the feeds of its tags and series, and the blog feed.
@@ -342,12 +343,13 @@ test('pages advertise their feeds in the head; blog, tag and series pages link t
       '/journal/tags/projects/tenon-tumble/feed.xml',
       '/journal/series/boxes-by-hand/feed.xml',
       '/made/tenon-tumble/feed.xml',
+      '/photos/feed.xml',
     ]);
 
     // The blog feed is advertised everywhere else too.
-    assert.deepEqual(advertised(page(result, '/')), ['/journal/feed.xml']);
-    assert.deepEqual(advertised(page(result, '/journal/tags/')), ['/journal/feed.xml']);
-    assert.deepEqual(advertised(readFileSync(join(result.outDir, '404.html'), 'utf8')), ['/journal/feed.xml']);
+    assert.deepEqual(advertised(page(result, '/')), ['/journal/feed.xml', '/photos/feed.xml']);
+    assert.deepEqual(advertised(page(result, '/journal/tags/')), ['/journal/feed.xml', '/photos/feed.xml']);
+    assert.deepEqual(advertised(readFileSync(join(result.outDir, '404.html'), 'utf8')), ['/journal/feed.xml', '/photos/feed.xml']);
   });
 });
 
@@ -384,7 +386,7 @@ test('every feed of the example site has an <icon> with the absolute URL of the 
   await withExampleCopy(async (root) => {
     const result = await build(root);
     const { feeds } = result.manifest;
-    assert.deepEqual([...new Set(feeds.map((feed) => feed.type))].sort(), ['blog', 'project', 'series', 'tag']);
+    assert.deepEqual([...new Set(feeds.map((feed) => feed.type))].sort(), ['blog', 'collection', 'project', 'series', 'tag']);
     assert.ok(existsSync(join(result.outDir, 'assets', 'icon.png')));
     for (const feed of feeds) {
       const xml = feedText(result, feed.url);

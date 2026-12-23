@@ -19,3 +19,19 @@ sites:
     blogs:
       - { id: journal, dir: content/journal, prefix: journal, title: Workshop journal, shareSummary: true, shareHashtags: true }
     projects: { dir: content/projects }
+    collections:
+      - id: gallery
+        dir: content/gallery
+        prefix: photos
+        title: Photographs
+        item:
+          fields:
+            - { key: title, type: string, required: true }
+            - { key: date, type: date, required: true }
+            - { key: place, type: string }
+            - { key: picture, type: image, required: true }
+        sort: { by: date, order: desc }
+        index: { pageSize: 24 }
+        feed: true
+        search: true
+        nav: true

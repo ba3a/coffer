@@ -203,6 +203,10 @@ test('the manifest is written and lists the pages and the posts', async () => {
         '/made/kerfcalc/docs/internals/',
         '/made/kerfcalc/docs/usage/',
         '/made/tenon-tumble/',
+        '/photos/',
+        '/photos/crooked-spoon/',
+        '/photos/three-legged-stool/',
+        '/photos/walnut-box-lid/',
       ],
     );
     assert.deepEqual(
@@ -220,6 +224,7 @@ test('the manifest is written and lists the pages and the posts', async () => {
         '/journal/tags/workshop/feed.xml',
         '/made/kerfcalc/feed.xml',
         '/made/tenon-tumble/feed.xml',
+        '/photos/feed.xml',
       ],
     );
     assert.deepEqual(
@@ -243,6 +248,12 @@ test('the manifest is written and lists the pages and the posts', async () => {
         ['content/projects/tenon-tumble/screenshot-1.jpg', '/made/tenon-tumble/', 'press-kit'],
         ['content/projects/tenon-tumble/screenshot-2.jpg', '/made/tenon-tumble/', 'body'],
         ['content/projects/tenon-tumble/screenshot-2.jpg', '/made/tenon-tumble/', 'press-kit'],
+        ['content/gallery/crooked-spoon/spoon.jpg', '/photos/', 'card'],
+        ['content/gallery/three-legged-stool/stool.jpg', '/photos/', 'card'],
+        ['content/gallery/walnut-box-lid/lid.jpg', '/photos/', 'card'],
+        ['content/gallery/crooked-spoon/spoon.jpg', '/photos/crooked-spoon/', 'body'],
+        ['content/gallery/three-legged-stool/stool.jpg', '/photos/three-legged-stool/', 'body'],
+        ['content/gallery/walnut-box-lid/lid.jpg', '/photos/walnut-box-lid/', 'body'],
       ],
     );
     assert.equal(manifest.site.id, 'workshop');
@@ -273,7 +284,7 @@ test('coffer build with --out, --now and --drafts builds the example from the co
       { encoding: 'utf8', cwd: tmpdir() },
     );
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /workshop: 6 post\(s\), 28 page\(s\)/);
+    assert.match(result.stdout, /workshop: 6 post\(s\), 32 page\(s\)/);
     assert.equal(existsSync(join(out, 'workshop', 'journal', 'spring-open-house')), false);
 
     const preview = spawnSync(
@@ -282,7 +293,7 @@ test('coffer build with --out, --now and --drafts builds the example from the co
       { encoding: 'utf8', cwd: tmpdir() },
     );
     assert.equal(preview.status, 0, preview.stderr);
-    assert.match(preview.stdout, /workshop: 8 post\(s\), 32 page\(s\)/);
+    assert.match(preview.stdout, /workshop: 8 post\(s\), 36 page\(s\)/);
     assert.ok(existsSync(join(out, 'workshop', 'journal', 'spring-open-house', 'index.html')));
   } finally {
     rmSync(out, { recursive: true, force: true });
@@ -586,5 +597,45 @@ test('the Russian example post is typeset with Russian rules', async () => {
     assert.match(html, /»/);
     assert.match(html, /— так/);
     assert.match(html, /…/);
+  });
+});
+
+test('the example gallery has an index, item pages, a feed, search entries and a nav entry', async () => {
+  await withExample({}, async (site, manifest) => {
+    // Newest first, each card with its picture.
+    const index = page(site, '/photos/');
+    assert.match(index, /<h1>Photographs<\/h1>/);
+    const slugs = ['walnut-box-lid', 'crooked-spoon', 'three-legged-stool'];
+    assert.deepEqual([...new Set([...index.matchAll(/href="\/photos\/([a-z-]+)\/"/g)].map((match) => match[1]))], slugs);
+    assert.equal(index.match(/<picture>/g)?.length, 3);
+    assert.deepEqual(
+      manifest.collections?.map((collection) => [collection.id, collection.url, collection.items.map((item) => item.slug)]),
+      [['gallery', '/photos/', slugs]],
+    );
+
+    const item = page(site, '/photos/walnut-box-lid/');
+    assert.match(item, /<h1>The Lid of the Walnut\s+Box<\/h1>/);
+    assert.match(item, /The shed/);
+    assert.match(item, /<picture>/);
+    assert.match(item, /data-pagefind-filter="collection:gallery"/);
+    assert.ok(existsSync(join(site, 'pagefind')));
+
+    const feed = readFileSync(join(site, 'photos', 'feed.xml'), 'utf8');
+    assert.equal(feed.match(/<entry>/g)?.length, 3);
+
+    for (const url of ['/', '/journal/', '/made/']) {
+      assert.match(page(site, url), /<a href="\/photos\/"[^>]*>Photographs<\/a>/, url);
+    }
+
+    // The pictures are generated: neither the originals nor the published files have metadata.
+    for (const [slug, file] of [['walnut-box-lid', 'lid'], ['crooked-spoon', 'spoon'], ['three-legged-stool', 'stool']]) {
+      const source = `content/gallery/${slug}/${file}.jpg`;
+      const published = manifest.images.filter((image) => image.source === source).flatMap((image) => image.outputs);
+      assert.ok(published.length > 0, source);
+      for (const path of [join(root, 'example', source), ...published.map((output) => join(site, output.file))]) {
+        const { exif, xmp, iptc, icc } = await sharp(path).metadata();
+        assert.deepEqual([exif, xmp, iptc, icc], [undefined, undefined, undefined, undefined], path);
+      }
+    }
   });
 });
