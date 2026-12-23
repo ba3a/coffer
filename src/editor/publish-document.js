@@ -18,6 +18,8 @@ import { realFolder } from './real-folder.js';
  * @property {string} file The Markdown file.
  * @property {string[]} paths Absolute paths of the files and folders that Publish commits.
  * @property {() => import('../plugins/api.js').PublishCheck[]} checks The checks of the kind.
+ * @property {string} [flatFile] For a folder document of a kind that converts: the `{name}.md` that it may have
+ *   been. Publish commits its removal when git still has it.
  */
 
 /**
@@ -101,10 +103,12 @@ export function publishDocument({ target, document, id, noun }) {
   const fail = (problem) => {
     throw new PluginError(`plugin "${target.plugin}": the editor kind "${target.kind}": files: ${problem}`);
   };
+  const converted = target.convert !== undefined && document.flat !== true && basename(document.file) === 'index.md';
   return {
     id,
     noun,
     file: document.file,
+    ...(converted && { flatFile: `${dirname(document.file)}.md` }),
     paths: publishPaths(document, target.roots, fail),
     checks: () => target.publishChecks(id),
   };

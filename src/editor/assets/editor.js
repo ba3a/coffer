@@ -347,9 +347,9 @@ try {
         load: () => loadLocation(name),
         save: (setting, value) => saveLocation(name, setting, value),
       }),
-    onImages: (cards, videos) => {
+    onImages: (cards, videos, others) => {
       source.view.dispatch({ effects: setImages.of(cards) });
-      form.setFiles(cards.map((card) => card.name), videos.map((video) => video.name));
+      form.setFiles(cards.map((card) => card.name), videos.map((video) => video.name), others);
     },
     onInsertVideo: hasBody ? (markdown) => source.insertBlock(markdown) : null,
     onInsert: (cards) =>

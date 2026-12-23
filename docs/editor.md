@@ -1,6 +1,6 @@
 # The editor
 
-`coffer dev --edit` serves an editor for blog posts in your browser. You write Markdown on the left and see the real page, built by coffer in your theme, on the right. You can drop photos and videos on it, put them in the post, and publish the post with one button.
+`coffer dev --edit` serves an editor for blog posts and [collection items](#collection-items) in your browser. You write Markdown on the left and see the real page, built by coffer in your theme, on the right. You can drop photos and videos on it, put them in the post, and publish the post with one button.
 
 The editor is part of [`coffer dev`](authoring.md#the-live-preview-coffer-dev). It runs on your machine and is never part of a build. It changes posts and [collection items](#collection-items): not projects, the home page, `tags.yaml` or `coffer.yaml`.
 
@@ -59,7 +59,7 @@ Animated GIF, APNG and WebP files are saved unchanged. An APNG keeps its name, `
 
 Other formats are refused with the reason.
 
-A post that is a single file (`lathe.md`) has no folder. The editor offers to convert it to `lathe/index.md`. The address of the post does not change. The editor does not convert, and says why, when a reference or an `images:` setting would not apply to the same file afterwards.
+A post that is a single file (`lathe.md`) has no folder. The editor offers to convert it to `lathe/index.md`. The address of the post does not change. **Publish** then also commits the removal of `lathe.md`. The editor does not convert, and says why, when a reference or an `images:` setting would not apply to the same file afterwards.
 
 ### Inserting
 
@@ -127,11 +127,13 @@ The list page has one group for each [collection](collections.md) too, in the or
 
 **New item** asks for a collection, a title and the required fields. It writes `{dir}/{slug}/index.md` with `draft: true`, and makes the slug from the title as for a post. It never overwrites an item. It does not ask for `draft`, for `image` and `file` fields, or for a field with a `default`: add a file on the page of the item. An item with `draft: true` needs its required values too, so the build fails until you give them.
 
-The form has one control for each field of `item.fields`: a text field or area, a date or date-time picker, a number field, a checkbox, a select, a list of values separated by commas, or a choice of the files of the deck. The deck holds pictures and videos only, and the editor uploads no other file. For a file such as a PDF, copy it into the folder of the item and write its name in the front matter with a text editor. Other keys, `draft` among them when it is not a field, are in **More front matter**. With `item.body: none` there is no text pane.
+The form has one control for each field of `item.fields`: a text field or area, a date or date-time picker, a number field, a checkbox, a select, a list of values separated by commas, or, for `image` and `file` fields, a choice of the files of the deck. A list of files is typed. The editor uploads pictures and videos only. For a file such as a PDF, copy it into the folder of the item and reload the page: the choice of a `file` field then has it. Other keys, `draft` among them when it is not a field, are in **More front matter**. With `item.body: none` there is no text pane.
 
-An item that is a folder has a deck for its pictures and videos. An item that is one `{slug}.md` file has no folder: move it to `{slug}/index.md` to add files in the editor. There is no cover action.
+An item that is a folder has a deck for its pictures and videos, with the actions of [a post](#images). **Set as cover** writes the first field of type `image`; a collection without one has no cover action. **Rename** also renames the file in `image`, `file` and list fields. It refuses, and says why, for a file that a `markdown` field shows.
 
-**Publish** works as for a post. It commits the folder or the file of the item, and nothing else. It also refuses a link in the item folder that leads outside it. The editor does not open an item that it reaches through a link.
+An item that is one `{slug}.md` file has no folder. When you add a file, the editor offers to convert it to `{slug}/index.md`. The address of the item does not change. The files that the item uses stay where they are, and the editor writes `../` before their names. It does not convert, and says why, when it cannot do this: for example for a picture in a `markdown` field, or a field that takes its default file.
+
+**Publish** works as for a post. It commits the folder or the file of the item, and nothing else; after a convert also the removal of `{slug}.md`. A file outside the folder of the item, such as `../boat.jpg`, is not committed: commit it in git yourself. It also refuses a link in the item folder that leads outside it. The editor does not open an item that it reaches through a link.
 
 ## The editor API
 

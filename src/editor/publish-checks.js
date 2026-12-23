@@ -78,6 +78,27 @@ export function buildRefusal({ errors, warnings }) {
  */
 
 /**
+ * @param {(args: string[], cwd?: string) => Promise<import('./git.js').GitResult>} run
+ * @param {string} toplevel
+ * @param {(path: string) => string} rel
+ * @param {string | undefined} flatFile
+ * @returns {Promise<string[]>} The files of HEAD with the name of `flatFile`, in any case, that are gone.
+ */
+async function removed(run, toplevel, rel, flatFile) {
+  if (flatFile === undefined) return [];
+  const parent = dirname(flatFile);
+  const folder = rel(parent);
+  const listed = await run(['ls-files', '-z', '--with-tree=HEAD', '--', folder === '' ? '.' : folder], toplevel);
+  if (listed.code !== 0) throw new Error(`git ls-files failed: ${listed.stderr.trim()}`);
+  const wanted = rel(flatFile).toLowerCase();
+  return listed.stdout
+    .split('\0')
+    .filter((name) => name.toLowerCase() === wanted)
+    .map((name) => join(toplevel, name))
+    .filter((path) => !isThere(path));
+}
+
+/**
  * Checks that Publish may go on for one document, and says what it would commit.
  * Nothing is written to the working copy or the index; `git fetch` only
  * updates remote-tracking references.
@@ -216,6 +237,10 @@ export async function inspectPublish(options) {
     return stop('behind', `The branch "${branch}" is behind ${upstream}. Pull first; the editor never merges. In a terminal, run "git pull --ff-only".`);
   }
 
+  // After a convert, git has the flat file still: the commit removes it, or the pushed site has the document twice.
+  const flat = await removed(run, toplevel, rel, document.flatFile);
+  paths.push(...flat);
+
   // What would be committed, under which names.
   const specs = paths.map(rel);
   const lockPath = media === undefined ? undefined : rel(media.lockFile);
@@ -279,7 +304,7 @@ export async function inspectPublish(options) {
   if (refusals.length > 0) return stop('kind-check', refusals.join('\n'));
 
   // The prefix: has the file ever been committed?
-  const log = await run(['log', '-1', '--format=%H', '--', rel(documentFile)]);
+  const log = await run(['log', '-1', '--format=%H', '--', rel(documentFile), ...flat.map(rel)]);
   const prefix = log.code === 0 && log.stdout.trim() !== '' ? 'Update' : 'Publish';
   const title = checks.find((check) => check.title)?.title ?? document.id;
   const draft = checks.some((check) => check.draft === true);

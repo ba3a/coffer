@@ -68,7 +68,7 @@ Commands:
                   included, each site on its own port, built into .cache/dev
                   (--config <path>, --port <number> for the first site
                   [default: ${DEFAULT_DEV_PORT}], --host <address>,
-                  --edit to serve the post editor, see docs/editor.md,
+                  --edit to serve the editor, see docs/editor.md,
                   --open with --edit to open the editor of the first site
                   in the browser)
 ${create}  check           Check a finished build: links, anchors, preview metadata,
