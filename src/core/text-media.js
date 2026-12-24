@@ -365,6 +365,8 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
    * @type {Map<string, { file: string, real: string, page: string, sha256: string, bytes: number, location: import('../images/policy.js').PolicyDecision<'strip' | 'coarse' | 'keep'>, gps: import('../images/metadata.js').PublishedPosition | null }>}
    */
   const publishedVideos = new Map();
+  /** Every video file written here: it follows the location policy. @type {Set<string>} */
+  const written = new Set();
 
   /**
    * The videos of every text, as resolved, with the page each text is on.
@@ -446,6 +448,7 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
     if (existsSync(target) && !readFileSync(target).equals(result.bytes)) return { error: `the local video "${shownFile}" would be published as ${url}, where another file is already; rename the video` };
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, result.bytes);
+    written.add(target);
     if (result.position?.precision === 'exact') page.exactVideos.add(shownFile);
     publishedVideos.set(url, {
       file,
@@ -570,5 +573,6 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
       .map(([url, { file, page, sha256, bytes, location, gps }]) => ({ page, source: shownPath(file), url, file: url.slice(1), sha256, bytes, policy: { location }, gps }))
       .sort((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0));
 
-  return { contentLookup, repositoryLookup, mediaFor, publishVideo, videoFiles, resolvedVideos: () => resolvedVideos, renderText };
+  const wroteVideo = (/** @type {string} */ file) => written.has(file);
+  return { contentLookup, repositoryLookup, mediaFor, publishVideo, videoFiles, wroteVideo, resolvedVideos: () => resolvedVideos, renderText };
 }
