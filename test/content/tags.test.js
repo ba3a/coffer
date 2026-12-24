@@ -12,6 +12,8 @@ import {
   loadTagMeta,
   parseTagMeta,
   tagName,
+  tagSpellings,
+  withSpelledNames,
   tagPaths,
   tagUrl,
   unusedTagWarnings,
@@ -125,10 +127,25 @@ test('tags are URL-safe path segments', () => {
   assert.equal(normalizeTag('Wood/Boxes'), 'wood/boxes');
   assert.equal(normalizeTag('a/../b'), undefined);
   assert.equal(normalizeTag('./a'), undefined);
-  assert.equal(normalizeTag('a b'), undefined);
+  assert.equal(normalizeTag(' Sharp  Things / Used - once '), 'sharp-things/used-once');
+  assert.equal(normalizeTag('a / / b'), undefined);
+  assert.equal(normalizeTag('- a'), undefined);
   assert.equal(normalizeTag('a?b'), undefined);
   assert.equal(normalizeTag('a//b'), undefined);
   assert.equal(normalizeTag('поход/горы'), 'поход/горы');
+});
+
+test('a tag that is written with spaces is shown with them, unless tags.yaml names it', () => {
+  const written = ['Sharp things/hand planes', 'sharp-things', 'wood', 'old saws'];
+  assert.deepEqual(Object.fromEntries(tagSpellings(written)), {
+    'sharp-things': 'sharp things',
+    'sharp-things/hand-planes': 'sharp things/hand planes',
+    'old-saws': 'old saws',
+  });
+  const { meta } = parseTagMeta('tags.yaml', 'old saws:\n  name: Saws\nsharp-things:\n  location: strip\n');
+  const named = withSpelledNames(meta, written);
+  assert.deepEqual(['sharp-things', 'sharp-things/hand-planes', 'old-saws', 'wood'].map((path) => tagName(path, named)), ['sharp things', 'hand planes', 'Saws', 'wood']);
+  assert.equal(named.get('sharp-things')?.location, 'strip');
 });
 
 test('tags.yaml gives a display name and a description to a tag path', () => {

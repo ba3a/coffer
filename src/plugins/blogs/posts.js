@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { canonicalTag, ListedError, normalizeTag, parseDateValue, readFrontMatter, readImageOverrides, readTypographyInput, resolveNow, SLUG_RE } from '../api.js';
+import { canonicalTag, ListedError, normalizeTag, spellTag, parseDateValue, readFrontMatter, readImageOverrides, readTypographyInput, resolveNow, SLUG_RE } from '../api.js';
 
 export { parseDateValue, resolveNow };
 
@@ -17,6 +17,7 @@ export { parseDateValue, resolveNow };
  * @property {Date} date Moment of publication.
  * @property {boolean} dateOnly True when the front matter gave a date without a time.
  * @property {string[]} tags Normalized tag paths: lowercase, slash separated, no empty segments, no duplicates.
+ * @property {string[]} [tagSpellings] The same tags as the author wrote them, with their spaces (see `spellTag`).
  * @property {string | null} summary Short summary, if given.
  * @property {'summary' | 'full' | null} index Whether list pages show the post as a summary or in full (`index: summary | full`); null when the front matter does not say, which means the blog's `index` setting.
  * @property {string | null} cover Cover image reference as written (a path beside the post or a URL), if given.
@@ -214,6 +215,8 @@ function parseInto(file, text, slug, kind, dir, options, errors) {
 
   /** @type {string[]} */
   const tags = [];
+  /** @type {string[]} */
+  const tagSpellings = [];
   const rawTags = optionalStringList('tags');
   if (rawTags !== undefined) {
     rawTags.forEach((tag, index) => {
@@ -221,10 +224,11 @@ function parseInto(file, text, slug, kind, dir, options, errors) {
       if (normalized === undefined) {
         fail(
           `tags[${index}]`,
-          `"${tag}" must be a slash separated path whose segments are made of letters, digits, ".", "_" and "-"`,
+          `"${tag}" must be a slash separated path whose segments are made of letters, digits, spaces, ".", "_" and "-"`,
         );
       } else if (!tags.includes(normalized)) {
         tags.push(normalized);
+        tagSpellings.push(spellTag(tag));
       }
     });
   }
@@ -317,6 +321,7 @@ function parseInto(file, text, slug, kind, dir, options, errors) {
     date: when.date,
     dateOnly: when.dateOnly,
     tags,
+    tagSpellings,
     summary: summary ?? null,
     index,
     cover: cover ?? null,

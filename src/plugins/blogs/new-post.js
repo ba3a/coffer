@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { stringify } from 'yaml';
 
 import { authorFlowList, slugify } from '../api.js';
+import { spellTag } from '../api.js';
 import { normalizeTag, parseDateValue, parsePostSource, PostError } from './posts.js';
 
 /**
@@ -126,14 +127,16 @@ export function createPost(options) {
 
   /** @type {string[]} */
   const tags = [];
+  const seen = new Set();
   for (const tag of options.tags ?? []) {
     const normalized = normalizeTag(tag);
     if (normalized === undefined) {
       errors.push(
-        `--tags: "${tag}" must be a slash separated path whose segments are made of letters, digits, ".", "_" and "-"`,
+        `--tags: "${tag}" must be a slash separated path whose segments are made of letters, digits, spaces, ".", "_" and "-"`,
       );
-    } else if (!tags.includes(normalized)) {
-      tags.push(normalized);
+    } else if (!seen.has(normalized)) {
+      seen.add(normalized);
+      tags.push(spellTag(tag));
     }
   }
 

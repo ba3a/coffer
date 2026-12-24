@@ -457,7 +457,7 @@ Refuse links in the folder of a document in `publishChecks`, as the sample does:
 | `parseDateValue(value, timezone)` | `{ date, dateOnly }` or `{ error }`. |
 | `resolveNow({ flag, env, clock, timezone })` | The "now" of a build. |
 | `slugify(title)` | A slug. |
-| `SLUG_RE`, `PROJECT_SLUG_RE`, `normalizeTag(tag)` | Slugs and tags. |
+| `SLUG_RE`, `PROJECT_SLUG_RE`, `normalizeTag(tag)`, `spellTag(tag)` | Slugs and tags. `spellTag` keeps the spaces of a tag, `normalizeTag` makes its path. |
 | `typesetTitle(text, settings)`, `typesetMeta(text, settings)` | [Typography](typography.md) of a heading, and of meta text. |
 | `readTypographyInput(raw, path, report)` | Reads a `typography` mapping. |
 | `resolveTypography(site, blog, post)`, `resolvePostTypography(site, blog, post)` | The merged settings. |

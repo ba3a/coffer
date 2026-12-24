@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { normalizeTag } from './posts.js';
-import { ListedError, parseAuthorYaml } from '../api.js';
+import { ListedError, parseAuthorYaml, spellTag } from '../api.js';
 
 /** Name of the optional file in a blog's directory that describes its tags. */
 export const TAGS_FILE_NAME = 'tags.yaml';
@@ -86,6 +86,54 @@ function compareText(a, b) {
 export function tagPaths(path) {
   const segments = path.split('/');
   return segments.map((_, index) => segments.slice(0, index + 1).join('/'));
+}
+
+/**
+ * How the tags that are written with spaces are shown: `sharp-things` as
+ * `sharp things`. When posts write a tag in both ways, the one with spaces counts.
+ *
+ * @param {Iterable<string>} written Tags as the author wrote them.
+ * @returns {Map<string, string>} By tag path, also for the ancestors: the whole path with its spaces.
+ */
+export function tagSpellings(written) {
+  /** @type {Map<string, string>} */
+  const last = new Map();
+  for (const tag of [...written].map(spellTag).filter((tag) => tag.includes(' ')).sort(compareText)) {
+    const path = normalizeTag(tag);
+    if (path === undefined) continue;
+    const words = tag.split('/');
+    tagPaths(path).forEach((node, depth) => {
+      if (words[depth].includes(' ') && !last.has(node)) last.set(node, words[depth]);
+    });
+  }
+  /** @type {Map<string, string>} */
+  const spelled = new Map();
+  for (const tag of written) {
+    for (const node of tagPaths(normalizeTag(tag) ?? '')) {
+      const slugs = node.split('/');
+      const text = tagPaths(node).map((path, depth) => last.get(path) ?? slugs[depth]).join('/');
+      if (text !== node) spelled.set(node, text);
+    }
+  }
+  return spelled;
+}
+
+/**
+ * The settings of the tags, where a tag that is written with spaces and has no
+ * name in `tags.yaml` gets that spelling as its name.
+ *
+ * @param {ReadonlyMap<string, TagMeta>} meta
+ * @param {Iterable<string>} written Tags as the posts write them.
+ * @returns {Map<string, TagMeta>}
+ */
+export function withSpelledNames(meta, written) {
+  const named = new Map(meta);
+  for (const [path, spelled] of tagSpellings(written)) {
+    const own = meta.get(path);
+    const name = spelled.slice(spelled.lastIndexOf('/') + 1);
+    if (!own?.name && name.includes(' ')) named.set(path, { description: null, location: null, camera: null, ...own, name });
+  }
+  return named;
 }
 
 /**
@@ -188,7 +236,7 @@ export function parseTagMeta(file, text) {
     const path = normalizeTag(rawPath);
     if (path === undefined) {
       errors.push(
-        `${file}: ${rawPath}: must be a slash separated tag path whose segments are made of letters, digits, ".", "_" and "-"`,
+        `${file}: ${rawPath}: must be a slash separated tag path whose segments are made of letters, digits, spaces, ".", "_" and "-"`,
       );
       continue;
     }
@@ -272,8 +320,8 @@ export function unusedTagWarnings(file, meta, tree) {
 }
 
 /**
- * The name to show for a tag: the display name from `tags.yaml`, else the last
- * segment of the path.
+ * The name to show for a tag: the display name from `tags.yaml` or the spelling
+ * with spaces ({@link withSpelledNames}), else the last segment of the path.
  *
  * @param {string} path
  * @param {ReadonlyMap<string, TagMeta>} [meta]

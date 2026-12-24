@@ -165,12 +165,12 @@ test('the form picks and adds tags, sets a typed field, and gives the post anoth
     await tags.press('ArrowDown');
     await tags.press('Enter');
     // A new tag, and one that is typed in another case.
-    await tags.pressSequentially('sharpening,JOINERY');
+    await tags.pressSequentially('sharp things,JOINERY');
     await page.getByRole('button', { name: 'Add time' }).click();
     await page.click('[data-fm-extra] > summary');
     await page.selectOption('[data-field="location"]', 'strip');
     await page.locator('#source .cm-content', { hasText: 'location: strip' }).waitFor();
-    await page.locator('#source .cm-content', { hasText: '[workshop/tools, sharpening, joinery]' }).waitFor();
+    await page.locator('#source .cm-content', { hasText: '[workshop/tools, sharp things, joinery]' }).waitFor();
 
     await page.fill('#fm-id', 'saw-notes');
     await page.getByRole('button', { name: 'Rename', exact: true }).click();
@@ -180,11 +180,11 @@ test('the form picks and adds tags, sets a typed field, and gives the post anoth
     const saved = readFileSync(file('saw-notes'), 'utf8');
     assert.equal(
       saved,
-      '---\ntitle: Saws\ndate: 2026-04-02 00:00\ntags: [workshop/tools, sharpening, joinery]\nlocation: strip\naliases: [saws]\n---\n\nText.\n',
+      '---\ntitle: Saws\ndate: 2026-04-02 00:00\ntags: [workshop/tools, sharp things, joinery]\nlocation: strip\naliases: [saws]\n---\n\nText.\n',
     );
     // A chip goes away with its button.
     await page.getByRole('button', { name: 'Remove joinery' }).click();
-    await page.locator('#source .cm-content', { hasText: 'tags: [workshop/tools, sharpening]' }).waitFor();
+    await page.locator('#source .cm-content', { hasText: 'tags: [workshop/tools, sharp things]' }).waitFor();
     assert.deepEqual(errors, []);
   } finally {
     await page.close();

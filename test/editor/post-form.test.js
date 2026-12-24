@@ -98,6 +98,17 @@ test('the form offers the tags, series, languages and tracks there are', () => {
   assert.deepEqual(kind().suggestions().tracks, []);
 });
 
+test('a tag with spaces is one tag with its hyphen form, and is offered as it is written', () => {
+  put('a.md', post('tags: [Sharp things/planes]\n'));
+  put('b.md', post('tags: [sharp-things]\n'));
+  assert.deepEqual(kind().suggestions().tags, [
+    { value: 'sharp things', label: '2 posts' },
+    { value: 'sharp things/planes', label: '1 post' },
+  ]);
+  kind().create({ title: 'New', values: { tags: ['Sharp  Things', 'sharp-things', 'old saws'] } });
+  assert.match(readFileSync(at('new/index.md'), 'utf8'), /\ntags: \[sharp things, old saws\]\n/);
+});
+
 test('a new slug moves a published post with its files, and the old one leads to it', () => {
   put('a/index.md', post('aliases: [older, b]\n'));
   put('a/pic.jpg', 'x');

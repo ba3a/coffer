@@ -92,7 +92,7 @@ export function listEditorPosts(site, options) {
               title: post.title,
               date: post.date.toISOString(),
               badge,
-              tags: post.tags,
+              tags: post.tagSpellings ?? post.tags,
             },
           });
           continue;

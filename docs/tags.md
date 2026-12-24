@@ -10,7 +10,7 @@ tags: [workshop/boxes/dovetails, trips/mountains]
 
 The tree is built from the tags of the published posts of one blog (drafts and future-dated posts count only in preview mode, like everywhere else). Every tag used by a post is a node, and so is every ancestor of such a tag: a post tagged `workshop/boxes/dovetails` makes the nodes `workshop`, `workshop/boxes` and `workshop/boxes/dovetails`.
 
-A segment of a tag becomes part of a URL and of a file name. It is made of letters, digits, `.`, `_` and `-` and starts with a letter or a digit; `Hiking/Alps` is stored as `hiking/alps`. See [Posts](posts.md) for the rules and the error messages.
+A segment of a tag becomes part of a URL and of a file name. It is made of letters, digits, spaces, `.`, `_` and `-` and starts with a letter or a digit; `Hiking/Alps` is stored as `hiking/alps`. A tag can have spaces between words: `sharp things` is shown like that, and its page is at `…/tags/sharp-things/`. It is the same tag as `sharp-things`; when posts use both, the one with spaces is shown. See [Posts](posts.md) for the rules and the error messages.
 
 ## The pages
 
@@ -34,7 +34,7 @@ The blog index links to the tag tree, and a post page links each of its tags. A 
 
 ## Names and descriptions: `tags.yaml`
 
-By default a tag is shown by the last segment of its path (`dovetails`). An optional `tags.yaml` in the blog's directory (beside the posts) gives a tag a display name and a description, for example a Russian name for a Latin slug:
+By default a tag is shown by the last segment of its path (`dovetails`, or `sharp things` for a tag that is written with a space). An optional `tags.yaml` in the blog's directory (beside the posts) gives a tag a display name and a description, for example a Russian name for a Latin slug:
 
 ```yaml
 workshop:

@@ -11,7 +11,7 @@ import { discoveredBy } from './discover.js';
 import { addedTo, pageAdditions } from './extensions.js';
 import { isPublished } from './posts.js';
 import { buildSeries, loadSeriesMeta } from './series.js';
-import { loadTagMeta, tagName, tagUrl } from './tags.js';
+import { loadTagMeta, tagName, tagUrl, withSpelledNames } from './tags.js';
 import { blogUrl, postUrl } from './urls.js';
 import { postView, seriesViews } from './views.js';
 
@@ -88,7 +88,8 @@ export async function prepare(ctx) {
   const { found, selected, refused } = discoveredBy(ctx);
 
   // The tags decide the metadata policy of the images, so they are read before the first image is processed.
-  const tagMeta = loadTagMeta(blog.dir);
+  const read = loadTagMeta(blog.dir);
+  const tagMeta = { ...read, meta: withSpelledNames(read.meta, selected.flatMap((post) => post.tagSpellings ?? post.tags)) };
   const resolver = ctx.images.createResolver(tagMeta.meta, tagMeta.file);
   /** @type {BlogBuild['rendered']} */
   const rendered = new Map();

@@ -286,7 +286,7 @@ export function parseProjectSource({ slug, dir, file, text }, errors) {
   if (data.tag !== undefined && data.tag !== null) {
     const normalized = typeof data.tag === 'string' ? normalizeTag(data.tag) : undefined;
     if (normalized === undefined) {
-      fail('tag', 'must be a tag path such as "projects/lathe" (letters, digits, ".", "_" and "-", separated by "/")');
+      fail('tag', 'must be a tag path such as "projects/lathe" (letters, digits, spaces, ".", "_" and "-", separated by "/")');
     } else {
       tag = normalized;
     }
