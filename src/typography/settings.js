@@ -50,7 +50,8 @@ export const TYPOGRAPHY_KEYS = Object.freeze([
 ]);
 
 const BOOLEAN_KEYS = ['enabled', 'hanging', 'hangLines', 'initials', 'widows', 'feeds'];
-const CHOICES = { headings: ['locale', 'keep'], dashStyle: ['locale', 'spaced-en'] };
+/** The values of the keys that have a fixed set. */
+export const TYPOGRAPHY_CHOICES = { headings: ['locale', 'keep'], dashStyle: ['locale', 'spaced-en'] };
 
 /**
  * @param {unknown} value
@@ -102,7 +103,7 @@ export function readTypographyInput(raw, path, report) {
     if (typeof value === 'boolean') result[key] = value;
     else report(`${path}.${key}`, 'must be true or false');
   }
-  for (const [key, choices] of Object.entries(CHOICES)) {
+  for (const [key, choices] of Object.entries(TYPOGRAPHY_CHOICES)) {
     const value = raw[key];
     if (value === undefined || value === null) continue;
     if (typeof value === 'string' && choices.includes(value)) result[key] = value;

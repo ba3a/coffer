@@ -10,20 +10,41 @@ import { MULTILINE_TYPES } from './kinds.js';
 /** @typedef {import('../plugins/api.js').EditorField} EditorField */
 
 /**
- * @param {EditorField} field
+ * What the controls need beside their fields.
+ *
+ * @typedef {object} FormOptions
+ * @property {import('./kinds.js').Suggestions} [suggestions] By field.
+ * @property {string | null} [coverField] The field of the cover: it offers the pictures of the deck.
+ * @property {string} [id] The id of the document, when it can be renamed.
+ */
+
+/**
+ * @param {string} id
+ * @param {readonly { value: string, label?: string }[]} items
+ */
+function datalist(id, items) {
+  const options = items.map(({ value, label }) => `<option value="${escapeHtml(value)}">${label === undefined ? '' : escapeHtml(label)}</option>`);
+  return `<datalist id="${escapeHtml(id)}">${options.join('')}</datalist>`;
+}
+
+/** @param {readonly string[]} values */
+const optionsOf = (values) => ['', ...values].map((value) => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join('');
+
+/**
+ * @param {Omit<EditorField, 'fields'>} field
+ * @param {FormOptions} options
+ * @param {string} [group] The key of the group that has the field.
  * @returns {string} The control, without its label.
  */
-function control(field) {
-  const { type } = field;
-  const data = `data-field="${escapeHtml(field.key)}"`;
+function control(field, { suggestions = {}, coverField }, group) {
+  const { type, key } = field;
+  const path = group === undefined ? key : `${group}.${key}`;
+  const data = `data-field="${escapeHtml(group ?? key)}"${group === undefined ? '' : ` data-sub="${escapeHtml(key)}"`}`;
+  // In a group an absent key is not the same as `false`.
+  if (type === 'boolean' && group !== undefined) return `<select ${data} disabled>${optionsOf(['true', 'false'])}</select>`;
   if (type === 'boolean') return `<input type="checkbox" ${data} disabled>`;
-  if (type === 'enum' || type === 'image' || type === 'file') {
-    const media = type === 'enum' ? '' : ` data-media="${type}"`;
-    const options = ['', ...(type === 'enum' ? field.values ?? [] : [])]
-      .map((value) => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`)
-      .join('');
-    return `<select ${data}${media} disabled>${options}</select>`;
-  }
+  if (type === 'enum') return `<select ${data} disabled>${optionsOf(field.values ?? [])}</select>`;
+  if (type === 'image' || type === 'file') return `<select ${data} data-media="${type}" disabled>${optionsOf([])}</select>`;
   // A list of fixed values says which they are.
   const hint = field.placeholder ?? (type === 'list' && field.of === 'enum' ? field.values?.join(', ') : undefined);
   const placeholder = hint === undefined ? '' : ` placeholder="${escapeHtml(hint)}"`;
@@ -31,45 +52,117 @@ function control(field) {
   // A date with a placeholder is typed; without one the browser's picker gives it.
   if ((type === 'date' || type === 'datetime') && field.placeholder === undefined) {
     const picker = type === 'date' ? 'date' : 'datetime-local';
-    return `<input type="${picker}" data-picker="${picker}" ${data} autocomplete="off" disabled>`;
+    const input = `<input type="${picker}" data-picker="${picker}" ${data} autocomplete="off" disabled>`;
+    return type === 'date' ? input : `<span class="fm-row">${input}<button type="button" data-time-toggle hidden></button></span>`;
   }
   const number = type === 'number' ? ' inputmode="decimal"' : '';
-  return `<input type="${type === 'url' ? 'url' : 'text'}" ${data}${number}${placeholder} autocomplete="off" disabled>`;
+  const isCover = type === 'string' && path === coverField;
+  const offered = type === 'string' ? suggestions[path] ?? (isCover ? [] : undefined) : undefined;
+  const id = `fm-offers-${path}`;
+  const list = offered === undefined ? '' : ` list="${escapeHtml(id)}"${isCover ? ' data-offers="image"' : ''}`;
+  const input = `<input type="${type === 'url' ? 'url' : 'text'}" ${data}${number}${placeholder}${list} autocomplete="off" disabled>`;
+  return offered === undefined ? input : `${input}${datalist(id, offered)}`;
+}
+
+/**
+ * The attributes of the element around the input of a list, which
+ * `assets/token-picker-dom.js` makes a picker of.
+ *
+ * @param {Omit<EditorField, 'fields'>} field
+ * @param {string} label
+ * @param {readonly { value: string, label?: string }[] | undefined} offered
+ * @returns {string}
+ */
+export function pickerData({ of, values }, label, offered) {
+  const fixed = of === 'enum';
+  const items = fixed ? (values ?? []).map((value) => ({ value })) : of === 'boolean' ? [{ value: 'true' }, { value: 'false' }] : offered ?? [];
+  const files = of === 'file' ? ' data-offers="file"' : '';
+  return ` data-picker-label="${escapeHtml(label)}" data-suggestions="${escapeHtml(JSON.stringify(items))}"${fixed ? ' data-fixed' : ''}${files}`;
 }
 
 /**
  * @param {EditorField} field
  * @param {import('../render/i18n.js').Translator} words
+ * @param {FormOptions} options
+ * @param {string} [group]
  * @returns {string}
  */
-function labelled(field, words) {
+function labelled(field, words, options, group) {
   const key = escapeHtml(field.key);
-  const label = escapeHtml(field.label === undefined ? field.key : words.t(field.label));
-  const error = `<span class="fm-error" data-error-for="${key}" hidden></span>`;
-  if (field.type === 'boolean') return `<label class="fm-check">${control(field)} ${label}${error}</label>`;
-  const wide = field.key === 'title' || field.key === 'summary' ? ` fm-${field.key}` : MULTILINE_TYPES.has(field.type) ? ' fm-wide' : '';
+  const text = field.label === undefined ? field.key : words.t(field.label);
+  const label = escapeHtml(text);
+  // The problems of a group are under the group.
+  const error = group === undefined ? `<span class="fm-error" data-error-for="${key}" hidden></span>` : '';
+  if (field.type === 'group') {
+    const inner = (field.fields ?? []).map((one) => labelled(one, words, options, field.key)).join('\n');
+    return `<fieldset class="fm-group"><legend>${label}</legend>\n<div class="fm-fields">\n${inner}\n</div>${error}</fieldset>`;
+  }
+  const input = control(field, options, group);
+  if (field.type === 'boolean' && group === undefined) return `<label class="fm-check">${input} ${label}${error}</label>`;
+  // No label element: it would send a click on a chip to the first button in it.
+  if (field.type === 'list') {
+    const offered = options.suggestions?.[group === undefined ? field.key : `${group}.${field.key}`];
+    return `<div class="fm-field"${pickerData(field, text, offered)}><span>${label}</span> ${input}${error}</div>`;
+  }
+  const main = group === undefined && (field.key === 'title' || field.key === 'summary');
+  const wide = main ? ` fm-${field.key}` : MULTILINE_TYPES.has(field.type) ? ' fm-wide' : '';
   const typeset =
-    field.key === 'title' && field.type === 'string'
+    main && field.key === 'title' && field.type === 'string'
       ? '<span class="fm-typeset" data-typeset-title aria-label="Title as the page shows it" hidden></span>'
       : '';
-  return `<label class="fm-field${wide}">${label} ${control(field)}${typeset}${error}</label>`;
+  return `<label class="fm-field${wide}">${label} ${input}${typeset}${error}</label>`;
 }
 
 /**
- * The form, or nothing for a kind without fields.
+ * The control of the id of a document. It is not a key of the front matter, so
+ * it writes nothing until its button is pressed.
+ *
+ * @param {string} id
+ * @param {import('../render/i18n.js').Translator} words
+ */
+function idControl(id, words) {
+  return `<div class="fm-field" data-rename><label for="fm-id">${escapeHtml(words.t('editor.field.slug'))}</label>
+<span class="fm-row"><input type="text" id="fm-id" value="${escapeHtml(id)}" list="fm-id-offers" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="button" hidden>Rename</button></span>
+<datalist id="fm-id-offers"></datalist><span class="fm-error" role="alert" hidden></span></div>`;
+}
+
+/**
+ * The form, or nothing for a kind without fields whose documents keep their id.
  *
  * @param {EditorField[]} fields
  * @param {import('../render/i18n.js').Translator} words
+ * @param {FormOptions} [options]
  * @returns {string}
  */
-export function frontMatterForm(fields, words) {
-  if (fields.length === 0) return '';
+export function frontMatterForm(fields, words, options = {}) {
+  if (fields.length === 0 && options.id === undefined) return '';
+  const shown = fields.filter((field) => field.extra !== true).map((field) => labelled(field, words, options));
+  if (options.id !== undefined) shown.splice(1, 0, idControl(options.id, words));
+  const folds = fields.filter((field) => field.extra === true);
+  const extra = folds.map((field) => labelled(field, words, options));
+  // The script names the fields that the document sets; `unset` is the value of a field that it does not set.
+  const setNames = Object.fromEntries(
+    folds.map(({ key, type, label, default: start }) => [
+      key,
+      { label: label === undefined ? key : words.t(label), unset: type === 'boolean' ? start === true : start === undefined ? '' : String(start) },
+    ]),
+  );
+  const folded =
+    extra.length === 0
+      ? ''
+      : `<details data-fm-extra="${escapeHtml(JSON.stringify(setNames))}" class="fm-more">
+<summary>More fields<span data-fm-extra-set></span></summary>
+<div class="fm-fields">
+${extra.join('\n')}
+</div>
+</details>
+`;
   return `<section id="front-matter" class="front-matter" aria-label="Front matter" data-fields="${escapeHtml(fieldSet(fields))}">
 <ul data-fm-errors class="fm-errors" role="alert" aria-label="Problems of the front matter" hidden></ul>
 <div class="fm-fields">
-${fields.map((field) => labelled(field, words)).join('\n')}
+${shown.join('\n')}
 </div>
-<details data-fm-more class="fm-more">
+${folded}<details data-fm-more class="fm-more">
 <summary>More front matter (YAML)</summary>
 <textarea data-more rows="6" spellcheck="false" aria-label="More front matter, as YAML" disabled></textarea>
 <span class="fm-error" data-error-for="more" hidden></span>

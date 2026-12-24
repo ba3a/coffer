@@ -1,5 +1,5 @@
 import { selectCard } from './insert.js';
-import { bindDrop, bindPaste, bindPicker, createDeck, markersOf, menuItems, runMenuAction, thumbUrl, videoMarkdown } from './deck.js';
+import { bindDrop, bindPaste, bindPicker, carouselControl, createDeck, markersOf, menuItems, runMenuAction, thumbUrl, videoMarkdown, wheelTarget } from './deck.js';
 
 /**
  * The deck on the editor page. The browser code only; the logic is in `deck.js`.
@@ -73,12 +73,17 @@ export function mountDeck({ api, root, frame = null, onImages = () => {}, onInse
   const picker = /** @type {HTMLInputElement} */ (root.querySelector('[data-deck-input]'));
   const add = /** @type {HTMLButtonElement} */ (root.querySelector('[data-deck-add]'));
   const insert = /** @type {HTMLButtonElement} */ (root.querySelector('[data-deck-insert]'));
+  const carousel = /** @type {HTMLButtonElement} */ (root.querySelector('[data-deck-carousel]'));
+  const cancel = /** @type {HTMLButtonElement} */ (root.querySelector('[data-deck-cancel]'));
+  const hint = /** @type {HTMLElement} */ (root.querySelector('[data-deck-hint]'));
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let timer;
   /** @type {string[]} */
   let selected = [];
   /** @type {string | null} */
   let anchor = null;
+  /** The author chooses the images of a carousel: a plain click adds a card to the others. */
+  let picking = false;
 
   const noun = root.dataset?.noun ?? 'document';
 
@@ -102,13 +107,49 @@ export function mountDeck({ api, root, frame = null, onImages = () => {}, onInse
 
   /** @param {string} name @param {{ range?: boolean, toggle?: boolean }} how */
   function choose(name, how) {
-    ({ selected, anchor } = selectCard({ selected, anchor, order: deck.state.cards.map((card) => card.name), name, ...how }));
+    ({ selected, anchor } = selectCard({ selected, anchor, order: deck.state.cards.map((card) => card.name), name, ...how, ...(picking && !how.range && { toggle: true }) }));
     render(deck.state);
   }
 
-  insert.addEventListener('click', () => {
+  strip.addEventListener(
+    'wheel',
+    (event) => {
+      const left = wheelTarget(event, strip);
+      if (left === undefined) return;
+      event.preventDefault();
+      strip.scrollLeft = left;
+    },
+    { passive: false },
+  );
+
+  function insertSelected() {
     const cards = selected.flatMap((name) => deck.state.cards.filter((card) => card.name === name));
     if (cards.length > 0) onInsert(cards);
+  }
+  insert.addEventListener('click', insertSelected);
+
+  /** @param {boolean} on */
+  function pick(on) {
+    picking = on;
+    render(deck.state);
+  }
+  // Images that are selected already make the carousel at once.
+  carousel.addEventListener('click', () => {
+    if (selected.length < 2) {
+      pick(true);
+      return;
+    }
+    pick(false);
+    insertSelected();
+  });
+  function stopPicking() {
+    selected = [];
+    pick(false);
+    carousel.focus();
+  }
+  cancel.addEventListener('click', stopPicking);
+  root.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && picking) stopPicking();
   });
 
   /** @param {import('./deck.js').Card} card */
@@ -153,7 +194,13 @@ export function mountDeck({ api, root, frame = null, onImages = () => {}, onInse
   function render(state) {
     onImages(state.cards, state.videos, state.files);
     selected = selected.filter((name) => state.cards.some((card) => card.name === name));
-    insert.disabled = selected.length === 0;
+    insert.disabled = selected.length === 0 || picking;
+    const shown = carouselControl({ picking, images: state.cards.length, selected: selected.length });
+    carousel.textContent = shown.label;
+    carousel.disabled = shown.disabled;
+    carousel.title = shown.title;
+    hint.textContent = shown.hint;
+    cancel.hidden = !picking;
     const nodes = state.cards.map((card) => {
       const item = element('li', 'deck-card');
       item.dataset.name = card.name;
@@ -186,6 +233,8 @@ export function mountDeck({ api, root, frame = null, onImages = () => {}, onInse
         marks.append(mark);
       }
       item.append(image, name, marks, menuOf(card));
+      // Several images go into the text in the order they were chosen.
+      if (picked && (picking || selected.length > 1)) item.append(element('span', 'deck-order', String(selected.indexOf(card.name) + 1)));
       return item;
     });
     for (const upload of state.uploads) {

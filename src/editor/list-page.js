@@ -7,6 +7,7 @@
  */
 
 import { escapeHtml } from '../plugins/api.js';
+import { pickerData } from './form-page.js';
 import { EDIT_PATH } from './guard.js';
 import { MULTILINE_TYPES, pageTitle } from './kinds.js';
 
@@ -98,7 +99,8 @@ ${entries.map((entry) => row(target, entry)).join('\n')}
  * @returns {string}
  */
 function input(field, words) {
-  const label = escapeHtml(field.label === undefined ? field.key : words.t(field.label));
+  const text = field.label === undefined ? field.key : words.t(field.label);
+  const label = escapeHtml(text);
   const key = escapeHtml(field.key);
   const attributes = `name="value:${key}" data-value="${key}"`;
   // A checkbox always has a value: `required` on it would force a check mark.
@@ -116,8 +118,13 @@ function input(field, words) {
     // HTML drops a line break right after the tag, so one is given to drop.
     return `<label>${label} <textarea ${attributes}${placeholder}${required} autocomplete="off">\n${start ?? ''}</textarea></label>`;
   }
-  const type = field.type === 'number' ? 'number" step="any' : 'text';
+  const picked = field.placeholder === undefined && field.default === undefined;
+  const type =
+    field.type === 'number' ? 'number" step="any' : picked && field.type === 'date' ? 'date' : picked && field.type === 'datetime' ? 'datetime-local' : 'text';
   const value = start === undefined ? '' : ` value="${start}"`;
+  if (field.type === 'list') {
+    return `<div class="new-list"${pickerData(field, text, undefined)}><span>${label}</span> <input type="text" ${attributes}${value}${placeholder}${required} autocomplete="off"></div>`;
+  }
   return `<label>${label} <input type="${type}" ${attributes}${value}${placeholder}${required} autocomplete="off"></label>`;
 }
 
@@ -129,7 +136,7 @@ function input(field, words) {
  * @returns {string}
  */
 function createForms(targets, words) {
-  /** @type {Map<string, { first: KindTarget, fields: import('../plugins/api.js').CreateField[], instances: string[] }>} */
+  /** @type {Map<string, { first: KindTarget, fields: import('../plugins/api.js').CreateField[], instances: string[], suggestions: Record<string, import('./kinds.js').Suggestions> }>} */
   const forms = new Map();
   /** @type {string[]} */
   const failures = [];
@@ -137,8 +144,10 @@ function createForms(targets, words) {
     try {
       const fields = target.createFields();
       const key = JSON.stringify([target.plugin, target.kind, fields]);
-      const form = forms.get(key) ?? { first: target, fields, instances: [] };
+      const form = forms.get(key) ?? { first: target, fields, instances: [], suggestions: {} };
       form.instances.push(target.instance);
+      // Of each instance, as they share the form but not what they offer.
+      form.suggestions[target.instance] = target.suggestions();
       forms.set(key, form);
     } catch (error) {
       failures.push(`<p class="document-error">${escapeHtml(messageOf(error))}</p>`);
@@ -146,7 +155,7 @@ function createForms(targets, words) {
   }
   /** @type {Set<string>} */
   const ids = new Set();
-  const html = [...forms.values()].map(({ first, fields, instances }) => {
+  const html = [...forms.values()].map(({ first, fields, instances, suggestions }) => {
     let id = `new-${first.kind}`;
     for (let n = 2; ids.has(id); n += 1) id = `new-${first.kind}-${n}`;
     ids.add(id);
@@ -155,7 +164,7 @@ function createForms(targets, words) {
     const options = instances.map((instance) => `<option value="${escapeHtml(instance)}">${escapeHtml(instance)}</option>`).join('');
     return `<details id="${id}" class="new-document">
 <summary>${word('new', `New in ${words.t(first.label)}`)}</summary>
-<form id="${id}-form" class="new-document-form" data-plugin="${escapeHtml(first.plugin)}" data-kind="${escapeHtml(first.kind)}">
+<form id="${id}-form" class="new-document-form" data-plugin="${escapeHtml(first.plugin)}" data-kind="${escapeHtml(first.kind)}" data-offers="${escapeHtml(JSON.stringify(suggestions))}">
 <label>${word('instance', 'In')} <select name="instance">${options}</select></label>
 <label>Title <input type="text" name="title" required autocomplete="off"></label>
 ${fields.map((field) => input(field, words)).join('\n')}
@@ -191,6 +200,7 @@ ${createForms(targets, words)}
 <input id="filter" class="filter" type="search" placeholder="Filter by title or tag" aria-label="Filter by title or tag" autocomplete="off">
 ${listGroups(targets).map((group) => section(group, words)).join('\n')}
 <script type="module" src="${EDIT_PATH}/assets/list.js"></script>
+<script type="module" src="${EDIT_PATH}/assets/list-pickers.js"></script>
 </body>
 </html>
 `;

@@ -77,23 +77,29 @@ export function buildRefusal({ errors, warnings }) {
  * @property {import('../build.js').BuildOptions} [buildOptions] Extra options of the build; used by tests.
  */
 
+/** @param {string} path @returns {boolean} */
+function isFolderThere(path) {
+  return isThere(path) && statSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
+}
+
 /**
  * @param {(args: string[], cwd?: string) => Promise<import('./git.js').GitResult>} run
  * @param {string} toplevel
  * @param {(path: string) => string} rel
- * @param {string | undefined} flatFile
- * @returns {Promise<string[]>} The files of HEAD with the name of `flatFile`, in any case, that are gone.
+ * @param {string} gone A file or a folder that the document may have had.
+ * @returns {Promise<string[]>} The files of HEAD with this name, in any case, or below it, that are gone.
  */
-async function removed(run, toplevel, rel, flatFile) {
-  if (flatFile === undefined) return [];
-  const parent = dirname(flatFile);
+async function removed(run, toplevel, rel, gone) {
+  // The name has a new owner, whose own Publish commits what changed there.
+  if (isFolderThere(gone)) return [];
+  const parent = dirname(gone);
   const folder = rel(parent);
   const listed = await run(['ls-files', '-z', '--with-tree=HEAD', '--', folder === '' ? '.' : folder], toplevel);
   if (listed.code !== 0) throw new Error(`git ls-files failed: ${listed.stderr.trim()}`);
-  const wanted = rel(flatFile).toLowerCase();
+  const wanted = rel(gone).toLowerCase();
   return listed.stdout
     .split('\0')
-    .filter((name) => name.toLowerCase() === wanted)
+    .filter((name) => name.toLowerCase() === wanted || name.toLowerCase().startsWith(`${wanted}/`))
     .map((name) => join(toplevel, name))
     .filter((path) => !isThere(path));
 }
@@ -237,9 +243,13 @@ export async function inspectPublish(options) {
     return stop('behind', `The branch "${branch}" is behind ${upstream}. Pull first; the editor never merges. In a terminal, run "git pull --ff-only".`);
   }
 
-  // After a convert, git has the flat file still: the commit removes it, or the pushed site has the document twice.
-  const flat = await removed(run, toplevel, rel, document.flatFile);
-  paths.push(...flat);
+  // After a convert or a rename, git has the old files still: the commit removes them, or the pushed site has the document twice.
+  /** @type {Set<string>} */
+  const old = new Set();
+  for (const gone of [...(document.flatFile === undefined ? [] : [document.flatFile]), ...(document.former ?? [])]) {
+    for (const path of await removed(run, toplevel, rel, gone)) if (!paths.includes(path)) old.add(path);
+  }
+  paths.push(...old);
 
   // What would be committed, under which names.
   const specs = paths.map(rel);
@@ -304,7 +314,7 @@ export async function inspectPublish(options) {
   if (refusals.length > 0) return stop('kind-check', refusals.join('\n'));
 
   // The prefix: has the file ever been committed?
-  const log = await run(['log', '-1', '--format=%H', '--', rel(documentFile), ...flat.map(rel)]);
+  const log = await run(['log', '-1', '--format=%H', '--', rel(documentFile), ...[...old].map(rel)]);
   const prefix = log.code === 0 && log.stdout.trim() !== '' ? 'Update' : 'Publish';
   const title = checks.find((check) => check.title)?.title ?? document.id;
   const draft = checks.some((check) => check.draft === true);

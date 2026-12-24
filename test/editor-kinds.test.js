@@ -340,7 +340,7 @@ test('the post form has no default and no required field', async () => {
   const form = text.slice(text.indexOf('<form id="new-post-form"'), text.indexOf('</form>', text.indexOf('<form id="new-post-form"')));
   assert.ok(
     form.includes(
-      '<input type="text" name="value:date" data-value="date" placeholder="YYYY-MM-DD HH:mm (default now)" autocomplete="off">',
+      '<input type="datetime-local" name="value:date" data-value="date" autocomplete="off">',
     ),
   );
   assert.equal(form.match(/ required/g)?.length, 1);

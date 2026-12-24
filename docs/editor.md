@@ -27,7 +27,7 @@ To use the editor from a phone or a tablet, for example to drop photos straight 
 
 The first page lists every post of the site, in one group for each blog, newest first in the group. Drafts and scheduled posts are included and marked. A box filters the list by title and tags.
 
-**New post** asks for a blog and a title, and optionally a date, tags and a slug. It does what [`coffer new`](authoring.md#new-posts-coffer-new) does, and always makes a folder post (`{slug}/index.md`), because only a folder post has a place for its images.
+**New post** asks for a blog and a title, and optionally a date, tags and a slug. The tags are chosen as in [the form](#the-form). It does what [`coffer new`](authoring.md#new-posts-coffer-new) does, and always makes a folder post (`{slug}/index.md`), because only a folder post has a place for its images.
 
 A post with broken front matter is listed with its error. Open it to fix it.
 
@@ -37,8 +37,7 @@ The address of a post's editing page is `/__coffer/edit/blogs/{blog}/post/{slug}
 
 The left pane is the Markdown file. What you see is what is in the file: coffer never changes your quotes, dashes or `...` in the source. The preview shows them typeset, as the [typography](typography.md) rules of the post's language make them.
 
-- A form above the text holds `title`, `date`, `tags`, `summary`, `draft` and `projects`. **More front matter** shows all other keys as YAML. Under the title, a muted line shows the title as the page will show it.
-- **Projects** takes the slugs of the [projects](projects.md#posts-about-a-project) the post is about, separated by commas. The form writes the key where it stands, or at the end of the front matter. A value that the field cannot show, such as `projects: name` without brackets, stays in **More front matter**. When a rebuild of `coffer dev` changes the fields of an open page, the form writes nothing and asks you to reload.
+- [The form](#the-form) above the text edits the front matter.
 - Directives such as `:::carousel` and `::video` are highlighted. An unknown directive is underlined.
 - Text in an HTML comment is dimmed. Ctrl+/ comments out the selected lines.
 - A line with an image shows a small thumbnail under it. A file that does not exist is underlined in red.
@@ -47,9 +46,34 @@ The left pane is the Markdown file. What you see is what is in the file: coffer 
 
 The editor saves the file 1 second after you stop typing, and when you leave the page. It saves text with errors too, so no work is lost. If the file changes on disk (another editor, `git pull`), the editor stops saving and asks whether to load the new version or overwrite it with yours.
 
+### The form
+
+The form has a control for each [front matter key](posts.md) of a post, except `images`, which the [deck](#other-actions) sets for each image.
+
+- `title`, the slug, `date`, `tags`, `summary`, `draft` and `projects` are always visible. Under the title, a muted line shows the title as the page will show it.
+- **More fields** holds the others: the cover, the series, the language, the old slugs, the location and camera policy, the map, the tracks and the typography. Its heading names those that the post sets. An empty control writes no key, so the setting of the blog or the site applies.
+- **More front matter** shows every other key as YAML. A value that a control cannot show, such as `typography: false` or `projects: name` without brackets, stays there, and its control is disabled. Keys of the form that you type there move to their controls when you leave the box.
+
+**Tags** are chosen one by one. Click the field to see every tag of the blog, with the number of its posts, and the tags that only `tags.yaml` names. Type to narrow the list by any part of a tag or its name. Click a tag, or choose it with the arrow keys and Enter. To add a new tag, type it and press Enter or a comma. A tag that differs from a known one only in case becomes the known one. The cross on a tag, or Backspace in the empty field, removes it. The other lists work in the same way: **Projects** offers the [projects](projects.md#posts-about-a-project) of the site, and **GPX tracks** the files beside the post. The series, the language and the cover offer known values as you type.
+
+The date has the picker of the browser. **Add time** and **Date only** switch between a day and a time. A date with a time zone is shown as text.
+
+The form writes `title`, `date`, `tags`, `summary` and `draft` at the top. Every other key keeps its place, or goes to the end when it is new. When a rebuild of `coffer dev` changes the fields of an open page, the form writes nothing and asks you to reload.
+
+### Changing the slug
+
+Type another slug and press **Rename** or Enter. The field offers a slug made from the title. The editor saves the post, renames its folder or file, and opens the new page.
+
+- The address of the post changes. When the post is published (not a draft, and not dated in the future), the old slug goes into [`aliases`](urls.md), so old links lead to the new address.
+- Links to the old slug in other posts of the blog are not changed. The editor lists the files that have one. A link to a file of the post, such as `../old-slug/photo.jpg`, fails the build until you correct it.
+- **Publish** then also commits the removal of the old folder or file.
+- A slug that another post has is refused, and so is one that differs from the old slug only in case. Correct the errors of the front matter before you rename.
+
+The slug of a collection item cannot be changed in the editor.
+
 ## Images
 
-The deck under the text shows the image files in the post's folder: JPEG, PNG, APNG, WebP, GIF and HEIC. Each card shows a thumbnail and the file name. Marks show if the post uses the image, if it is the cover, if the file holds a GPS position, and if it is an animation. The thumbnail of an animation is a still of its first frame; the preview shows it moving. Images that the post does not use yet come first.
+The deck under the text shows the image files in the post's folder: JPEG, PNG, APNG, WebP, GIF and HEIC. Each card shows a thumbnail and the file name. Marks show if the post uses the image, if it is the cover, if the file holds a GPS position, and if it is an animation. The thumbnail of an animation is a still of its first frame; the preview shows it moving. Images that the post does not use yet come first. The mouse wheel over the cards scrolls them sideways.
 
 ### Adding images
 
@@ -63,13 +87,17 @@ A post that is a single file (`lathe.md`) has no folder. The editor offers to co
 
 ### Inserting
 
-Select one or more cards and press **Insert**. For each image the dialog asks for:
+Select one or more cards and press **Insert**. To select several, hold Ctrl (Cmd on a Mac) or Shift, or tap them on a phone. The numbers on the cards show the order. For each image the dialog asks for:
 
 - **Alt text.** It is required. Tick **Decorative** for an image that needs none.
 - **Caption.** Optional.
 - **File name.** The editor suggests a name made from the alt text when the current name comes from a camera, such as `img-4021`. A changed name renames the file.
 
 One image becomes `![alt](file "caption")`. Several images can become a [carousel](carousels.md) or separate images. Inserting is one undo step.
+
+### Creating a carousel
+
+Press **Carousel** above the cards, click two or more images in the order to show them, and press **Create carousel**. A click on a chosen card takes it out again; **Cancel** or Escape stops. The dialog then asks for the texts of each image and an optional name of the carousel. There you can also change the order: drag the images, or use **Up** and **Down**. With two or more cards selected before, **Carousel** opens the dialog at once. A carousel that is in the text already is changed in the text.
 
 ### Other actions
 
@@ -127,7 +155,7 @@ The list page has one group for each [collection](collections.md) too, in the or
 
 **New item** asks for a collection, a title and the required fields. It writes `{dir}/{slug}/index.md` with `draft: true`, and makes the slug from the title as for a post. It never overwrites an item. It does not ask for `draft`, for `image` and `file` fields, or for a field with a `default`: add a file on the page of the item. An item with `draft: true` needs its required values too, so the build fails until you give them.
 
-The form has one control for each field of `item.fields`: a text field or area, a date or date-time picker, a number field, a checkbox, a select, a list of values separated by commas, or, for `image` and `file` fields, a choice of the files of the deck. A list of files is typed. The editor uploads pictures and videos only. For a file such as a PDF, copy it into the folder of the item and reload the page: the choice of a `file` field then has it. Other keys, `draft` among them when it is not a field, are in **More front matter**. With `item.body: none` there is no text pane.
+The form has one control for each field of `item.fields`: a text field or area, a date or date-time picker, a number field, a checkbox, a select, a list whose values you add one by one, or, for `image` and `file` fields, a choice of the files of the deck. A list of files offers them too. The editor uploads pictures and videos only. For a file such as a PDF, copy it into the folder of the item and reload the page: the choice of a `file` field then has it. Other keys, `draft` among them when it is not a field, are in **More front matter**. With `item.body: none` there is no text pane.
 
 An item that is a folder has a deck for its pictures and videos, with the actions of [a post](#images). **Set as cover** writes the first field of type `image`; a collection without one has no cover action. **Rename** also renames the file in `image`, `file` and list fields. It refuses, and says why, for a file that a `markdown` field shows.
 
@@ -142,6 +170,6 @@ The API through which a plugin makes its documents editable (`editor.kinds`, see
 ## Limits
 
 - Markdown only: there is no rich-text mode.
-- No renaming or deleting of posts, and no other git operation than Publish.
+- No deleting of posts, and no other git operation than Publish.
 - No image editing.
 - One person at a time.

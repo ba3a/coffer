@@ -1,4 +1,5 @@
 import { openDocument } from './documents.js';
+import { forgetRenames, formerPaths } from './former-paths.js';
 import { kindWords } from './kinds.js';
 import { runPublish } from './publish.js';
 import { checkPublish } from './publish-checks.js';
@@ -10,14 +11,16 @@ import { publishDocument } from './publish-document.js';
  * @param {Record<string, any>} site
  * @param {import('./kinds.js').KindTarget[]} targets
  * @param {import('./documents.js').DocumentAddress} address
+ * @param {string} root Folder of the configuration file.
  * @param {import('./kinds.js').KindConfig} [config]
  * @returns {import('./publish-document.js').PublishDocument}
  * @throws {import('../plugins/api.js').NotFoundError | import('./safe-path.js').UnsafePathError | import('../plugins/api.js').PluginError}
  */
-function openPublishDocument(site, targets, address, config) {
+function openPublishDocument(site, targets, address, root, config) {
   const [plugin, , kind, id] = address;
   const noun = kindWords(site, config, plugin, kind).noun ?? 'document';
-  return publishDocument({ ...openDocument(site, targets, address, config), id, noun });
+  const open = openDocument(site, targets, address, config);
+  return publishDocument({ ...open, id, noun, former: formerPaths(root, open.document.file) });
 }
 
 /**
@@ -38,7 +41,7 @@ function openPublishDocument(site, targets, address, config) {
  */
 export async function documentChecksApi({ site, targets, address, root, media, env, config, buildOptions, now }) {
   const result = await checkPublish({
-    document: openPublishDocument(site, targets, address, config),
+    document: openPublishDocument(site, targets, address, root, config),
     root,
     media,
     timezone: site.timezone,
@@ -77,8 +80,9 @@ export async function publishApi({ open, data, root, media, env, config, buildOp
     return { status: 400, body: { error: 'The body needs "message" and "baseVersion" as strings.' } };
   }
   const { site, targets, address } = open();
-  return runPublish({
-    document: openPublishDocument(site, targets, address, config),
+  const document = openPublishDocument(site, targets, address, root, config);
+  const answer = await runPublish({
+    document,
     root,
     message: body.message,
     removeDraft: body.removeDraft === true,
@@ -91,4 +95,7 @@ export async function publishApi({ open, data, root, media, env, config, buildOp
     buildOptions,
     onProgress,
   });
+  // Status 200 means that the commit is made, also when the push failed.
+  if (answer.status === 200) forgetRenames(root, document.file);
+  return answer;
 }

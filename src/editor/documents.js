@@ -117,7 +117,9 @@ function frontMatterProblems(file, text, fields, timezone) {
   const errors = [];
   const read = readFrontMatter(file, text, errors);
   if (read === undefined) return errors.map((message) => message.slice(`${file}: `.length));
-  return validateFields(fields, read.data, { timezone }).problems.map(({ message }) => message);
+  // The value of a group is for the check of the kind.
+  const specs = /** @type {import('../plugins/api.js').FieldSpec[]} */ (fields.filter(({ type }) => type !== 'group'));
+  return validateFields(specs, read.data, { timezone }).problems.map(({ message }) => message);
 }
 
 /**

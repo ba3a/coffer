@@ -19,6 +19,7 @@ import { UploadError } from './upload.js';
 import { ACCEPT_ATTRIBUTE } from './names.js';
 import { THUMB_VERSION, resolveDocumentFile, thumbnailOf } from './thumbs.js';
 import { problemsOfFile } from './problems.js';
+import { recordRename } from './former-paths.js';
 import { frontMatterForm } from './form-page.js';
 import { fieldProblems, fieldSet, mergeFrontMatter, readFrontMatter } from './front-matter.js';
 import { loadText, restoreText, saveText, versionOf } from './save.js';
@@ -249,6 +250,39 @@ async function frontMatterApi(open, id, request, response) {
       problems: fieldProblems(found.check(text), fields),
       typesetTitle: found.typesetTitle(text),
     });
+  } catch (error) {
+    sendActionError(response, error);
+  }
+}
+
+/**
+ * Answers `POST api/{plugin}/{instance}/{kind}/{id}/rename`: `{ to, baseVersion }` gives the document another id.
+ * The answer has the new editing page, and `notes` of the kind.
+ *
+ * @param {() => import('./documents.js').OpenDocument} open
+ * @param {(id: string) => import('./documents.js').OpenDocument} reopen
+ * @param {string} id
+ * @param {import('node:http').IncomingMessage} request
+ * @param {import('node:http').ServerResponse} response
+ * @param {string} root
+ */
+async function renameApi(open, reopen, id, request, response, root) {
+  try {
+    const data = await jsonBody(request);
+    if (typeof data?.to !== 'string' || typeof data?.baseVersion !== 'string') {
+      throw new BodyError(400, 'The body needs "to" and "baseVersion" as strings.');
+    }
+    const { target, document } = open();
+    if (target.rename === undefined) throw new NotFoundError(`A document of the kind "${target.kind}" cannot be renamed.`);
+    const version = versionOf(readFileSync(document.file));
+    if (version !== data.baseVersion) {
+      json(response, 409, { version, error: 'The file changed on disk. Reload the editor.' });
+      return;
+    }
+    const renamed = target.rename(id, data.to);
+    const { file } = reopen(renamed.id).document;
+    if (file !== document.file) recordRename(root, document.file, file);
+    json(response, 200, { id: renamed.id, page: pageHref(target, renamed.id), notes: renamed.notes });
   } catch (error) {
     sendActionError(response, error);
   }
@@ -549,7 +583,7 @@ function editorPage(address, title, badge, config, { pageUrl: previewUrl, body }
 <div id="editor" data-noun="${called}" data-api="${escapeHtml(api)}" data-body="${body}">
 <header class="bar">
 <a href="${EDIT_PATH}/" class="back">\u2039 ${escapeHtml(listTitle)}</a>
-<span class="bar-title">${escapeHtml(title)}</span>
+<span class="bar-title" data-bar-title>${escapeHtml(title)}</span>
 ${badge ? `<span class="badge">${escapeHtml(badge)}</span>` : ''}
 <span id="status" class="status" role="status" aria-live="polite"></span>
 <button type="button" id="publish" disabled>Publish</button>
@@ -584,7 +618,7 @@ ${form}<div id="conflict" class="conflict" role="alert" hidden>
 </aside>
 </div>
 <section id="deck" class="deck" aria-label="Deck" data-noun="${called}">
-<div class="deck-head"><strong>Deck</strong> <button type="button" data-deck-add>+ Add images</button> <button type="button" data-deck-insert disabled${body === 'none' ? ' hidden' : ''}>Insert</button><input type="file" data-deck-input multiple hidden accept="${ACCEPT_ATTRIBUTE}"></div>
+<div class="deck-head"><strong>Deck</strong> <button type="button" data-deck-add>+ Add images</button> <button type="button" data-deck-insert disabled${body === 'none' ? ' hidden' : ''}>Insert</button> <button type="button" data-deck-carousel disabled${body === 'none' ? ' hidden' : ''}>Carousel</button> <button type="button" data-deck-cancel hidden>Cancel</button><span data-deck-hint class="deck-hint" role="status"></span><input type="file" data-deck-input multiple hidden accept="${ACCEPT_ATTRIBUTE}"></div>
 <ul data-deck-refusals class="deck-refusals" role="alert" hidden></ul>
 <ul data-deck-cards class="deck-cards"></ul>
 <ul data-deck-videos class="deck-videos" aria-label="Videos" hidden></ul>
@@ -829,6 +863,17 @@ export function createEditorHandler(options) {
       }
       return true;
     }
+    const apiRename = url.pathname.match(new RegExp(`^${EDIT_PATH}/api/([^/]+)/([^/]+)/([^/]+)/([^/]+)/rename$`));
+    if (apiRename !== null && method === 'POST') {
+      try {
+        const [plugin, instance, kind, id] = apiRename.slice(1).map((part) => decodeURIComponent(part));
+        const openId = (/** @type {string} */ name) => open(site, [plugin, instance, kind, name]);
+        void renameApi(() => openId(id), openId, id, request, response, root);
+      } catch (error) {
+        sendActionError(response, error);
+      }
+      return true;
+    }
     const page = url.pathname.match(new RegExp(`^${EDIT_PATH}/([^/]+)/([^/]+)/([^/]+)/([^/]+)$`));
     if (readOnly && page !== null && page[1] !== 'assets' && page[1] !== 'api') {
       try {
@@ -836,7 +881,11 @@ export function createEditorHandler(options) {
         const { target, document } = open(site, address);
         const listed = target.list().find((entry) => entry.id === address[3]);
         const words = editorWords(site, options.config?.());
-        const form = frontMatterForm(target.fields(address[3]), words);
+        const form = frontMatterForm(target.fields(address[3]), words, {
+          suggestions: target.suggestions(address[3]),
+          coverField: target.coverField,
+          id: target.rename === undefined ? undefined : address[3],
+        });
         const html = editorPage(
           address,
           listed?.title ?? address[3],

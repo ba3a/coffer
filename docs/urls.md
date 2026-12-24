@@ -30,7 +30,7 @@ The host needs a proxy (or a rewrite rule) that takes requests for `/sub/...`, r
 
 ## Aliases: old slugs
 
-When a post is renamed, keep its old address alive by listing the old slug in `aliases` in the front matter:
+When a post is renamed, keep its old address alive by listing the old slug in `aliases` in the front matter. [The editor](editor.md#changing-the-slug) does this when you change the slug of a published post there.
 
 ```yaml
 ---

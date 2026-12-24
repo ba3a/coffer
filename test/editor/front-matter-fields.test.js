@@ -15,6 +15,7 @@ import { editorKinds } from '../../src/editor/kinds.js';
 import { createEditorHandler } from '../../src/editor/routes.js';
 import { FIELD_TYPES } from '../../src/core/fields.js';
 import { definePlugin } from '../../src/plugins/api.js';
+import { POST_KEYS } from '../../src/plugins/blogs/fields.js';
 import { postKind } from '../../src/plugins/blogs/editor/kind.js';
 import { fieldsOfPage } from '../helpers/form-fields.js';
 
@@ -224,19 +225,26 @@ async function askForm(/** @type {string} */ path, /** @type {string} */ html, /
   });
 }
 
-test('the form of a post has the fields it had, and projects', async () => {
+test('the form of a post has a control for every key of a post but images', async () => {
   const html = await page('blogs/devlog/post/live');
   assert.deepEqual(
-    [...html.matchAll(/data-field="([^"]+)"/g)].map((match) => match[1]),
-    ['title', 'date', 'tags', 'summary', 'draft', 'projects'],
+    [...new Set([...html.matchAll(/data-field="([^"]+)"/g)].map((match) => match[1]))].sort(),
+    [...POST_KEYS.filter((key) => key !== 'images'), 'projects'].sort(),
   );
+  // The main fields first; the others are folded.
+  const main = html.slice(html.indexOf('id="front-matter"'), html.indexOf('data-fm-extra'));
+  assert.deepEqual([...main.matchAll(/data-field="([^"]+)"/g)].map((match) => match[1]), ['title', 'date', 'tags', 'summary', 'draft', 'projects']);
+  assert.match(main, /<div class="fm-field" data-rename>.*\n.*id="fm-id" value="live"/);
   for (const part of [
     '<label class="fm-field fm-title">Title <input type="text" data-field="title" autocomplete="off" disabled><span class="fm-typeset"',
-    '<label class="fm-field">Date <input type="text" data-field="date" placeholder="YYYY-MM-DD HH:mm" autocomplete="off" disabled>',
-    '<label class="fm-field">Tags <input type="text" data-field="tags" placeholder="woodworking/boxes, joinery" autocomplete="off" disabled>',
+    '<input type="datetime-local" data-picker="datetime-local" data-field="date" autocomplete="off" disabled><button type="button" data-time-toggle hidden>',
+    '<span>Tags</span> <input type="text" data-field="tags" placeholder="woodworking/boxes, joinery" autocomplete="off" disabled>',
     '<label class="fm-field fm-summary">Summary <input type="text" data-field="summary" autocomplete="off" disabled>',
     '<label class="fm-check"><input type="checkbox" data-field="draft" disabled> Draft<span',
-    '<label class="fm-field">Projects <input type="text" data-field="projects" autocomplete="off" disabled>',
+    '<span>Projects</span> <input type="text" data-field="projects" autocomplete="off" disabled>',
+    '<input type="text" data-field="cover" list="fm-offers-cover" data-offers="image" autocomplete="off" disabled>',
+    '<select data-field="location" disabled><option value=""></option><option value="strip">',
+    '<select data-field="typography" data-sub="enabled" disabled><option value=""></option><option value="true">true</option>',
     '<summary>More front matter (YAML)</summary>',
   ]) {
     assert.ok(html.includes(part), part);
@@ -246,7 +254,7 @@ test('the form of a post has the fields it had, and projects', async () => {
 test('a key that a plugin adds to the posts is in the form after a build', async () => {
   await buildSites(config, { out: join(dir, 'dist'), dev: true, drafts: true });
   const [post] = editorKinds({ site: config.sites[0], config, root: dir });
-  assert.deepEqual(post.fields('live').slice(5).map(({ key, type, label }) => [key, type, label]), [
+  assert.deepEqual(post.fields('live').slice(5, 7).map(({ key, type, label }) => [key, type, label]), [
     ['projects', 'list', 'editor.field.projects'],
     ['mood', 'enum', 'Mood'],
   ]);

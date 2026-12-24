@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { bindDrop, bindPaste, bindPicker, createDeck, filesOf, hasFiles, markersOf, menuItems, pastedFiles, runMenuAction, sortCards, uploadName, videoMarkdown } from '../../src/editor/assets/deck.js';
+import { bindDrop, bindPaste, bindPicker, carouselControl, createDeck, filesOf, hasFiles, markersOf, menuItems, pastedFiles, runMenuAction, sortCards, uploadName, videoMarkdown, wheelTarget } from '../../src/editor/assets/deck.js';
 import { startDev } from '../../src/dev.js';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -298,4 +298,26 @@ test('menu actions call the handlers, refresh, and show a rejection', async () =
   const refused = on({ onDelete: async () => { throw new Error('used at line 3'); } });
   assert.equal(await runMenuAction(deck, card, 'delete', refused), false);
   assert.deepEqual(calls, [['refuse', 'used at line 3']]);
+});
+
+test('the wheel moves the strip sideways, and is left to the page at its ends', () => {
+  const strip = { scrollLeft: 100, scrollWidth: 1000, clientWidth: 400 };
+  const turn = (/** @type {object} */ event, at = strip) => wheelTarget({ deltaX: 0, deltaY: 0, deltaMode: 0, ...event }, at);
+  assert.equal(turn({ deltaY: 120 }), 220);
+  assert.equal(turn({ deltaY: -120 }), 0);
+  assert.equal(turn({ deltaY: 3, deltaMode: 1 }), 220);
+  assert.equal(turn({ deltaY: 1, deltaMode: 2 }), 500);
+  assert.equal(turn({ deltaY: 5000 }), 600);
+  assert.equal(turn({ deltaY: 120 }, { ...strip, scrollLeft: 600 }), undefined);
+  assert.equal(turn({ deltaY: 120 }, { scrollLeft: 0, scrollWidth: 400, clientWidth: 400 }), undefined);
+  assert.equal(turn({ deltaY: 120, ctrlKey: true }), undefined);
+  assert.equal(turn({ deltaX: 50, deltaY: 10 }), undefined);
+});
+
+test('the Carousel button asks for two images or more', () => {
+  const at = (/** @type {boolean} */ picking, /** @type {number} */ images, /** @type {number} */ selected) => carouselControl({ picking, images, selected });
+  assert.deepEqual([at(false, 1, 0).disabled, at(false, 2, 0).disabled], [true, false]);
+  assert.match(at(false, 1, 0).title, /needs two images/);
+  assert.deepEqual([at(true, 3, 1).disabled, at(true, 3, 2).disabled, at(true, 3, 2).label], [true, false, 'Create carousel (2)']);
+  assert.notEqual(at(true, 3, 0).hint, '');
 });

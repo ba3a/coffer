@@ -1,14 +1,17 @@
 /** The editor kind `post` of a blog (specs/plugins.md, sections 11.3 and 11.5). */
 
 import { basePathOf, convertToFolder, withBasePath } from '../../api.js';
-import { addedFields } from '../extensions.js';
+import { addedFields, addedSuggestions } from '../extensions.js';
 import { PostError, parsePostSource } from '../posts.js';
 import { loadTagMeta } from '../tags.js';
 import { postUrl } from '../urls.js';
 import { createPostDocument } from './api-posts.js';
+import { EXTRA_FIELDS } from './fields.js';
 import { listEditorPosts } from './list.js';
 import { postProblems, postTitleSettings, resolvePostFile } from './posts.js';
 import { postPublishChecks } from './publish.js';
+import { renamePost } from './rename.js';
+import { postSuggestions } from './suggestions.js';
 
 /**
  * The editing address of a post before addresses named the plugin and the kind:
@@ -117,19 +120,26 @@ export const postKind = {
 
   fields: (ectx) => [
     { key: 'title', type: 'string', required: true, label: 'editor.field.title', first: true },
-    // With a placeholder the date is typed: it may name a time zone.
-    { key: 'date', type: 'datetime', required: true, label: 'editor.field.date', placeholder: 'YYYY-MM-DD HH:mm', first: true },
+    { key: 'date', type: 'datetime', required: true, label: 'editor.field.date', first: true },
     { key: 'tags', type: 'list', of: 'string', label: 'editor.field.tags', placeholder: 'woodworking/boxes, joinery', first: true },
     { key: 'summary', type: 'string', label: 'editor.field.summary', first: true },
     { key: 'draft', type: 'boolean', label: 'editor.field.draft', first: true },
     // The keys that other plugins add stay where the author wrote them.
     ...addedFields(/** @type {object} */ (ectx.instance.options)).map(formField),
+    ...EXTRA_FIELDS,
   ],
+
+  suggestions: (ectx, id) => ({
+    ...addedSuggestions(/** @type {object} */ (ectx.instance.options)),
+    ...postSuggestions(ectx, id === undefined ? undefined : postFile(ectx, id).dir),
+  }),
+
+  rename: (ectx, id, to) => renamePost(ectx, postFile(ectx, id), to),
 
   create: createPostDocument,
 
   createFields: () => [
-    { key: 'date', type: 'datetime', label: 'editor.field.date', placeholder: 'YYYY-MM-DD HH:mm (default now)' },
+    { key: 'date', type: 'datetime', label: 'editor.field.date_new' },
     { key: 'tags', type: 'list', of: 'string', label: 'editor.field.tags', placeholder: 'woodworking/boxes, joinery' },
     { key: 'slug', type: 'string', label: 'editor.field.slug', placeholder: 'made from the title' },
   ],

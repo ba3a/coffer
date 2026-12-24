@@ -7,6 +7,7 @@ import { mountPaneTabs } from './pane-tabs.js';
 import { showProblems } from './problems.js';
 import { createAutosave, keepMine, statusText } from './autosave.js';
 import { mountFrontMatterForm } from './front-matter-dom.js';
+import { mountRename } from './rename-dom.js';
 import { mountDeck } from './deck-dom.js';
 import { thumbUrl } from './deck.js';
 import { openInsertDialog } from './insert-dom.js';
@@ -110,6 +111,33 @@ async function convertDocument() {
   autosave.adopt(body.text, body.version);
   source.setSavedText(body.text);
   void form.load();
+}
+
+/**
+ * Gives the document another id, which moves its files, and opens its new page.
+ *
+ * @param {string} to
+ */
+async function renameDocument(to) {
+  await form.flush();
+  await autosave.saveNow();
+  // An edit after the save would go to the old file.
+  page.inert = true;
+  try {
+    const response = await fetch(`${api}/rename`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-Coffer-Editor': '1' },
+      body: JSON.stringify({ to, baseVersion: autosave.version }),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.error ?? `The server answered ${response.status}`);
+    if (body.notes.length > 0) window.alert(body.notes.join('\n\n'));
+    location.replace(body.page);
+  } catch (error) {
+    page.inert = false;
+    throw error;
+  }
 }
 
 /**
@@ -328,9 +356,16 @@ try {
         onError: (error) => {
           status.textContent = `Front matter: ${error.message}`;
         },
+        onTitle: (title) => {
+          if (title.trim() === '') return;
+          document.querySelector('[data-bar-title]').textContent = title;
+          document.title = `${title} - coffer editor`;
+        },
       })
     : { load: async () => {}, flush: async () => {}, docChanged: () => {}, setFiles: () => {} };
   void form.load();
+  const renameRoot = document.querySelector('[data-rename]');
+  if (renameRoot) mountRename({ root: renameRoot, getTitle: () => String(form.state.form.title ?? ''), rename: renameDocument });
   // A document without a body has no text to insert into.
   const hasBody = page.dataset.body !== 'none';
   deckView = mountDeck({

@@ -1,7 +1,7 @@
 /**
  * The extension points of the service `posts` (specs/plugins.md, section 7.3),
- * one set for each blog: `frontMatter.add` for a key of every post, and
- * `page.add` for more of a post's page. A value that would be ignored is
+ * one set for each blog: `frontMatter.add` for a key of every post,
+ * `frontMatter.suggest` for what the editor offers for it, and `page.add` for more of a post's page. A value that would be ignored is
  * refused.
  */
 
@@ -61,13 +61,17 @@ const OWN_VARIABLES = ['site', 'nav', 'blog', 'feedLinks', 'meta', 'post', 'seri
  */
 const OWN_FIELDS = Object.freeze([PROJECTS_POST_FIELD]);
 
-/** @type {WeakMap<object, { fields: PostField[], adders: PageAdder[], unused: readonly string[] }>} By the context of the instance. */
+/** @typedef {() => readonly import('../api.js').Suggestion[]} Suggester */
+
+/** @typedef {{ fields: PostField[], adders: PageAdder[], unused: readonly string[], suggesters: Map<string, Suggester> }} Added */
+
+/** @type {WeakMap<object, Added>} By the context of the instance. */
 const added = new WeakMap();
 
 /**
- * The same fields by the options of the instance, for the editor, which has no context of a build.
+ * The same by the options of the instance, for the editor, which has no context of a build.
  *
- * @type {WeakMap<object, PostField[]>}
+ * @type {WeakMap<object, Added>}
  */
 const byOptions = new WeakMap();
 
@@ -75,9 +79,9 @@ const byOptions = new WeakMap();
 export function addedTo(ctx) {
   let found = added.get(ctx);
   if (found === undefined) {
-    added.set(ctx, (found = { fields: [...OWN_FIELDS], adders: [], unused: [] }));
+    added.set(ctx, (found = { fields: [...OWN_FIELDS], adders: [], unused: [], suggesters: new Map() }));
     const options = /** @type {any} */ (ctx).instance?.options;
-    if (typeof options === 'object' && options !== null) byOptions.set(options, found.fields);
+    if (typeof options === 'object' && options !== null) byOptions.set(options, found);
   }
   return found;
 }
@@ -89,7 +93,17 @@ export function addedTo(ctx) {
  * @returns {readonly PostField[]}
  */
 export function addedFields(options) {
-  return byOptions.get(options) ?? OWN_FIELDS;
+  return byOptions.get(options)?.fields ?? OWN_FIELDS;
+}
+
+/**
+ * What the editor offers for the added fields of a blog, by key, from the last build.
+ *
+ * @param {object} options The options of the instance.
+ * @returns {Record<string, readonly import('../api.js').Suggestion[]>}
+ */
+export function addedSuggestions(options) {
+  return Object.fromEntries([...(byOptions.get(options)?.suggesters ?? [])].map(([key, suggester]) => [key, suggester()]));
 }
 
 /** @param {string} member @param {string} problem @returns {never} */
@@ -115,7 +129,7 @@ function readField(spec) {
 export function postExtensions(ctx, { unusedPostKeys = [] } = {}) {
   const found = addedTo(ctx);
   found.unused = unusedPostKeys;
-  const { fields, adders } = found;
+  const { fields, adders, suggesters } = found;
   return {
     frontMatter: {
       /** @param {unknown} spec */
@@ -125,6 +139,16 @@ export function postExtensions(ctx, { unusedPostKeys = [] } = {}) {
         if (POST_KEYS.includes(field.key)) fail('frontMatter.add', `the key "${field.key}" is a key of the blogs`);
         if (fields.some((other) => other.key === field.key)) fail('frontMatter.add', `the key "${field.key}" is added twice`);
         fields.push(field);
+      },
+      /**
+       * @param {string} key An added key, or `projects`.
+       * @param {Suggester} suggester Runs when the editor makes a page, after the build.
+       */
+      suggest(key, suggester) {
+        if (typeof suggester !== 'function') fail('frontMatter.suggest', 'needs a function');
+        if (!fields.some((field) => field.key === key)) fail('frontMatter.suggest', `"${key}" is not an added key`);
+        if (suggesters.has(key)) fail('frontMatter.suggest', `the key "${key}" has suggestions already`);
+        suggesters.set(key, suggester);
       },
     },
     page: {

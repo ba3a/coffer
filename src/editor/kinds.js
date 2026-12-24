@@ -24,7 +24,10 @@ import { UnsafePathError, assertSafeName } from './safe-path.js';
 const CREATE_FIELD_MEMBERS = { key: true, type: true, required: true, default: true, values: true, of: true, label: true, placeholder: true };
 
 /** The members of a field of the front-matter form, checked in the same way. @type {Record<keyof import('../plugins/api.js').EditorField, true>} */
-const EDITOR_FIELD_MEMBERS = { ...CREATE_FIELD_MEMBERS, first: true };
+const EDITOR_FIELD_MEMBERS = { ...CREATE_FIELD_MEMBERS, first: true, extra: true, keepEmpty: true, fields: true };
+
+/** The types of the fields of a group. */
+const GROUP_TYPES = ['string', 'number', 'boolean', 'enum', 'list'];
 
 /** The keys of the fields of a form. */
 const FIELD_KEY = /^[a-zA-Z][a-zA-Z0-9_]*$/;
@@ -55,11 +58,15 @@ export const MULTILINE_TYPES = new Set(['text', 'markdown']);
  * @property {(input: { title: string, values: Record<string, unknown> }) => { id: string }} create
  * @property {readonly string[]} roots The content folder and the folder of the configuration file.
  * @property {(id: string) => import('../plugins/api.js').EditorField[]} fields The front-matter form of a document.
+ * @property {(id?: string) => Suggestions} suggestions What the controls offer, by field.
+ * @property {((id: string, to: string) => { id: string, notes: string[] }) | undefined} rename
  * @property {string | null} coverField
  * @property {((id: string, text: string) => import('../plugins/api.js').EditorPolicy | null) | undefined} policy
  * @property {((id: string) => { id: string }) | undefined} convert
  * @property {(id: string) => import('../plugins/api.js').PublishCheck[]} publishChecks
  */
+
+/** @typedef {Record<string, { value: string, label?: string }[]>} Suggestions */
 
 /** @typedef {{ plugins?: readonly import('../plugins/api.js').Plugin[], pluginDirs?: ReadonlyMap<string, string> }} KindConfig */
 
@@ -116,7 +123,7 @@ export function editorKinds({ site, config, root, outDir, now = new Date() }) {
         if (problem !== undefined) fail(`${of}: ${problem}`);
         return { id };
       };
-      const { policy, convert, publishChecks } = kind;
+      const { policy, convert, publishChecks, rename, suggestions } = kind;
       /** @returns {string | null} */
       const coverField = () => {
         if (typeof kind.cover !== 'function') return kind.cover?.field ?? null;
@@ -135,6 +142,16 @@ export function editorKinds({ site, config, root, outDir, now = new Date() }) {
         roots: [root, site.contentDir].filter((folder) => typeof folder === 'string'),
         /** @param {string} id */
         fields: (id) => checkFields(synchronous(kind.fields(ectx(), id), 'fields'), fail, 'fields'),
+        suggestions: (id) => (suggestions === undefined ? {} : checkSuggestions(synchronous(suggestions(ectx(), id), 'suggestions'), fail)),
+        rename:
+          rename === undefined
+            ? undefined
+            : (/** @type {string} */ id, /** @type {string} */ to) => {
+                const made = synchronous(rename(ectx(), id, to), 'rename');
+                const { notes = [] } = made ?? {};
+                if (!isTexts(notes)) fail('rename: "notes" must be a list of strings');
+                return { ...madeId(made, 'rename'), notes };
+              },
         coverField: coverField(),
         policy:
           policy === undefined ? undefined : (/** @type {string} */ id, /** @type {string} */ text) => checkPolicy(synchronous(policy(ectx(), id, text), 'policy'), fail),
@@ -148,7 +165,9 @@ export function editorKinds({ site, config, root, outDir, now = new Date() }) {
           return checkDocument(synchronous(kind.locate(ectx(), id), 'locate'), fail);
         },
         createFields: () =>
-          kind.createFields === undefined ? [] : checkFields(synchronous(kind.createFields(ectx()), 'createFields'), fail, 'createFields'),
+          kind.createFields === undefined
+            ? []
+            : /** @type {import('../plugins/api.js').CreateField[]} */ (checkFields(synchronous(kind.createFields(ectx()), 'createFields'), fail, 'createFields')),
         /** @param {{ title: string, values: Record<string, unknown> }} input */
         create: (input) => {
           if (kind.create === undefined) throw new NotFoundError(`The kind "${name}" cannot create a document.`);
@@ -443,6 +462,25 @@ function checkPolicy(policy, fail) {
   return /** @type {any} */ (policy);
 }
 
+/**
+ * @param {unknown} given
+ * @param {(problem: string) => never} fail
+ * @returns {Suggestions}
+ */
+function checkSuggestions(given, fail) {
+  if (!isObject(given)) fail('suggestions must return an object of lists');
+  return Object.fromEntries(
+    Object.entries(/** @type {Record<string, unknown>} */ (given)).map(([key, list]) => {
+      if (!Array.isArray(list)) fail(`suggestions: "${key}" must be a list`);
+      const values = /** @type {unknown[]} */ (list).map((item) => (typeof item === 'string' ? { value: item } : item));
+      if (!values.every((item) => isObject(item) && typeof item.value === 'string' && item.value !== '' && isText(item.label))) {
+        fail(`suggestions: every item of "${key}" must be a non-empty string, or an object of a "value" and a "label"`);
+      }
+      return [key, /** @type {{ value: string, label?: string }[]} */ (values)];
+    }),
+  );
+}
+
 /** The members of a `PublishCheck`. The type check fails when it gets one that is not here. */
 const PUBLISH_CHECK_MEMBERS = /** @type {Record<keyof import('../plugins/api.js').PublishCheck, true>} */ ({
   refuse: true,
@@ -475,6 +513,9 @@ function checkPublishChecks(checks, fail) {
   }
   return /** @type {any} */ (checks);
 }
+
+/** @param {unknown} field */
+const fallbackOf = (field) => /** @type {Record<string, unknown>} */ (field).default;
 
 /** @param {unknown} type @returns {type is string} */
 const isType = (type) => /** @type {readonly unknown[]} */ (FIELD_TYPES).includes(type);
@@ -526,7 +567,16 @@ function checkFields(fields, fail, from) {
     if (first !== undefined && typeof first !== 'boolean') fail(`${from}: "first" of "${key}" must be true or false`);
     const unknown = Object.keys(/** @type {object} */ (field)).find((member) => !Object.hasOwn(members, member));
     if (unknown !== undefined) fail(`${from}: "${key}" has the unknown member "${unknown}"`);
-    if (!isType(type)) fail(`${from}: "${key}" has no known "type"`);
+    const { fields: inner, extra, keepEmpty } = /** @type {Record<string, unknown>} */ (field);
+    if (!isType(type) && (create || type !== 'group')) fail(`${from}: "${key}" has no known "type"`);
+    if (extra !== undefined && typeof extra !== 'boolean') fail(`${from}: "extra" of "${key}" must be true or false`);
+    if (keepEmpty !== undefined && (typeof keepEmpty !== 'boolean' || type !== 'list')) fail(`${from}: "keepEmpty" of "${key}" is for a "list" only, and must be true or false`);
+    if ((type === 'group') !== (inner !== undefined)) fail(`${from}: "fields" of "${key}" is for a "group", which needs it`);
+    if (type === 'group') {
+      if (first === true || fallbackOf(field) !== undefined || placeholder !== undefined) fail(`${from}: the group "${key}" cannot have "first", "default" or "placeholder"`);
+      const wrong = checkFields(inner, fail, 'fields').find((one) => !GROUP_TYPES.includes(one.type) || one.first !== undefined || one.extra !== undefined);
+      if (wrong !== undefined) fail(`${from}: "${wrong.key}" cannot be a field of the group "${key}"`);
+    }
     if (!isText(label) || !isText(placeholder)) fail(`${from}: the "label" and "placeholder" of "${key}" must be strings`);
     if (placeholder !== undefined && (type === 'boolean' || type === 'enum')) fail(`${from}: "${key}" is a ${type}, which has no "placeholder"`);
     if (required !== undefined && typeof required !== 'boolean') fail(`${from}: "required" of "${key}" must be true or false`);
@@ -542,7 +592,7 @@ function checkFields(fields, fail, from) {
         fail(`${from}: the "values" of the list "${key}" must have no comma, line break or outer space`);
       }
     } else if (values !== undefined) fail(`${from}: "values" of "${key}" is for an "enum" only`);
-    const fallback = /** @type {Record<string, unknown>} */ (field).default;
+    const fallback = fallbackOf(field);
     if (fallback !== undefined && !isDefault(/** @type {string} */ (type), /** @type {string} */ (item), /** @type {string[]} */ (values), fallback)) {
       fail(`${from}: the "default" of "${key}" does not fit its type, or the form cannot show it`);
     }

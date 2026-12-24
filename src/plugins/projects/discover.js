@@ -33,6 +33,9 @@ export function discover(ctx) {
   // first section adds the blocks of every section, in the order of the sections.
   if (ctx.instance !== ctx.instances[0]) return;
   for (const posts of ctx.services.extend('posts')) {
+    posts.frontMatter.suggest('projects', () =>
+      ctx.instances.flatMap((/** @type {object} */ instance) => (stateOfInstance(instance).loaded ?? []).map(({ slug, name }) => ({ value: slug, label: name }))),
+    );
     posts.page.add((/** @type {{ url: string }} */ post) => {
       const made = ctx.instances.map((/** @type {object} */ instance) => viewsOf(stateOfInstance(instance).ctx).additionsOf(post.url));
       return {

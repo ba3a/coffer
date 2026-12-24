@@ -1,4 +1,4 @@
-import { isMap, parseDocument, stringify } from 'yaml';
+import { isMap, parseDocument, stringify, visit } from 'yaml';
 
 import { authorFlowList } from '../core/author-yaml.js';
 
@@ -14,7 +14,7 @@ import { authorFlowList } from '../core/author-yaml.js';
 
 /** @typedef {import('../plugins/api.js').EditorField} EditorField */
 
-/** The value of each control: a checkbox gives a boolean, every other control a text. @typedef {Record<string, any>} FrontMatterForm */
+/** The value of each control: a checkbox gives a boolean, a group a text for each of its fields, every other control a text. @typedef {Record<string, any>} FrontMatterForm */
 
 /**
  * @typedef {object} SplitText
@@ -114,6 +114,20 @@ function listItem(type, item) {
 }
 
 /**
+ * @param {import('../plugins/api.js').CreateField} field A field of a group.
+ * @param {unknown} value
+ * @returns {string[]} Its `key: value` in a flow mapping; none for an empty control.
+ */
+function groupItem({ key, type, of }, value) {
+  const text = asText(value).trim();
+  if (type === 'list') {
+    const items = splitTags(text);
+    return items.length === 0 ? [] : [`${key}: [${items.map((item) => listItem(of ?? 'string', item)).join(', ')}]`];
+  }
+  return text === '' ? [] : [`${key}: ${listItem(type, text)}`];
+}
+
+/**
  * The YAML of one field in the fixed format. A field with no value is left out
  * (an empty title then fails the build's check, which is shown under the field).
  *
@@ -121,11 +135,15 @@ function listItem(type, item) {
  * @param {unknown} value The value of the control.
  * @returns {string} Empty, or the entry with its line end.
  */
-function fieldLine({ key, type, of, default: fallback }, value) {
+function fieldLine({ key, type, of, fields = [], default: fallback }, value) {
   let line = '';
   if (type === 'boolean') {
     if (value === true) line = `${key}: true`;
     else if (fallback === true) line = `${key}: false`;
+  } else if (type === 'group') {
+    const given = /** @type {Record<string, unknown>} */ (Object(value));
+    const items = fields.flatMap((field) => groupItem(field, given[field.key]));
+    if (items.length > 0) line = `${key}: { ${items.join(', ')} }`;
   } else if (type === 'list') {
     const items = splitTags(asText(value));
     if (items.length > 0) line = `${key}: [${items.map((item) => listItem(of ?? 'string', item)).join(', ')}]`;
@@ -162,14 +180,18 @@ function tidyMore(more) {
   return text === '' ? '' : `${text}\n`;
 }
 
+/** @param {unknown} value @returns {string} The items of a list with commas, or the text of another value. */
+const listText = (value) => (Array.isArray(value) ? value.map(asText).join(', ') : asText(value));
+
 /**
  * @param {EditorField} field
  * @param {unknown} value A value of the YAML.
- * @returns {string | boolean} The value of the control.
+ * @returns {any} The value of the control.
  */
-function controlValue({ type }, value) {
+function controlValue({ type, fields = [] }, value) {
+  if (type === 'group') return Object.fromEntries(fields.map(({ key }) => [key, listText(Object(value)[key])]));
   if (type === 'boolean') return value === true;
-  if (Array.isArray(value)) return value.map(asText).join(', ');
+  if (Array.isArray(value)) return listText(value);
   if (type === 'date' || type === 'datetime') return formatDate(asText(value));
   const text = asText(value);
   return type === 'text' || type === 'markdown' ? text.replace(/\n+$/, '') : text;
@@ -181,15 +203,35 @@ function controlValue({ type }, value) {
  *
  * @param {EditorField} field
  * @param {unknown} value
+ * @returns {boolean}
  */
-function fitsControl({ type }, value) {
+function fitsControl({ type, fields = [] }, value) {
   if (value === null) return true;
+  if (type === 'group') {
+    if (typeof value !== 'object' || Array.isArray(value)) return false;
+    return Object.entries(value).every(([key, one]) => {
+      const field = fields.find((other) => other.key === key);
+      // An empty control writes no key, so it cannot show a key without a value.
+      return field !== undefined && one !== null && asText(one) !== '' && fitsControl(field, one);
+    });
+  }
   if (type === 'boolean') return typeof value === 'boolean';
   if (type !== 'list') return typeof value !== 'object';
   return (
     Array.isArray(value) &&
     value.every((item) => item !== null && typeof item !== 'object' && !(typeof item === 'string' && (item === '' || item !== item.trim() || /[,\r\n]/.test(item))))
   );
+}
+
+/** @param {any} node @returns {boolean} Whether a comment is inside a value, which a new value would lose. */
+function hasComment(node) {
+  let found = false;
+  visit(node, {
+    Node: (_key, inner) => {
+      if (inner.comment || inner.commentBefore) found = true;
+    },
+  });
+  return found;
 }
 
 /**
@@ -200,13 +242,14 @@ function fitsControl({ type }, value) {
  * @property {number} at Where it was, in `rest`.
  * @property {number} fullAt Where it is, in `full`.
  * @property {string} text Its own lines.
- * @property {string | boolean} value The value of its control.
+ * @property {any} value The value of its control.
  */
 
 /**
  * @typedef {object} Cut
  * @property {boolean} parsed
- * @property {Record<string, string | boolean>} values The values of the fields that the YAML has.
+ * @property {Record<string, any>} values The values of the fields that the YAML has.
+ * @property {string[]} locked The fields whose entry stays in the YAML, because their control cannot show it.
  * @property {string} full The YAML without the fields that are written first.
  * @property {string} rest `full` without the entries of the other fields.
  * @property {Placed[]} placed By position.
@@ -227,7 +270,7 @@ function cutFields(yaml, fields) {
     // An empty block has no contents: nothing to read, nothing to keep.
     const empty = document.errors.length === 0 && contents === null;
     const kept = empty ? '' : yaml;
-    return { parsed: empty, values: {}, full: kept, rest: kept, placed: [] };
+    return { parsed: empty, values: {}, locked: [], full: kept, rest: kept, placed: [] };
   }
 
   const byKey = new Map(fields.map((field) => [field.key, field]));
@@ -238,9 +281,11 @@ function cutFields(yaml, fields) {
     const name = nameOf(pair.key);
     if (name !== undefined) count[name] = (count[name] ?? 0) + 1;
   }
-  /** @type {Record<string, string | boolean>} */
+  /** @type {Record<string, any>} */
   const values = {};
-  /** @type {{ from: number, to: number, field?: EditorField, value?: string | boolean }[]} */
+  /** @type {Set<string>} */
+  const locked = new Set();
+  /** @type {{ from: number, to: number, field?: EditorField, value?: any }[]} */
   const cuts = [];
   for (const pair of contents.items) {
     const key = /** @type {any} */ (pair.key);
@@ -250,7 +295,10 @@ function cutFields(yaml, fields) {
     const node = /** @type {any} */ (pair.value);
     const js = node === null || node === undefined ? null : node.toJS?.(document) ?? null;
     // Two entries of a key, or one that another place refers to, stay as they are.
-    if (!first && (count[field.key] !== 1 || node?.anchor !== undefined || !fitsControl(field, js))) continue;
+    if (!first && (count[field.key] !== 1 || node?.anchor !== undefined || !fitsControl(field, js) || (field.type === 'group' && hasComment(node)))) {
+      locked.add(field.key);
+      continue;
+    }
     const keyRange = /** @type {[number, number, number]} */ (key.range);
     const valueRange = node?.range;
     const from = yaml.lastIndexOf('\n', keyRange[0] - 1) + 1;
@@ -275,14 +323,14 @@ function cutFields(yaml, fields) {
     rest += kept;
     if (field !== undefined) {
       const text = yaml.slice(from, to);
-      placed.push({ field, at: rest.length, fullAt: full.length, text, value: /** @type {string | boolean} */ (value) });
+      placed.push({ field, at: rest.length, fullAt: full.length, text, value });
       full += text;
     }
     at = Math.max(at, to);
   }
   full += yaml.slice(at);
   rest += yaml.slice(at);
-  return { parsed: true, values, full, rest, placed };
+  return { parsed: true, values, locked: [...locked], full, rest, placed };
 }
 
 /**
@@ -297,7 +345,9 @@ function placedText({ field, text, value }, form) {
   const line = fieldLine(field, form[field.key]);
   if (line === fieldLine(field, value)) return text;
   // An unchecked box stays as `false`: the key was written.
-  return field.type === 'boolean' && line === '' ? `${field.key}: false\n` : line;
+  if (line !== '') return line;
+  if (field.type === 'boolean') return `${field.key}: false\n`;
+  return field.keepEmpty === true ? `${field.key}: []\n` : '';
 }
 
 /**
@@ -359,7 +409,17 @@ function otherKeys(cut, form, more, fields) {
  * @returns {string}
  */
 export function fieldSet(fields) {
-  return JSON.stringify(fields.map(({ key, type, of, first, default: fallback }) => [key, type, of ?? null, first === true, fallback ?? null]));
+  return JSON.stringify(
+    fields.map(({ key, type, of, fields: inner, first, keepEmpty, default: fallback }) => [
+      key,
+      type,
+      of ?? null,
+      first === true,
+      fallback ?? null,
+      ...(keepEmpty === true ? ['keepEmpty'] : []),
+      ...(inner === undefined ? [] : [fieldSet(inner)]),
+    ]),
+  );
 }
 
 /**
@@ -386,6 +446,7 @@ export function mergeFrontMatter(text, form, more, fields) {
  * @property {boolean} parsed False when the YAML cannot be read as a mapping, so the form has nothing to show; the whole YAML is then in `more`.
  * @property {FrontMatterForm} form A value for each field.
  * @property {string} more The YAML of every key the form does not show, as it is in the file.
+ * @property {string[]} locked The fields whose value only `more` can show.
  */
 
 /**
@@ -405,8 +466,8 @@ export function readFrontMatter(text, fields) {
       cut !== undefined && Object.hasOwn(cut.values, field.key) ? cut.values[field.key] : controlValue(field, field.default),
     ]),
   );
-  if (cut === undefined) return { parsed: false, form, more: '' };
-  return { parsed: cut.parsed, form, more: cut.parsed ? tidyMore(cut.rest) : cut.rest };
+  if (cut === undefined) return { parsed: false, form, more: '', locked: [] };
+  return { parsed: cut.parsed, form, locked: cut.locked, more: cut.parsed ? tidyMore(cut.rest) : cut.rest };
 }
 
 /**

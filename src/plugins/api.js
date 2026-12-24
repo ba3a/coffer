@@ -54,14 +54,16 @@ export { SHARE_FILE_NAME, SHARE_SCRIPT, hashtagsFor, renderShareText, shareUrlFo
 export { parseAuthorYaml } from '../core/author-yaml.js';
 export { RESERVED_OUTPUT_NAMES } from '../core/urls.js';
 export { loadTracks } from '../geo/gpx.js';
-export { normalizeImageKey, readImageOverrides } from '../images/policy.js';
+export { CAMERA_POLICIES, LOCATION_POLICIES, normalizeImageKey, readImageOverrides } from '../images/policy.js';
 export { slugify } from '../slugify.js';
-export { canonicalTag, readTypographyInput, resolvePostTypography, resolveTypography } from '../typography/settings.js';
+export { TYPOGRAPHY_CHOICES, TYPOGRAPHY_KEYS, canonicalTag, readTypographyInput, resolvePostTypography, resolveTypography } from '../typography/settings.js';
+export { TYPOGRAPHY_LOCALES } from '../typography/rules/index.js';
 export { typesetMeta, typesetTitle } from '../typography/title.js';
 export { PROJECT_SLUG_RE, SLUG_RE, normalizeTag } from '../core/tags.js';
 export { basePathOf, withBasePath } from '../base-path.js';
 export { UnsafePathError, assertInside, assertSafeName } from '../editor/safe-path.js';
 export { ConvertError, convertToFolder } from '../editor/folderize.js';
+export { moveDocument } from '../editor/move.js';
 export { Translator, formatDate } from '../render/i18n.js';
 export { checkReferenceConfig } from '../core/reference-config.js';
 export { GlobError, compileGlob, matchGlob } from '../core/glob.js';
@@ -242,9 +244,23 @@ export class EditorInputError extends Error {
  * typed, without one it has the picker of the browser. A field with `first` is
  * written before the other keys, in field order and in a fixed format; any other
  * field stays where it is in the YAML, and its text changes only with its value.
+ * A field with `extra` is folded under **More fields**. A list with `keepEmpty` is
+ * written as `[]` when the author empties it, for a key whose absence means something else.
+ *
+ * A `group` is a key whose value is a mapping: it has a control for each of its
+ * `fields`, of the types `string`, `number`, `boolean`, `enum` and `list`. A
+ * control that is empty writes no key, so a `boolean` there is a choice of
+ * nothing, `true` and `false`.
+ *
  * A member that is not of this type is refused. The key `more` is taken.
  *
- * @typedef {CreateField & { first?: boolean }} EditorField
+ * @typedef {Omit<CreateField, 'type'> & { type: CreateField['type'] | 'group', fields?: CreateField[], first?: boolean, extra?: boolean, keepEmpty?: boolean }} EditorField
+ */
+
+/**
+ * A value that a control offers. The author can type another one, except for an `enum`.
+ *
+ * @typedef {string | { value: string, label?: string }} Suggestion
  */
 
 /**
@@ -269,6 +285,12 @@ export class EditorInputError extends Error {
  *   (the form sends it with commas between the items), a `boolean` is a boolean, and each
  *   other type is a string. An empty string is a field left empty. Throws `EditorInputError`.
  * @property {(ectx: EditorContext) => CreateField[]} [createFields] The fields of the form beside the title.
+ * @property {(ectx: EditorContext, id: string | undefined) => Record<string, readonly Suggestion[]>} [suggestions] What the
+ *   controls of `string` and `list` fields offer, by the key of the field; `{key}.{key}` for a field of a group. It runs
+ *   when a page is made; `id` is `undefined` for the form that creates a document. Not async.
+ * @property {(ectx: EditorContext, id: string, to: string) => { id: string, notes?: string[] }} [rename] Gives a document
+ *   another id, with `moveDocument` for a Markdown file. `notes` is what the author must know, such as links that broke.
+ *   Throws `EditorInputError`. Without it the form has no control for the id.
  * @property {(ectx: EditorContext, id: string) => { id: string }} [convert] Gives a `flat` document a folder of its
  *   own, with `convertToFolder` for a Markdown file, and returns its id. Pass the keys of
  *   the file fields to it: it rewrites `cover` alone by default, and refuses the others that name a file.
@@ -423,6 +445,8 @@ export function definePlugin(definition) {
       fields: fn,
       create: fn,
       createFields: fn,
+      suggestions: fn,
+      rename: fn,
       convert: fn,
       policy: fn,
       publishChecks: fn,

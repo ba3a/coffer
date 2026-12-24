@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { createEditorHandler } from '../../src/editor/routes.js';
+import { formerPaths } from '../../src/editor/former-paths.js';
 import { versionOf } from '../../src/editor/save.js';
 import { listen } from '../helpers/listen.js';
 
@@ -160,4 +161,21 @@ test('a request with a foreign Origin is refused', async () => {
   });
   assert.equal(response.status, 403);
   assert.equal(git(repo, 'log', '-1', '--format=%s').trim(), 'first');
+});
+
+test('Publish after a rename commits the removal of the old folder, once', async () => {
+  assert.equal((await post()).status, 200);
+  const headers = { Cookie: `coffer_editor=${TOKEN}`, 'X-Coffer-Editor': '1', Origin: `http://127.0.0.1:${port}` };
+  const api = `http://127.0.0.1:${port}/__coffer/edit/api/blogs/journal/post`;
+  const renamed = await fetch(`${api}/dovetails/rename`, { method: 'POST', headers, body: JSON.stringify({ to: 'tails', baseVersion: versionOf(readFileSync(postFile())) }) });
+  assert.equal(renamed.status, 200);
+  const file = join(repo, 'content/journal/tails/index.md');
+  const response = await fetch(`${api}/tails/publish`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ message: 'Update: Dovetails', removeDraft: false, baseVersion: versionOf(readFileSync(file)) }),
+  });
+  assert.equal(parseEvents(await response.text()).at(-1)?.event, 'result');
+  assert.deepEqual(git(remote, 'ls-tree', '-r', '--name-only', 'main').trim().split('\n'), ['README.md', 'content/journal/tails/index.md']);
+  assert.deepEqual(formerPaths(repo, file), []);
 });

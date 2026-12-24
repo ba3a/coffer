@@ -8,7 +8,7 @@
 /** Milliseconds of quiet after the last keystroke before the form is written into the text. */
 export const FORM_DELAY = 300;
 
-/** The value of each control by field key: a boolean of a checkbox, else a text. @typedef {Record<string, any>} FormValues */
+/** The value of each control by field key: a boolean of a checkbox, the values of the controls of a group by their key, else a text. @typedef {Record<string, any>} FormValues */
 
 /**
  * @typedef {{ field: string | null, message: string }} FieldProblem
@@ -21,6 +21,7 @@ export const FORM_DELAY = 300;
  * @property {string} more
  * @property {FieldProblem[]} problems
  * @property {string} typesetTitle The title as the page shows it; empty when there is none.
+ * @property {string[]} locked The fields whose value only the YAML box can show.
  */
 
 /**
@@ -31,6 +32,7 @@ export const FORM_DELAY = 300;
  * @property {string} more
  * @property {FieldProblem[]} problems
  * @property {string} [typesetTitle]
+ * @property {string[]} [locked]
  */
 
 /**
@@ -67,7 +69,8 @@ export function showValue(element, value) {
   const picker = element.dataset.picker;
   if (picker !== undefined) {
     const picked = picker === 'datetime-local' ? text.replace(' ', 'T') : text;
-    element.type = picker;
+    // A day without a time is a value of its own, which the picker of a time would lose.
+    element.type = /^\d{4}-\d\d-\d\d$/.test(text) ? 'date' : picker;
     element.value = picked;
     if (element.value === picked) return;
     element.type = 'text';
@@ -82,6 +85,35 @@ export function showValue(element, value) {
 export function valueOf(element) {
   if (element.type === 'checkbox') return element.checked;
   return element.type === 'datetime-local' ? element.value.replace('T', ' ') : element.value;
+}
+
+/**
+ * @param {FormValues} form
+ * @param {{ field?: string, sub?: string }} control The `data-` attributes of a control.
+ * @returns {string | boolean} The value that the control shows.
+ */
+export function valueFor(form, { field = '', sub }) {
+  return (sub === undefined ? form[field] : form[field]?.[sub]) ?? '';
+}
+
+/**
+ * @param {FormValues} form
+ * @param {{ field?: string, sub?: string }} control
+ * @param {string | boolean} value
+ * @returns {FormValues} The change of the form when the control gets a value; a group goes as a whole.
+ */
+export function changeFor(form, { field = '', sub }, value) {
+  return { [field]: sub === undefined ? value : { ...form[field], [sub]: value } };
+}
+
+/**
+ * Adds the time to a day, or takes it away.
+ *
+ * @param {string} value
+ * @returns {string}
+ */
+export function toggleTime(value) {
+  return value.includes(' ') ? value.slice(0, value.indexOf(' ')) : `${value} 00:00`;
 }
 
 /**
@@ -163,7 +195,10 @@ export function createFrontMatterForm(options) {
     more: '',
     problems: [],
     typesetTitle: '',
+    locked: [],
   };
+  /** Whether the YAML of the last answer could be read. */
+  let readable = false;
   /** @type {any} */
   let timer = null;
   /** True while the form itself puts text into the pane. */
@@ -175,12 +210,14 @@ export function createFrontMatterForm(options) {
 
   /** @param {ServerAnswer} answer */
   const take = (answer) => {
+    readable = answer.parsed;
     state = {
       parsed: answer.parsed,
       form: answer.form,
       more: answer.more,
       problems: answer.problems,
       typesetTitle: answer.typesetTitle ?? '',
+      locked: answer.locked ?? [],
     };
   };
 
@@ -230,7 +267,8 @@ export function createFrontMatterForm(options) {
       }
     }
     // The fields keep what was typed; only the problems are new.
-    state = { ...state, problems: answer.problems, typesetTitle: answer.typesetTitle ?? '' };
+    readable = answer.parsed;
+    state = { ...state, problems: answer.problems, typesetTitle: answer.typesetTitle ?? '', locked: answer.locked ?? [] };
     render(state, 'form');
   }
 
@@ -272,6 +310,15 @@ export function createFrontMatterForm(options) {
         timer = null;
       }
       if (dirty) await write();
+    },
+    /**
+     * After an edit of the YAML box: a key of a field that was typed there goes
+     * to its control. YAML that cannot be read stays in the box, to be corrected.
+     */
+    async settle() {
+      if (!dirty) return;
+      await this.flush();
+      if (readable) await read();
     },
   };
 }

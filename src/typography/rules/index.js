@@ -14,6 +14,9 @@ import { hy } from './hy.js';
  */
 const RULES = new Map([['en', en], ['ru', ru], ['de', de], ['fr', fr], ['hy', hy]]);
 
+/** The languages that have rules of their own. */
+export const TYPOGRAPHY_LOCALES = Object.freeze([...RULES.keys()]);
+
 /**
  * Finds the rules for a locale: the exact tag, then its language
  * (`fr-CH` uses `fr`), then the neutral set.

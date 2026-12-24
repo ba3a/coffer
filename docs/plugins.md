@@ -302,9 +302,10 @@ One for each blog:
 
 A post view has `blog`, `slug`, `url`, `file`, `title`, `titleHtml`, `date`, `summary`, `tags`, `tagLinks`, `extra` (the values of added keys), `published`, `unpublished`, `draft`, `readingMinutes`, `series`, `index` and `card` (`null` until the post page is written).
 
-The blogs have two extension points:
+The blogs have three extension points:
 
 - `posts.frontMatter.add(spec)`: adds a front-matter key to every post. `spec` is a `FieldSpec` with an optional `validate(value, post)`, which returns nothing, a message or a list of messages. The editor shows the field. The keys of the blogs, `projects` and `more` are taken.
+- `posts.frontMatter.suggest(key, fn)`: what the editor offers for an added key. `fn` returns a list of values, or of `{ value, label }`. It runs when the editor makes a page, after the build.
 - `posts.page.add((post) => ({ data, feedLinks }))`: adds template variables and feed links to the page of a post. The function can return nothing. A variable that the blogs give, or that another function gave, is refused.
 
 #### `person`
@@ -374,6 +375,8 @@ Each function gets `ectx`, an `EditorContext`: `site`, `instance`, `paths` and `
 | `fields(ectx, id)` | Required. The form, a list of `EditorField`. |
 | `create(ectx, { title, values })` | Returns `{ id }`. Throws `EditorInputError`, with `{ conflict: true }` for a document that exists. |
 | `createFields(ectx)` | The fields of the create form beside the title, a list of `CreateField`. |
+| `suggestions(ectx, id)` | What the controls of `string` and `list` fields offer: by key, a list of `Suggestion`, which is a value or `{ value, label }`. The key of a field in a group is `{group}.{key}`. `id` is `undefined` for the create form. |
+| `rename(ectx, id, to)` | Gives a document another id and returns `{ id, notes }`, with `moveDocument`. `notes` is an optional list of messages for the author. Without it, the form has no control for the id. |
 | `convert(ectx, id)` | Gives a `flat` document a folder of its own and returns `{ id }`, with `convertToFolder`. |
 | `cover` | `{ field }`, or `(ectx) => { field }`: the field that the cover action writes. |
 | `policy(ectx, id, text)` | An `EditorPolicy` of location and camera settings (`tags`, `tagPolicies`, `location`, `camera`, `images`), or `null`. Without it the site policy applies. |
@@ -394,7 +397,13 @@ An `EditorDocument`:
 | `check(text)` | The problems of a text. Without it: YAML errors and the checks of the fields. |
 | `titleSettings(text)` | The title line: `{ title, lang, typography }` or `null`. |
 
-A `CreateField` is a `FieldSpec` with an optional `placeholder`. An `EditorField` adds `first`: the field is written before the other keys, in a fixed format. The key `more` is taken.
+A `CreateField` is a `FieldSpec` with an optional `placeholder`. An `EditorField` adds `first`: the field is written before the other keys, in a fixed format. The key `more` is taken. It also adds:
+
+- `extra`: the field is folded under **More fields**.
+- `keepEmpty`: a list that the author empties is written as `[]`, for a key whose absence means something else.
+- The type `group`, with `fields`: a key whose value is a mapping. Its fields have the types `string`, `number`, `boolean`, `enum` and `list`. An empty control writes no key.
+
+A `date` or `datetime` field has the picker of the browser; with a `placeholder` it is typed.
 
 `editor.redirect(segments)` is an `EditorRedirect`: it sends an old editing address to `{ instance, kind, id }`. An editing page is at `/__coffer/edit/{plugin}/{instance}/{kind}/{id}`. A plugin with kinds cannot have the name `api` or `assets`.
 
@@ -452,6 +461,7 @@ Refuse links in the folder of a document in `publishChecks`, as the sample does:
 | `typesetTitle(text, settings)`, `typesetMeta(text, settings)` | [Typography](typography.md) of a heading, and of meta text. |
 | `readTypographyInput(raw, path, report)` | Reads a `typography` mapping. |
 | `resolveTypography(site, blog, post)`, `resolvePostTypography(site, blog, post)` | The merged settings. |
+| `TYPOGRAPHY_KEYS`, `TYPOGRAPHY_CHOICES`, `TYPOGRAPHY_LOCALES` | The keys of `typography`, the values of those that have a choice, and the languages with rules. |
 | `Translator`, `formatDate(lang, value, format, timeZone)` | UI strings and dates. |
 | `escapeHtml(text)`, `decodeEntities(text, { html })` | HTML escaping. |
 
@@ -481,6 +491,7 @@ Refuse links in the folder of a document in `publishChecks`, as the sample does:
 | `inspectSvg(content)` | Whether an SVG file can run script. |
 | `DOWNLOAD_FORMATS`, `imageFileUrl(image, file)`, `stillStandIn(image)` | Processed pictures. |
 | `normalizeImageKey(reference)`, `readImageOverrides(value, fail)`, `addressPath(address)` | The `images:` settings. |
+| `LOCATION_POLICIES`, `CAMERA_POLICIES` | The values of `location` and `camera`. |
 | `loadTracks({ dir, listed, show, tolerance, elevationThreshold })` | GPX tracks. |
 | `ANIMATED_POSTER` | The message for an animated poster. |
 | `manifestVideoOf(resolved)`, `withoutVideoPlaceholders(html)`, `withoutMapPlaceholders(html)` | Videos and maps of a text. |
@@ -494,6 +505,7 @@ Refuse links in the folder of a document in `publishChecks`, as the sample does:
 | `assertSafeName(name)` | Refuses a name that is not one plain segment. |
 | `assertInside(folder, path, noun)` | Refuses a path that leads outside a folder. |
 | `convertToFolder({ file, name, noun, fields })` | Moves `{slug}.md` to `{slug}/index.md`. |
+| `moveDocument({ file, to, noun, alias })` | Renames `{slug}.md` or the folder of `{slug}/index.md`, and returns the new file. `alias: true` adds the old slug to the key `aliases`. |
 
 ### Helpers of the built-in projects
 

@@ -68,10 +68,37 @@ h1 { font-size: 1.4rem; }
 [aria-invalid="true"] { outline: 2px solid #b00020; outline-offset: -1px; }
 @media (prefers-color-scheme: dark) { .fm-errors, .fm-error { color: #ff8a80; } }
 
+.fm-field:has(.fm-row) { flex-basis: 15rem; }
+.fm-field[data-suggestions] { flex-basis: 16rem; }
+.fm-row { display: flex; gap: 0.4rem; align-items: center; }
+.fm-row input { flex: 1; min-width: 0; }
+.fm-row button { flex: none; }
+.fm-row button[hidden] { display: none; }
+.fm-group { flex: 1 1 100%; min-width: 0; margin: 0; padding: 0.4rem 0.6rem; border: 1px solid #8884; border-radius: 0.3rem; }
+.fm-group legend { font-size: 0.8rem; padding: 0 0.3rem; }
+.fm-more > .fm-fields { max-height: 35vh; overflow: auto; padding: 0.4rem 2px; }
+
+.token-box { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; padding: 0.15rem 0.3rem; border: 1px solid #8888; border-radius: 0.2rem; background: Field; color: FieldText; box-sizing: border-box; min-width: 0; cursor: text; }
+.token-box:focus-within { outline: 2px solid #2f6fdb; outline-offset: -1px; }
+.token-chips { display: contents; }
+.token-chip { display: inline-flex; align-items: center; gap: 0.15rem; max-width: 100%; padding: 0 0.1rem 0 0.4rem; border-radius: 0.8rem; background: #2f6fdb2e; font-size: 0.85rem; overflow-wrap: anywhere; }
+.token-remove { border: 0; background: none; color: inherit; font: inherit; line-height: 1.4; padding: 0 0.3rem; cursor: pointer; opacity: 0.7; }
+.token-remove:hover, .token-remove:focus-visible { opacity: 1; }
+.token-box .token-entry { flex: 1 1 6rem; width: auto; min-width: 0; border: 0; outline: 0; background: none; color: inherit; font: 0.95rem system-ui, sans-serif; padding: 0.15rem; }
+.token-box:has([aria-invalid="true"]) { outline: 2px solid #b00020; outline-offset: -1px; }
+.token-list { position: absolute; z-index: 20; top: calc(100% + 2px); left: 0; min-width: 100%; box-sizing: border-box; max-height: min(18rem, 45vh); overflow: auto; background: Canvas; color: CanvasText; border: 1px solid GrayText; border-radius: 0.3rem; box-shadow: 0 0.3rem 0.8rem #0004; font-size: 0.9rem; }
+.token-list[hidden] { display: none; }
+.token-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.75rem; padding: 0.25rem 0.5rem; cursor: pointer; }
+.token-line:hover { background: #2f6fdb22; }
+.token-line[aria-selected="true"] { background: Highlight; color: HighlightText; }
+.token-name { overflow-wrap: anywhere; }
+.token-note { font-size: 0.8rem; opacity: 0.7; }
+.new-list { display: grid; gap: 0.2rem; }
+
 .fm-typeset { font-size: 0.8rem; color: #6b6b6b; overflow-wrap: anywhere; }
 
 .deck { flex: 0 0 auto; padding-top: 0.5rem; max-height: 14rem; overflow: auto; }
-.deck-head { display: flex; align-items: center; gap: 0.6rem; }
+.deck-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
 .deck-cards { list-style: none; margin: 0.4rem 0; padding: 0; display: flex; gap: 0.5rem; overflow-x: auto; }
 .deck-card { flex: 0 0 7rem; display: flex; flex-direction: column; gap: 0.2rem; padding: 0.3rem; border: 1px solid #8884; border-radius: 0.3rem; font-size: 0.75rem; }
 .deck-thumb { width: 100%; height: 5rem; object-fit: contain; background: #8882; }
@@ -112,6 +139,8 @@ h1 { font-size: 1.4rem; }
 .insert-mode { display: flex; gap: 1rem; border: 0; padding: 0; margin: 0; }
 
 .deck-card { position: relative; }
+.deck-order { position: absolute; top: 4px; left: 4px; min-width: 1.4rem; padding: 0 0.2rem; box-sizing: border-box; border-radius: 0.7rem; background: #2f6fdb; color: #fff; font-size: 0.8rem; line-height: 1.4rem; text-align: center; }
+.deck-hint { font-size: 0.85rem; }
 .deck-menu { position: absolute; top: 2px; right: 2px; }
 .deck-menu-button { padding: 0 6px; line-height: 1.2; }
 .deck-menu-list { position: absolute; right: 0; z-index: 5; display: flex; flex-direction: column; min-width: 9em; background: Canvas; color: CanvasText; border: 1px solid GrayText; border-radius: 4px; }
@@ -169,6 +198,8 @@ h1 { font-size: 1.4rem; }
   .fm-field, .fm-title, .fm-summary { flex-basis: 100%; }
   button, summary, .deck-menu-item, .problem { min-height: 2.75rem; }
   input[type="text"], input[type="search"], textarea { font-size: 1rem; min-height: 2.5rem; }
+  .token-line { align-items: center; min-height: 2.75rem; box-sizing: border-box; }
+  .fm-more > .fm-fields { max-height: none; }
   .deck-menu-button { min-width: 2.75rem; min-height: 2.75rem; }
   .insert-dialog, .location-panel, .publish-dialog { max-width: calc(100vw - 1rem); max-height: calc(100vh - 1rem); overflow-y: auto; margin: 0.5rem auto; padding: 0.75rem; }
   .insert-rows, .publish-body { max-height: 55vh; }

@@ -20,6 +20,8 @@ import { realFolder } from './real-folder.js';
  * @property {() => import('../plugins/api.js').PublishCheck[]} checks The checks of the kind.
  * @property {string} [flatFile] For a folder document of a kind that converts: the `{name}.md` that it may have
  *   been. Publish commits its removal when git still has it.
+ * @property {string[]} [former] The files and folders that the document had before it was renamed. Publish commits their
+ *   removal too.
  */
 
 /**
@@ -95,10 +97,11 @@ function publishPaths(document, roots, fail) {
  * @param {import('../plugins/api.js').EditorDocument} options.document
  * @param {string} options.id
  * @param {string} options.noun
+ * @param {string[]} [options.former] Its old paths.
  * @returns {PublishDocument}
  * @throws {PluginError | import('./safe-path.js').UnsafePathError}
  */
-export function publishDocument({ target, document, id, noun }) {
+export function publishDocument({ target, document, id, noun, former }) {
   /** @type {(problem: string) => never} */
   const fail = (problem) => {
     throw new PluginError(`plugin "${target.plugin}": the editor kind "${target.kind}": files: ${problem}`);
@@ -109,6 +112,7 @@ export function publishDocument({ target, document, id, noun }) {
     noun,
     file: document.file,
     ...(converted && { flatFile: `${dirname(document.file)}.md` }),
+    ...(former !== undefined && former.length > 0 && { former }),
     paths: publishPaths(document, target.roots, fail),
     checks: () => target.publishChecks(id),
   };

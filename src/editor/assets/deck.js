@@ -428,3 +428,37 @@ export function bindPaste(target, deck) {
     void deck.add(files, { pasted: true });
   });
 }
+
+/**
+ * What the head of the deck says about a carousel. While the author picks its
+ * images, each click on a card adds or removes one.
+ *
+ * @param {{ picking: boolean, images: number, selected: number }} state
+ * @returns {{ label: string, disabled: boolean, title: string, hint: string }}
+ */
+export function carouselControl({ picking, images, selected }) {
+  if (picking) {
+    const hint = selected < 2 ? 'Click the images of the carousel in the order to show them, two or more.' : '';
+    return { label: `Create carousel (${selected})`, disabled: selected < 2, title: '', hint };
+  }
+  const few = images < 2;
+  return { label: 'Carousel', disabled: few, title: few ? 'A carousel needs two images or more. Add them first.' : 'Show several images one at a time', hint: '' };
+}
+
+/**
+ * Where a turn of the mouse wheel over a strip moves it. A wheel turns up and
+ * down only, and the strip is wider than high.
+ *
+ * @param {{ deltaX: number, deltaY: number, deltaMode: number, ctrlKey?: boolean, shiftKey?: boolean }} event
+ * @param {{ scrollLeft: number, scrollWidth: number, clientWidth: number }} strip
+ * @returns {number | undefined} The new `scrollLeft`; none when the browser should handle the turn: a zoom, a sideways
+ *   scroll of its own, or a strip that has no more in that direction, so that what is around it can scroll.
+ */
+export function wheelTarget({ deltaX, deltaY, deltaMode, ctrlKey, shiftKey }, { scrollLeft, scrollWidth, clientWidth }) {
+  if (ctrlKey || shiftKey || Math.abs(deltaX) >= Math.abs(deltaY)) return undefined;
+  // Firefox can count in lines (1) or pages (2) instead of pixels.
+  const step = deltaMode === 1 ? deltaY * 40 : deltaMode === 2 ? deltaY * clientWidth : deltaY;
+  const left = Math.min(Math.max(0, scrollLeft + step), scrollWidth - clientWidth);
+  // The browser may round what it keeps, so less than a pixel is no move.
+  return Math.abs(left - scrollLeft) < 1 ? undefined : left;
+}

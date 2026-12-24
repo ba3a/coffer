@@ -10,6 +10,14 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 ## Unreleased
 
+### Added
+
+- The editor (`coffer dev --edit`) offers every tag of the blog, with the number of its posts, in the form of a post and in **New post**. Choose tags with the mouse or the keyboard, or type new ones. The projects, the GPX tracks and the other lists work in the same way, and the series, the language and the cover have suggestions. Documented in `docs/editor.md`.
+- The editor's form has a control for every front matter key of a post except `images`: also the cover, the series, the language, `aliases`, the location and camera policy, the map, the tracks and the typography, under **More fields**. The date has a picker. Documented in `docs/editor.md`.
+- The editor changes the slug of a post. It renames the folder or the file, adds the old slug of a published post to `aliases`, and names the other posts that link to it. **Publish** commits the removal of the old files. Documented in `docs/editor.md`.
+- The deck of the editor has a **Carousel** button: click the images in order, then press **Create carousel**. The mouse wheel over the cards scrolls them sideways. Documented in `docs/editor.md`.
+- Plugins: an editor kind can have `suggestions` and `rename`, a field of its form can have `extra`, `keepEmpty` and the type `group`, and `posts.frontMatter.suggest` gives suggestions for an added key. New exports of `coffer/plugin`: `moveDocument`, `LOCATION_POLICIES`, `CAMERA_POLICIES`, `TYPOGRAPHY_KEYS`, `TYPOGRAPHY_CHOICES` and `TYPOGRAPHY_LOCALES`. Documented in `docs/plugins.md`.
+
 ## 0.6.1 - 2026-12-24
 
 ### Fixed

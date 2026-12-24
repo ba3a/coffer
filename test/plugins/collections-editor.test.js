@@ -171,7 +171,7 @@ describe('creating an item', () => {
   it('asks no file and no field with a default, and writes a list and a boolean', async () => {
     const page = (await call('')).text;
     assert.ok(!/data-value="(cover|files|download|done|picture)"/.test(page));
-    assert.ok(page.includes('data-value="date" placeholder="YYYY-MM-DD"'));
+    assert.ok(page.includes('<input type="date" name="value:date"'));
     const made = await create('notes', 'A note');
     assert.equal(made.status, 201, made.text);
     assert.equal(read('content/notes/a-note/index.md'), item(['title: A note', 'draft: true']));

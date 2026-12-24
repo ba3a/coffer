@@ -22,7 +22,7 @@ if (forms) {
     const data = new FormData(form);
     const values = {};
     for (const field of form.querySelectorAll('[data-value]')) {
-      values[field.dataset.value] = field.type === 'checkbox' ? field.checked : field.value;
+      values[field.dataset.value] = field.type === 'checkbox' ? field.checked : field.type === 'datetime-local' ? field.value.replace('T', ' ') : field.value;
     }
     const body = { plugin: form.dataset.plugin, kind: form.dataset.kind, instance: data.get('instance'), title: data.get('title'), values };
     errorBox.hidden = true;

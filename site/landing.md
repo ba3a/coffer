@@ -94,7 +94,7 @@ After the one-time setup, you start the editor on your computer with one command
 
 ![The post editor showing the example site: the text of a post on the left and the finished page on the right.](editor.png)
 
-The editor uses Markdown: plain text with a few marks, such as `**bold**`. It is not a word processor, and it does not rename or delete posts. In releases after 0.5.5, it also adds and edits the entries of your own collections, such as a gallery or a reading list. In releases after 0.5.2, you can drop a video file into a post too, and the editor puts the video in the text for you.
+The editor uses Markdown: plain text with a few marks, such as `**bold**`. It is not a word processor, and it does not delete posts. In releases after 0.6.1, you can pick from the tags you already use, change every setting of a post in a form, and give a post a new address. A post that is already online keeps its old address working too. A button there makes a carousel, a row of pictures that readers flip through, from the pictures you click. In releases after 0.5.5, it also adds and edits the entries of your own collections, such as a gallery or a reading list. In releases after 0.5.2, you can drop a video file into a post too, and the editor puts the video in the text for you.
 
 <div class="section-marker" id="features"></div>
 

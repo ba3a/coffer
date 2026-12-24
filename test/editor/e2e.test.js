@@ -84,6 +84,12 @@ after(async () => {
   if (dir) assert.equal(existsSync(dir), false);
 });
 
+/** Opens the editing page of a post. The first address sets the cookie. @param {any} page @param {string} slug */
+async function open(page, slug) {
+  await page.goto(editorUrl);
+  await page.goto(new URL(`/__coffer/edit/blogs/journal/post/${slug}`, editorUrl).href);
+}
+
 test('dropping two images and inserting a carousel shows it in the preview', async (t) => {
   if (!browser) return t.skip('Playwright is not installed');
   const png = async (/** @type {string} */ background) =>
@@ -93,15 +99,27 @@ test('dropping two images and inserting a carousel shows it in the preview', asy
     { name: 'two.png', bytes: await png('#33cc33') },
   ];
   const page = await browser.newPage();
+  page.setDefaultTimeout(15000);
   try {
-    await page.goto(editorUrl.replace('/?token', '/journal/dovetails/?token'));
+    await open(page, 'dovetails');
     await page.waitForSelector('#source .cm-content');
-    await page.evaluate(DROP, files);
+    await page.evaluate(`(${DROP})(${JSON.stringify(files)})`);
     const cards = page.locator('.deck-card[data-name]');
     await cards.nth(1).waitFor();
+    // The wheel over the cards scrolls them sideways.
+    await page.setViewportSize({ width: 700, height: 720 });
+    await page.addStyleTag({ content: '.deck-cards { max-width: 150px; }' });
+    await cards.nth(0).hover();
+    await page.mouse.wheel(0, 60);
+    await page.waitForFunction("document.querySelector('[data-deck-cards]').scrollLeft > 0");
+    await page.mouse.wheel(0, -60);
+    // The Carousel button asks for the images: plain clicks add them.
+    await page.getByRole('button', { name: 'Carousel', exact: true }).click();
+    assert.equal(await page.getByRole('button', { name: 'Create carousel (0)' }).isDisabled(), true);
     await cards.nth(0).click();
-    await cards.nth(1).click({ modifiers: ['Control'] });
-    await page.click('[data-deck-insert]');
+    await cards.nth(1).click();
+    assert.deepEqual(await page.locator('.deck-order').allTextContents(), ['1', '2']);
+    await page.getByRole('button', { name: 'Create carousel (2)' }).click();
     const dialog = page.locator('dialog.insert-dialog');
     await dialog.waitFor();
     const alts = dialog.getByLabel('Alt text');
@@ -117,6 +135,79 @@ test('dropping two images and inserting a carousel shows it in the preview', asy
     assert.match(saved, /:::carousel/);
     assert.match(saved, /A red square\./);
     assert.match(saved, /A green square\./);
+  } finally {
+    await page.close();
+  }
+});
+
+test('the form picks and adds tags, sets a typed field, and gives the post another slug', async (t) => {
+  if (!browser) return t.skip('Playwright is not installed');
+  const journal = join(/** @type {string} */ (dir), 'content/journal');
+  mkdirSync(join(journal, 'planes'), { recursive: true });
+  writeFileSync(join(journal, 'planes/index.md'), '---\ntitle: Planes\ndate: 2026-04-01\ntags: [workshop/tools, joinery]\n---\n\nText.\n');
+  mkdirSync(join(journal, 'saws'), { recursive: true });
+  writeFileSync(join(journal, 'saws/index.md'), '---\ntitle: Saws\ndate: 2026-04-02\n---\n\nText.\n');
+  const file = (/** @type {string} */ slug) => join(journal, slug, 'index.md');
+  const page = await browser.newPage();
+  page.setDefaultTimeout(8000);
+  /** @type {string[]} */
+  const errors = [];
+  page.on('pageerror', (/** @type {Error} */ error) => errors.push(error.message));
+  const ready = () => page.waitForFunction("document.querySelector('[data-field=title]')?.disabled === false");
+  try {
+    await open(page, 'saws');
+    await ready();
+    const tags = page.getByRole('combobox', { name: 'Tags' });
+    await tags.click();
+    assert.deepEqual(await page.locator('.token-name:visible').allTextContents(), ['joinery', 'workshop', 'workshop/tools']);
+    // A part of a path finds the tag; the arrow chooses it.
+    await tags.pressSequentially('tool');
+    await tags.press('ArrowDown');
+    await tags.press('Enter');
+    // A new tag, and one that is typed in another case.
+    await tags.pressSequentially('sharpening,JOINERY');
+    await page.getByRole('button', { name: 'Add time' }).click();
+    await page.click('[data-fm-extra] > summary');
+    await page.selectOption('[data-field="location"]', 'strip');
+    await page.locator('#source .cm-content', { hasText: 'location: strip' }).waitFor();
+    await page.locator('#source .cm-content', { hasText: '[workshop/tools, sharpening, joinery]' }).waitFor();
+
+    await page.fill('#fm-id', 'saw-notes');
+    await page.getByRole('button', { name: 'Rename', exact: true }).click();
+    await page.waitForURL(/\/post\/saw-notes$/);
+    await ready();
+    assert.equal(existsSync(join(journal, 'saws')), false);
+    const saved = readFileSync(file('saw-notes'), 'utf8');
+    assert.equal(
+      saved,
+      '---\ntitle: Saws\ndate: 2026-04-02 00:00\ntags: [workshop/tools, sharpening, joinery]\nlocation: strip\naliases: [saws]\n---\n\nText.\n',
+    );
+    // A chip goes away with its button.
+    await page.getByRole('button', { name: 'Remove joinery' }).click();
+    await page.locator('#source .cm-content', { hasText: 'tags: [workshop/tools, sharpening]' }).waitFor();
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+});
+
+test('the form of a new post offers the tags of the blog', async (t) => {
+  if (!browser) return t.skip('Playwright is not installed');
+  const page = await browser.newPage();
+  page.setDefaultTimeout(8000);
+  try {
+    await page.goto(editorUrl);
+    await page.click('#new-post > summary');
+    await page.fill('[name="title"]', 'Glue');
+    const tags = page.getByRole('combobox', { name: 'Tags' });
+    await tags.click();
+    await page.getByRole('option', { name: 'workshop/tools' }).click();
+    await page.fill('[name="value:date"]', '2026-05-02T10:30');
+    await page.getByRole('button', { name: 'Create' }).click();
+    await page.waitForURL(/\/post\/glue$/);
+    const saved = readFileSync(join(/** @type {string} */ (dir), 'content/journal/glue/index.md'), 'utf8');
+    assert.match(saved, /tags: \[workshop\/tools\]/);
+    assert.match(saved, /date: 2026-05-02 10:30/);
   } finally {
     await page.close();
   }

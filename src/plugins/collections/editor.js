@@ -264,11 +264,7 @@ const namesFiles = ({ type, of }) => ['image', 'file'].includes(type === 'list' 
 function createFields(ectx) {
   return collectionOf(ectx)
     .item.fields.filter((spec) => !['title', 'draft'].includes(spec.key) && spec.required === true && spec.default === undefined && !namesFiles(spec))
-    .map((spec) => ({
-      ...spec,
-      ...(spec.type === 'date' && { placeholder: 'YYYY-MM-DD' }),
-      ...(spec.type === 'datetime' && { placeholder: 'YYYY-MM-DD HH:mm' }),
-    }));
+    .map((spec) => ({ ...spec }));
 }
 
 /** @param {string} key @param {unknown} value @returns {string} The line of one key of the front matter. */
