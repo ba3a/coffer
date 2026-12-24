@@ -1,8 +1,12 @@
 # Dependencies, build output and caches.
 node_modules/
+/dist/
 example/dist/
 .cache/
 .coffer/
+
+# Crash reports of the Windows shell.
+*.stackdump
 
 # Specifications of this work, kept out of git.
 /specs/
