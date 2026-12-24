@@ -10,6 +10,8 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 ## Unreleased
 
+## 0.6.2 - 2026-12-24
+
 ### Added
 
 - The editor (`coffer dev --edit`) offers every tag of the blog, with the number of its posts, in the form of a post and in **New post**. Choose tags with the mouse or the keyboard, or type new ones. The projects, the GPX tracks and the other lists work in the same way, and the series, the language and the cover have suggestions. Documented in `docs/editor.md`.

@@ -39,7 +39,7 @@ Your own website from texts and photos. coffer resizes the pictures and removes 
 - Needs a one-time technical setup
 - No tracking unless you switch it on
 - Free and open source
-- Early days: one author, version 0.6.1
+- Early days: one author, version 0.6.2
 
 ```markdown
 ---
@@ -204,7 +204,7 @@ Hugo is a fast static generator with a large ecosystem and thousands of themes. 
 
 ### What you give up
 
-- It is version 0.6.1 with one maintainer. Before 1.0 a minor version may need a change in your site, and the changelog says so.
+- It is version 0.6.2 with one maintainer. Before 1.0 a minor version may need a change in your site, and the changelog says so.
 - It needs Node.js 24 or newer.
 - There is one default theme and the one you write. There is no theme gallery.
 - It is developed and tested on Windows and Linux.
@@ -291,7 +291,7 @@ npx coffer dev --edit --config example/coffer.yaml
 npx coffer dev --edit --open --config example/coffer.yaml
 
 # add coffer to a project you already have
-npm install git+https://github.com/ba3a/coffer.git#v0.6.1
+npm install git+https://github.com/ba3a/coffer.git#v0.6.2
 ```
 
 ```console
@@ -306,7 +306,7 @@ $ npx coffer check --config example/coffer.yaml
 workshop: 34 page(s), 13 feed(s), 29 image(s) checked, no failures
 ```
 
-To start your own site with 0.6.1, run `git checkout v0.6.1` in the clone, which has the main branch. Then copy `example/coffer.yaml` and `example/content`, and change the names and the texts. Pin a release tag, not the main branch.
+To start your own site with 0.6.2, run `git checkout v0.6.2` in the clone, which has the main branch. Then copy `example/coffer.yaml` and `example/content`, and change the names and the texts. Pin a release tag, not the main branch.
 
 One command makes your own site with one blog: `coffer init`. The new site pins the release that made it. Its first posts are a short manual with screenshots, from writing to putting the site online and updating coffer, that you can delete. It writes nothing if a file it needs is already there or the folder belongs to another site. [All options](../docs/init.md)
 
@@ -361,7 +361,7 @@ Yes, at build time. `"quotes"` and `--` in the source become the marks of the po
 
 ### How stable is it?
 
-It is 0.6.1 and follows semantic versioning. Before 1.0 a minor version may need a change in your site, and the changelog lists it. Pin a tag, and upgrade when you choose.
+It is 0.6.2 and follows semantic versioning. Before 1.0 a minor version may need a change in your site, and the changelog lists it. Pin a tag, and upgrade when you choose.
 
 ### Which systems does it run on?
 
