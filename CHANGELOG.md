@@ -10,6 +10,8 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 ## Unreleased
 
+## 0.6.1 - 2026-12-24
+
 ### Fixed
 
 - A file that coffer copies as it is can no longer publish a location without a word: a file of the `assets` folder of a theme or a plugin, a brand file or font of a project, a documentation reference, an SVG, or a file that a plugin writes. The build now fails and names the file, unless `location.default` is `keep`. A site that published such a file must remove the location from it, or set `keep`. Documented in `docs/location-policy.md`.
