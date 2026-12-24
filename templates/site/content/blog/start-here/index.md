@@ -30,7 +30,7 @@ The first page lists your posts, newest first. Click a post to open it, or use *
 
 ![The list of posts in the editor, with New post, a filter box and the title of each post.](editor-posts.webp)
 
-Your text is on the left and the finished page is on the right. A form above the text holds the title, date, tags, summary and draft mark. The editor saves the file shortly after you stop typing.
+Your text is on the left and the finished page is on the right. A form above the text holds the title, slug, date, tags, summary and draft mark. The other settings are under **More fields**. The editor saves the file shortly after you stop typing.
 
 The editor changes posts only. To change the home page, edit `content/home.md` in a text editor. The settings of the site are in `coffer.yaml`.
 

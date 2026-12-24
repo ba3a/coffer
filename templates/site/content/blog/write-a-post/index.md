@@ -11,7 +11,7 @@ In the editor, open **New post**. Give a title. The date, tags and slug are opti
 
 ![The New post form, filled in with the title A shelf of ash and the tag workshop/shelves.](new-post.webp)
 
-A new post is a folder in `content/blog`, with its text in `index.md`. The name of the folder is the slug, so the address stays the same when you change the title.
+A new post is a folder in `content/blog`, with its text in `index.md`. The name of the folder is the slug, so the address stays the same when you change the title. To change the address, change the slug in the form of the post and press **Rename**. The old address of a published post then leads to the new one.
 
 You can also make a post in a terminal, in the folder of your site:
 
@@ -21,7 +21,7 @@ npx coffer new blog "A box of walnut" --tags workshop/boxes
 
 ## Front matter
 
-A post starts with a block of settings between two lines of `---`. The editor shows the common ones as a form.
+A post starts with a block of settings between two lines of `---`. The editor shows them as a form.
 
 ```
 ---
@@ -39,7 +39,7 @@ Every post needs a title and a date. Write the date as `2026-03-14`, or with a t
 
 ## Tags
 
-Tags are optional. A slash makes a tree: a post tagged `workshop/boxes` is also listed under `workshop`. Use letters, digits, dots, hyphens and underscores, without spaces. A tag starts with a letter or a digit. In the form, separate tags with commas.
+Tags are optional. A slash makes a tree: a post tagged `workshop/boxes` is also listed under `workshop`. Use letters, digits, spaces, dots, hyphens and underscores. A tag starts with a letter or a digit. In the form, click the tags field to choose from the tags that you use already, or type a new one and press Enter.
 
 Each tag gets its own page. To give a tag a longer name or a description, edit `content/blog/tags.yaml`.
 

@@ -81,7 +81,7 @@ export const SHOTS = Object.freeze([
     height: 700,
     open: async (page, base) => {
       await page.goto(`${base}${EDITOR}`);
-      await page.waitForSelector('.posts .post');
+      await page.waitForSelector('.documents .document');
       return page;
     },
   },
@@ -118,7 +118,11 @@ export const SHOTS = Object.freeze([
       await page.goto(`${base}${EDITOR}`);
       await page.locator('#new-post summary').click();
       await page.locator('#new-post input[name="title"]').fill('A shelf of ash');
-      await page.locator('#new-post input[name="tags"]').fill('workshop/shelves');
+      const tags = page.locator('#new-post').getByRole('combobox', { name: 'Tags' });
+      await tags.fill('workshop/shelves');
+      await tags.press('Enter');
+      // The open list would cover the fields below.
+      await tags.press('Escape');
       return page.locator('#new-post');
     },
   },
@@ -127,9 +131,9 @@ export const SHOTS = Object.freeze([
     file: 'deck.webp',
     kind: 'editor',
     width: 1200,
-    height: 640,
-    // The text with the deck under it.
-    clip: { x: 0, y: 152, width: 590, height: 472 },
+    height: 722,
+    // The text with the deck under it, below the form.
+    clip: { x: 0, y: 234, width: 590, height: 472 },
     open: async (page, base) => {
       await openEditor(page, base, BOX);
       return page;

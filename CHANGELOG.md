@@ -19,6 +19,10 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 - The deck of the editor has a **Carousel** button: click the images in order, then press **Create carousel**. The mouse wheel over the cards scrolls them sideways. Documented in `docs/editor.md`.
 - Plugins: an editor kind can have `suggestions` and `rename`, a field of its form can have `extra`, `keepEmpty` and the type `group`, and `posts.frontMatter.suggest` gives suggestions for an added key. New exports of `coffer/plugin`: `moveDocument`, `LOCATION_POLICIES`, `CAMERA_POLICIES`, `TYPOGRAPHY_KEYS`, `TYPOGRAPHY_CHOICES` and `TYPOGRAPHY_LOCALES`. Documented in `docs/plugins.md`.
 
+### Changed
+
+- The starter posts of a new site and their screenshots show the new form of the editor, the tags field and the **Carousel** button.
+
 ## 0.6.1 - 2026-12-24
 
 ### Fixed

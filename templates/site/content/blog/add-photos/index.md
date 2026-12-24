@@ -45,7 +45,7 @@ The words in square brackets are the alt text. The words in quotes are the capti
 
 ## Carousel
 
-A carousel shows images one at a time in the width of the text. When you insert several images, choose **Carousel** or **Separate images**. A carousel can have a name, and you can change the order of its images before you insert them. In your text, it looks like this:
+A carousel shows images one at a time in the width of the text. To make one, press **Carousel** above the deck, click the images in the order to show them, then press **Create carousel**. You can give the carousel a name, and still change the order before you insert it. In your text, it looks like this:
 
 ```
 :::carousel[The box, step by step]

@@ -69,6 +69,7 @@ h1 { font-size: 1.4rem; }
 @media (prefers-color-scheme: dark) { .fm-errors, .fm-error { color: #ff8a80; } }
 
 .fm-field:has(.fm-row) { flex-basis: 15rem; }
+.fm-field:has([data-time-toggle]) { flex-basis: 21rem; }
 .fm-field[data-suggestions] { flex-basis: 16rem; }
 .fm-row { display: flex; gap: 0.4rem; align-items: center; }
 .fm-row input { flex: 1; min-width: 0; }
