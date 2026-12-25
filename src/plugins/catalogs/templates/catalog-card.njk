@@ -1,4 +1,4 @@
-{# A card on the index: `card` has `url`, `title`, `summary` and `photos`. The row of photos scrolls sideways without a script; the script makes it follow a mouse. With `firstCard`, the first photo loads at once. #}
+{# A card on the index: `card` has `url`, `title`, `summary`, `price`, `photos`, and the `entries` that it lists, with `more` for those left out. The row of photos scrolls sideways without a script; the script makes it follow a mouse. With `firstCard`, the first photo loads at once. #}
 {% import "project-picture.njk" as pictures %}
 {% if card.photos.length %}
 <section class="catalog-photos" aria-label="{{ 'catalogs.photos' | t({ title: card.title }) }}">
@@ -24,4 +24,17 @@
 <h2><a href="{{ card.url | url }}">{{ card.title }}</a></h2>
 {% if card.summary %}
 <p class="catalog-summary">{{ card.summary }}</p>
+{% endif %}
+{% set price = card.price %}
+{% include "catalog-price.njk" %}
+{% if card.entries.length %}
+<ul class="catalog-price-list">
+{% for entry in card.entries %}
+{% set price = entry.price %}
+<li><a href="{{ entry.url | url }}">{{ entry.title }}</a> {% include "catalog-price.njk" %}</li>
+{% endfor %}
+{% if card.more %}
+<li>{{ 'catalogs.more' | t({ n: card.more }) }}</li>
+{% endif %}
+</ul>
 {% endif %}

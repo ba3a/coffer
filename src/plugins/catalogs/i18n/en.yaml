@@ -10,3 +10,10 @@ catalogs:
   whatsapp: WhatsApp
   email: Email
   instagram: Instagram
+  price_from: "from {price}"
+  price_rate: "from {price}, {rate} per {unit}"
+  price_agreement: Price by agreement
+  by_agreement: by agreement
+  sizes: Sizes
+  extras: Extras
+  more: "and {n} more"

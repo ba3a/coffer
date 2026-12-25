@@ -22,6 +22,17 @@ main > .catalog-cards {
   margin: 0;
 }
 
+.catalog-price {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.catalog-price-list {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
 /* The photos of a card are a native scroller: a finger, a keyboard and the script of the mouse all scroll it.
    Nothing here animates. */
 .catalog-photos-track {

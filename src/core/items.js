@@ -33,8 +33,8 @@ import { SLUG_RE } from './tags.js';
  * @property {boolean} drafts Whether a production build leaves out the items with `draft: true`.
  * @property {'required' | 'optional' | 'none'} body How the editor treats the text below the front matter. The rule
  *   itself is a part of `problemsOf`.
- * @property {(item: { values: Record<string, unknown>, body: string }) => string[]} [problemsOf] What is wrong with an
- *   item beside its field specs.
+ * @property {(item: { values: Record<string, unknown>, data: Record<string, unknown>, body: string }) => string[]} [problemsOf]
+ *   What is wrong with an item beside its field specs. `values` has only the right values, `data` is the front matter.
  * @property {(slug: string, values: () => Record<string, unknown>) => string} url The address of an item, without the
  *   base path. It may have a fragment. `values` gives the values of the fields that have one.
  */
@@ -187,7 +187,7 @@ export function readItems(ctx, folder) {
     const { values, problems, unknown } = validateFields(specs, parts.data, { timezone });
     for (const { message } of problems) fail(file, message);
     for (const key of unknown) ctx.report.warning(shown(file), unknownFieldMessage(key));
-    for (const message of folder.problemsOf?.({ values, body: parts.body }) ?? []) fail(file, message);
+    for (const message of folder.problemsOf?.({ values, data: parts.data, body: parts.body }) ?? []) fail(file, message);
 
     const date = dateOf(values.date, timezone);
     const draft = values.draft === true;

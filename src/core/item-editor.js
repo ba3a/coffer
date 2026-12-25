@@ -238,7 +238,7 @@ export function locateItem(ectx, folder, id, surface) {
       const parts = parse(file, file, text);
       if ('errors' in parts) return parts.errors;
       const checked = validateFields(folder.specs, parts.data, { timezone });
-      return [...checked.problems.map(({ message }) => message), ...(folder.problemsOf?.({ values: checked.values, body: parts.body }) ?? [])];
+      return [...checked.problems.map(({ message }) => message), ...(folder.problemsOf?.({ values: checked.values, data: parts.data, body: parts.body }) ?? [])];
     },
     files: () => [kind === 'folder' ? place : file],
   };

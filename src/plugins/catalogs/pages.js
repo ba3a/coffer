@@ -11,11 +11,17 @@ import { discoveredBy, entriesOf } from './discover.js';
 import { indexUrl, isSection } from './items.js';
 import { photosOf } from './photos.js';
 import { textsOf } from './prepare.js';
+import { createPrices, priceOf } from './prices.js';
 
 /** @typedef {import('./items.js').Item} Item */
 /** @typedef {import('./config.js').CatalogConfig} CatalogConfig */
 
+/** The prices of the catalog, as the templates show them. @typedef {ReturnType<typeof createPrices>} Prices */
+
 const STYLES = Object.freeze(['/assets/catalogs/catalogs.css']);
+
+/** How many entries a card lists. */
+const MAX_LISTED = 6;
 
 /** The contacts, with a text that names what the page shows. @param {any} ctx @param {string} title */
 const contactsFor = (ctx, title) => contactLinks(ctx.instance.options.contacts, { title, text: ctx.t('catalogs.contact_text', { title }) });
@@ -34,9 +40,10 @@ const stateOf = (item) => {
  *
  * @param {any} ctx
  * @param {Item} item
+ * @param {Prices} prices
  * @returns {Promise<Record<string, unknown>[]>} The manifest entries of the items on the page.
  */
-async function writeItem(ctx, item) {
+async function writeItem(ctx, item, prices) {
   const catalog = /** @type {CatalogConfig} */ (ctx.instance.options);
   const { site } = ctx;
   const entries = entriesOf(discoveredBy(ctx).items, item);
@@ -62,7 +69,15 @@ async function writeItem(ctx, item) {
       t: ctx.t,
       timezone: site.timezone,
     });
-    shown.push({ ...summaryOf(each), ...stateOf(each), heading: typesetTitle(each.title, site.resolvedTypography), content: html[index].body, fields });
+    shown.push({
+      ...summaryOf(each),
+      ...stateOf(each),
+      heading: typesetTitle(each.title, site.resolvedTypography),
+      price: prices.priceView(each),
+      content: html[index].body,
+      fields,
+      ...prices.optionsView(each),
+    });
     listed.push({
       slug: each.slug,
       in: each.card?.slug ?? null,
@@ -73,6 +88,7 @@ async function writeItem(ctx, item) {
       date: each.date?.toISOString() ?? null,
       draft: each.draft,
       published: each.published,
+      priceForm: priceOf(each.values)?.form ?? null,
       files: [...files.values()],
     });
   }
@@ -104,7 +120,7 @@ async function writeItem(ctx, item) {
       card: item.card && summaryOf(item.card),
       fields: own.fields,
       sections,
-      entries: catalog.entryPages ? entries.map((entry) => ({ ...summaryOf(entry), unpublished: !entry.published })) : [],
+      entries: catalog.entryPages ? entries.map((entry) => ({ ...summaryOf(entry), price: prices.priceView(entry), unpublished: !entry.published })) : [],
       contacts: contactsFor(ctx, item.title),
       searchable,
       ...assets,
@@ -115,8 +131,27 @@ async function writeItem(ctx, item) {
   return listed;
 }
 
-/** @param {any} ctx */
-async function writeIndex(ctx) {
+/**
+ * What a card says about prices (section 5.3): its own price, else its entries with theirs, else the lowest of them.
+ *
+ * @param {CatalogConfig} catalog
+ * @param {Item} card
+ * @param {readonly Item[]} entries
+ * @param {Prices} prices
+ */
+function pricesOnCard({ entryPages }, card, entries, prices) {
+  const price = prices.priceView(card);
+  if (price !== null || !entryPages) return { price: price ?? prices.lowestView(entries), entries: [], more: 0 };
+  const listed = entries.filter(({ values }) => values.listed !== false);
+  return {
+    price,
+    entries: listed.slice(0, MAX_LISTED).map((entry) => ({ ...summaryOf(entry), price: prices.priceView(entry) })),
+    more: Math.max(0, listed.length - MAX_LISTED),
+  };
+}
+
+/** @param {any} ctx @param {Prices} prices */
+async function writeIndex(ctx, prices) {
   const catalog = /** @type {CatalogConfig} */ (ctx.instance.options);
   const { site } = ctx;
   const { introduction, items } = discoveredBy(ctx);
@@ -124,7 +159,9 @@ async function writeIndex(ctx) {
   const title = introduction?.title ?? catalog.title;
   const body = introduction && textsOf(ctx, introduction).body;
   const cards = [];
-  for (const card of items.filter((item) => item.card === null)) cards.push({ ...summaryOf(card), photos: await photosOf(ctx, card, url) });
+  for (const card of items.filter((item) => item.card === null)) {
+    cards.push({ ...summaryOf(card), ...pricesOnCard(catalog, card, entriesOf(items, card), prices), photos: await photosOf(ctx, card, url) });
+  }
   const assets = ctx.media.pageAssets(body ? [body] : []);
   const description = excerptOf(body?.html ?? '') || site.description;
   ctx.output.page({
@@ -150,11 +187,12 @@ export async function pages(ctx) {
   const { items, rebuildAt } = discoveredBy(ctx);
   /** @type {Map<unknown, Record<string, unknown>>} */
   const written = new Map();
+  const prices = createPrices(ctx);
   for (const item of items) {
     if (isSection(catalog, item)) continue;
-    for (const entry of await writeItem(ctx, item)) written.set(entry.slug, entry);
+    for (const entry of await writeItem(ctx, item, prices)) written.set(entry.slug, entry);
   }
-  await writeIndex(ctx);
+  await writeIndex(ctx, prices);
   ctx.manifest.set('catalogs', [{ id: catalog.id, prefix: catalog.prefix, url: indexUrl(catalog), items: items.map(({ slug }) => written.get(slug)) }]);
 
   // An item that waits for its date: the site must be built again then.

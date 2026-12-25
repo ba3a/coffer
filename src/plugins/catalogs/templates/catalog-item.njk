@@ -7,6 +7,8 @@
 <header class="post-header">
 <p{% if searchable %} data-pagefind-ignore{% endif %}><a href="{{ catalog.url | url }}">{{ catalog.title }}</a>{% if card %} / <a href="{{ card.url | url }}">{{ card.title }}</a>{% endif %}</p>
 <h1>{{ page.heading or page.title }}</h1>
+{% set price = item.price %}
+{% include "catalog-price.njk" %}
 {% set post = item %}
 {% include "partials/banner.njk" %}
 </header>
@@ -22,6 +24,8 @@
 {% for entry in sections %}
 <section class="catalog-entry" id="{{ entry.slug }}"{% if searchable and entry.unpublished %} data-pagefind-ignore{% endif %}>
 <h2>{{ entry.heading or entry.title }}</h2>
+{% set price = entry.price %}
+{% include "catalog-price.njk" %}
 {% set post = entry %}
 {% include "partials/banner.njk" %}
 {% if entry.summary %}
@@ -33,6 +37,8 @@
 </div>
 {% endif %}
 {{ show.list(entry.fields) }}
+{{ show.options('sizes', entry.sizes) }}
+{{ show.options('extras', entry.extras) }}
 </section>
 {% endfor %}
 {% if entries.length %}
@@ -40,6 +46,8 @@
 {% for entry in entries %}
 <li{% if searchable and entry.unpublished %} data-pagefind-ignore{% endif %}>
 <a href="{{ entry.url | url }}">{{ entry.title }}</a>
+{% set price = entry.price %}
+{% include "catalog-price.njk" %}
 {% if entry.summary %}
 <p class="catalog-summary">{{ entry.summary }}</p>
 {% endif %}
@@ -47,6 +55,10 @@
 {% endfor %}
 </ul>
 {% endif %}
+{% endblock %}
+{% block options %}
+{{ show.options('sizes', item.sizes) }}
+{{ show.options('extras', item.extras) }}
 {% endblock %}
 {% block contacts %}
 {% include "catalog-contacts.njk" %}

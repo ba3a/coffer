@@ -7,6 +7,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { basename, dirname, relative } from 'node:path';
 
 import { listItemFiles, posix, readFrontMatter, readItems, sortItems, unknownFieldMessage, validateFields } from '../api.js';
+import { PRICE_FIELDS, checkPrice } from './prices.js';
 
 /** @typedef {import('./config.js').CatalogConfig} CatalogConfig */
 /** @typedef {import('../api.js').FolderItem} FolderItem */
@@ -31,13 +32,13 @@ const ITEM_FIELDS = Object.freeze([
   { key: 'listed', type: 'boolean' },
   { key: 'draft', type: 'boolean' },
   { key: 'date', type: 'datetime' },
+  ...PRICE_FIELDS,
 ]);
 
 /** Every front-matter key of the specification, also of the parts that are not there yet: a field must not take one. */
 export const RESERVED_KEYS = Object.freeze([
   ...ITEM_FIELDS.map(({ key }) => key),
   'tags',
-  ...['price', 'rate', 'unit', 'min', 'max', 'step', 'sizes', 'from', 'up_to', 'ask', 'extras'],
   ...['components', 'optional'],
   ...['available', 'order_from', 'order_by', 'notice'],
 ]);
@@ -67,6 +68,7 @@ export const folderOf = (catalog) => ({
   specs: [...ITEM_FIELDS, ...catalog.fields],
   drafts: true,
   body: 'optional',
+  problemsOf: ({ data }) => checkPrice(data, catalog.decimals).errors,
   url: (slug, values) => {
     const { in: card } = values();
     return card === undefined || catalog.entryPages ? `${indexUrl(catalog)}${slug}/` : `${indexUrl(catalog)}${card}/#${slug}`;
@@ -93,6 +95,9 @@ export function readCatalog(ctx) {
   const shown = (/** @type {string} */ path) => posix(relative(ctx.paths.configDir, path));
   const found = readItems(ctx, folder);
   if (found.length === 0) return [];
+  for (const { file, values } of found) {
+    for (const message of checkPrice(values, catalog.decimals).warnings) ctx.report.warning(shown(file), message);
+  }
   const bySlug = new Map(found.map((item) => [item.slug, item]));
   // A card with a problem of its own is there, and its entries say nothing about it.
   const written = new Set(listItemFiles(folder, () => {}).map(({ slug }) => slug));

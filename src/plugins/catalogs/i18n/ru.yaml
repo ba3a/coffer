@@ -10,3 +10,10 @@ catalogs:
   whatsapp: WhatsApp
   email: Эл. почта
   instagram: Instagram
+  price_from: "от {price}"
+  price_rate: "от {price}, {rate} за {unit}"
+  price_agreement: Цена по договорённости
+  by_agreement: по договорённости
+  sizes: Размеры
+  extras: Дополнительно
+  more: "и ещё {n}"

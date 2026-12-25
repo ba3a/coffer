@@ -522,7 +522,7 @@ These functions serve a plugin that keeps its content as items in one folder, as
 | `specs` | The fields of an item, a list of `FieldSpec`. It must have a required `title` of type `string`. The keys `date` and `draft` mean what they mean for posts. |
 | `drafts` | Whether a production build leaves out the items with `draft: true`. |
 | `body` | `'required'`, `'optional'` or `'none'`, for the editor. `problemsOf` enforces it. |
-| `problemsOf({ values, body })` | Optional. A list of what is wrong with an item beside its fields. |
+| `problemsOf({ values, data, body })` | Optional. A list of what is wrong with an item beside its fields. `values` has only the values that are right; `data` is the front matter as written. |
 | `url(slug, values)` | The address of an item, without the path of the site. It can have a fragment. `values()` gives the values of its fields. |
 
 | Export | Does |

@@ -1,0 +1,4 @@
+{# A price: `price` has `form` and `text`, or is empty for an item that shows none. #}
+{% if price %}
+<span class="catalog-price catalog-price-{{ price.form }}">{{ price.text }}</span>
+{% endif %}

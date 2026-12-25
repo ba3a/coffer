@@ -12,3 +12,19 @@
 </dl>
 {% endif %}
 {% endmacro %}
+
+{# The sizes or the extras of an item: a list of `name` and `price`. #}
+{% macro options(kind, choices) %}
+{% if choices.length %}
+<dl class="catalog-fields catalog-{{ kind }}">
+<dt>{{ ('catalogs.' ~ kind) | t }}</dt>
+<dd>
+<ul>
+{% for choice in choices %}
+<li>{{ choice.name }}: {{ choice.price }}</li>
+{% endfor %}
+</ul>
+</dd>
+</dl>
+{% endif %}
+{% endmacro %}

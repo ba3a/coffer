@@ -122,7 +122,7 @@ describe('a catalog below a prefix', () => {
         'oils/index.md': item(['title: Oils & more', 'summary: For wood.', 'order: 2'], `${CAROUSEL}\n\n## Care\n\nSee [the table oil](../table-oil.md).`),
         'oils/a.png': await solidImage(40, 30, 'png', '#0000ff'),
         'oils/b.png': await solidImage(40, 30, 'png', '#ff0000'),
-        'wax/index.md': item(['title: Wax', 'order: 1', 'colour: red', 'price: 3']),
+        'wax/index.md': item(['title: Wax', 'order: 1', 'colour: red', 'available: false']),
         'zinc.md': item(['title: Alpha']),
         'table-oil.md': item(['title: Table oil', 'in: oils', 'summary: Slow.', 'storage: Cool.', 'note: "## Note"', 'food: true', 'sheet: sheet.pdf'], 'Two coats.'),
         'sheet.pdf': '%PDF-1.4\n',
@@ -158,7 +158,7 @@ describe('a catalog below a prefix', () => {
   it('warns about an unknown key, also one of a later step', () => {
     assert.deepEqual(built.warnings, [
       'content/finishes/wax/index.md colour: unknown front-matter key; it is ignored',
-      'content/finishes/wax/index.md price: unknown front-matter key; it is ignored',
+      'content/finishes/wax/index.md available: unknown front-matter key; it is ignored',
     ]);
   });
 
@@ -208,6 +208,7 @@ describe('a catalog below a prefix', () => {
       date: null,
       draft: false,
       published: true,
+      priceForm: null,
       files: [{ field: 'sheet', source: 'content/finishes/sheet.pdf', url: '/finishes/table-oil/sheet.pdf', file: 'finishes/table-oil/sheet.pdf' }],
     });
   });
@@ -522,19 +523,113 @@ describe('the photos of a card', () => {
   });
 });
 
+describe('prices', () => {
+  /** The prices of a page or a card, in order. @param {string} html */
+  const pricesOf = (html) => all(html, /<span class="catalog-price[^"]*">([^<]*)</g).map((text) => text.replace(/\s/gu, ' '));
+  /** The list on a card: the text of each line. @param {string} html */
+  const listOf = (html) => all(html.split('<ul class="catalog-price-list">')[1] ?? '', /<li>([\s\S]*?)<\/li>/g).map((line) => line.replace(/<[^>]*>/g, '').replace(/\s+/gu, ' ').trim());
+  /** The lines of the sizes and the extras. @param {string} html */
+  const optionsOf = (html) => all(html, /<li>([^<:]*: [^<]*)<\/li>/g).map((text) => text.replace(/\s/gu, ' '));
+  /** The whole card, with what follows its title. @param {string} html @param {string} title */
+  const cardOf = (html, title) => html.split('<li class="catalog-card">').find((card) => card.includes(`>${title}</a></h2>`)) ?? assert.fail(title);
+
+  const files = {
+    'own.md': item(['title: Own', 'price: 24', 'extras: { Lid: 3.5, Engraving: }']),
+    'under-own.md': item(['title: Under own', 'in: own', 'price: 5']),
+    'many.md': item(['title: Many']),
+    ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((n) => [`e${n}.md`, item([`title: Entry ${n}`, 'in: many', `order: ${n}`, ...(n === 2 ? ['up_to: 1', 'extras: { Ribbon: 1 }'] : [`price: ${n + 10}`])])])),
+    'hidden.md': item(['title: Hidden', 'in: many', 'order: 0', 'listed: false', 'price: 9']),
+    'sized.md': item(['title: Sized', 'sizes: { Small: 12, Large: 20 }']),
+    'broken.md': item(['title: Broken', 'price: 77', 'unit: kg', 'extras: { Handle: 2 }']),
+    'none.md': item(['title: None']),
+    'ask.md': item(['title: Ask', 'in: none', 'ask: true']),
+  };
+  const warnings = [
+    'content/finishes/broken.md unit: has no effect without "rate"; the price is hidden',
+    'content/finishes/e2.md up_to: has no effect without "price"; the price is hidden',
+  ];
+
+  it('are on the item page and, with a page for each entry, in the list of a card', async () => {
+    const built = await made({ files });
+    assert.deepEqual([...built.warnings].sort(), warnings);
+    const index = built.page('/finishes/');
+
+    assert.deepEqual(pricesOf(cardOf(index, 'Own')), ['€24']);
+    assert.deepEqual(listOf(cardOf(index, 'Own')), []);
+    // The incomplete price of the second entry is not shown.
+    assert.deepEqual(listOf(cardOf(index, 'Many')), ['Entry 1 €11', 'Entry 2', 'Entry 3 €13', 'Entry 4 €14', 'Entry 5 €15', 'Entry 6 €16', 'and 1 more']);
+    assert.match(cardOf(index, 'Many'), /<a href="\/finishes\/e1\/">Entry 1<\/a>/);
+    assert.deepEqual(pricesOf(cardOf(index, 'Sized')), ['from €12']);
+    assert.deepEqual(listOf(cardOf(index, 'None')), ['Ask Price by agreement']);
+    assert.deepEqual(pricesOf(cardOf(index, 'Broken')), []);
+
+    const own = built.page('/finishes/own/');
+    assert.match(own, /<h1>Own<\/h1>\s*<span class="catalog-price catalog-price-fixed">€24<\/span>/);
+    assert.deepEqual(optionsOf(own), ['Lid: €3.50', 'Engraving: by agreement']);
+    assert.deepEqual(optionsOf(built.page('/finishes/sized/')), ['Small: €12', 'Large: €20']);
+    // The page of a card lists every entry.
+    assert.deepEqual(pricesOf(built.page('/finishes/many/')), ['€9', '€11', '€13', '€14', '€15', '€16', '€17']);
+    const broken = built.page('/finishes/broken/');
+    assert.doesNotMatch(broken, /77|catalog-price/);
+    assert.deepEqual(optionsOf(broken), ['Handle: €2']);
+    assert.deepEqual(pricesOf(built.page('/finishes/none/')), ['Price by agreement']);
+
+    const forms = new Map(built.manifest.catalogs[0].items.map((/** @type {any} */ each) => [each.slug, each.priceForm]));
+    assert.deepEqual(['own', 'sized', 'ask', 'broken', 'none', 'e2'].map((slug) => forms.get(slug)), ['fixed', 'size', 'agreement', null, null, null]);
+  });
+
+  it('are the lowest on a card without a page for each entry', async () => {
+    const built = await made({
+      keys: ['entryPages: false'],
+      site: ['lang: ru'],
+      files: { ...files, 'tie.md': item(['title: Weight', 'in: many', 'rate: 4', 'unit: kg', 'min: 2', 'step: 0.5']) },
+    });
+    const index = built.page('/finishes/');
+    assert.deepEqual(pricesOf(cardOf(index, 'Own')), ['24 €']);
+    assert.deepEqual(pricesOf(cardOf(index, 'Many')), ['от 8 €']);
+    assert.doesNotMatch(index, /catalog-price-list/);
+    // No entry has a known price.
+    assert.deepEqual(pricesOf(cardOf(index, 'None')), []);
+    const many = built.page('/finishes/many/');
+    assert.deepEqual(pricesOf(many), ['9 €', '11 €', '13 €', '14 €', '15 €', '16 €', '17 €', 'от 8 €, 4 € за kg']);
+    assert.deepEqual(optionsOf(many), ['Ribbon: 1 €']);
+  });
+
+  it('name the file and every problem', async () => {
+    const message = await errorsOf({
+      files: {
+        'a.md': item(['title: A', 'price: -1.234', 'sizes: { S: 1 }', 'step: 0', 'rate: 2']),
+        'b.md': item(['title: B', 'price: x', 'from: true']),
+      },
+    });
+    for (const expected of [
+      'the price has two forms: price, rate, sizes',
+      'price: must not be negative',
+      'price: has more than 2 decimals',
+      'unit: is required with "rate"',
+      'min: is required with "rate"',
+      'step: must be more than 0',
+    ]) assert.ok(message.includes(`content/finishes/a.md ${expected}`), `${expected}\n${message}`);
+    assert.match(message, /b\.md price: must be a number/);
+    assert.doesNotMatch(message, /b\.md from/);
+  });
+});
+
 describe('the templates of a theme', () => {
   it('replace the index and the item of one catalog, and the partials of all', async () => {
     const built = await made({
       site: ['theme: ./theme'],
       keys: ['contacts: { telegram: lathe }'],
       files: {
-        'oils.md': item(['title: Oils']),
+        'oils.md': item(['title: Oils', 'price: 3']),
         '/theme/templates/catalogs/finishes/index.njk': '{% extends "catalog-index.njk" %}{% block introduction %}OWN INDEX{% endblock %}',
         '/theme/templates/catalogs/finishes/item.njk': '{% extends "catalog-item.njk" %}{% block entries %}OWN ITEM{% endblock %}',
         '/theme/templates/catalog-contacts.njk': 'OWN CONTACTS',
         '/theme/templates/catalog-card.njk': 'OWN CARD',
+        '/theme/templates/catalog-price.njk': 'OWN PRICE {{ price.form }}',
       },
     });
+    assert.match(built.page('/finishes/oils/'), /<h1>Oils<\/h1>\s*OWN PRICE fixed/);
     assert.match(built.page('/finishes/'), /OWN INDEX[\s\S]*OWN CARD[\s\S]*OWN CONTACTS/);
     assert.match(built.page('/finishes/oils/'), /OWN ITEM[\s\S]*OWN CONTACTS/);
   });
