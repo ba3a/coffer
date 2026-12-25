@@ -19,6 +19,12 @@ name: CI
 
 on:
   push:
+    # specloop.yml tests these temporary branches.
+    branches-ignore:
+      - 'specloop-ci/**'
+    # With a branch filter alone, tags would not start the workflow.
+    tags:
+      - '**'
   pull_request:
 
 permissions:

@@ -37,7 +37,7 @@ test('the release tag job runs the installer command of docs/init.md', () => {
 
 test('ci.yml tests the documented installer only on v* tags, on both systems', () => {
   const workflow = parse(read('.github/workflows/ci.yml'));
-  assert.equal(workflow.on.push, null, 'a push of a tag starts the workflow');
+  assert.deepEqual(workflow.on.push.tags, ['**'], 'a push of a tag starts the workflow');
   const job = workflow.jobs['installer-tag'];
   assert.equal(job.if, "startsWith(github.ref, 'refs/tags/v')");
   assert.equal(job['runs-on'], '${{ matrix.os }}');
@@ -50,6 +50,26 @@ test('ci.yml tests the documented installer only on v* tags, on both systems', (
   assert.deepEqual(
     steps.flatMap((step) => step.run ?? []),
     ['npm ci', 'node test/installer/run.js tag'],
+  );
+});
+
+test('specloop.yml covers the jobs of ci.yml on the branches that ci.yml ignores', () => {
+  const ci = parse(read('.github/workflows/ci.yml'));
+  const specloop = parse(read('.github/workflows/specloop.yml'));
+  assert.deepEqual(specloop.on, { push: { branches: ci.on.push['branches-ignore'] } });
+  assert.deepEqual(specloop.jobs.installer, ci.jobs.installer);
+  assert.deepEqual(Object.keys(specloop.jobs), Object.keys(ci.jobs).filter((name) => name !== 'installer-tag'));
+
+  const { os, shard } = specloop.jobs.test.strategy.matrix;
+  assert.deepEqual(os, ci.jobs.test.strategy.matrix.os);
+  assert.deepEqual(shard, [1, 2, 3], 'every shard of 3 runs');
+  /** @type {{ run?: string }[]} */
+  const steps = specloop.jobs.test.steps;
+  // The commands of `npm test`, with the shard added.
+  const [tests, types] = pkg.scripts.test.split(' && ');
+  assert.deepEqual(
+    steps.flatMap((step) => step.run ?? []),
+    ['npm ci', tests.replace('--test ', '--test --test-shard=${{ matrix.shard }}/3 '), types],
   );
 });
 

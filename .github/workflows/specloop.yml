@@ -1,0 +1,69 @@
+# The heavy tests of a specloop run. specloop pushes a snapshot of the work to a
+# temporary specloop-ci/ branch, reads the results of these jobs and deletes the
+# branch. ci.yml ignores those branches.
+#
+# The jobs cover the same as ci.yml. The test files are split into shards, which
+# run at the same time.
+name: specloop
+
+on:
+  push:
+    branches:
+      - 'specloop-ci/**'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, ${{ matrix.shard }}/3)
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        shard: [1, 2, 3]
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Test
+        run: node --test --test-shard=${{ matrix.shard }}/3 "test/**/*.test.js"
+
+      - name: Check the types
+        if: ${{ !cancelled() && matrix.shard == 1 }}
+        run: npm run typecheck
+
+  installer:
+    name: installer (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install a new site from a package of this checkout
+        run: node test/installer/run.js pack

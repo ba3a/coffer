@@ -43,6 +43,8 @@ The test suite takes several minutes, because it builds sites and processes imag
 
 `.github/workflows/ci.yml` runs `npm ci` and `npm test` on Linux and on Windows for every push and pull request, with the Node.js version named in `.nvmrc`. Both systems must be green before a change is merged.
 
+`.github/workflows/specloop.yml` runs the same tests, split into parallel jobs, only for the temporary `specloop-ci/` branches of a specloop run. When you add a check to `ci.yml`, add it there too.
+
 A separate `installer` job tests on both systems that a new site installs and works. `npm test` does not run it, because it needs the network. It runs `npm ci` and then:
 
 ```

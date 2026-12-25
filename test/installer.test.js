@@ -22,7 +22,8 @@ const SUBJECT = 'chore: Update the coffer lock file';
 test('ci.yml runs the installer job on both systems for every push and pull request', () => {
   const workflow = parse(read('.github/workflows/ci.yml'));
   assert.deepEqual(Object.keys(workflow.on).sort(), ['pull_request', 'push']);
-  assert.equal(workflow.on.push, null, 'no filter on push');
+  // specloop.yml tests the ignored branches, installer included.
+  assert.deepEqual(workflow.on.push, { 'branches-ignore': ['specloop-ci/**'], tags: ['**'] });
   assert.equal(workflow.on.pull_request, null, 'no filter on pull_request');
   const job = workflow.jobs.installer;
   assert.equal(job.if, undefined);
