@@ -181,11 +181,11 @@ describe('instances', () => {
 });
 
 describe('order', () => {
-  it('is blogs, collections, projects, cv, home, then externals in the order given', () => {
-    const names = ['zoo', 'home', 'cv', 'apple', 'projects', 'collections', 'blogs'];
+  it('is blogs, collections, catalogs, projects, cv, home, then externals in the order given', () => {
+    const names = ['zoo', 'home', 'cv', 'apple', 'projects', 'catalogs', 'collections', 'blogs'];
     assert.deepEqual(
       ids(names.map((name) => plugin(name))),
-      ['blogs', 'collections', 'projects', 'cv', 'home', 'zoo', 'apple'].map((name) => `${name}/${name}`),
+      ['blogs', 'collections', 'catalogs', 'projects', 'cv', 'home', 'zoo', 'apple'].map((name) => `${name}/${name}`),
     );
   });
 

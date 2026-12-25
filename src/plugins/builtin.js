@@ -1,6 +1,7 @@
 /** The built-in plugins that every site loads (specs/plugins.md, section 2). */
 
 import blogs from './blogs/index.js';
+import catalogs from './catalogs/index.js';
 import collections from './collections/index.js';
 import { readOnly } from './context.js';
 import cv from './cv/index.js';
@@ -9,7 +10,7 @@ import { keyOf } from './host.js';
 import projects from './projects/index.js';
 
 /** @type {readonly import('./api.js').Plugin[]} */
-export const BUILT_IN_PLUGINS = Object.freeze([blogs, collections, projects, cv, home]);
+export const BUILT_IN_PLUGINS = Object.freeze([blogs, collections, catalogs, projects, cv, home]);
 
 /**
  * The plugins of a configuration: the built-in ones, then the given ones. A

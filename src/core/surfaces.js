@@ -5,6 +5,7 @@
 
 import { PluginError } from '../plugins/api.js';
 import { BLOG_SURFACES } from '../plugins/blogs/surfaces.js';
+import { CATALOG_SURFACES } from '../plugins/catalogs/surfaces.js';
 import { COLLECTION_SURFACES } from '../plugins/collections/surfaces.js';
 import { CV_SURFACES } from '../plugins/cv/surfaces.js';
 import { HOME_SURFACES } from '../plugins/home/surfaces.js';
@@ -57,6 +58,8 @@ export const FEATURE_SURFACES = Object.freeze({
   }),
   /** The plugin `collections` declares it; it is here for `SURFACES` and for a registry without it. */
   collections: Object.freeze({ 'collection-item': textSurface(COLLECTION_SURFACES['collection-item']) }),
+  /** The plugin `catalogs` declares it; it is here for `SURFACES` and for a registry without it. */
+  catalogs: Object.freeze({ 'catalog-item': textSurface(CATALOG_SURFACES['catalog-item']) }),
 });
 
 /** Every surface of the features that are not plugins yet, by id (specs/media-parity.md, section 3). */
@@ -66,6 +69,7 @@ export const SURFACES = Object.freeze({
   ...FEATURE_SURFACES.cv,
   ...FEATURE_SURFACES.projects,
   ...FEATURE_SURFACES.collections,
+  ...FEATURE_SURFACES.catalogs,
 });
 
 /**

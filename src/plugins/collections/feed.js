@@ -14,7 +14,7 @@ import { feedDateOf, indexUrl } from './discover.js';
  *
  * @typedef {object} WrittenItem
  * @property {import('./items.js').Item} item
- * @property {import('./views.js').FieldView[]} fields The fields, their texts as a feed reader shows them.
+ * @property {import('../api.js').FieldView[]} fields The fields, their texts as a feed reader shows them.
  * @property {string} body The body, as a feed reader shows it.
  */
 

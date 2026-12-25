@@ -1,0 +1,186 @@
+/**
+ * The items of one catalog (specs/catalogs.md, section 4): the cards, the
+ * entries that belong to them, and the introduction, `{dir}/index.md`.
+ */
+
+import { readFileSync, statSync } from 'node:fs';
+import { basename, dirname, relative } from 'node:path';
+
+import { listItemFiles, posix, readFrontMatter, readItems, sortItems, unknownFieldMessage, validateFields } from '../api.js';
+
+/** @typedef {import('./config.js').CatalogConfig} CatalogConfig */
+/** @typedef {import('../api.js').FolderItem} FolderItem */
+/** @typedef {import('../api.js').FieldSpec} FieldSpec */
+
+/**
+ * One card or entry.
+ *
+ * @typedef {FolderItem & { card: Item | null, pageUrl: string, waitsFor: FolderItem | null }} Item `card` is null for a
+ *   card. `pageUrl` is the address of the page that shows the item. `waitsFor` is the draft or the scheduled item that
+ *   keeps it from being published: itself, or the card of an entry.
+ */
+
+/** The introduction of a catalog: like an item without a page. @typedef {FolderItem} Introduction */
+
+/** @type {readonly FieldSpec[]} */
+const ITEM_FIELDS = Object.freeze([
+  { key: 'title', type: 'string', required: true },
+  { key: 'in', type: 'string' },
+  { key: 'summary', type: 'string' },
+  { key: 'order', type: 'number' },
+  { key: 'listed', type: 'boolean' },
+  { key: 'draft', type: 'boolean' },
+  { key: 'date', type: 'datetime' },
+]);
+
+/** Every front-matter key of the specification, also of the parts that are not there yet: a field must not take one. */
+export const RESERVED_KEYS = Object.freeze([
+  ...ITEM_FIELDS.map(({ key }) => key),
+  'tags',
+  ...['price', 'rate', 'unit', 'min', 'max', 'step', 'sizes', 'from', 'up_to', 'ask', 'extras'],
+  ...['components', 'optional'],
+  ...['available', 'order_from', 'order_by', 'notice'],
+]);
+
+const INTRODUCTION = 'index.md';
+
+/** The ids that the theme gives every page. */
+const PAGE_IDS = ['main', 'coffer-viewer'];
+
+/** The address of the index page. @param {Pick<CatalogConfig, 'prefix'>} catalog */
+export const indexUrl = ({ prefix }) => (prefix === '' ? '/' : `/${prefix}/`);
+
+/** Whether an entry is a section of the page of its card. @param {CatalogConfig} catalog @param {Pick<Item, 'card'>} item */
+export const isSection = (catalog, item) => item.card !== null && !catalog.entryPages;
+
+/**
+ * The folder of the catalog, for the shared code.
+ *
+ * @param {CatalogConfig} catalog
+ * @returns {import('../api.js').ItemFolder}
+ */
+export const folderOf = (catalog) => ({
+  noun: 'catalog',
+  id: catalog.id,
+  dir: catalog.dir,
+  ignore: [INTRODUCTION],
+  specs: [...ITEM_FIELDS, ...catalog.fields],
+  drafts: true,
+  body: 'optional',
+  url: (slug, values) => {
+    const { in: card } = values();
+    return card === undefined || catalog.entryPages ? `${indexUrl(catalog)}${slug}/` : `${indexUrl(catalog)}${card}/#${slug}`;
+  },
+});
+
+/**
+ * Why a production build has no page of an item, or undefined when it has one.
+ *
+ * @param {Pick<Item, 'waitsFor'>} item
+ * @returns {'draft' | 'scheduled' | undefined}
+ */
+export const unbuiltReason = ({ waitsFor }) => (waitsFor === null ? undefined : waitsFor.draft ? 'draft' : 'scheduled');
+
+/**
+ * Reads and checks the items. A problem is reported, and an item with one is not returned.
+ *
+ * @param {any} ctx
+ * @returns {Item[]} Also the drafts and the scheduled ones, in the order of the catalog.
+ */
+export function readCatalog(ctx) {
+  const catalog = /** @type {CatalogConfig} */ (ctx.instance.options);
+  const folder = folderOf(catalog);
+  const shown = (/** @type {string} */ path) => posix(relative(ctx.paths.configDir, path));
+  const found = readItems(ctx, folder);
+  if (found.length === 0) return [];
+  const bySlug = new Map(found.map((item) => [item.slug, item]));
+  // A card with a problem of its own is there, and its entries say nothing about it.
+  const written = new Set(listItemFiles(folder, () => {}).map(({ slug }) => slug));
+
+  /** @type {Map<string, Item>} */
+  const cards = new Map();
+  for (const item of found) {
+    if (item.values.in === undefined) cards.set(item.slug, { ...item, card: null, pageUrl: item.url, waitsFor: item.published ? null : item });
+  }
+  /** @type {Item[]} */
+  const items = [...cards.values()];
+  for (const item of found) {
+    const slug = /** @type {string | undefined} */ (item.values.in);
+    if (slug === undefined) continue;
+    const card = cards.get(slug);
+    if (card === undefined) {
+      if (bySlug.has(slug)) ctx.report.error(shown(item.file), `in: "${slug}" is an entry itself; name a card`);
+      else if (!written.has(slug)) ctx.report.error(shown(item.file), `in: no card "${slug}" in the catalog "${catalog.id}"`);
+      continue;
+    }
+    if (!catalog.entryPages && PAGE_IDS.includes(item.slug)) {
+      ctx.report.error(shown(item.file), `slug: "${item.slug}" is an id that every page has, and the entry is a section with that id; rename the item`);
+      continue;
+    }
+    const reason = unbuiltReason(card);
+    if (item.published && reason !== undefined) {
+      ctx.report.warning(shown(item.file), `in: the card "${slug}" is ${reason === 'draft' ? 'a draft' : 'scheduled'}, so the entry is not published either`);
+    }
+    const waitsFor = item.published ? card.waitsFor : item;
+    items.push({ ...item, card, pageUrl: catalog.entryPages ? item.url : card.url, waitsFor, published: waitsFor === null });
+  }
+  return inOrder(items, ctx.site);
+}
+
+/**
+ * By `order`, then by title. An item without `order` comes last.
+ *
+ * @param {Item[]} items
+ * @param {any} site
+ */
+function inOrder(items, site) {
+  const orderOf = (/** @type {Item} */ item) => /** @type {number | undefined} */ (item.values.order) ?? Infinity;
+  const byTitle = sortItems(items, { by: 'title', order: 'asc' }, ITEM_FIELDS, site);
+  // The sort is stable; two items without "order" are equal, and their difference is not a number.
+  return byTitle.sort((a, b) => orderOf(a) - orderOf(b) || 0);
+}
+
+/**
+ * Reads the introduction, `{dir}/index.md`, when there is one.
+ *
+ * @param {any} ctx
+ * @returns {Introduction | null}
+ */
+export function readIntroduction(ctx) {
+  const catalog = /** @type {CatalogConfig} */ (ctx.instance.options);
+  const { dir } = catalog;
+  if (!statSync(dir, { throwIfNoEntry: false })?.isDirectory()) return null;
+  const shown = (/** @type {string} */ path) => posix(relative(ctx.paths.configDir, path));
+  const isIntroduction = (/** @type {string} */ path) => dirname(path) === dir && basename(path).toLowerCase() === INTRODUCTION;
+  // The files as the shared code finds them, so that a link out of the folder is an error here too.
+  const [introduction, second] = listItemFiles({ noun: 'catalog', dir }, (path, message) => {
+    if (isIntroduction(path)) ctx.report.error(shown(path), message);
+  }).filter(({ file }) => isIntroduction(file));
+  if (introduction === undefined) return null;
+  const { file } = introduction;
+  if (second !== undefined) ctx.report.error(shown(second.file), `the catalog "${catalog.id}" has another introduction, ${shown(file)}; remove one`);
+
+  /** @type {string[]} */
+  const unread = [];
+  const parts = readFrontMatter(shown(file), readFileSync(file, 'utf8'), unread);
+  for (const line of unread) ctx.report.error(undefined, line);
+  if (parts === undefined) return null;
+  const { values, problems } = validateFields([{ key: 'title', type: 'string' }], { title: parts.data.title }, { timezone: ctx.site.timezone });
+  for (const { message } of problems) ctx.report.error(shown(file), message);
+  // It has only a title: "draft" and "slug", which every item may have, mean nothing here.
+  for (const key of Object.keys(parts.data)) if (key !== 'title') ctx.report.warning(shown(file), unknownFieldMessage(key));
+  const title = typeof values.title === 'string' ? values.title.trim() : '';
+  return {
+    slug: 'index',
+    kind: 'file',
+    file,
+    url: indexUrl(catalog),
+    title: title === '' ? catalog.title : title,
+    date: null,
+    draft: false,
+    published: true,
+    values,
+    body: parts.body,
+    bodyLine: parts.bodyLine,
+  };
+}

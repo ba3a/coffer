@@ -86,6 +86,7 @@ test('the surfaces are the Markdown texts of the specification, and the post cov
     'press-kit-short',
     'press-kit-long',
     'collection-item',
+    'catalog-item',
   ]);
   assert.deepEqual(Object.keys(SURFACES).filter((id) => !(/** @type {Record<string, { text: boolean }>} */ (SURFACES)[id]?.text)), ['post-cover']);
 });

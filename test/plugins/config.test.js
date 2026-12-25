@@ -83,16 +83,16 @@ describe('triggers', () => {
 describe('the unknown site key', () => {
   it('names the loaded plugins', () => {
     fails(() => load({ titel: 'x' }), [
-      'sites[0]: unknown key "titel" (no loaded plugin owns it; loaded plugins: blogs, collections, projects, cv, home)',
+      'sites[0]: unknown key "titel" (no loaded plugin owns it; loaded plugins: blogs, collections, catalogs, projects, cv, home)',
     ]);
     fails(() => load({ titel: 'x' }, [plugin('zoo'), many('albums'), plugin('ant')]), [
-      'sites[0]: unknown key "titel" (no loaded plugin owns it; loaded plugins: blogs, collections, projects, cv, home, zoo, albums, ant)',
+      'sites[0]: unknown key "titel" (no loaded plugin owns it; loaded plugins: blogs, collections, catalogs, projects, cv, home, zoo, albums, ant)',
     ]);
   });
 
   it('is also the message for the key of a plugin that is not loaded', () => {
     fails(() => load({ shelf: {} }), [
-      'sites[0]: unknown key "shelf" (no loaded plugin owns it; loaded plugins: blogs, collections, projects, cv, home)',
+      'sites[0]: unknown key "shelf" (no loaded plugin owns it; loaded plugins: blogs, collections, catalogs, projects, cv, home)',
     ]);
   });
 

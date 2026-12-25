@@ -80,7 +80,7 @@ export const MANIFEST_VERSION = 1;
  * @typedef {object} ManifestPage
  * @property {string} url Site-relative URL, ending in a slash.
  * @property {string} file Path of the HTML file, relative to the site's output directory.
- * @property {'home' | 'not-found' | 'blog-index' | 'post' | 'tag-index' | 'tag' | 'search' | 'series' | 'project-index' | 'project' | 'docs' | 'cv' | 'collection-index' | 'collection-item'} type
+ * @property {'home' | 'not-found' | 'blog-index' | 'post' | 'tag-index' | 'tag' | 'search' | 'series' | 'project-index' | 'project' | 'docs' | 'cv' | 'collection-index' | 'collection-item' | 'catalog-index' | 'catalog-item'} type
  * @property {string} title
  */
 
@@ -270,6 +270,7 @@ export const MANIFEST_VERSION = 1;
  * @property {ManifestImage[]} images Every image used by a page, with the files made from it; sorted by page, then original.
  * @property {ManifestCv | null} cv The CV of the site, or null.
  * @property {ManifestCollection[]} [collections] Every collection with its items, in the order of the configuration; absent without collections.
+ * @property {ManifestCatalog[]} [catalogs] Every catalog with its items, in the order of the configuration; absent without catalogs.
  * @property {ManifestRootFile[]} files The files the build copies to the root of the site from the `favicon` and `appleTouchIcon` settings (`/favicon.ico`, `/apple-touch-icon.png`); empty without those settings. They are files, not pages, so they are not in `pages` or the sitemap.
  */
 
@@ -294,6 +295,17 @@ export const MANIFEST_VERSION = 1;
  * @property {boolean} draft
  * @property {boolean} published False for an item that is only built because of preview mode.
  * @property {ManifestProjectFile[]} files The published files of its `file` fields.
+ */
+
+/**
+ * A catalog listed in the manifest.
+ *
+ * @typedef {object} ManifestCatalog
+ * @property {string} id
+ * @property {string} prefix Empty for a catalog on the front page.
+ * @property {string} url Site-relative URL of the index, ending in a slash.
+ * @property {(ManifestCollectionItem & { in: string | null })[]} items The built cards and entries, in the order of the catalog. `in` is the
+ *   slug of the card of an entry. The `url` of an entry without a page of its own is that of its card with a fragment.
  */
 
 /**

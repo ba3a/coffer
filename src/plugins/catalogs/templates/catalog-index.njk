@@ -1,0 +1,36 @@
+{% extends "base.njk" %}
+
+{% block main %}
+{% block heading %}
+<h1>{{ page.heading or page.title }}</h1>
+{% endblock %}
+{% block introduction %}
+{% if page.content %}
+<div class="post-body">
+{{ page.content | safe }}
+</div>
+{% endif %}
+{% endblock %}
+{% block cards %}
+{% if cards.length %}
+<ul class="catalog-cards">
+{% for card in cards %}
+{% set firstCard = loop.first %}
+<li class="catalog-card">
+{% include "catalog-card.njk" %}
+</li>
+{% endfor %}
+</ul>
+{% else %}
+<p class="empty">{{ 'catalogs.empty' | t }}</p>
+{% endif %}
+{% endblock %}
+{% block contacts %}
+{% include "catalog-contacts.njk" %}
+{% endblock %}
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script type="module" src="{{ '/assets/catalogs/cards.js' | url }}"></script>
+{% endblock %}

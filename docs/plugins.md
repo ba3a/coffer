@@ -532,6 +532,16 @@ These functions serve a plugin that keeps its content as items in one folder, as
 | `sortItems(items, { by, order }, specs, { lang, timezone })` | The items by the value of a field, then by slug. Items without a value come last. |
 | `fileTypeOf(spec)` | `'image'` or `'file'` for a field, or a list, that names files; else `undefined`. |
 | `itemMediaLookup(ctx, folder, file)` | As `ctx.media.contentLookup(file)`, but it refuses a file outside the folder. |
+| `namedInstance(entry, noun, problems)` | For `config`: the `id` of an entry, and `problems` whose messages name the instance. |
+| `readItemsDir(entry, id, paths, problems)` | For `config`: `dir`, or `{contentDir}/{id}`. The folder must be inside `contentDir`, links followed. |
+| `readInstancePrefix(entry, id, earlier, problems, { allowEmpty })` | For `config`: `prefix`, or the id. It refuses the prefix of an earlier instance. |
+| `readFieldSpecs(mapping, name, path, problems, problemOf)` | For `config`: a list of `FieldSpec`. `problemOf(field)` can refuse a field with `{ member, message }`. Returns `fields`, and `keys` with every written key. |
+| `instanceTemplate(ctx, page, generic)` | The template `{plugin}/{id}/{page}.njk` when the theme has it, else `generic`. |
+| `renderItemTexts(item, fields, { render, idPrefix, bodyFirst })` | Renders the `markdown` and `image` fields and the body. `render(source, options)` calls `ctx.media.renderText`, and `idPrefix(key)` gives the start of the ids of a field, or of the body for `null`. Returns `ItemTexts`: `fields`, `body` and `shown`, the texts in the order of the page. |
+| `itemTextsOnPage(items)` | The HTML of a list of `ItemTexts` on one page, with one numbering for the viewer. |
+| `fieldViews({ fields, values, html, publish, t, timezone })` | What a template shows of the fields: a list of `FieldView`. The macro `content(field, words)` of `item-fields.njk` shows one; `{words}.yes` and `{words}.no` are the UI strings of a boolean. |
+| `createFilePublisher(ctx, pageUrl, type)` | A function `(item, field, value)` that publishes a file of a `file` field beside the page, under the metadata policy. |
+| `cardPicture(ctx, { file, reference, alt, page, pageUrl, notConvertible })` | The picture of an item on a card, for `project-picture.njk`. |
 | `findItem(ectx, folder, id)` | The place of one item: `slug`, `kind`, `file` and `folder`. It refuses an item that is reached through a link. |
 | `listItems(ectx, folder, arrange)` | For `list` of an editor kind. `arrange` gets a list of `ListedItem` (`slug`, `file`, `title`, `date`, `values`) and returns every item in the order of the list. It can change a title. |
 | `locateItem(ectx, folder, id, surface)` | For `locate`. |

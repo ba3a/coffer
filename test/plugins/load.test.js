@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { buildSites } from '../../src/build.js';
 import { run } from '../../src/cli.js';
 import { ConfigError, loadConfig } from '../../src/config.js';
+import { BUILT_INS } from '../../src/core/ids.js';
 import { startDev } from '../../src/dev.js';
 
 const ENGINE = fileURLToPath(new URL('../..', import.meta.url));
@@ -90,7 +91,7 @@ async function coffer(dir, argv) {
 }
 
 const names = (/** @type {import('../../src/config.js').CofferConfig} */ config) =>
-  (config.plugins ?? []).map(({ name }) => name).slice(5);
+  (config.plugins ?? []).map(({ name }) => name).slice(BUILT_INS.length);
 
 describe('loading', () => {
   it('loads a folder, a file and a package, in the order of "plugins"', () => {
@@ -211,7 +212,7 @@ describe('loading', () => {
 
   it('names the loaded plugins, external ones too, for an unknown key', () => {
     const dir = siteWith({ 'coffer.yaml': `plugins: [./a.js]\n${site('    books: {}\n')}`, 'a.js': plugin('shelf') });
-    assert.deepEqual(errorsOf(dir), ['coffer.yaml: sites[0]: unknown key "books" (no loaded plugin owns it; loaded plugins: blogs, collections, projects, cv, home, shelf)']);
+    assert.deepEqual(errorsOf(dir), ['coffer.yaml: sites[0]: unknown key "books" (no loaded plugin owns it; loaded plugins: blogs, collections, catalogs, projects, cv, home, shelf)']);
   });
 
   it('names the plugin whose "config" throws', () => {

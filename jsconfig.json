@@ -17,5 +17,5 @@
     }
   },
   "include": ["bin/**/*.js", "src/**/*.js", "scripts/**/*.js", "test/**/*.js"],
-  "exclude": ["src/editor/assets/**"]
+  "exclude": ["src/editor/assets/**", "src/plugins/catalogs/assets/cards.js"]
 }

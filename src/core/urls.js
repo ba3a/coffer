@@ -208,12 +208,13 @@ export function createUrlClaims({ warn }) {
 }
 
 /**
- * Whether a site publishes a page at "/": the index of a blog with an empty
- * prefix, or else the home page. Whatever links to "/" or requests it asks here.
+ * Whether a site publishes a page at "/": the index of a blog or of a
+ * catalog with an empty prefix, or else the home page. Whatever links to "/" or requests it asks here.
  *
- * @param {Pick<import('../config.js').SiteConfig, 'blogs' | 'disable'>} site
+ * @param {Pick<import('../config.js').SiteConfig, 'blogs' | 'disable' | 'instances'>} site
  * @returns {boolean}
  */
 export function publishesRoot(site) {
-  return site.blogs.some((blog) => blog.prefix === '') || site.disable?.includes('home') !== true;
+  const hasRoot = site.instances?.some(({ plugin, options }) => plugin === 'catalogs' && /** @type {{ prefix: string }} */ (options).prefix === '');
+  return hasRoot === true || site.blogs.some((blog) => blog.prefix === '') || site.disable?.includes('home') !== true;
 }

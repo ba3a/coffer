@@ -1,0 +1,91 @@
+/* The pages of the catalogs. */
+main > .catalog-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: 2rem 1.5rem;
+  max-width: none;
+  margin: 1.5rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.catalog-card {
+  min-width: 0;
+}
+
+.catalog-card h2 {
+  margin: 0.5rem 0 0.25rem;
+  font-size: 1.25rem;
+}
+
+.catalog-summary {
+  margin: 0;
+}
+
+/* The photos of a card are a native scroller: a finger, a keyboard and the script of the mouse all scroll it.
+   Nothing here animates. */
+.catalog-photos-track {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  position: relative;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+}
+
+.catalog-photo {
+  position: relative;
+  flex: 0 0 100%;
+  min-width: 0;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.catalog-photo a {
+  display: block;
+}
+
+.catalog-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+
+.catalog-photo-position {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--coffer-border);
+  border-radius: 4px;
+  background: var(--coffer-bg);
+  color: var(--coffer-text);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.catalog-item > .post-body,
+.catalog-entry {
+  max-width: var(--coffer-measure);
+}
+
+.catalog-entry {
+  margin-top: 2rem;
+}
+
+.catalog-fields dt {
+  font-weight: 600;
+}
+
+.catalog-fields dd {
+  margin: 0 0 1rem;
+}
+
+.catalog-fields ul {
+  margin: 0;
+}

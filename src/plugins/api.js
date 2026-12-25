@@ -39,6 +39,9 @@ export {
 export { readFrontMatter } from '../core/front-matter.js';
 export { fileTypeOf, listItemFiles, readItems, sortItems } from '../core/items.js';
 export { itemMediaLookup } from '../core/item-media.js';
+export { fieldViews, itemTextsOnPage, renderItemTexts } from '../core/item-fields.js';
+export { cardPicture, createFilePublisher } from '../core/item-files.js';
+export { instanceTemplate, namedInstance, readFieldSpecs, readInstancePrefix, readItemsDir } from '../core/item-config.js';
 export { convertItem, createItem, findItem, itemPublishChecks, listItems, locateItem } from '../core/item-editor.js';
 export { authorFlowList } from '../core/author-yaml.js';
 export { fileForUrl, posix, writeOutput } from '../core/output.js';
@@ -88,6 +91,8 @@ export { decodeEntities } from '../xml.js';
 /** @typedef {import('../core/items.js').ItemFolder} ItemFolder */
 /** @typedef {import('../core/items.js').FolderItem} FolderItem */
 /** @typedef {import('../core/item-editor.js').ListedItem} ListedItem */
+/** @typedef {import('../core/item-fields.js').FieldView} FieldView */
+/** @typedef {import('../core/item-fields.js').ItemTexts} ItemTexts */
 /** @typedef {import('../markdown/render.js').FoundLink} FoundLink */
 /** @typedef {import('../core/reference-config.js').ReferenceConfig} ReferenceConfig */
 

@@ -32,6 +32,7 @@ const BUILT_IN_MANIFEST_KEYS = /** @type {Record<string, string[]>} */ ({
   projects: ['projects'],
   cv: ['cv'],
   collections: ['collections'],
+  catalogs: ['catalogs'],
   home: [],
 });
 

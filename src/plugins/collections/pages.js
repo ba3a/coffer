@@ -3,61 +3,29 @@
  * the page of every item, the pages of the index and the manifest entry.
  */
 
-import { existsSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, relative, resolve } from 'node:path';
 
 import {
+  cardPicture,
+  createFilePublisher,
   excerptOf,
   feedUrlFor,
+  fieldViews,
   firstPageAliases,
-  imageFileUrl,
+  instanceTemplate,
+  itemTextsOnPage,
   paginate,
   posix,
-  shiftViewerIndexes,
-  stillStandIn,
   typesetTitle,
 } from '../api.js';
 import { indexUrl, itemsOf, rebuildDatesOf } from './discover.js';
 import { writeFeed } from './feed.js';
-import { createFilePublisher } from './files.js';
 import { textsOf } from './prepare.js';
-import { fieldViews } from './views.js';
 
 /** @typedef {import('./items.js').Item} Item */
 /** @typedef {import('./config.js').CollectionConfig} CollectionConfig */
 
 const STYLES = Object.freeze(['/assets/collections/collections.css']);
-
-/**
- * The rendered fields and body of an item page. Each text numbers its images for the viewer from the first, and the
- * page has one viewer.
- *
- * @param {import('./prepare.js').ItemTexts} texts
- */
-function onOnePage(texts) {
-  const html = new Map();
-  let offset = 0;
-  for (const rendered of texts.shown) {
-    html.set(rendered, shiftViewerIndexes(rendered.html, offset));
-    offset += rendered.viewerImages.length;
-  }
-  return {
-    fields: new Map([...texts.fields].map(([key, rendered]) => [key, html.get(rendered)])),
-    body: texts.body === null ? '' : html.get(texts.body),
-  };
-}
-
-/**
- * The template of the index or of an item: that of the theme for this collection, else the generic one.
- *
- * @param {any} ctx
- * @param {'index' | 'item'} page
- */
-function templateOf(ctx, page) {
-  const own = `collections/${ctx.instance.options.id}/${page}.njk`;
-  const { theme } = ctx.site;
-  return theme && existsSync(join(theme, 'templates', own)) ? own : `collection-${page}.njk`;
-}
 
 /**
  * Writes the page of one item and gives its entry of the manifest and what the feed needs of it.
@@ -72,15 +40,15 @@ async function writeItem(ctx, item) {
   const texts = /** @type {import('./prepare.js').ItemTexts} */ (textsOf(ctx).get(item));
   ctx.urls.claim(item.url, { source, type: 'collection-item' });
 
-  const publisher = createFilePublisher(ctx, item, texts.page);
+  const publisher = createFilePublisher(ctx, item.url, 'collection-file');
   /** @type {Map<string, { field: string, source: string, url: string, file: string }>} */
   const files = new Map();
   const publish = async (/** @type {string} */ field, /** @type {string} */ value) => {
-    const published = await publisher(field, value);
+    const published = await publisher({ file: item.file, page: texts.page }, field, value);
     files.set(published.url, { field, source: published.source, url: published.url, file: published.url.slice(1) });
     return published;
   };
-  const html = onOnePage(texts);
+  const [html] = itemTextsOnPage([texts]);
   const fields = await fieldViews({
     fields: collection.item.fields,
     values: item.values,
@@ -95,7 +63,7 @@ async function writeItem(ctx, item) {
   ctx.output.page({
     url: item.url,
     type: 'collection-item',
-    template: templateOf(ctx, 'item'),
+    template: instanceTemplate(ctx, 'item', 'collection-item.njk'),
     sitemap: item.published,
     // A preview renders drafts and scheduled items; the index of the search never holds them.
     search: collection.search && item.published,
@@ -156,22 +124,14 @@ async function pictureOf(ctx, item, pageUrl) {
   const value = field && /** @type {string | undefined} */ (item.values[field.key]);
   if (value === undefined || value.trim() === '') return null;
   const { page } = /** @type {import('./prepare.js').ItemTexts} */ (textsOf(ctx).get(item));
-  const policy = page.policyFor(value);
-  const processed = await ctx.images.process(
-    resolve(dirname(item.file), value),
-    { location: policy.location.value, camera: policy.camera.value },
-    { notConvertible: 'it is the picture of a card of a collection' },
-  );
-  const standIn = ctx.images.publishImage(processed, pageUrl, 'card', page, policy);
-  return {
-    src: imageFileUrl(processed, standIn),
-    width: standIn.width,
-    height: standIn.height,
-    srcset: processed.variants.map((/** @type {any} */ entry) => ({ url: imageFileUrl(processed, entry), width: entry.width })),
-    stillSrc: stillStandIn(processed).src,
-    ...(processed.still && { still: imageFileUrl(processed, processed.still) }),
+  return cardPicture(ctx, {
+    file: resolve(dirname(item.file), value),
+    reference: value,
     alt: item.title,
-  };
+    page,
+    pageUrl,
+    notConvertible: 'it is the picture of a card of a collection',
+  });
 }
 
 /** @param {any} ctx */
@@ -200,7 +160,7 @@ export async function pages(ctx) {
     ctx.output.page({
       url: listPage.url,
       type: 'collection-index',
-      template: templateOf(ctx, 'index'),
+      template: instanceTemplate(ctx, 'index', 'collection-index.njk'),
       title,
       assets: false,
       meta: {

@@ -318,7 +318,7 @@ function namesOfPlugins(file, source) {
   const found = pluginFolderUses(file, source);
   /** @param {ts.Node} node */
   const visit = (node) => {
-    if ((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && /^(?:blogs|projects|home|cv|collections)$/.test(node.text)) {
+    if ((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && /^(?:blogs|projects|home|cv|collections|catalogs)$/.test(node.text)) {
       found.push(node.parent.getText(tree));
     }
     ts.forEachChild(node, visit);

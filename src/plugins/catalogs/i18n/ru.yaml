@@ -1,0 +1,12 @@
+# UI strings of the catalogs, Russian.
+catalogs:
+  empty: Пока здесь пусто.
+  "yes": "Да"
+  "no": "Нет"
+  photos: "Фотографии: {title}"
+  contacts: Контакты
+  contact_text: "Здравствуйте! У меня вопрос о «{title}»."
+  telegram: Telegram
+  whatsapp: WhatsApp
+  email: Эл. почта
+  instagram: Instagram

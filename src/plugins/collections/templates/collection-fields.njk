@@ -1,41 +1,5 @@
-{# What a field shows, on the page of an item and in its feed entry. #}
-{# One value of a field; "field" has "type" and "value". With "plain", an address stays as written, as a feed needs it. #}
-{% macro value(field, plain) %}
-{% if field.type == 'date' %}
-<time datetime="{{ field.value | date('iso') }}">{{ field.value | date }}</time>
-{% elif field.type == 'datetime' %}
-<time datetime="{{ field.value.toISOString() }}">{{ field.value | date({ dateStyle: 'medium', timeStyle: 'short' }) }}</time>
-{% elif field.type == 'boolean' %}
-{{ ('collections.yes' if field.value else 'collections.no') | t }}
-{% elif field.type == 'url' %}
-<a href="{{ field.value if plain else (field.value | url) }}">{{ field.value }}</a>
-{% elif field.type == 'file' %}
-<a href="{{ field.value.url if plain else (field.value.url | url) }}" download>{{ field.value.name }}</a>
-{% elif field.type == 'text' %}
-{% for lines in field.value %}
-<p>{% for line in lines %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p>
-{% endfor %}
-{% else %}
-{{ field.value }}
-{% endif %}
-{% endmacro %}
+{# What a field shows, on the page of an item and in its feed entry. With "plain", an address stays as written, as a feed needs it. #}
+{% import "item-fields.njk" as shared %}
+{% macro value(field, plain) %}{{ shared.value(field, 'collections', plain) }}{% endmacro %}
 
-{% macro content(field, plain) %}
-{% if field.html %}
-{{ field.html | safe }}
-{% elif field.type == 'list' %}
-<ul>
-{% for entry in field.items %}
-<li>{{ value(entry, plain) }}</li>
-{% endfor %}
-</ul>
-{% elif field.type == 'amounts' %}
-<ul>
-{% for entry in field.value %}
-<li>{{ entry.name }}{% if entry.number != none %}: {{ entry.number }}{% endif %}</li>
-{% endfor %}
-</ul>
-{% else %}
-{{ value(field, plain) }}
-{% endif %}
-{% endmacro %}
+{% macro content(field, plain) %}{{ shared.content(field, 'collections', plain) }}{% endmacro %}

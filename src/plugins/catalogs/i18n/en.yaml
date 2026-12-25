@@ -1,0 +1,12 @@
+# UI strings of the catalogs, English.
+catalogs:
+  empty: Nothing here yet.
+  "yes": "Yes"
+  "no": "No"
+  photos: "Photos: {title}"
+  contacts: Contacts
+  contact_text: "Hello! I have a question about “{title}”."
+  telegram: Telegram
+  whatsapp: WhatsApp
+  email: Email
+  instagram: Instagram

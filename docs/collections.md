@@ -160,7 +160,7 @@ The templates are `collection-index.njk` and `collection-item.njk`. A theme repl
 | `collection-item.njk` | `collection`, `item` (`slug`, `url`, `title`, `date`, `draft`, `unpublished`), `fields` (`key`, `type`, `label`, and `value`, `html` or `items`), `searchable`, `page.content` (the body) | `fields`, `body` |
 | `collection-feed-entry.njk` | `fields`, `body`: the content of a feed entry, with addresses as written | none |
 
-The file `collection-fields.njk` has the macros that show a field.
+The file `collection-fields.njk` has the macros that show a field. It uses those of `item-fields.njk`.
 
 ## Editor
 

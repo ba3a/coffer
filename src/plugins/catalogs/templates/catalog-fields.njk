@@ -1,0 +1,14 @@
+{# The fields of an item, or of an entry on the page of its card. #}
+{% import "item-fields.njk" as show %}
+{% macro list(fields) %}
+{% if fields.length %}
+<dl class="catalog-fields">
+{% for field in fields %}
+<dt>{{ field.label }}</dt>
+<dd class="field-{{ field.type }}">
+{{ show.content(field, 'catalogs') }}
+</dd>
+{% endfor %}
+</dl>
+{% endif %}
+{% endmacro %}

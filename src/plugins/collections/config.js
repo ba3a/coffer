@@ -1,16 +1,11 @@
 /** The configuration of one collection (specs/plugins.md, sections 4.4 and 10.2). */
 
-import { join, relative, resolve } from 'node:path';
-
 import {
-  checkFieldSpec,
-  checkUrlPath,
-  isInsideDir,
-  isMapping,
-  isRealPathInside,
-  posix,
+  namedInstance,
+  readFieldSpecs,
   readFlag,
-  readList,
+  readInstancePrefix,
+  readItemsDir,
   readMapping,
   readString,
   rejectUnknownKeys,
@@ -58,33 +53,14 @@ const POST_MEANINGS = new Map([
  * @returns {{ fields: FieldSpec[], keys: Set<unknown> }} `keys` holds every key that was written, also of a wrong field.
  */
 function readFields(item, problems) {
-  /** @type {FieldSpec[]} */
-  const fields = [];
   const written = item.fields;
-  /** @type {Set<unknown>} */
-  const keys = new Set();
   if (written === undefined || written === null) {
     problems.add('item.fields', 'is required');
-    return { fields, keys };
+    return { fields: [], keys: new Set() };
   }
-  const list = readList(item, 'fields', 'item', problems);
-  list.forEach((spec, index) => {
-    const here = `item.fields[${index}]`;
-    const key = isMapping(spec) ? spec.key : undefined;
-    const repeated = typeof key === 'string' && keys.has(key);
-    keys.add(key);
-    const wrong = checkFieldSpec(spec);
-    if (wrong) {
-      problems.add(wrong.member === '' ? here : `${here}.${wrong.member}`, wrong.message);
-      return;
-    }
-    const field = /** @type {FieldSpec} */ (spec);
-    const types = POST_MEANINGS.get(field.key);
-    if (repeated) problems.add(`${here}.key`, `the field "${field.key}" is listed twice`);
-    // The editor keeps `more` for the rest of the front matter.
-    else if (field.key === 'more') problems.add(`${here}.key`, '"more" is taken by the editor');
-    else if (types && !types.includes(field.type)) problems.add(`${here}.type`, `the field "${field.key}" must be of type ${types.join(' or ')}`);
-    else fields.push(structuredClone(field));
+  const { fields, keys } = readFieldSpecs(item, 'fields', 'item', problems, ({ key, type }) => {
+    const types = POST_MEANINGS.get(key);
+    return types && !types.includes(type) ? { member: 'type', message: `the field "${key}" must be of type ${types.join(' or ')}` } : undefined;
   });
   if (Array.isArray(written) && !keys.has('title')) problems.add('item.fields', 'must have the field "title" of type string');
   return { fields, keys };
@@ -165,33 +141,6 @@ function readIndex(entry, problems) {
 }
 
 /**
- * The folder of the items: `{contentDir}/{id}`, or `dir` relative to the
- * configuration file. It must be inside the content directory as written, and
- * also with every link followed, so that a link cannot publish other files.
- *
- * @param {Record<string, unknown>} entry
- * @param {string | undefined} id
- * @param {{ configDir: string, contentDir: string }} paths
- * @param {ProblemSink} problems
- * @returns {string | undefined}
- */
-function readDir(entry, id, paths, problems) {
-  const value = readString(entry, 'dir', '', problems);
-  /** @type {string} */
-  let dir;
-  if (value !== undefined) dir = resolve(paths.configDir, value);
-  // A written value that is wrong has its problem, and so has an entry without an `id`.
-  else if ((entry.dir === undefined || entry.dir === null) && id !== undefined) dir = join(paths.contentDir, id);
-  else return undefined;
-  const shown = `"${posix(relative(paths.configDir, dir)) || '.'}"`;
-  if (!isInsideDir(paths.contentDir, dir)) problems.add('dir', `must be a folder inside contentDir, which ${shown} is not`);
-  else if (!isRealPathInside(paths.contentDir, dir)) {
-    problems.add('dir', `must be a folder inside contentDir, but a link in ${shown} leads elsewhere`);
-  }
-  return dir;
-}
-
-/**
  * The options of one collection. The core has checked that the entry is a
  * mapping, and checks its `id`. After a problem, the core does not use the
  * result. Every problem names the collection.
@@ -201,35 +150,12 @@ function readDir(entry, id, paths, problems) {
  * @returns {CollectionConfig}
  */
 export function config(entry, ctx) {
-  const id = typeof entry.id === 'string' && entry.id.trim() !== '' ? entry.id.trim() : undefined;
-  const named = id === undefined ? 'the collection' : `collection "${id}"`;
-  /** @type {ProblemSink} */
-  const problems = {
-    add: (path, message) => ctx.problems.add(path, `${message} (${named})`),
-    addKey: (path, key, message) => ctx.problems.addKey(path, key, `${message} (${named})`),
-  };
+  const { id, problems } = namedInstance(entry, 'collection', ctx.problems);
   rejectUnknownKeys(entry, KEYS, '', problems);
   ctx.reportId();
 
-  const dir = readDir(entry, id, ctx.paths, problems);
-
-  /** @type {string | undefined} */
-  let prefix;
-  const rawPrefix = entry.prefix ?? id;
-  if (rawPrefix !== undefined && typeof rawPrefix !== 'string') {
-    problems.add('prefix', 'must be a string');
-  } else if (rawPrefix !== undefined) {
-    const trimmed = rawPrefix.trim();
-    const problem = checkUrlPath(trimmed, false);
-    if (problem === undefined) prefix = trimmed;
-    else problems.add('prefix', problem);
-  }
-  if (prefix !== undefined) {
-    // Without the letter case: where the file system ignores it, the two would be one folder of the output.
-    const first = ctx.earlier.find((/** @type {any} */ other) => other.options?.prefix?.toLowerCase() === prefix?.toLowerCase());
-    if (first) problems.add('prefix', `duplicates ${first.path}.prefix`);
-  }
-
+  const dir = readItemsDir(entry, id, ctx.paths, problems);
+  const prefix = readInstancePrefix(entry, id, ctx.earlier, problems);
   const title = readString(entry, 'title', '', problems, { fallback: id });
   const { item, keys } = readItem(entry, problems);
   const sort = readSort(entry, item.fields, keys, problems);

@@ -1,0 +1,11 @@
+{# The contacts: `contacts` is a list of `kind`, `url` and `name`. #}
+{% if contacts.length %}
+<section class="catalog-contacts" data-pagefind-ignore>
+<h2>{{ 'catalogs.contacts' | t }}</h2>
+<ul>
+{% for contact in contacts %}
+<li><a class="catalog-contact-{{ contact.kind }}" href="{{ contact.url }}">{{ ('catalogs.' ~ contact.kind) | t }}: {{ contact.name }}</a></li>
+{% endfor %}
+</ul>
+</section>
+{% endif %}

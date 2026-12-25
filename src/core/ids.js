@@ -1,5 +1,5 @@
 /** The built-in plugins, in the order of those with no relation between them. */
-export const BUILT_INS = Object.freeze(['blogs', 'collections', 'projects', 'cv', 'home']);
+export const BUILT_INS = Object.freeze(['blogs', 'collections', 'catalogs', 'projects', 'cv', 'home']);
 
 /** The slots that the core owns (specs/plugins.md, section 9.2). */
 const CORE_SLOTS = Object.freeze(['head', 'nav', 'body-end', 'footer']);

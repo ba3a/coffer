@@ -1,0 +1,27 @@
+{# A card on the index: `card` has `url`, `title`, `summary` and `photos`. The row of photos scrolls sideways without a script; the script makes it follow a mouse. With `firstCard`, the first photo loads at once. #}
+{% import "project-picture.njk" as pictures %}
+{% if card.photos.length %}
+<section class="catalog-photos" aria-label="{{ 'catalogs.photos' | t({ title: card.title }) }}">
+<ul class="catalog-photos-track"{% if card.photos.length > 1 %} tabindex="0"{% endif %}>
+{% for photo in card.photos %}
+{% set eager = firstCard and loop.first %}
+<li class="catalog-photo">
+<a href="{{ card.url | url }}" tabindex="-1">
+{% if photo.srcset %}
+{{ pictures.card(photo, '(min-width: 40rem) 22rem, calc(100vw - 2rem)', eager) }}
+{% else %}
+<img src="{{ photo.src | url }}" alt="{{ photo.alt }}" loading="{{ 'eager' if eager else 'lazy' }}" decoding="async">
+{% endif %}
+</a>
+{% if card.photos.length > 1 %}
+<span class="catalog-photo-position">{{ loop.index }} / {{ loop.length }}</span>
+{% endif %}
+</li>
+{% endfor %}
+</ul>
+</section>
+{% endif %}
+<h2><a href="{{ card.url | url }}">{{ card.title }}</a></h2>
+{% if card.summary %}
+<p class="catalog-summary">{{ card.summary }}</p>
+{% endif %}

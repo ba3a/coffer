@@ -69,6 +69,7 @@ const PHOTO = Object.freeze({ ...TEXT, mp4: 'refused-photo', webm: 'refused-phot
 const EXPECTATIONS = Object.freeze({
   'post-body': TEXT,
   'collection-item': TEXT,
+  'catalog-item': TEXT,
   'post-cover': COVER,
   'home-page': TEXT,
   'cv-page': PHOTO,
@@ -125,6 +126,7 @@ function placeOf({ surface, format }) {
   const places = /** @type {Record<string, [string, string]>} */ ({
     'post-body': [`content/journal/${slug}`, `/journal/${slug}/`],
     'collection-item': [`content/gallery/${slug}`, `/gallery/${slug}/`],
+    'catalog-item': [`content/pieces/${slug}`, `/pieces/${slug}/`],
     'post-cover': [`content/journal/${slug}`, `/journal/${slug}/`],
     'home-page': ['content', '/'],
     'cv-page': ['content', '/cv/'],
@@ -168,10 +170,13 @@ async function siteOf(cells) {
       '    projects: { dir: content/projects }',
       '    collections:',
       '      - { id: gallery, item: { fields: [{ key: title, type: string }] } }',
+      '    catalogs:',
+      '      - { id: pieces, currency: EUR }',
       '',
     ].join('\n'),
     'content/home.md': `---\ntitle: Demo\n---\n\n${textOf('home-page')}\n`,
     'content/gallery/first/index.md': '---\ntitle: First\n---\n\nText.\n',
+    'content/pieces/first/index.md': '---\ntitle: First\n---\n\nText.\n',
     'content/journal/first/index.md': '---\ntitle: First\ndate: 2026-01-10\n---\n\nText.\n',
     'content/projects/tumble/project.yaml': [
       'name: Tumble',
@@ -219,7 +224,7 @@ ${photo ? `  image: ${placeOf(photo).name}
   for (const cell of cells) {
     const place = placeOf(cell);
     files[place.path] = await /** @type {Format} */ (FORMATS[cell.format]).bytes(idOf(cell));
-    if (cell.surface === 'collection-item') files[`${dirname(place.path)}/index.md`] = `---\ntitle: ${place.alt}\n---\n\n${place.markdown}\n`;
+    if (['collection-item', 'catalog-item'].includes(cell.surface)) files[`${dirname(place.path)}/index.md`] = `---\ntitle: ${place.alt}\n---\n\n${place.markdown}\n`;
     if (cell.surface === 'post-body' || cell.surface === 'post-cover') {
       const cover = cell.surface === 'post-cover';
       files[`${dirname(place.path)}/index.md`] =
@@ -595,7 +600,7 @@ const sourceDirectory = new URL('../src/', import.meta.url);
 
 test('the build renders every text of the list through the shared resolver, and no other', () => {
   // build.js and the built-in plugins that render their own texts.
-  const plugins = ['blogs', 'collections', 'cv', 'home', 'projects'].flatMap((plugin) =>
+  const plugins = ['blogs', 'catalogs', 'collections', 'cv', 'home', 'projects'].flatMap((plugin) =>
     readdirSync(new URL(`plugins/${plugin}/`, sourceDirectory))
       .filter((name) => name.endsWith('.js'))
       .map((name) => `plugins/${plugin}/${name}`),
