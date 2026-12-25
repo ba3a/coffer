@@ -507,6 +507,35 @@ Refuse links in the folder of a document in `publishChecks`, as the sample does:
 | `convertToFolder({ file, name, noun, fields })` | Moves `{slug}.md` to `{slug}/index.md`. |
 | `moveDocument({ file, to, noun, alias })` | Renames `{slug}.md` or the folder of `{slug}/index.md`, and returns the new file. `alias: true` adds the old slug to the key `aliases`. |
 
+### Items of a folder
+
+These functions serve a plugin that keeps its content as items in one folder, as `collections` does. An item is `{dir}/{slug}.md` or `{dir}/{slug}/index.md`. The plugin describes the folder with an `ItemFolder`:
+
+| Member | Meaning |
+| --- | --- |
+| `noun` | What the messages call the owner of the folder, such as `collection`. |
+| `id`, `dir` | The id of the instance, and the absolute path of the folder. |
+| `ignore` | Names in the folder that are not items, in lower case, such as `['index.md']`. Without it, `{dir}/index.md` is an item with the slug `index`. |
+| `specs` | The fields of an item, a list of `FieldSpec`. It must have a required `title` of type `string`. The keys `date` and `draft` mean what they mean for posts. |
+| `drafts` | Whether a production build leaves out the items with `draft: true`. |
+| `body` | `'required'`, `'optional'` or `'none'`, for the editor. `problemsOf` enforces it. |
+| `problemsOf({ values, body })` | Optional. A list of what is wrong with an item beside its fields. |
+| `url(slug, values)` | The address of an item, without the path of the site. It can have a fragment. `values()` gives the values of its fields. |
+
+| Export | Does |
+| --- | --- |
+| `readItems(ctx, folder)` | Reads and checks every item, and reports the problems. Returns a list of `FolderItem`: `slug`, `kind`, `file`, `url`, `title`, `date`, `draft`, `published`, `values`, `body` and `bodyLine`. |
+| `listItemFiles(folder, fail)` | The files of the items: `slug`, `kind` and `file`. It calls `fail(path, message)` for a link that leads out of the folder. |
+| `sortItems(items, { by, order }, specs, { lang, timezone })` | The items by the value of a field, then by slug. Items without a value come last. |
+| `fileTypeOf(spec)` | `'image'` or `'file'` for a field, or a list, that names files; else `undefined`. |
+| `itemMediaLookup(ctx, folder, file)` | As `ctx.media.contentLookup(file)`, but it refuses a file outside the folder. |
+| `findItem(ectx, folder, id)` | The place of one item: `slug`, `kind`, `file` and `folder`. It refuses an item that is reached through a link. |
+| `listItems(ectx, folder, arrange)` | For `list` of an editor kind. `arrange` gets a list of `ListedItem` (`slug`, `file`, `title`, `date`, `values`) and returns every item in the order of the list. It can change a title. |
+| `locateItem(ectx, folder, id, surface)` | For `locate`. |
+| `createItem(ectx, folder, { title, values }, { extra, slugProblem })` | For `create`. Writes `{slug}/index.md`. `extra` has more keys for the front matter, and `slugProblem(slug)` can return why a slug is refused. |
+| `convertItem(ectx, folder, id)` | For `convert`. |
+| `itemPublishChecks(ectx, folder, id)` | For `publishChecks`. Refuses links that lead out of the folder of the item. |
+
 ### Helpers of the built-in projects
 
 These serve the `projects` plugin. An external plugin can use them.

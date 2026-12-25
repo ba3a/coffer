@@ -6,8 +6,8 @@
 
 import { relative } from 'node:path';
 
-import { BuildError, FEED_FILE_NAME, PAGE_URL_NAME, RESERVED_OUTPUT_NAMES, feedUrlFor, parseDateValue, posix } from '../api.js';
-import { readItems, sortItems } from './items.js';
+import { BuildError, FEED_FILE_NAME, PAGE_URL_NAME, RESERVED_OUTPUT_NAMES, feedUrlFor, parseDateValue, posix, readItems } from '../api.js';
+import { folderOf, inIndexOrder } from './items.js';
 
 /** @typedef {import('./items.js').Item} Item */
 
@@ -72,7 +72,7 @@ export function discover(ctx) {
     throw new BuildError(`collection "${id}": the prefix "${prefix}" is a name that coffer writes itself; set another "prefix"`);
   }
   ctx.urls.claimPrefix(indexUrl(collection), { source: shown(dir) });
-  const items = readItems(ctx);
+  const items = readItems(ctx, folderOf(collection));
   const built = items.filter((item) => item.published || ctx.mode.drafts);
   if (index.pageSize !== null) {
     const clash = built.find((item) => item.slug === PAGE_URL_NAME);
@@ -91,7 +91,7 @@ export function discover(ctx) {
       ...(built.includes(item) ? { complete: true } : { unbuilt: item.draft && drafts ? 'draft' : 'scheduled' }),
     });
   }
-  discovered.set(ctx, sortItems(built, collection, ctx.site));
+  discovered.set(ctx, inIndexOrder(built, collection, ctx.site));
   // A draft that production leaves out waits for its author, not for its date.
   dated.set(ctx, items.flatMap((item) => (item.date !== null && !(item.draft && drafts) ? [item.date] : [])));
 }

@@ -4,10 +4,9 @@
  * picture of a field is published like a picture of the body.
  */
 
-import { relative } from 'node:path';
-
-import { isRealPathInside, posix } from '../api.js';
+import { itemMediaLookup } from '../api.js';
 import { itemsOf } from './discover.js';
+import { folderOf } from './items.js';
 
 /** @typedef {import('./items.js').Item} Item */
 /** A rendered text, with its form for feeds. @typedef {import('../../markdown/render.js').RenderResult & { feedHtml: string }} Rendered */
@@ -29,35 +28,15 @@ export const textsOf = (ctx) => /** @type {Map<Item, ItemTexts>} */ (prepared.ge
 /** A path of a file as the destination of a Markdown image. @param {string} path */
 const destination = (path) => path.split(/[\\/]/).map(encodeURIComponent).join('/');
 
-/**
- * Where the media of an item are looked up: as for every file of the content, but only in the folder of the
- * collection, links followed, so that no link publishes a file from outside.
- *
- * @param {any} ctx
- * @param {Item} item
- */
-function lookupOf(ctx, item) {
-  const { dir } = ctx.instance.options;
-  const base = ctx.media.contentLookup(item.file);
-  return {
-    shown: base.shown,
-    locate: (/** @type {string} */ address, /** @type {'image' | 'video' | undefined} */ what) => {
-      const found = base.locate(address, what);
-      if (!found || !('file' in found) || isRealPathInside(dir, found.file)) return found;
-      const file = posix(relative(ctx.paths.configDir, found.file));
-      return { error: `"${address}" (${file}) is outside the folder of the collection, or a link in its path leads elsewhere` };
-    },
-  };
-}
-
 /** @param {any} ctx */
 export async function prepare(ctx) {
   const { fields } = ctx.instance.options.item;
+  const folder = folderOf(ctx.instance.options);
   /** @type {Map<Item, ItemTexts>} */
   const texts = new Map();
   for (const item of itemsOf(ctx)) {
     const page = ctx.images.pageImagesOf(item.file);
-    const media = ctx.media.forText('collection-item', { lookup: lookupOf(ctx, item), pageUrl: item.url, page });
+    const media = ctx.media.forText('collection-item', { lookup: itemMediaLookup(ctx, folder, item.file), pageUrl: item.url, page });
     /** @type {ItemTexts} */
     const own = { page, fields: new Map(), body: null, shown: [] };
     for (const { key, type } of fields) {

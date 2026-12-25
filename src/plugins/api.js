@@ -36,6 +36,9 @@ export {
   validateFields,
 } from '../core/fields.js';
 export { readFrontMatter } from '../core/front-matter.js';
+export { fileTypeOf, listItemFiles, readItems, sortItems } from '../core/items.js';
+export { itemMediaLookup } from '../core/item-media.js';
+export { convertItem, createItem, findItem, itemPublishChecks, listItems, locateItem } from '../core/item-editor.js';
 export { authorFlowList } from '../core/author-yaml.js';
 export { fileForUrl, posix, writeOutput } from '../core/output.js';
 export { PROJECTS_POST_FIELD, projectsNamedBy, unknownProjectMessage, validateProjects } from '../core/post-projects.js';
@@ -81,6 +84,9 @@ export { decodeEntities } from '../xml.js';
 
 /** @typedef {import('../core/fields.js').FieldSpec} FieldSpec */
 /** @typedef {import('../core/glob.js').CompiledGlob} CompiledGlob */
+/** @typedef {import('../core/items.js').ItemFolder} ItemFolder */
+/** @typedef {import('../core/items.js').FolderItem} FolderItem */
+/** @typedef {import('../core/item-editor.js').ListedItem} ListedItem */
 /** @typedef {import('../markdown/render.js').FoundLink} FoundLink */
 /** @typedef {import('../core/reference-config.js').ReferenceConfig} ReferenceConfig */
 
