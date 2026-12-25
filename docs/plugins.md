@@ -230,7 +230,7 @@ A member used outside its phases throws `plugin "{name}": ctx.{member} is not av
 | `ctx.urls.claim(url, { source, type, strength, message, warning })` | Claims an address before it is written. `source` is the file that decides it; errors name it. `type` is the page type; coffer makes it `{name}:{type}`. `strength` is `'strong'` (default) or `'fallback'`, which yields to a strong claim and then reports `warning`. |
 | `ctx.urls.claimPrefix(prefix, { source, message })` | `discover` only. Owns every address below `prefix`, which ends in `/`. |
 | `ctx.urls.holds(url)`, `ctx.urls.isClaimed(url)` | Whether this instance, or anything, writes the address. |
-| `ctx.links.target(file, url, { as, unbuilt, complete })` | A link to the Markdown file becomes the address of its page. `as` is `'file'` (for `{slug}.md`) or `'folder'` (for `{slug}/index.md`). `unbuilt` is `'draft'` or `'scheduled'` for a source with no page. `complete` says that `prepare` renders every text of the page. The instance must write the address. |
+| `ctx.links.target(file, url, { as, unbuilt, complete })` | A link to the Markdown file becomes the address of its page. `as` is `'file'` (for `{slug}.md`) or `'folder'` (for `{slug}/index.md`). `unbuilt` is `'draft'` or `'scheduled'` for a source with no page. `complete` says that `prepare` renders every text of the page. The instance must write the page. When the text is a section of a page, `url` has the id of the section as its fragment, such as `/shop/card/#oil`, and the page must have that id. A link with a fragment of its own, `oil.md#care`, leads to that id on the same page. |
 
 Two strong claims on one address, or a claim inside the prefix of another instance, fail the build. `message` replaces the default error; `{url}`, `{source}`, `{otherSource}`, `{otherPlugin}` and `{otherId}` in it are filled in. Names that coffer writes (`RESERVED_OUTPUT_NAMES`) cannot be claimed.
 
@@ -397,13 +397,15 @@ An `EditorDocument`:
 | `check(text)` | The problems of a text. Without it: YAML errors and the checks of the fields. |
 | `titleSettings(text)` | The title line: `{ title, lang, typography }` or `null`. |
 
-A `CreateField` is a `FieldSpec` with an optional `placeholder`. An `EditorField` adds `first`: the field is written before the other keys, in a fixed format. The key `more` is taken. It also adds:
+A `CreateField` is a `FieldSpec` with an optional `placeholder`. An `EditorField` adds `first`: the field is written before the other keys, in a fixed format; a field of `amounts` cannot have it. The key `more` is taken. It also adds:
 
 - `extra`: the field is folded under **More fields**.
 - `keepEmpty`: a list that the author empties is written as `[]`, for a key whose absence means something else.
 - The type `group`, with `fields`: a key whose value is a mapping. Its fields have the types `string`, `number`, `boolean`, `enum` and `list`. An empty control writes no key.
 
 A `date` or `datetime` field has the picker of the browser; with a `placeholder` it is typed.
+
+An `amounts` field is a text area with one `name: number` per line. The last colon divides them, and a name without a number has nothing after it. `create` gets a map of names to numbers or `null`. The form shows a wrong line as a problem of the field and keeps its text.
 
 `editor.redirect(segments)` is an `EditorRedirect`: it sends an old editing address to `{ instance, kind, id }`. An editing page is at `/__coffer/edit/{plugin}/{instance}/{kind}/{id}`. A plugin with kinds cannot have the name `api` or `assets`.
 
@@ -448,9 +450,10 @@ Refuse links in the folder of a document in `publishChecks`, as the sample does:
 | `parseAuthorYaml(source, options)` | Parses YAML that an author writes. |
 | `authorFlowList(values)` | A list as one `[a, b]` text that reads back the same. |
 | `FIELD_TYPES` | The field types of [collections](collections.md#fields). |
-| `FieldSpec` | The type of one field: `key`, `type`, `required`, `default`, `values`, `of`, `label`. |
+| `FieldSpec` | The type of one field: `key`, `type`, `required`, `default`, `values`, `of`, `name`, `label`. `name` is the label as plain text and wins over `label`, a UI string key. |
 | `checkFieldSpec(spec)` | What is wrong with a spec. |
 | `validateFieldValue(spec, value, { timezone })` | The problems of a value. |
+| `isBlankValue(spec, value)` | Whether a value counts as none for a required field: an empty text, list or map of amounts. |
 | `validateFields(fields, data, { timezone })` | `{ values, problems, unknown }`. |
 | `unknownFieldKeys(known, data)` | The keys that no field has. |
 | `fieldMessage(key, problem)`, `unknownFieldMessage(key)` | The texts of the findings. |

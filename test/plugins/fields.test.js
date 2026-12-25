@@ -44,6 +44,16 @@ const TYPES = {
   file: { good: ['files/a.pdf'], bad: [['', 'must be a relative path of a file'], ['C:\\a.pdf', 'must be a relative path of a file'], [3, 'must be a relative path of a file']] },
   enum: { spec: { values: ['a', 'b'] }, good: ['a'], bad: [['c', 'must be one of "a", "b"']] },
   list: { spec: { of: 'number' }, good: [[], [1, 2]], bad: [['a', 'must be a list'], [[1, 'b', 'c'], '[1]: must be a number', '[2]: must be a number']] },
+  amounts: {
+    good: [{}, { Lid: 3, Engraving: null }, { 'Box: 2': 0.5 }],
+    bad: [
+      [[1], 'must be a map of names to numbers, such as { Lid: 3 }'],
+      ['Lid: 3', 'must be a map of names to numbers, such as { Lid: 3 }'],
+      [{ '': 3, ' ': 1 }, 'a name must not be empty', 'a name must not be empty'],
+      [{ 12: 3, 7: null, Lid: 1 }, 'the name "7" must have a character that is not a digit', 'the name "12" must have a character that is not a digit'],
+      [{ Lid: 'three', Leg: Infinity }, 'the value of "Lid" must be a number or empty', 'the value of "Leg" must be a number or empty'],
+    ],
+  },
 };
 
 describe('a value of each type', () => {
@@ -67,8 +77,10 @@ describe('checkFieldSpec', () => {
     [{ key: 'a', type: 'string', hint: 1 }, 'hint', 'unknown field "hint"'],
     [{ key: '1a', type: 'string' }, 'key', '"key" must match [a-zA-Z][a-zA-Z0-9_]*'],
     [{ key: 'a', type: 'money' }, 'type', `"type" of "a" must be one of ${FIELD_TYPES.join(', ')}`],
-    [{ key: 'a', type: 'string', of: 'string' }, 'of', '"of" of "a" is for a list, and names a type that is not list, markdown or image'],
-    [{ key: 'a', type: 'list', of: 'image' }, 'of', '"of" of "a" is for a list, and names a type that is not list, markdown or image'],
+    [{ key: 'a', type: 'string', of: 'string' }, 'of', '"of" of "a" is for a list, and names a type that is not list, markdown, image or amounts'],
+    [{ key: 'a', type: 'list', of: 'image' }, 'of', '"of" of "a" is for a list, and names a type that is not list, markdown, image or amounts'],
+    [{ key: 'a', type: 'list', of: 'amounts' }, 'of', '"of" of "a" is for a list, and names a type that is not list, markdown, image or amounts'],
+    [{ key: 'a', type: 'string', name: ' ' }, 'name', '"name" of "a" must be a non-empty string'],
     [{ key: 'a', type: 'enum', values: [] }, 'values', '"values" of "a" must be a list of non-empty strings'],
     [{ key: 'a', type: 'list', of: 'enum' }, 'values', '"values" of "a" must be a list of non-empty strings'],
     [{ key: 'a', type: 'string', values: ['x'] }, 'values', '"values" of "a" is for an enum only'],
@@ -107,6 +119,16 @@ describe('validateFields', () => {
       'draft: must be true or false',
     ]);
     assert.deepEqual(unknown, ['colour']);
+  });
+
+  it('takes an empty map of amounts as no value of a required field, and keeps the order of the names', () => {
+    /** @type {import('../../src/plugins/api.js').FieldSpec} */
+    const extras = { key: 'extras', type: 'amounts', required: true };
+    assert.deepEqual(validateFields([extras], { extras: {} }).problems, [{ key: 'extras', message: 'extras: is required' }]);
+    assert.deepEqual(validateFields([{ ...extras, required: false }], { extras: {} }).problems, []);
+    const { values, problems } = validateFields([extras], { extras: { Wax: 2, Box: null, Lid: 3 } });
+    assert.deepEqual(problems, []);
+    assert.deepEqual(Object.entries(/** @type {object} */ (values.extras)), [['Wax', 2], ['Box', null], ['Lid', 3]]);
   });
 
   it('reads a date in the time zone', () => {

@@ -506,3 +506,36 @@ test('checkSourceLinks works on plain data and applyLinkRewrites only touches li
   );
   assert.equal(applyLinkRewrites(html, undefined), html);
 });
+
+test('checkSourceLinks leads to the section of a source whose text is a part of a page', () => {
+  const dir = join(tmpdir(), 'coffer-links-section');
+  const post = (/** @type {string} */ slug) => /** @type {any} */ ({ slug, kind: 'file', file: join(dir, `${slug}.md`), dir, draft: slug === 'draft' });
+  const link = (/** @type {string} */ url) => ({ url, kind: /** @type {const} */ ('link'), line: 1, column: 1 });
+  const ids = ['oil', 'care'];
+  const good = ['oil.md', 'oil.md?a=1', 'oil.md#', 'oil.md#care', 'oil.md?a=1#care', 'card.md'];
+  const result = checkSourceLinks({
+    posts: [
+      { post: post('from'), url: '/from/', rendered: { ids: [], links: [...good, 'oil.md#gone', 'draft.md', '/card/#oil', '/card/#gone', '/other/', '/lone/#gone'].map(link) } },
+      { post: post('oil'), url: '/card/#oil', rendered: { ids, links: [link('#care')] } },
+      { post: post('draft'), url: '/other/#draft', rendered: null },
+      { post: post('card'), url: '/card/', rendered: { ids, links: [] } },
+      { post: post('lone'), url: '/lone/#lone', rendered: { ids: ['lone'], links: [] } },
+    ],
+    rootDir: dir,
+    contentDir: dir,
+    projects: new Set(),
+  });
+  assert.deepEqual(result.issues.map(({ message }) => message), [
+    "broken link 'oil.md#gone' (the target post has no heading or id 'gone')",
+    "broken link 'draft.md' (the post is a draft)",
+  ]);
+  const [rewrites] = [...result.rewrites.values()];
+  assert.deepEqual(
+    good.map((url) => rewrites.get(url)),
+    ['/card/#oil', '/card/?a=1#oil', '/card/#oil', '/card/#care', '/card/?a=1#care', '/card/'],
+  );
+  assert.deepEqual(result.verifyOutput(() => true).map(({ message }) => message), [
+    "broken link '/card/#gone' (the target post has no heading or id 'gone')",
+    "broken link '/lone/#gone' (the target post has no heading or id 'gone')",
+  ]);
+});

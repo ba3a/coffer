@@ -238,6 +238,28 @@ describe('an item with every field type', () => {
   });
 });
 
+describe('a field of amounts', () => {
+  const fields = [TITLE, '{ key: day, type: date }', '{ key: extras, type: amounts, name: Extras & more, label: collections.yes }', '{ key: none, type: amounts }'];
+  const files = { 'content/gallery/a.md': item(['title: A', 'day: 2026-01-01', 'extras: { "Box: <large>": 12.5, Engraving: , Bow: 0 }', 'none: {}']) };
+
+  it('is a list of names and numbers on the page and in the feed, under the "name" of the field', async () => {
+    const built = await build(project({ fields, files, keys: ['sort: { by: day }', 'feed: true'] }));
+    const list = /<ul>\s*<li>Box: &lt;large&gt;: 12\.5<\/li>\s*<li>Engraving<\/li>\s*<li>Bow: 0<\/li>\s*<\/ul>/;
+    const html = built.page('/gallery/a/');
+    assert.match(html, list);
+    assert.deepEqual([...html.matchAll(/<dt>([^<]*)<\/dt>/g)].map((match) => match[1]), ['Day', 'Extras &amp; more']);
+    const feed = built.read('gallery/feed.xml').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+    assert.match(feed, list);
+  });
+
+  it('names a wrong name and a wrong number', async () => {
+    const message = await errorsOf({ fields, files: { 'content/gallery/a.md': item(['title: A', 'extras: { 12: 1, Lid: x, "": 2 }']) } });
+    assert.match(message, /a\.md extras: the name "12" must have a character that is not a digit/);
+    assert.match(message, /a\.md extras: the value of "Lid" must be a number or empty/);
+    assert.match(message, /a\.md extras: a name must not be empty/);
+  });
+});
+
 describe('a wrong value', () => {
   it('fails the build and names each file and key', async () => {
     const message = await errorsOf({

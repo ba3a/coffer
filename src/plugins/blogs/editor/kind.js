@@ -41,7 +41,7 @@ function postFile(ectx, id) {
  * @param {import('../extensions.js').PostField} added
  * @returns {import('../../api.js').EditorField}
  */
-function formField({ key, type, of, values, required, label, default: fallback }) {
+function formField({ key, type, of, values, required, name, label, default: fallback }) {
   return {
     key,
     type,
@@ -50,6 +50,7 @@ function formField({ key, type, of, values, required, label, default: fallback }
     // A field with a default needs no value in the file.
     ...(required !== undefined && { required: required && fallback === undefined }),
     ...(type === 'boolean' && fallback !== undefined && { default: fallback }),
+    ...(name !== undefined && { name }),
     ...(label !== undefined && { label }),
   };
 }

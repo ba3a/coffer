@@ -17,9 +17,9 @@ import { UnsafePathError, assertSafeName } from '../editor/safe-path.js';
 import { EditorInputError, NotFoundError } from '../plugins/api.js';
 import { Translator, formatDate } from '../render/i18n.js';
 import { slugify } from '../slugify.js';
-import { authorFlowList } from './author-yaml.js';
-import { isInsideDir, isRealPathInside } from './config-helpers.js';
-import { validateFields } from './fields.js';
+import { authorFlowList, authorFlowMap } from './author-yaml.js';
+import { isInsideDir, isMapping, isRealPathInside } from './config-helpers.js';
+import { isBlankValue, validateFields } from './fields.js';
 import { readFrontMatter } from './front-matter.js';
 import { dateOf, fileTypeOf, listItemFiles } from './items.js';
 import { posix } from './output.js';
@@ -246,6 +246,7 @@ export function locateItem(ectx, folder, id, surface) {
 
 /** @param {string} key @param {unknown} value @returns {string} The line of one key of the front matter. */
 function frontMatterLine(key, value) {
+  if (isMapping(value)) return `${key}: ${authorFlowMap(Object.entries(value))}`;
   if (!Array.isArray(value)) return stringify({ [key]: value }, { lineWidth: 0 }).trimEnd();
   return `${key}: ${authorFlowList(value)}`;
 }
@@ -273,9 +274,10 @@ export function createItem(ectx, folder, { title: given, values }, { extra = {},
 
   /** @type {Record<string, unknown>} */
   const data = { title };
-  for (const { key } of specs) {
+  for (const spec of specs) {
+    const { key } = spec;
     const value = values[key];
-    if (key === 'title' || value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0)) continue;
+    if (key === 'title' || value === undefined || value === null || value === '' || (typeof value !== 'string' && isBlankValue(spec, value))) continue;
     data[key] = value;
   }
   Object.assign(data, extra);

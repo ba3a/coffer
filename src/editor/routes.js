@@ -21,7 +21,7 @@ import { THUMB_VERSION, resolveDocumentFile, thumbnailOf } from './thumbs.js';
 import { problemsOfFile } from './problems.js';
 import { recordRename } from './former-paths.js';
 import { frontMatterForm } from './form-page.js';
-import { fieldProblems, fieldSet, mergeFrontMatter, readFrontMatter } from './front-matter.js';
+import { fieldProblems, fieldSet, mergeFrontMatter, readFrontMatter, repeatedAmounts } from './front-matter.js';
 import { loadText, restoreText, saveText, versionOf } from './save.js';
 import { UnsafePathError, assertInside, assertSafeName } from './safe-path.js';
 import {
@@ -247,7 +247,7 @@ async function frontMatterApi(open, id, request, response) {
     json(response, 200, {
       text,
       ...readFrontMatter(text, fields),
-      problems: fieldProblems(found.check(text), fields),
+      problems: [...repeatedAmounts(text, fields), ...fieldProblems(found.check(text), fields)],
       typesetTitle: found.typesetTitle(text),
     });
   } catch (error) {

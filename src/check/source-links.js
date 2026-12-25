@@ -21,7 +21,7 @@ import { mapHtmlUrls } from '../html-urls.js';
  *
  * @typedef {object} SourcePost
  * @property {SourceFile} post
- * @property {string} url Site-relative canonical URL of the post, ending in a slash.
+ * @property {string} url Site-relative canonical URL of the post, ending in a slash. A post whose text is a section of a page has the id of the section after a `#`.
  * @property {{ links: FoundLink[], ids: string[], pending?: boolean } | null} rendered What the Markdown renderer found in the text, or null when the post is not part of this build (a draft, or a post dated in the future, in a normal build). `pending`: more ids may join, so no anchor of the page is judged yet.
  * @property {boolean} [unlisted] The links of the text are checked, but no link to its file or address leads to it.
  */
@@ -89,6 +89,30 @@ function isInside(root, target) {
 }
 
 /**
+ * The address of a source, whose text can be a section of a page.
+ *
+ * @param {string} url
+ * @returns {{ page: string, section: string }} `section` is an id, empty for a source that has the page.
+ */
+export function splitSection(url) {
+  const at = url.indexOf('#');
+  return at < 0 ? { page: url, section: '' } : { page: url.slice(0, at), section: url.slice(at + 1) };
+}
+
+/**
+ * Where a link to a source leads: to its section, unless the link names another
+ * id of the page.
+ *
+ * @param {string} url The address of the source.
+ * @param {string} suffix The query and the anchor of the link, as written.
+ * @param {string} fragment The anchor alone.
+ */
+function addressOf(url, suffix, fragment) {
+  const { page, section } = splitSection(url);
+  return section === '' || fragment !== '' ? `${page}${suffix}` : `${page}${suffix.replace('#', '')}#${section}`;
+}
+
+/**
  * Resolves a `project:slug` reference, which every text of the site may use.
  *
  * @param {string} raw The address as written, with the `project:` scheme.
@@ -148,7 +172,9 @@ export function checkSourceLinks({ posts, rootDir, contentDir, projects, anchors
     byPath.set(resolve(post.file), entry);
     // A folder post is addressed by its folder; a single-file post by the name it would have as a folder.
     byPath.set(post.kind === 'folder' ? resolve(post.dir) : resolve(post.dir, post.slug), entry);
-    byUrl.set(entry.url, entry);
+    const { page, section } = splitSection(entry.url);
+    // A section speaks for its page only when it is built and no source has the page itself.
+    if (section === '' || (entry.rendered !== null && !byUrl.has(page))) byUrl.set(page, entry);
   }
 
   /** @param {string} file */
@@ -250,7 +276,7 @@ export function checkSourceLinks({ posts, rootDir, contentDir, projects, anchors
       } else {
         let map = rewrites.get(entry.post);
         if (!map) rewrites.set(entry.post, (map = new Map()));
-        map.set(raw, `${hit.url}${suffix}`);
+        map.set(raw, addressOf(hit.url, suffix, fragment));
       }
       return;
     }

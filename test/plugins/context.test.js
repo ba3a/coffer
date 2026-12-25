@@ -454,6 +454,82 @@ describe('the link check of the texts of a plugin', () => {
   });
 });
 
+describe('a link target that is a section of a page', () => {
+  /**
+   * A plugin whose page `/shelf/` holds the texts of `dune.md` and `emma.md`; the link of a post leads to `emma.md`.
+   *
+   * @param {{ complete?: boolean, target?: string, id?: string, strength?: string }} [options]
+   */
+  const shelf = ({ complete = true, target = '/shelf/#emma', id = 'emma', strength = 'strong' } = {}) => {
+    /** @type {string[]} */
+    const html = [];
+    const texts = async (/** @type {any} */ ctx) => {
+      html.push((await render(ctx, '## Sand\n\n[E](emma.md) [P](emma.md#people) [own](#people)\n', { file: 'content/books/dune.md', pageUrl: '/shelf/' })).html);
+      html.push(`<section id="${id}">${(await render(ctx, '## People\n\n[own](#people) [D](dune.md#sand)\n', { file: 'content/books/emma.md', pageUrl: '/shelf/' })).html}</section>`);
+    };
+    return rendering({
+      discover: (/** @type {any} */ ctx) => {
+        ctx.urls.claim('/shelf/', { source: 'coffer.yaml', type: 'shelf', strength });
+        ctx.links.target('content/books/dune.md', '/shelf/', { complete });
+        ctx.links.target('content/books/emma.md', target, { complete });
+      },
+      prepare: (/** @type {any} */ ctx) => (complete ? texts(ctx) : undefined),
+      pages: async (/** @type {any} */ ctx) => {
+        if (!complete) await texts(ctx);
+        ctx.output.page({ url: '/shelf/', type: 'shelf', template: 'bookshelf/book.njk', data: { body: html.join('') }, meta: { title: 'Shelf' } });
+      },
+    });
+  };
+  const post = (/** @type {string} */ links) => ({ 'content/notes/one.md': `---\ntitle: One\ndate: 2025-01-01\n---\n\n${links}\n` });
+
+  for (const complete of [true, false]) {
+    it(`gives the address with the fragment, and the ids of every text of the page${complete ? '' : ', also of late texts'}`, async () => {
+      const built = await build([shelf({ complete })], post('[a](../books/emma.md) [b](../books/emma.md#people) [c](../books/emma.md#sand) [d](/shelf/#emma)'));
+      await built.promise;
+      const html = built.read('notes/one/index.html');
+      for (const [text, href] of [['a', '/shelf/#emma'], ['b', '/shelf/#people'], ['c', '/shelf/#sand'], ['d', '/shelf/#emma']]) {
+        assert.ok(html.includes(`<a href="${href}">${text}</a>`), text);
+      }
+      const page = built.read('shelf/index.html');
+      for (const link of ['<a href="/shelf/#emma">E</a>', '<a href="/shelf/#people">P</a>', '<a href="/shelf/#sand">D</a>']) assert.ok(page.includes(link), link);
+    });
+
+    it(`fails for an id that the page does not have${complete ? '' : ', also with late texts'}`, async () => {
+      assert.deepEqual(await findings(await build([shelf({ complete })], post('[a](../books/emma.md#gone)'))), [
+        ['content/notes/one.md', "broken link '../books/emma.md#gone' (the target post has no heading or id 'gone')"],
+      ]);
+    });
+  }
+
+  it('fails for a page without the id of the section, and for a fragment that is no id', async () => {
+    await failsWith(
+      (await build([shelf({ id: 'other' })])).promise,
+      'plugin "bookshelf": ctx.links.target gives content/books/emma.md the address /shelf/#emma, but the page has no id "emma"',
+    );
+    for (const target of ['/shelf/#', '/shelf/#a b', '/shelf/#a#b']) {
+      await failsWith((await build([shelf({ target })])).promise, `plugin "bookshelf": ctx.links.target: the fragment of "${target}" is not an id`);
+    }
+    await failsWith(
+      (await build([shelf({ target: '/gone/#emma' })])).promise,
+      'plugin "bookshelf": ctx.links.target gives content/books/emma.md the page /gone/, which it did not write',
+    );
+  });
+
+  it('has no page when a fallback claim of the page went to another instance', async () => {
+    const yielding = plugin({
+      discover: (/** @type {any} */ ctx) => {
+        ctx.urls.claim('/', { source: 'coffer.yaml', type: 'shelf', strength: 'fallback' });
+        ctx.links.target('content/books/emma.md', '/#emma');
+      },
+    });
+    const link = '---\ntitle: One\ndate: 2025-01-01\n---\n\n[a](../books/emma.md)\n';
+    await (await build([yielding], ROOT_BLOG)).promise;
+    assert.deepEqual(await findings(await build([yielding], { ...ROOT_BLOG, 'content/notes/one.md': link })), [
+      ['content/notes/one.md', "broken link '../books/emma.md' (this Markdown file is not a post)"],
+    ]);
+  });
+});
+
 describe('the files of a plugin', () => {
   /** @param {any} ctx @param {...string} urls */
   const claim = (ctx, ...urls) => urls.forEach((url) => ctx.urls.claim(url, { source: 'coffer.yaml', type: 'book' }));

@@ -5,7 +5,7 @@
  * refused.
  */
 
-import { PROJECTS_POST_FIELD, PluginError, checkFieldSpec, fieldMessage, isMapping, validateFieldValue } from '../api.js';
+import { PROJECTS_POST_FIELD, PluginError, checkFieldSpec, fieldMessage, isBlankValue, isMapping, validateFieldValue } from '../api.js';
 import { POST_KEYS } from './fields.js';
 
 /**
@@ -175,9 +175,8 @@ export function fieldProblems(fields, frontMatter, post, timezone) {
   return fields.flatMap((field) => {
     const { key, required, validate } = field;
     const value = Object.hasOwn(frontMatter, key) ? frontMatter[key] : undefined;
-    const blank = (typeof value === 'string' && value.trim() === '') || (Array.isArray(value) && value.length === 0);
     const missing = value === undefined || value === null;
-    if (required === true && field.default === undefined && (missing || blank)) return [{ key, message: fieldMessage(key, 'is required') }];
+    if (required === true && field.default === undefined && (missing || isBlankValue(field, value))) return [{ key, message: fieldMessage(key, 'is required') }];
     if (missing) return [];
     const found = /** @type {unknown} */ (validate?.(structuredClone(value), post));
     let problems = found === undefined || found === null ? [] : Array.isArray(found) ? found : [found];

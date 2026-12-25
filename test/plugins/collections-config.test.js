@@ -151,7 +151,7 @@ describe('a wrong collection', () => {
     ['no fields', { item: {} }, 'item.fields: is required'],
     ['fields that are no list', { item: { fields: {} } }, 'item.fields: must be a list'],
     ['a field that is no mapping', { item: { fields: [TITLE, 'x'] } }, 'item.fields[1]: the field must be an object'],
-    ['a wrong field', { item: { fields: [TITLE, { key: 'a', type: 'colour' }] } }, 'item.fields[1].type: "type" of "a" must be one of string, text, markdown, date, datetime, number, boolean, url, image, file, enum, list'],
+    ['a wrong field', { item: { fields: [TITLE, { key: 'a', type: 'colour' }] } }, 'item.fields[1].type: "type" of "a" must be one of string, text, markdown, date, datetime, number, boolean, url, image, file, enum, list, amounts'],
     ['a field listed twice', { item: { fields: [TITLE, TITLE] } }, 'item.fields[1].key: the field "title" is listed twice'],
     ['the key more', { item: { fields: [TITLE, { key: 'more', type: 'string' }] } }, 'item.fields[1].key: "more" is taken by the editor'],
     ['no title field', { item: { fields: [DATE] } }, 'item.fields: must have the field "title" of type string'],

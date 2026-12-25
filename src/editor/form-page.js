@@ -4,7 +4,7 @@
  */
 
 import { escapeHtml } from '../plugins/api.js';
-import { fieldSet } from './front-matter.js';
+import { controlValue, fieldSet } from './front-matter.js';
 import { MULTILINE_TYPES } from './kinds.js';
 
 /** @typedef {import('../plugins/api.js').EditorField} EditorField */
@@ -27,6 +27,21 @@ function datalist(id, items) {
   return `<datalist id="${escapeHtml(id)}">${options.join('')}</datalist>`;
 }
 
+/**
+ * The text beside the control of a field.
+ *
+ * @param {Pick<EditorField, 'key' | 'name' | 'label'>} field
+ * @param {import('../render/i18n.js').Translator} words
+ */
+export const labelOf = ({ key, name, label }, words) => name ?? (label === undefined ? key : words.t(label));
+
+/**
+ * What an empty control shows: the hint of the field, or how its value is written.
+ *
+ * @param {Omit<EditorField, 'fields'>} field
+ */
+export const hintOf = ({ type, placeholder }) => placeholder ?? (type === 'amounts' ? 'name: number' : undefined);
+
 /** @param {readonly string[]} values */
 const optionsOf = (values) => ['', ...values].map((value) => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join('');
 
@@ -46,7 +61,7 @@ function control(field, { suggestions = {}, coverField }, group) {
   if (type === 'enum') return `<select ${data} disabled>${optionsOf(field.values ?? [])}</select>`;
   if (type === 'image' || type === 'file') return `<select ${data} data-media="${type}" disabled>${optionsOf([])}</select>`;
   // A list of fixed values says which they are.
-  const hint = field.placeholder ?? (type === 'list' && field.of === 'enum' ? field.values?.join(', ') : undefined);
+  const hint = hintOf(field) ?? (type === 'list' && field.of === 'enum' ? field.values?.join(', ') : undefined);
   const placeholder = hint === undefined ? '' : ` placeholder="${escapeHtml(hint)}"`;
   if (MULTILINE_TYPES.has(type)) return `<textarea ${data}${placeholder} rows="3" autocomplete="off" disabled></textarea>`;
   // A date with a placeholder is typed; without one the browser's picker gives it.
@@ -89,7 +104,7 @@ export function pickerData({ of, values }, label, offered) {
  */
 function labelled(field, words, options, group) {
   const key = escapeHtml(field.key);
-  const text = field.label === undefined ? field.key : words.t(field.label);
+  const text = labelOf(field, words);
   const label = escapeHtml(text);
   // The problems of a group are under the group.
   const error = group === undefined ? `<span class="fm-error" data-error-for="${key}" hidden></span>` : '';
@@ -142,10 +157,7 @@ export function frontMatterForm(fields, words, options = {}) {
   const extra = folds.map((field) => labelled(field, words, options));
   // The script names the fields that the document sets; `unset` is the value of a field that it does not set.
   const setNames = Object.fromEntries(
-    folds.map(({ key, type, label, default: start }) => [
-      key,
-      { label: label === undefined ? key : words.t(label), unset: type === 'boolean' ? start === true : start === undefined ? '' : String(start) },
-    ]),
+    folds.map((field) => [field.key, { label: labelOf(field, words), unset: field.type === 'group' ? '' : controlValue(field, field.default) }]),
   );
   const folded =
     extra.length === 0

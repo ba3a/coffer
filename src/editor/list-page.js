@@ -7,7 +7,8 @@
  */
 
 import { escapeHtml } from '../plugins/api.js';
-import { pickerData } from './form-page.js';
+import { amountsText } from './amounts.js';
+import { hintOf, labelOf, pickerData } from './form-page.js';
 import { EDIT_PATH } from './guard.js';
 import { MULTILINE_TYPES, pageTitle } from './kinds.js';
 
@@ -93,13 +94,19 @@ ${entries.map((entry) => row(target, entry)).join('\n')}
 </section>`;
 }
 
+/** The default of a field as its control shows it. @param {import('../plugins/api.js').CreateField} field */
+function startOf({ type, default: start }) {
+  if (type === 'amounts') return amountsText(Object.entries(/** @type {Record<string, number | null>} */ (start)));
+  return Array.isArray(start) ? start.join(', ') : String(start);
+}
+
 /**
  * @param {import('../plugins/api.js').CreateField} field
  * @param {import('../render/i18n.js').Translator} words
  * @returns {string}
  */
 function input(field, words) {
-  const text = field.label === undefined ? field.key : words.t(field.label);
+  const text = labelOf(field, words);
   const label = escapeHtml(text);
   const key = escapeHtml(field.key);
   const attributes = `name="value:${key}" data-value="${key}"`;
@@ -112,8 +119,9 @@ function input(field, words) {
       .join('');
     return `<label>${label} <select ${attributes}${required}>${options}</select></label>`;
   }
-  const placeholder = field.placeholder === undefined ? '' : ` placeholder="${escapeHtml(field.placeholder)}"`;
-  const start = field.default === undefined ? undefined : escapeHtml(Array.isArray(field.default) ? field.default.join(', ') : String(field.default));
+  const hint = hintOf(field);
+  const placeholder = hint === undefined ? '' : ` placeholder="${escapeHtml(hint)}"`;
+  const start = field.default === undefined ? undefined : escapeHtml(startOf(field));
   if (MULTILINE_TYPES.has(field.type)) {
     // HTML drops a line break right after the tag, so one is given to drop.
     return `<label>${label} <textarea ${attributes}${placeholder}${required} autocomplete="off">\n${start ?? ''}</textarea></label>`;

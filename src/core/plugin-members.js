@@ -12,7 +12,7 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 
 
 import { createFeedEntry } from '../feeds.js';
 import { renderPostMaps, withoutMapPlaceholders } from '../geo/post-maps.js';
-import { applyLinkRewrites } from '../check/source-links.js';
+import { applyLinkRewrites, splitSection } from '../check/source-links.js';
 import { assertMediaFileSize } from '../media-limit.js';
 import { MANIFEST_FILE_NAME } from '../output-files.js';
 import { PluginError } from '../plugins/api.js';
@@ -94,7 +94,9 @@ const BAD_URL_CHARACTERS = /[\s?#%\\<>"|*:\u0000-\u001f]/;
 /**
  * @typedef {object} Target One registration of `ctx.links.target`.
  * @property {string} file Absolute path of the source.
- * @property {string} url
+ * @property {string} url The address that a link to the source becomes.
+ * @property {string} page The address of the page: `url` without its fragment.
+ * @property {string} section The fragment of `url`, the id of the text on the page; empty without one.
  * @property {string} plugin
  * @property {string} owner
  * @property {() => boolean} yielded Whether a fallback claim of the address went to another instance, so that the page does not exist.
@@ -126,7 +128,7 @@ export function createPluginMembers(core) {
   const checked = new Map();
   /** @type {Text[]} */
   const texts = [];
-  /** What the link check holds for each target, by file and address. @type {Map<string, { url: string, rendered: Checked, complete: boolean }>} */
+  /** What the link check holds for each target, by file and page. @type {Map<string, { page: string, section: string, rendered: Checked }>} */
   const targetTexts = new Map();
   /** What each media of `forText` is for. @type {WeakMap<object, { pageUrl: string, videos: Map<string, any[]> }>} */
   const medias = new WeakMap();
@@ -342,8 +344,8 @@ export function createPluginMembers(core) {
 
         const found = targets.get(file);
         // A plugin that renders the file of a built-in page for a page of its own adds no links or anchors to the first.
-        const page = found?.find((entry) => entry.url === made.pageUrl) ?? found?.find((entry) => entry.plugin === plugin.name || !BUILT_INS.includes(entry.plugin));
-        const url = page?.url ?? made.pageUrl;
+        const page = found?.find((entry) => entry.page === made.pageUrl) ?? found?.find((entry) => entry.plugin === plugin.name || !BUILT_INS.includes(entry.plugin));
+        const url = page?.page ?? made.pageUrl;
         if (linkCheck) {
           const key = `${file}\n${url}`;
           const entry = checked.get(key) ?? { file, url, links: new Map(), ids: new Set() };
@@ -563,7 +565,8 @@ export function createPluginMembers(core) {
     const links = {
       /**
        * @param {string} file A source that has a page.
-       * @param {string} url The address of the page.
+       * @param {string} url The address of the page. For a text that is a section of a page of the instance, with the
+       *   id of the section as the fragment.
        * @param {unknown} [options] `as`: `'folder'` for `{slug}/index.md`, `'file'` for `{slug}.md`, so that a link
        *   may also name the source without the file name or the extension. `unbuilt`: the build writes no page, and a
        *   link to the source says why: `'draft'` or `'scheduled'`. `complete`: every text of the page is rendered in
@@ -578,7 +581,9 @@ export function createPluginMembers(core) {
         }
         if (given.complete !== undefined && typeof given.complete !== 'boolean') fail('ctx.links.target: "complete" must be true or false');
         const source = sourceFile(file, 'ctx.links.target: the file');
-        address(url, 'ctx.links.target: the address', 'page');
+        const { page, section } = splitSection(text(url, 'ctx.links.target: the address'));
+        address(page, 'ctx.links.target: the address', 'page');
+        if (url !== page && (section === '' || BAD_URL_CHARACTERS.test(section))) fail(`ctx.links.target: the fragment of "${url}" is not an id`);
         const entries = targets.get(source) ?? [];
         const [first] = entries;
         // The plugins that a user adds are named for a file that a built-in plugin reads too, whichever came first.
@@ -593,8 +598,8 @@ export function createPluginMembers(core) {
           fail(`ctx.links.target: ${shownPath(source)} already has the page ${first.url}, of the plugin "${first.plugin}"`);
         }
         // A fallback claim that another instance took over has no page, so its target leads nowhere.
-        const yielded = () => fallbacks.has(url) && !claimer.holds(url);
-        const entry = { ...given, file: source, url, plugin: plugin.name, owner, yielded };
+        const yielded = () => fallbacks.has(page) && !claimer.holds(page);
+        const entry = { ...given, file: source, url, page, section, plugin: plugin.name, owner, yielded };
         targets.set(source, [...entries, entry]);
         targetList.push(entry);
       },
@@ -981,11 +986,12 @@ export function createPluginMembers(core) {
   function registerTexts(last) {
     /** The ids of every text of a page: an anchor may be in any of them. @type {Map<string, Set<string>>} */
     const ids = new Map();
-    for (const entry of checked.values()) {
-      const found = ids.get(entry.url) ?? new Set();
-      ids.set(entry.url, found);
-      for (const id of entry.ids) found.add(id);
-    }
+    const add = (/** @type {string} */ page, /** @type {Iterable<string>} */ more) => ids.set(page, new Set([...(ids.get(page) ?? []), ...more]));
+    for (const entry of checked.values()) add(entry.url, entry.ids);
+    // The template of the page writes the id of a section; `checkTargets` holds it to that.
+    for (const { page, section } of targetTexts.values()) if (section !== '') add(page, [section]);
+    // A page is complete when each of its sources says so.
+    const incomplete = new Set(targetList.filter((target) => target.unbuilt === undefined && target.complete !== true).map(({ page }) => page));
     unjudged = false;
     /** @param {Checked} rendered @param {string} url @param {boolean} [complete] */
     const update = (rendered, url, complete = false) => {
@@ -993,7 +999,7 @@ export function createPluginMembers(core) {
       unjudged ||= pending;
       return Object.assign(rendered, { ids: [...(ids.get(url) ?? [])], pending });
     };
-    for (const { url, rendered, complete } of targetTexts.values()) update(rendered, url, complete);
+    for (const { page, rendered } of targetTexts.values()) update(rendered, page, !incomplete.has(page));
     for (const entry of checked.values()) {
       let rendered = targetTexts.get(`${entry.file}\n${entry.url}`)?.rendered;
       if (rendered === undefined) {
@@ -1021,7 +1027,7 @@ export function createPluginMembers(core) {
      */
     addTargets(plugins) {
       for (const target of targetList) {
-        const { file, url, plugin, as, unbuilt, complete = false, added, yielded } = target;
+        const { file, url, page, section, plugin, as, unbuilt, added, yielded } = target;
         if (added || (plugins !== undefined && !plugins.includes(plugin))) continue;
         target.added = true;
         if (yielded()) continue;
@@ -1032,7 +1038,7 @@ export function createPluginMembers(core) {
         }
         /** @type {Checked} */
         const rendered = { links: [], ids: [] };
-        targetTexts.set(`${file}\n${url}`, { url, rendered, complete });
+        targetTexts.set(`${file}\n${page}`, { page, section, rendered });
         core.links.add(source, url, rendered);
       }
     },
@@ -1060,9 +1066,13 @@ export function createPluginMembers(core) {
     },
     /** A link target whose page was not written, or a redirect to nothing, would be a broken link. Call it once every page is written. */
     checkTargets() {
-      for (const { file, url, plugin, owner, unbuilt, yielded } of targetList) {
-        if (unbuilt === undefined && !yielded() && written.get(url) !== owner) {
-          throw new PluginError(`plugin "${plugin}": ctx.links.target gives ${shownPath(file)} the page ${url}, which it did not write`);
+      for (const { file, url, page, section, plugin, owner, unbuilt, yielded } of targetList) {
+        if (unbuilt !== undefined || yielded()) continue;
+        if (written.get(page) !== owner) {
+          throw new PluginError(`plugin "${plugin}": ctx.links.target gives ${shownPath(file)} the page ${page}, which it did not write`);
+        }
+        if (section !== '' && !idsOf(readFileSync(join(outDir, ...fileForUrl(page).split('/')), 'utf8')).has(section)) {
+          throw new PluginError(`plugin "${plugin}": ctx.links.target gives ${shownPath(file)} the address ${url}, but the page has no id "${section}"`);
         }
       }
       for (const { from, to, plugin, member } of redirects) {
@@ -1151,6 +1161,12 @@ function withFilters(html, filters) {
   const marks = filters.map(([name, value]) => `<span data-pagefind-filter="${name}" hidden>${escape(value)}</span>\n`).join('');
   const end = html.lastIndexOf('</body>');
   return end < 0 ? `${html}${marks}` : `${html.slice(0, end)}${marks}${html.slice(end)}`;
+}
+
+/** The ids of the elements of a page. @param {string} html @returns {Set<string>} */
+function idsOf(html) {
+  const values = [...html.matchAll(/\sid\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi)].map((match) => match[1] ?? match[2] ?? match[3]);
+  return new Set(values.map((id) => id.replace(/&amp;/g, '&')));
 }
 
 /** @param {unknown} value */

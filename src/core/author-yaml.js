@@ -18,14 +18,35 @@ function parenthesesBalance(text) {
  * @returns {string}
  */
 export function authorFlowList(values) {
-  const document = new Document(values);
+  return flowText(new Document(values), { flowCollectionPadding: false });
+}
+
+/**
+ * A map as the text of one `{ a: 1, b: }` value that {@link parseAuthorYaml}
+ * reads back as the same map, in the same order. A null value is left empty.
+ *
+ * @param {readonly (readonly [string, unknown])[]} entries A repeated name is written again.
+ * @returns {string}
+ */
+export function authorFlowMap(entries) {
+  const document = new Document({});
+  const map = /** @type {import('yaml').YAMLMap} */ (document.contents);
+  for (const [name, value] of entries) map.items.push(document.createPair(name, value));
+  return flowText(document, { nullStr: '' });
+}
+
+/**
+ * @param {Document} document Of one list or map.
+ * @param {import('yaml').ToStringOptions} options
+ */
+function flowText(document, options) {
   visit(document, {
     Scalar(_, node) {
       if (typeof node.value === 'string' && !parenthesesBalance(node.value)) node.type = 'QUOTE_DOUBLE';
     },
   });
-  /** @type {import('yaml').YAMLSeq} */ (document.contents).flow = true;
-  return document.toString({ flowCollectionPadding: false, lineWidth: 0 }).trimEnd();
+  /** @type {import('yaml').YAMLSeq | import('yaml').YAMLMap} */ (document.contents).flow = true;
+  return document.toString({ ...options, lineWidth: 0 }).trimEnd();
 }
 
 /**

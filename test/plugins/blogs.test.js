@@ -139,7 +139,7 @@ describe('posts.frontMatter.add', () => {
     ['a field that nothing reads', { key: 'a', type: 'string', hint: 'x' }, 'posts.frontMatter.add: unknown field "hint"'],
     ['a "required" that is not a boolean', { key: 'a', type: 'string', required: 'yes' }, 'posts.frontMatter.add: "required" of "a" must be true or false'],
     ['an enum without values', { key: 'a', type: 'enum' }, 'posts.frontMatter.add: "values" of "a" must be a list of non-empty strings'],
-    ['an unknown type', { key: 'a', type: 'money' }, 'posts.frontMatter.add: "type" of "a" must be one of string, text, markdown, date, datetime, number, boolean, url, image, file, enum, list'],
+    ['an unknown type', { key: 'a', type: 'money' }, 'posts.frontMatter.add: "type" of "a" must be one of string, text, markdown, date, datetime, number, boolean, url, image, file, enum, list, amounts'],
     ['a bad key', { key: 'a b', type: 'string' }, 'posts.frontMatter.add: "key" must match [a-zA-Z][a-zA-Z0-9_]*'],
   ];
   for (const [what, spec, message] of refused) {

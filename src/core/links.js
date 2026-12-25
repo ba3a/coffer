@@ -6,7 +6,7 @@
 
 import { resolve } from 'node:path';
 
-import { applyLinkRewrites, checkSourceLinks } from '../check/source-links.js';
+import { applyLinkRewrites, checkSourceLinks, splitSection } from '../check/source-links.js';
 
 /**
  * @typedef {import('../check/source-links.js').SourceFile} SourceFile
@@ -27,7 +27,7 @@ export function createSourceLinks({ rootDir, contentDir }) {
   const projects = new Map();
   /** @type {import('../check/source-links.js').SourceLinkResult | null} */
   let result = null;
-  /** The sources by file and address, for `rewriteFile`. @type {Map<string, SourceFile> | null} */
+  /** The sources by file and address of the page, for `rewriteFile`. @type {Map<string, SourceFile> | null} */
   let byPage = null;
   /** The findings returned so far, so that each is returned once. @type {Set<string>} */
   const found = new Set();
@@ -56,7 +56,7 @@ export function createSourceLinks({ rootDir, contentDir }) {
      * An unlisted one may also join after the check, for `recheck`: no link leads to it.
      *
      * @param {SourceFile} source
-     * @param {string} url Site-relative URL of its page.
+     * @param {string} url Site-relative URL of its page; with a fragment when the text is a section of it.
      * @param {CheckedText} rendered The links and ids of its text; null when the page is not built.
      * @param {{ unlisted?: boolean }} [options] `unlisted`: the text is checked, but no link to its file leads to the page.
      */
@@ -133,7 +133,7 @@ export function createSourceLinks({ rootDir, contentDir }) {
      */
     rewriteFile(file, url, html) {
       const { rewrites } = checked();
-      byPage ??= new Map(sources.filter((entry) => !entry.unlisted).map((entry) => [`${resolve(entry.post.file)}\n${entry.url}`, entry.post]));
+      byPage ??= new Map(sources.filter((entry) => !entry.unlisted).map((entry) => [`${resolve(entry.post.file)}\n${splitSection(entry.url).page}`, entry.post]));
       const source = byPage.get(`${resolve(file)}\n${url}`);
       if (!source) throw new Error(`no source of ${url} is registered for ${file}`);
       return applyLinkRewrites(html, rewrites.get(source));

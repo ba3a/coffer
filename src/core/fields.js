@@ -9,7 +9,7 @@ import { parseDateValue } from './dates.js';
 
 /** The types of a field. */
 export const FIELD_TYPES = Object.freeze(
-  /** @type {const} */ (['string', 'text', 'markdown', 'date', 'datetime', 'number', 'boolean', 'url', 'image', 'file', 'enum', 'list']),
+  /** @type {const} */ (['string', 'text', 'markdown', 'date', 'datetime', 'number', 'boolean', 'url', 'image', 'file', 'enum', 'list', 'amounts']),
 );
 
 /**
@@ -19,14 +19,15 @@ export const FIELD_TYPES = Object.freeze(
  * @property {boolean} [required]
  * @property {unknown} [default] The value of a document that has none.
  * @property {string[]} [values] The values of an `enum`, or of a `list` of `enum`.
- * @property {typeof FIELD_TYPES[number]} [of] The type of the items of a `list`, `string` without it; not `list`, `markdown` or `image`.
- * @property {string} [label] A UI string key; without it the editor shows `key`.
+ * @property {typeof FIELD_TYPES[number]} [of] The type of the items of a `list`, `string` without it; not one of {@link NOT_ITEMS}.
+ * @property {string} [name] The label as plain text. It wins over `label`.
+ * @property {string} [label] A UI string key; without it and without `name` the editor shows `key`.
  */
 
-const MEMBERS = ['key', 'type', 'required', 'default', 'values', 'of', 'label'];
+const MEMBERS = ['key', 'type', 'required', 'default', 'values', 'of', 'name', 'label'];
 
 /** The types that a list cannot hold. */
-const NOT_ITEMS = ['list', 'markdown', 'image'];
+export const NOT_ITEMS = Object.freeze(['list', 'markdown', 'image', 'amounts']);
 
 /** The keys that a document may always have, with or without a field spec. */
 const ALWAYS_ALLOWED = ['draft', 'slug'];
@@ -35,7 +36,7 @@ const ALWAYS_ALLOWED = ['draft', 'slug'];
 const isType = (type) => /** @type {readonly unknown[]} */ (FIELD_TYPES).includes(type);
 
 /**
- * What is wrong with a value of one type, apart from a list.
+ * What is wrong with a value of one type, apart from a list and from amounts.
  *
  * @param {string} type
  * @param {unknown} value
@@ -72,6 +73,36 @@ function scalarProblem(type, value, values, timezone) {
 }
 
 /**
+ * What is wrong with a map of names to numbers. A name without a number has
+ * the value `null`.
+ *
+ * @param {unknown} value
+ * @returns {string[]}
+ */
+function amountsProblems(value) {
+  if (!isMapping(value)) return ['must be a map of names to numbers, such as { Lid: 3 }'];
+  return Object.entries(value).flatMap(([name, amount]) => {
+    if (name.trim() === '') return ['a name must not be empty'];
+    // JavaScript moves the keys that are whole numbers to the front.
+    if (/^\d+$/.test(name)) return [`the name "${name}" must have a character that is not a digit`];
+    return amount === null || Number.isFinite(amount) ? [] : [`the value of "${name}" must be a number or empty`];
+  });
+}
+
+/**
+ * Whether a value of a field is none for a required field: an empty text, list
+ * or map of amounts.
+ *
+ * @param {Pick<FieldSpec, 'type'>} spec
+ * @param {unknown} value
+ */
+export function isBlankValue({ type }, value) {
+  if (typeof value === 'string') return value.trim() === '';
+  if (Array.isArray(value)) return value.length === 0;
+  return type === 'amounts' && isMapping(value) && Object.keys(value).length === 0;
+}
+
+/**
  * What is wrong with a value of a field. A missing value is not a value: see
  * {@link validateFields}.
  *
@@ -81,6 +112,7 @@ function scalarProblem(type, value, values, timezone) {
  * @returns {string[]} Each message is `{problem}`, or `[{index}]: {problem}` for an item of a list.
  */
 export function validateFieldValue({ type, of, values }, value, { timezone = 'UTC' } = {}) {
+  if (type === 'amounts') return amountsProblems(value);
   if (type !== 'list') {
     const problem = scalarProblem(type, value, values, timezone);
     return problem === undefined ? [] : [problem];
@@ -104,11 +136,11 @@ export function checkFieldSpec(spec) {
   if (!isMapping(spec)) return wrong('', 'the field must be an object');
   const unknown = Object.keys(spec).find((member) => !MEMBERS.includes(member));
   if (unknown !== undefined) return wrong(unknown, `unknown field "${unknown}"`);
-  const { key, type, required, values, of, label, default: fallback } = spec;
+  const { key, type, required, values, of, name, label, default: fallback } = spec;
   if (typeof key !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(key)) return wrong('key', '"key" must match [a-zA-Z][a-zA-Z0-9_]*');
   if (typeof type !== 'string' || !isType(type)) return wrong('type', `"type" of "${key}" must be one of ${FIELD_TYPES.join(', ')}`);
   if (of !== undefined && (type !== 'list' || typeof of !== 'string' || !isType(of) || NOT_ITEMS.includes(of))) {
-    return wrong('of', `"of" of "${key}" is for a list, and names a type that is not list, markdown or image`);
+    return wrong('of', `"of" of "${key}" is for a list, and names a type that is not list, markdown, image or amounts`);
   }
   if (type === 'enum' || of === 'enum') {
     if (!Array.isArray(values) || values.length === 0 || !values.every((one) => typeof one === 'string' && one !== '')) {
@@ -116,6 +148,7 @@ export function checkFieldSpec(spec) {
     }
   } else if (values !== undefined) return wrong('values', `"values" of "${key}" is for an enum only`);
   if (required !== undefined && typeof required !== 'boolean') return wrong('required', `"required" of "${key}" must be true or false`);
+  if (name !== undefined && (typeof name !== 'string' || name.trim() === '')) return wrong('name', `"name" of "${key}" must be a non-empty string`);
   if (label !== undefined && (typeof label !== 'string' || label === '')) return wrong('label', `"label" of "${key}" must be a non-empty string`);
   if (fallback !== undefined) {
     const [problem] = validateFieldValue(/** @type {FieldSpec} */ (spec), fallback);
@@ -159,7 +192,7 @@ export function unknownFieldKeys(known, data) {
  * Checks the front matter of one document against its field specs.
  *
  * A field without a value (absent or `null`) takes its `default`. A required
- * field must have one, and an empty text or list is none for it.
+ * field must have one, see {@link isBlankValue}.
  *
  * @param {readonly FieldSpec[]} fields
  * @param {Readonly<Record<string, unknown>>} data The front matter.
@@ -178,8 +211,7 @@ export function validateFields(fields, data, options) {
     const { key } = spec;
     const written = Object.hasOwn(data, key) ? data[key] : undefined;
     const value = written ?? spec.default;
-    const blank = (typeof value === 'string' && value.trim() === '') || (Array.isArray(value) && value.length === 0);
-    if (value === undefined || value === null || (spec.required === true && blank)) {
+    if (value === undefined || value === null || (spec.required === true && isBlankValue(spec, value))) {
       if (spec.required === true) problems.push({ key, message: fieldMessage(key, 'is required') });
       continue;
     }

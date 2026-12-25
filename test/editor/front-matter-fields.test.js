@@ -14,7 +14,9 @@ import { mergeFrontMatter, readFrontMatter } from '../helpers/post-fields.js';
 import { editorKinds } from '../../src/editor/kinds.js';
 import { createEditorHandler } from '../../src/editor/routes.js';
 import { FIELD_TYPES } from '../../src/core/fields.js';
-import { definePlugin } from '../../src/plugins/api.js';
+import { frontMatterForm } from '../../src/editor/form-page.js';
+import { repeatedAmounts } from '../../src/editor/front-matter.js';
+import { definePlugin, escapeHtml } from '../../src/plugins/api.js';
 import { POST_KEYS } from '../../src/plugins/blogs/fields.js';
 import { postKind } from '../../src/plugins/blogs/editor/kind.js';
 import { fieldsOfPage } from '../helpers/form-fields.js';
@@ -102,6 +104,57 @@ test('each type of field reads and writes its value', () => {
   const changed = mergeFrontMatter(text, { text: 'x\ny', pages: '4', read: true, open: false, years: '1, 2', when: '2026-02-01', kind: 'a' }, more, fields);
   assert.equal(changed, '---\ntext: |-\n  x\n  y\npages: 4\nread: true\nyears: [1, 2]\nwhen: 2026-02-01\nopen: false\nkind: a\n---\n');
   assert.equal(mergeFrontMatter(changed, { ...readFrontMatter(changed, fields).form, read: false }, '', fields).split('\n')[5], 'read: false');
+});
+
+/** @type {import('../../src/plugins/api.js').EditorField[]} */
+const EXTRAS = [{ key: 'extras', type: 'amounts' }];
+
+test('amounts are one line for each name, and keep names, order and a missing number', () => {
+  const text = '---\nzeta: 1\nextras: { "Box: large": 12, Engraving: }\nalpha: 2\n---\n';
+  const { form, more } = readFrontMatter(text, EXTRAS);
+  assert.equal(form.extras, 'Box: large: 12\nEngraving:');
+  assert.equal(more, 'zeta: 1\nalpha: 2\n');
+  assert.equal(mergeFrontMatter(text, form, more, EXTRAS), text);
+  // Written by the form alone, it is the same value.
+  assert.equal(mergeFrontMatter('---\n---\n', form, '', EXTRAS), '---\nextras: { "Box: large": 12, Engraving: }\n---\n');
+  assert.equal(
+    mergeFrontMatter(text, { extras: `Wax: 0.5\r\n\n  ${form.extras}\nBow` }, more, EXTRAS),
+    '---\nzeta: 1\nextras: { Wax: 0.5, "Box: large": 12, Engraving:, Bow: }\nalpha: 2\n---\n',
+  );
+  assert.equal(mergeFrontMatter(text, { extras: '' }, more, EXTRAS), '---\nzeta: 1\nalpha: 2\n---\n');
+});
+
+test('a line of amounts that is wrong keeps its text and its place', () => {
+  const typed = 'Lid: three\n12: 4\n: 5\nBox (a, b: 1\nLid: 6\n#1: 7';
+  const text = mergeFrontMatter('---\n---\n', { extras: typed }, '', EXTRAS);
+  const { form, locked } = readFrontMatter(text, EXTRAS);
+  assert.deepEqual([form.extras, locked], [typed, []]);
+  assert.deepEqual(repeatedAmounts(text, EXTRAS), [{ field: 'extras', message: 'extras: the name "Lid" is there more than once' }]);
+});
+
+test('amounts that the lines cannot show stay in the YAML box', () => {
+  for (const value of ['[a, b]', 'Lid', '{ Lid: "3" }', '{ Lid: [1] }', '{ Lid: { a: 1 } }', '{ " Lid": 1 }', '{ "a\\nb": 1 }', '{ a: "b:c" }', '{ Lid: &x 3 }', '\n  # mine\n  Lid: 3']) {
+    const text = `---\nextras: ${value}\n---\n`;
+    const { form, more, locked } = readFrontMatter(text, EXTRAS);
+    assert.deepEqual([form.extras, more, locked], ['', `extras: ${value}\n`, ['extras']], value);
+    assert.equal(mergeFrontMatter(text, form, more, EXTRAS), text, value);
+  }
+});
+
+test('a "name" is the label of a field, before its "label"', () => {
+  const words = /** @type {any} */ ({ t: (/** @type {string} */ key) => `t(${key})` });
+  const html = frontMatterForm(
+    [
+      { key: 'a', type: 'string', name: 'Care & use', label: 'x.a' },
+      { key: 'b', type: 'string', label: 'x.b' },
+      { key: 'c', type: 'amounts', name: 'Extras', default: { Lid: 3 }, extra: true },
+    ],
+    words,
+  );
+  assert.match(html, /Care &amp; use <input/);
+  assert.match(html, /t\(x\.b\) <input/);
+  assert.doesNotMatch(html, /x\.a/);
+  assert.ok(html.includes(escapeHtml(JSON.stringify({ c: { label: 'Extras', unset: 'Lid: 3' } }))));
 });
 
 test('a date picker falls back to text for a value that it cannot show, and a select keeps an unknown one', () => {
@@ -313,12 +366,27 @@ test('a test kind has a control for every field type, and no Markdown pane for b
     the_file: '<select data-field="the_file" data-media="file"',
     the_enum: '<select data-field="the_enum" disabled><option value=""></option><option value="one">one</option>',
     the_list: '<input type="text" data-field="the_list"',
+    the_amounts: '<textarea data-field="the_amounts" placeholder="name: number"',
   };
   assert.equal(Object.keys(controls).length, FIELD_TYPES.length);
   for (const [key, control] of Object.entries(controls)) {
     assert.ok(html.includes(control), control);
     assert.ok(html.includes(`data-error-for="${key}"`), key);
   }
+});
+
+test('the front-matter route shows a wrong amount at its field', async () => {
+  const response = await askForm('shelf/books/book/dune', await page('shelf/books/book/dune'), {
+    text: '---\ntitle: Dune\n---\n',
+    form: { title: 'Dune', the_amounts: 'Lid: three\n12: 4' },
+    more: '',
+  });
+  const answer = /** @type {any} */ (await response.json());
+  assert.deepEqual(answer.problems, [
+    { field: 'the_amounts', message: 'the_amounts: the name "12" must have a character that is not a digit' },
+    { field: 'the_amounts', message: 'the_amounts: the value of "Lid" must be a number or empty' },
+  ]);
+  assert.equal(answer.form.the_amounts, 'Lid: three\n12: 4');
 });
 
 test('the front-matter route of a test kind merges its fields and reports problems by field', async () => {

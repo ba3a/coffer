@@ -45,7 +45,7 @@ A site without `home.md` still gets a home page. Its heading is the site's title
 
 ### A blog at the root of the site
 
-A blog whose `prefix` is empty has its index at `/`, which is the address of the home page. The blog index wins: the home page is not written, and the build reports a warning that names `home.md`.
+A blog whose `prefix` is empty has its index at `/`, which is the address of the home page. The blog index wins: the home page is not written, and the build reports a warning that names `home.md`, the plugin and the blog.
 
 ### Templates
 

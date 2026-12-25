@@ -1,6 +1,7 @@
-import { isMap, parseDocument, stringify, visit } from 'yaml';
+import { isMap, isScalar, parseDocument, stringify, visit } from 'yaml';
 
-import { authorFlowList } from '../core/author-yaml.js';
+import { authorFlowList, authorFlowMap } from '../core/author-yaml.js';
+import { amountsText, fitsAmountsText, readAmounts, repeatedNameMessage, repeatedNames } from './amounts.js';
 
 /**
  * The front matter form of the editor. The fields come from the kind of the
@@ -147,6 +148,9 @@ function fieldLine({ key, type, of, fields = [], default: fallback }, value) {
   } else if (type === 'list') {
     const items = splitTags(asText(value));
     if (items.length > 0) line = `${key}: [${items.map((item) => listItem(of ?? 'string', item)).join(', ')}]`;
+  } else if (type === 'amounts') {
+    const amounts = readAmounts(asText(value));
+    if (amounts.length > 0) line = `${key}: ${authorFlowMap(amounts)}`;
   } else {
     let text = asText(value);
     if (type === 'date' || type === 'datetime') text = formatDate(text);
@@ -185,10 +189,11 @@ const listText = (value) => (Array.isArray(value) ? value.map(asText).join(', ')
 
 /**
  * @param {EditorField} field
- * @param {unknown} value A value of the YAML.
+ * @param {unknown} value A value of the YAML, or a default. Amounts of the YAML are as {@link amountsOf} gives them.
  * @returns {any} The value of the control.
  */
-function controlValue({ type, fields = [] }, value) {
+export function controlValue({ type, fields = [] }, value) {
+  if (type === 'amounts') return amountsText(Array.isArray(value) ? value : Object.entries(value ?? {}));
   if (type === 'group') return Object.fromEntries(fields.map(({ key }) => [key, listText(Object(value)[key])]));
   if (type === 'boolean') return value === true;
   if (Array.isArray(value)) return listText(value);
@@ -216,11 +221,25 @@ function fitsControl({ type, fields = [] }, value) {
     });
   }
   if (type === 'boolean') return typeof value === 'boolean';
+  if (type === 'amounts') return Array.isArray(value) && fitsAmountsText(value);
   if (type !== 'list') return typeof value !== 'object';
   return (
     Array.isArray(value) &&
     value.every((item) => item !== null && typeof item !== 'object' && !(typeof item === 'string' && (item === '' || item !== item.trim() || /[,\r\n]/.test(item))))
   );
+}
+
+/**
+ * The amounts of a YAML map in the order of the text, a repeated name too: an
+ * object would lose both.
+ *
+ * @param {any} node
+ * @returns {import('./amounts.js').Amount[] | false} False when the node is not a map of plain values.
+ */
+function amountsOf(node) {
+  const plain = (/** @type {any} */ part) => part === null || part === undefined || (isScalar(part) && part.anchor === undefined);
+  if (!isMap(node) || !node.items.every(({ key, value }) => plain(key) && plain(value))) return false;
+  return node.items.map((/** @type {any} */ { key, value }) => [String(key?.value ?? ''), value?.value ?? null]);
 }
 
 /** @param {any} node @returns {boolean} Whether a comment is inside a value, which a new value would lose. */
@@ -293,9 +312,10 @@ function cutFields(yaml, fields) {
     if (field === undefined) continue;
     const first = field.first === true;
     const node = /** @type {any} */ (pair.value);
-    const js = node === null || node === undefined ? null : node.toJS?.(document) ?? null;
+    const read = node === null || node === undefined ? null : node.toJS?.(document) ?? null;
+    const js = field.type === 'amounts' && read !== null ? amountsOf(node) : read;
     // Two entries of a key, or one that another place refers to, stay as they are.
-    if (!first && (count[field.key] !== 1 || node?.anchor !== undefined || !fitsControl(field, js) || (field.type === 'group' && hasComment(node)))) {
+    if (!first && (count[field.key] !== 1 || node?.anchor !== undefined || !fitsControl(field, js) || (['group', 'amounts'].includes(field.type) && hasComment(node)))) {
       locked.add(field.key);
       continue;
     }
@@ -496,6 +516,21 @@ export function fieldProblems(problems, fields) {
     // The build's own words for the YAML as a whole.
     return { field: 'more', message };
   });
+}
+
+/**
+ * The names that a field of amounts has more than once. The build reports them
+ * as an error of the YAML as a whole.
+ *
+ * @param {string} text
+ * @param {readonly EditorField[]} fields
+ * @returns {FieldProblem[]}
+ */
+export function repeatedAmounts(text, fields) {
+  const { form } = readFrontMatter(text, fields);
+  return fields
+    .filter(({ type }) => type === 'amounts')
+    .flatMap(({ key }) => repeatedNames(readAmounts(form[key])).map((name) => ({ field: key, message: `${key}: ${repeatedNameMessage(name)}` })));
 }
 
 /**

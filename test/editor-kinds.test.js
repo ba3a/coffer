@@ -225,6 +225,7 @@ test('a wrong result of a kind names the plugin', () => {
   assert.throws(() => target({ list: /** @type {any} */ (async () => []) }).list(), /list must not be async/);
   assert.throws(() => target({ create: () => ({ id: '' }) }).create({ title: 't', values: {} }), PluginError);
   assert.throws(() => target({ createFields: () => [{ key: 'title', type: 'string' }] }).createFields(), /asked twice/);
+  assert.throws(() => target({ fields: () => [{ key: 'extras', type: 'amounts', first: true }] }).fields('a'), /"first" of "extras" is not for "amounts"/);
   assert.throws(() => createKindDocument([target({ create: undefined })], { plugin: 'shelf', instance: 'books', kind: 'book', title: 't' }), NotFoundError);
 });
 
@@ -305,6 +306,19 @@ test('a create request gets the defaults and the types of its fields, and no emp
   });
 });
 
+test('the create form takes amounts as lines, and shows the "name" of a field', () => {
+  const { targets, create } = shelfWith([{ key: 'extras', type: 'amounts', required: true, name: 'Extras', label: 'shelf.author', default: { Lid: 3, Bow: null } }]);
+  const html = listPage('pro', targets, editorWords({}, { plugins: [] }));
+  assert.ok(html.includes('<label>Extras <textarea name="value:extras" data-value="extras" placeholder="name: number" required autocomplete="off">\nLid: 3&#10;Bow:</textarea>'), html);
+  assert.deepEqual(create({}), { extras: { Lid: 3, Bow: null } });
+  assert.deepEqual(create({ extras: 'Box: large: 12\nBow:' }), { extras: { 'Box: large': 12, Bow: null } });
+  assert.deepEqual(create({ extras: { Lid: 1 } }), { extras: { Lid: 1 } });
+  assert.throws(() => create({ extras: ' \n' }), { message: '"extras" is required.' });
+  assert.throws(() => create({ extras: 'Lid: x\nLid: 2\n7: 1' }), {
+    message: '"extras" is wrong: the name "Lid" is there more than once; the name "7" must have a character that is not a digit.',
+  });
+});
+
 test('a field that the form cannot apply is refused with the plugin, kind and key', () => {
   for (const [field, problem] of /** @type {[object, RegExp][]} */ ([
     [{ type: 'string', hint: 'x' }, /"a" has the unknown member "hint"/],
@@ -312,6 +326,9 @@ test('a field that the form cannot apply is refused with the plugin, kind and ke
     [{ type: 'string', values: ['x'] }, /"values" of "a"/],
     [{ type: 'string', of: 'string' }, /"of" of "a"/],
     [{ type: 'list', of: 'image' }, /"of" of "a"/],
+    [{ type: 'list', of: 'amounts' }, /"of" of "a"/],
+    [{ type: 'amounts', default: { 1: 1 } }, /"default" of "a"/],
+    [{ type: 'string', name: '' }, /the "name" of "a"/],
     [{ type: 'enum' }, /"a" needs "values"/],
     [{ type: 'enum', values: [''] }, /"a" needs "values"/],
     [{ type: 'list', of: 'enum', values: ['x,y'] }, /"values" of the list "a"/],

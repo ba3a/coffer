@@ -1,6 +1,6 @@
 /** What the templates of a collection see of the fields of an item. */
 
-import { parseDateValue } from '../api.js';
+import { isBlankValue, parseDateValue } from '../api.js';
 
 /** @typedef {import('../api.js').FieldSpec} FieldSpec */
 
@@ -12,7 +12,8 @@ const capitalized = (key) => `${key.charAt(0).toUpperCase()}${key.slice(1)}`;
  * @property {string} key
  * @property {string} type
  * @property {string} label
- * @property {any} [value] A `Date` for a date or date-time, lines of paragraphs for `text`, `{ url, name }` for a file.
+ * @property {any} [value] A `Date` for a date or date-time, lines of paragraphs for `text`, `{ url, name }` for a file, a list of
+ *   `{ name, number }` for `amounts`, with null for no number.
  * @property {string} [html] The rendered text of a `markdown` or `image` field.
  * @property {FieldView[]} [items] The items of a list.
  */
@@ -46,22 +47,24 @@ export async function fieldViews({ fields, values, html, publish, t, timezone })
       const paragraphs = String(value).replace(/\r\n?/g, '\n').split(/\n[ \t]*\n/);
       return { type, value: paragraphs.filter((text) => text.trim() !== '').map((text) => text.trim().split('\n')) };
     }
+    if (type === 'amounts') return { type, value: Object.entries(value).map(([name, number]) => ({ name, number })) };
     return { type, value };
   };
 
   /** @type {FieldView[]} */
   const views = [];
-  for (const { key, type, of, label } of fields) {
+  for (const spec of fields) {
+    const { key, type, of, label } = spec;
     const value = values[key];
     if (key === 'title' || value === undefined) continue;
-    const name = label === undefined ? capitalized(key) : t(label);
+    const name = spec.name ?? (label === undefined ? capitalized(key) : t(label));
     if (type === 'markdown' || type === 'image') {
       const found = html.get(key);
       if (found !== undefined) views.push({ key, type, label: name, html: found });
       continue;
     }
     if (type !== 'list') {
-      if (value !== '') views.push({ key, label: name, ...(await viewOf(key, type, value)) });
+      if (value !== '' && !(type === 'amounts' && isBlankValue(spec, value))) views.push({ key, label: name, ...(await viewOf(key, type, value)) });
       continue;
     }
     /** @type {FieldView[]} */

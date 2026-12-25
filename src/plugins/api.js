@@ -30,6 +30,7 @@ export {
   FIELD_TYPES,
   checkFieldSpec,
   fieldMessage,
+  isBlankValue,
   unknownFieldKeys,
   unknownFieldMessage,
   validateFieldValue,
@@ -252,6 +253,7 @@ export class EditorInputError extends Error {
  * field stays where it is in the YAML, and its text changes only with its value.
  * A field with `extra` is folded under **More fields**. A list with `keepEmpty` is
  * written as `[]` when the author empties it, for a key whose absence means something else.
+ * A field of `amounts` cannot have `first`.
  *
  * A `group` is a key whose value is a mapping: it has a control for each of its
  * `fields`, of the types `string`, `number`, `boolean`, `enum` and `list`. A
@@ -288,7 +290,8 @@ export class EditorInputError extends Error {
  * @property {(ectx: EditorContext, id: string) => EditorField[]} fields The front-matter form; none for an empty list.
  * @property {(ectx: EditorContext, input: { title: string, values: Record<string, unknown> }) => { id: string }} [create]
  *   `values` have the types of `createFields`: a `number` is a number, a `list` is a list
- *   (the form sends it with commas between the items), a `boolean` is a boolean, and each
+ *   (the form sends it with commas between the items), `amounts` are a map of names to numbers
+ *   or null (the form sends a line for each name), a `boolean` is a boolean, and each
  *   other type is a string. An empty string is a field left empty. Throws `EditorInputError`.
  * @property {(ectx: EditorContext) => CreateField[]} [createFields] The fields of the form beside the title.
  * @property {(ectx: EditorContext, id: string | undefined) => Record<string, readonly Suggestion[]>} [suggestions] What the

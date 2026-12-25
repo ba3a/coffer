@@ -12,6 +12,7 @@ import { after, describe, it } from 'node:test';
 import { buildSites } from '../../src/build.js';
 import { loadConfig } from '../../src/config.js';
 import { publishesRoot } from '../../src/core/urls.js';
+import { definePlugin } from '../../src/plugins/api.js';
 import { BUILT_IN_PLUGINS } from '../../src/plugins/builtin.js';
 import { HomeError } from '../../src/plugins/home/home.js';
 import { pngBytes } from '../helpers/media.js';
@@ -21,8 +22,8 @@ after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
 
 const NOW = new Date('2026-06-01T12:00:00Z');
 
-/** @param {string} site More keys of the site. @param {Record<string, string | Buffer>} [files] */
-async function build(site, files = {}) {
+/** @param {string} site More keys of the site. @param {Record<string, string | Buffer>} [files] @param {ReturnType<typeof definePlugin>[]} [plugins] */
+async function build(site, files = {}, plugins = []) {
   const dir = mkdtempSync(join(root, 'site-'));
   const all = {
     'coffer.yaml': `sites:\n  - id: main\n    baseUrl: https://example.org\n    title: Main\n    description: A site.\n${site}`,
@@ -35,7 +36,7 @@ async function build(site, files = {}) {
     mkdirSync(dirname(join(dir, file)), { recursive: true });
     writeFileSync(join(dir, file), text);
   }
-  const [result] = await buildSites(loadConfig({ configPath: join(dir, 'coffer.yaml') }), { out: join(dir, 'dist'), now: NOW });
+  const [result] = await buildSites(loadConfig({ configPath: join(dir, 'coffer.yaml'), plugins }), { out: join(dir, 'dist'), now: NOW });
   const out = join(dir, 'dist', 'main');
   return {
     dir,
@@ -114,9 +115,23 @@ describe('a blog with an empty prefix', () => {
     assert.deepEqual(result.manifest.pages.filter((page) => page.url === '/').map((page) => page.type), ['blog-index']);
     assert.doesNotMatch(read('index.html'), /Welcome home\./);
     assert.deepEqual(result.warnings, [
-      `${join(dir, 'content', 'home.md')}: not used, because the blog "notes" has an empty prefix and its index is the home page of the site`,
+      `${join(dir, 'content', 'home.md')}: not used, because the plugin "blogs" (instance "notes") writes the home page of the site, "/"`,
     ]);
     assert.match(read('index.html'), /<a href="\/">Home<\/a>/);
+  });
+
+  it('names another plugin that has "/"', async () => {
+    const shelf = definePlugin({
+      name: 'shelf',
+      apiVersion: 1,
+      instances: 'many',
+      discover: (ctx) => ctx.urls.claim('/', { source: 'coffer.yaml', type: 'shelf' }),
+      pages: (ctx) => ctx.output.page({ url: '/', type: 'shelf', template: '404.njk', meta: { title: 'Shelf' } }),
+    });
+    const { dir, result } = await build('    shelf: [{ id: books }]\n', {}, [shelf]);
+    assert.deepEqual(result.warnings, [
+      `${join(dir, 'content', 'home.md')}: not used, because the plugin "shelf" (instance "books") writes the home page of the site, "/"`,
+    ]);
   });
 
   it('gives no warning without a home.md', async () => {

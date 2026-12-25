@@ -135,6 +135,17 @@ const api = (instance, id, rest = 'document') => `api/collections/${instance}/it
 /** @param {string} instance */
 const entries = async (instance) => (await call('api/documents')).body.groups.find((/** @type {any} */ group) => group.instance === instance).entries;
 
+describe('a field of amounts', () => {
+  it('is created from its lines, and written in their order', async () => {
+    restart(CONFIG.replace('- { key: place, type: string }', '- { key: extras, type: amounts, required: true }'));
+    const done = await create('gallery', 'Box', { date: '2026-02-03', kind: 'oil', extras: 'Wax: 2\nBox: large: 12\nBow:' });
+    assert.ok(done.status < 300, done.text);
+    assert.match(read('content/gallery/box/index.md'), /^extras: \{ Wax: 2, "Box: large": 12, Bow: \}$/m);
+    const got = await call(api('gallery', 'box'));
+    assert.equal(got.status, 200, got.text);
+  });
+});
+
 describe('the list of a collection', () => {
   it('shows the items in the sort order of the collection, with the draft badge, then those that cannot be read', async () => {
     write('content/gallery/broken.md', item(['title: [']));

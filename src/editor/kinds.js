@@ -6,12 +6,13 @@
 
 import { isAbsolute, join, resolve } from 'node:path';
 
-import { FIELD_TYPES } from '../core/fields.js';
+import { FIELD_TYPES, NOT_ITEMS, isBlankValue, validateFieldValue } from '../core/fields.js';
 import { pluginFolders } from '../core/plugin-folders.js';
 import { EditorInputError, NotFoundError, PluginError } from '../plugins/api.js';
 import { BUILT_IN_PLUGINS, coreSettings, instancesOf } from '../plugins/builtin.js';
 import { cacheName, ignoreRejection } from '../plugins/context.js';
 import { Translator, loadPluginStrings } from '../render/i18n.js';
+import { fitsAmountsText, readAmounts, repeatedNameMessage, repeatedNames } from './amounts.js';
 import { UnsafePathError, assertSafeName } from './safe-path.js';
 
 /**
@@ -21,7 +22,7 @@ import { UnsafePathError, assertSafeName } from './safe-path.js';
  *
  * @type {Record<keyof import('../plugins/api.js').CreateField, true>}
  */
-const CREATE_FIELD_MEMBERS = { key: true, type: true, required: true, default: true, values: true, of: true, label: true, placeholder: true };
+const CREATE_FIELD_MEMBERS = { key: true, type: true, required: true, default: true, values: true, of: true, name: true, label: true, placeholder: true };
 
 /** The members of a field of the front-matter form, checked in the same way. @type {Record<keyof import('../plugins/api.js').EditorField, true>} */
 const EDITOR_FIELD_MEMBERS = { ...CREATE_FIELD_MEMBERS, first: true, extra: true, keepEmpty: true, fields: true };
@@ -33,7 +34,7 @@ const GROUP_TYPES = ['string', 'number', 'boolean', 'enum', 'list'];
 const FIELD_KEY = /^[a-zA-Z][a-zA-Z0-9_]*$/;
 
 /** The types that the form shows in a text area, so that line breaks stay. */
-export const MULTILINE_TYPES = new Set(['text', 'markdown']);
+export const MULTILINE_TYPES = new Set(['text', 'markdown', 'amounts']);
 
 /**
  * An entry of a list, as the host gives it. `refusal` says why the editor cannot
@@ -257,15 +258,14 @@ function readValues(fields, given) {
     let value = Object.hasOwn(given, key) ? given[key] : undefined;
     if (value === undefined && field.default !== undefined) value = structuredClone(field.default);
     else if (value !== undefined && value !== null && value !== '') {
-      const read = field.type === 'list' ? readList(field, value) : readScalar(field.type, field, value);
+      const read = field.type === 'list' ? readList(field, value) : field.type === 'amounts' ? readAmountsValue(value) : readScalar(field.type, field, value);
       if ('problem' in read) {
         problems.push(`"${key}" ${read.problem}.`);
         continue;
       }
       value = read.value;
     }
-    const empty = value === undefined || value === null || (typeof value === 'string' && value.trim() === '');
-    if (field.required && (empty || (Array.isArray(value) && value.length === 0))) problems.push(`"${key}" is required.`);
+    if (field.required && (value === undefined || value === null || isBlankValue(field, value))) problems.push(`"${key}" is required.`);
     if (value !== undefined) values[key] = value;
   }
   if (problems.length > 0) throw new EditorInputError(problems);
@@ -312,6 +312,19 @@ function readList(field, value) {
   } else return wrong;
   const read = items.map((item) => readScalar(of, field, item));
   return read.every((item) => 'value' in item && item.value !== '') ? { value: read.map((item) => /** @type {{ value: unknown }} */ (item).value) } : wrong;
+}
+
+/**
+ * Amounts arrive as a map, or as the text of the form with a line for each name.
+ *
+ * @param {unknown} value
+ * @returns {{ value: unknown } | { problem: string }}
+ */
+function readAmountsValue(value) {
+  const amounts = typeof value === 'string' ? readAmounts(value) : undefined;
+  const read = amounts === undefined ? value : Object.fromEntries(amounts);
+  const problems = [...repeatedNames(amounts ?? []).map(repeatedNameMessage), ...validateFieldValue({ type: 'amounts' }, read)];
+  return problems.length === 0 ? { value: read } : { problem: `is wrong: ${problems.join('; ')}` };
 }
 
 /**
@@ -539,6 +552,7 @@ function isDefault(type, item, values, value) {
     if (typeof one !== 'string') return false;
     return item !== 'enum' || values?.includes(one) === true;
   };
+  if (type === 'amounts') return validateFieldValue({ type }, value).length === 0 && fitsAmountsText(Object.entries(/** @type {object} */ (value)));
   if (type === 'list') return Array.isArray(value) && value.every((one) => fits(one) && (typeof one !== 'string' || isListText(one)));
   return fits(value) && (MULTILINE_TYPES.has(type) || typeof value !== 'string' || !/[\r\n]/.test(value));
 }
@@ -558,7 +572,7 @@ function checkFields(fields, fail, from) {
   const keys = new Set();
   for (const field of /** @type {unknown[]} */ (fields)) {
     if (!isObject(field)) fail(`${from}: every field must be an object`);
-    const { key, type, required, label, placeholder, values, of, first } = /** @type {Record<string, unknown>} */ (field);
+    const { key, type, required, name, label, placeholder, values, of, first } = /** @type {Record<string, unknown>} */ (field);
     if (typeof key !== 'string' || !FIELD_KEY.test(key)) fail(`${from}: a "key" must match [a-zA-Z][a-zA-Z0-9_]*`);
     // The create form asks the title itself.
     if ((create && key === 'title') || keys.has(key)) fail(`${from}: the key "${key}" is asked twice`);
@@ -577,11 +591,13 @@ function checkFields(fields, fail, from) {
       const wrong = checkFields(inner, fail, 'fields').find((one) => !GROUP_TYPES.includes(one.type) || one.first !== undefined || one.extra !== undefined);
       if (wrong !== undefined) fail(`${from}: "${wrong.key}" cannot be a field of the group "${key}"`);
     }
+    if (first === true && type === 'amounts') fail(`${from}: "first" of "${key}" is not for "amounts", because a value that the form cannot show keeps its place`);
+    if (name !== undefined && (typeof name !== 'string' || name.trim() === '')) fail(`${from}: the "name" of "${key}" must be a non-empty string`);
     if (!isText(label) || !isText(placeholder)) fail(`${from}: the "label" and "placeholder" of "${key}" must be strings`);
     if (placeholder !== undefined && (type === 'boolean' || type === 'enum')) fail(`${from}: "${key}" is a ${type}, which has no "placeholder"`);
     if (required !== undefined && typeof required !== 'boolean') fail(`${from}: "required" of "${key}" must be true or false`);
-    if (of !== undefined && (type !== 'list' || !isType(of) || ['list', 'markdown', 'image'].includes(of))) {
-      fail(`${from}: "of" of "${key}" is for a "list" only, and not "list", "markdown" or "image"`);
+    if (of !== undefined && (type !== 'list' || !isType(of) || NOT_ITEMS.includes(of))) {
+      fail(`${from}: "of" of "${key}" is for a "list" only, and not "list", "markdown", "image" or "amounts"`);
     }
     const item = type === 'list' ? (of ?? 'string') : type;
     if (item === 'enum') {

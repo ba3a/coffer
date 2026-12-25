@@ -101,8 +101,9 @@ A link to the Markdown file of an item becomes the address of its page, from any
 | `required` | An item without a value fails the build. |
 | `default` | The value of an item that has none. |
 | `values` | The values of an `enum`. |
-| `of` | The type of the items of a `list`, `string` by default. Not `list`, `markdown` or `image`. |
-| `label` | A [UI string](themes.md) key for the label. Without it the label is the key with a capital letter. |
+| `of` | The type of the items of a `list`, `string` by default. Not `list`, `markdown`, `image` or `amounts`. |
+| `name` | The label as plain text, such as `Care and use`. It wins over `label`. |
+| `label` | A [UI string](themes.md) key for the label. Without `name` and `label` the label is the key with a capital letter. |
 
 | Type | Value | On the page |
 | --- | --- | --- |
@@ -118,8 +119,11 @@ A link to the Markdown file of an item becomes the address of its page, from any
 | `file` | A path of a file, relative to the item. | A download link. |
 | `enum` | One of `values`. | As written. |
 | `list` | A list of values of the type `of`. | A list. |
+| `amounts` | Names with a number each, such as `{ Lid: 3, Engraving: }`. The number may be missing. | A list of names and numbers, in the order of the file. |
 
 A wrong value or a missing required value fails the build. An unknown front-matter key gives a warning. Each message names the file and the key.
+
+A name in `amounts` must not be empty and must have a character that is not a digit: `12` is wrong, `12 cm` is right. In the editor, `amounts` are lines of `name: number`. The last colon divides them, so `Box: large: 12` is the name `Box: large` with the number 12.
 
 The key `more` is taken by the editor. A field `title` or `slug` must be of type `string`, `date` of type `date` or `datetime`, and `draft` of type `boolean`.
 
