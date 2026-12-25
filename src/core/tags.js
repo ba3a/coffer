@@ -35,3 +35,21 @@ export function normalizeTag(tag) {
     ? segments.join('/')
     : undefined;
 }
+
+/**
+ * What is wrong with a tag that {@link normalizeTag} refuses.
+ *
+ * @param {string} tag As written.
+ * @returns {string}
+ */
+export const refusedTagMessage = (tag) =>
+  `"${tag}" must be a slash separated path whose segments are made of letters, digits, spaces, ".", "_" and "-"`;
+
+/**
+ * Whether a tag is another one or lies below it: the subtree rule of a tag page and a tag feed.
+ *
+ * @param {string} tag A normalized tag.
+ * @param {string} parent A normalized tag.
+ * @returns {boolean}
+ */
+export const isTagWithin = (tag, parent) => tag === parent || tag.startsWith(`${parent}/`);

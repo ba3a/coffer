@@ -17,3 +17,5 @@ catalogs:
   sizes: Sizes
   extras: Extras
   more: "and {n} more"
+  posts: Posts
+  all_posts: "All posts by tag:"

@@ -13,6 +13,7 @@ export default definePlugin({
   apiVersion: 1,
   instances: 'many',
   keys: ['catalogs'],
+  uses: [{ name: 'posts', optional: true }],
   surfaces: CATALOG_SURFACES,
   templates: './templates',
   i18n: './i18n',

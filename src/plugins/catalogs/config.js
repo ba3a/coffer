@@ -31,12 +31,15 @@ import { RESERVED_KEYS } from './items.js';
  * @property {number} decimals Decimals of a price.
  * @property {boolean} entryPages Whether each entry has a page; else it is a section of the page of its card.
  * @property {FieldSpec[]} fields Facts about an item.
+ * @property {number} latestPosts How many posts an item lists.
  * @property {Contacts} contacts
  */
 
-const KEYS = ['id', 'dir', 'prefix', 'title', 'nav', 'search', 'currency', 'decimals', 'entryPages', 'fields', 'contacts'];
+const KEYS = ['id', 'dir', 'prefix', 'title', 'nav', 'search', 'currency', 'decimals', 'entryPages', 'fields', 'latestPosts', 'contacts'];
 
 const MAX_DECIMALS = 3;
+
+const MAX_LATEST_POSTS = 50;
 
 /** What each contact must look like. @type {Record<keyof Contacts, { shape: RegExp, problem: string }>} */
 const CONTACTS = {
@@ -73,6 +76,21 @@ function readContacts(entry, problems) {
 
 /**
  * @param {Record<string, unknown>} entry
+ * @param {string} key
+ * @param {number} max
+ * @param {number} fallback For an entry without the key.
+ * @param {ProblemSink} problems
+ */
+function readWholeNumber(entry, key, max, fallback, problems) {
+  const value = entry[key];
+  if (value === undefined || value === null) return fallback;
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= max) return value;
+  problems.add(key, `must be a whole number from 0 to ${max}`);
+  return fallback;
+}
+
+/**
+ * @param {Record<string, unknown>} entry
  * @param {ProblemSink} problems
  * @returns {{ currency: string, decimals: number }}
  */
@@ -80,14 +98,8 @@ function readCurrency(entry, problems) {
   const code = readString(entry, 'currency', '', problems, { required: true });
   const currency = code !== undefined && Intl.supportedValuesOf('currency').includes(code) ? code : undefined;
   if (code !== undefined && currency === undefined) problems.add('currency', `"${code}" is not an ISO 4217 code such as EUR`);
-  const { decimals } = entry;
-  if (decimals === undefined || decimals === null) {
-    const usual = currency === undefined ? 0 : (new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 0);
-    return { currency: currency ?? '', decimals: Math.min(usual, MAX_DECIMALS) };
-  }
-  if (typeof decimals === 'number' && Number.isInteger(decimals) && decimals >= 0 && decimals <= MAX_DECIMALS) return { currency: currency ?? '', decimals };
-  problems.add('decimals', `must be a whole number from 0 to ${MAX_DECIMALS}`);
-  return { currency: currency ?? '', decimals: 0 };
+  const usual = currency === undefined ? 0 : (new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 0);
+  return { currency: currency ?? '', decimals: readWholeNumber(entry, 'decimals', MAX_DECIMALS, Math.min(usual, MAX_DECIMALS), problems) };
 }
 
 /**
@@ -119,6 +131,7 @@ export function config(entry, ctx) {
     ...readCurrency(entry, problems),
     entryPages: entry.entryPages === undefined || entry.entryPages === null ? true : readFlag(entry, 'entryPages', '', problems),
     fields,
+    latestPosts: readWholeNumber(entry, 'latestPosts', MAX_LATEST_POSTS, 5, problems),
     contacts: readContacts(entry, problems),
   };
 }

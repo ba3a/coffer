@@ -17,3 +17,5 @@ catalogs:
   sizes: Размеры
   extras: Дополнительно
   more: "и ещё {n}"
+  posts: Записи
+  all_posts: "Все записи по тегам:"

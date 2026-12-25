@@ -9,7 +9,8 @@ import { checkOutput } from '../src/check/index.js';
 import { loadConfig } from '../src/config.js';
 import { parsePostSource } from '../src/plugins/blogs/posts.js';
 import { PROJECTS_POST_FIELD, projectsNamedBy, validateProjects } from '../src/core/post-projects.js';
-import { projectsOfPost, tagInProjectTag, unknownProjectMessage } from '../src/plugins/projects/project-posts.js';
+import { projectsOfPost, unknownProjectMessage } from '../src/plugins/projects/project-posts.js';
+import { isTagWithin } from '../src/core/tags.js';
 import { validateFeed } from '../src/check/feed-validator.js';
 import { TINY_PNG } from './helpers/images.js';
 
@@ -171,10 +172,10 @@ const SITE = {
 // Which posts are about which project.
 
 test('a post is about a project when a tag equals the project tag or lies below it', () => {
-  assert.equal(tagInProjectTag('projects/lathe', 'projects/lathe'), true);
-  assert.equal(tagInProjectTag('projects/lathe/news', 'projects/lathe'), true);
-  assert.equal(tagInProjectTag('projects/lathe-two', 'projects/lathe'), false);
-  assert.equal(tagInProjectTag('projects', 'projects/lathe'), false);
+  assert.equal(isTagWithin('projects/lathe', 'projects/lathe'), true);
+  assert.equal(isTagWithin('projects/lathe/news', 'projects/lathe'), true);
+  assert.equal(isTagWithin('projects/lathe-two', 'projects/lathe'), false);
+  assert.equal(isTagWithin('projects', 'projects/lathe'), false);
 
   const projects = [
     { slug: 'lathe', tag: 'projects/lathe' },

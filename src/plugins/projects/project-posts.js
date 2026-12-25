@@ -8,19 +8,10 @@
  * carry it: each of those posts gets both project blocks.
  */
 
+import { isTagWithin } from '../api.js';
+
 /** How many other recent posts a project block lists. */
 export const PROJECT_BLOCK_POSTS = 3;
-
-/**
- * Whether a post tag is the project's tag or lies below it.
- *
- * @param {string} tag A normalized tag path of a post.
- * @param {string} projectTag The normalized `tag` of a project.
- * @returns {boolean}
- */
-export function tagInProjectTag(tag, projectTag) {
-  return tag === projectTag || tag.startsWith(`${projectTag}/`);
-}
 
 /**
  * The projects a post is about, found by its tags and by its `projects` list.
@@ -36,7 +27,7 @@ export function projectsOfPost(post, projects) {
       .filter(
         (project) =>
           post.projects.includes(project.slug) ||
-          (project.tag !== null && post.tags.some((tag) => tagInProjectTag(tag, /** @type {string} */ (project.tag)))),
+          (project.tag !== null && post.tags.some((tag) => isTagWithin(tag, /** @type {string} */ (project.tag)))),
       )
       .map((project) => project.slug),
     unknown: post.projects.filter((slug) => !known.has(slug)),

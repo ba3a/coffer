@@ -66,7 +66,7 @@ export { slugify } from '../slugify.js';
 export { TYPOGRAPHY_CHOICES, TYPOGRAPHY_KEYS, canonicalTag, readTypographyInput, resolvePostTypography, resolveTypography } from '../typography/settings.js';
 export { TYPOGRAPHY_LOCALES } from '../typography/rules/index.js';
 export { typesetMeta, typesetTitle } from '../typography/title.js';
-export { PROJECT_SLUG_RE, SLUG_RE, normalizeTag, spellTag } from '../core/tags.js';
+export { PROJECT_SLUG_RE, SLUG_RE, isTagWithin, normalizeTag, refusedTagMessage, spellTag } from '../core/tags.js';
 export { basePathOf, withBasePath } from '../base-path.js';
 export { UnsafePathError, assertInside, assertSafeName } from '../editor/safe-path.js';
 export { ConvertError, convertToFolder } from '../editor/folderize.js';

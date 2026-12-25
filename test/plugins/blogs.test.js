@@ -222,6 +222,30 @@ describe('the service "posts"', () => {
     assert.equal(seen.entry.url, 'https://example.org/notes/one/');
     assert.match(seen.card, /^\//);
   });
+
+  it('gives the page of a tag as written, also of a parent, and the unpublished posts that have a tag', async () => {
+    /** @type {any} */
+    let posts;
+    const plugin = reader({ prepare: (/** @type {any} */ ctx) => (posts = ctx.services.get('posts', 'notes')) });
+    const { dir, promise } = build([plugin], {
+      'content/notes/tags.yaml': 'tools: { name: My tools }\nunused: { name: Unused }\n',
+      'content/notes/one.md': post('One', '2025-01-01', 'tags: [tools/sharp things]\n'),
+      'content/notes/draft.md': post('Draft', '2025-01-02', 'tags: [tools/saws]\ndraft: true\n'),
+      'content/notes/later.md': post('Later', '2999-01-01', 'tags: [tools]\n'),
+    });
+    await promise;
+
+    assert.deepEqual(posts.tagLink('Tools / Sharp  things'), { path: 'tools/sharp-things', name: 'sharp things', url: '/notes/tags/tools/sharp-things/' });
+    assert.deepEqual(posts.tagLink('tools/sharp-things'), posts.all()[0].tagLinks[0]);
+    assert.deepEqual(posts.tagLink('tools'), { path: 'tools', name: 'My tools', url: '/notes/tags/tools/' });
+    for (const tag of ['tools/saws', 'unused', 'tool', 'a//b']) assert.equal(posts.tagLink(tag), undefined, tag);
+
+    const [later, draft] = [['Later', 'later.md', false], ['Draft', 'draft.md', true]].map(([title, file, isDraft]) => ({ title, file: join(dir, 'content', 'notes', String(file)), draft: isDraft }));
+    assert.deepEqual(posts.unpublishedPosts('Tools'), [later, draft]);
+    assert.deepEqual(posts.unpublishedPosts('tools/saws'), [draft]);
+    for (const tag of ['tools/sharp things', 'a//b']) assert.deepEqual(posts.unpublishedPosts(tag), [], tag);
+    assert.ok(Object.isFrozen(posts.tagLink('tools')) && Object.isFrozen(posts.unpublishedPosts('tools')) && Object.isFrozen(posts.unpublishedPosts('tools')[0]));
+  });
 });
 
 describe('the values of the service "posts"', () => {

@@ -299,6 +299,8 @@ One for each blog:
 | `all()` | Every post that the build writes, newest first. A preview includes drafts and scheduled posts. |
 | `byFile(file)` | The post of a Markdown file, or `undefined`. |
 | `feedEntry(post)` | The feed entry of a published post, once its page is written. |
+| `tagLink(tag)` | `{ path, name, url }` of the page of a tag, as in `tagLinks` of a post, or `undefined` when the blog has no such page. The tag can be as an author writes it, such as `Sharp things`. A parent tag also has a page. |
+| `unpublishedPosts(tag)` | The drafts and scheduled posts that have the tag or one below it, newest first, as `{ title, file, draft }`. `file` is an absolute path. A production build gives them too, so that a warning can name them. |
 
 A post view has `blog`, `slug`, `url`, `file`, `title`, `titleHtml`, `date`, `summary`, `tags`, `tagLinks`, `extra` (the values of added keys), `published`, `unpublished`, `draft`, `readingMinutes`, `series`, `index` and `card` (`null` until the post page is written).
 
@@ -460,7 +462,8 @@ Refuse links in the folder of a document in `publishChecks`, as the sample does:
 | `parseDateValue(value, timezone)` | `{ date, dateOnly }` or `{ error }`. |
 | `resolveNow({ flag, env, clock, timezone })` | The "now" of a build. |
 | `slugify(title)` | A slug. |
-| `SLUG_RE`, `PROJECT_SLUG_RE`, `normalizeTag(tag)`, `spellTag(tag)` | Slugs and tags. `spellTag` keeps the spaces of a tag, `normalizeTag` makes its path. |
+| `SLUG_RE`, `PROJECT_SLUG_RE`, `normalizeTag(tag)`, `spellTag(tag)` | Slugs and tags. `spellTag` keeps the spaces of a tag, `normalizeTag` makes its path, or gives `undefined` for a wrong tag. |
+| `refusedTagMessage(tag)`, `isTagWithin(tag, parent)` | What is wrong with a tag that `normalizeTag` refuses, and whether a normalized tag is another one or lies below it. |
 | `typesetTitle(text, settings)`, `typesetMeta(text, settings)` | [Typography](typography.md) of a heading, and of meta text. |
 | `readTypographyInput(raw, path, report)` | Reads a `typography` mapping. |
 | `resolveTypography(site, blog, post)`, `resolvePostTypography(site, blog, post)` | The merged settings. |

@@ -55,6 +55,7 @@ describe('the configuration of a catalog', () => {
       decimals: 2,
       entryPages: true,
       fields: [],
+      latestPosts: 5,
       contacts: {},
     });
   });
@@ -69,6 +70,7 @@ describe('the configuration of a catalog', () => {
       decimals: 0,
       entryPages: false,
       fields: [{ key: 'storage', type: 'text', name: 'Storage' }, { key: 'sheet', type: 'file' }],
+      latestPosts: 0,
       contacts: { telegram: 'lathe_example', whatsapp: '15550100', instagram: 'lathe.example', email: 'hello@lathe.example' },
     };
     assert.deepEqual(optionsOf({ ...written, dir: 'content/things' }), { id: 'finishes', dir: resolve('content/things'), ...written });
@@ -81,7 +83,7 @@ describe('the configuration of a catalog', () => {
 });
 
 describe('a wrong catalog', () => {
-  const allowed = 'id, dir, prefix, title, nav, search, currency, decimals, entryPages, fields, contacts';
+  const allowed = 'id, dir, prefix, title, nav, search, currency, decimals, entryPages, fields, latestPosts, contacts';
   const field = (/** @type {string} */ key) => ({ fields: [{ key, type: 'string' }] });
   const contact = (/** @type {Record<string, unknown>} */ contacts) => ({ contacts });
   /** @type {[string, Record<string, unknown>, string][]} */
@@ -99,6 +101,9 @@ describe('a wrong catalog', () => {
     ['a currency that is none', { currency: 'euro' }, 'currency: "euro" is not an ISO 4217 code such as EUR'],
     ['too many decimals', { decimals: 4 }, 'decimals: must be a whole number from 0 to 3'],
     ['decimals that are not whole', { decimals: 1.5 }, 'decimals: must be a whole number from 0 to 3'],
+    ['too many posts', { latestPosts: 51 }, 'latestPosts: must be a whole number from 0 to 50'],
+    ['a number of posts below 0', { latestPosts: -1 }, 'latestPosts: must be a whole number from 0 to 50'],
+    ['a number of posts that is a text', { latestPosts: '5' }, 'latestPosts: must be a whole number from 0 to 50'],
     ['fields that are no list', { fields: {} }, 'fields: must be a list'],
     ['a wrong field', { fields: ['x'] }, 'fields[0]: the field must be an object'],
     ['a field listed twice', { fields: [...field('a').fields, ...field('a').fields] }, 'fields[1].key: the field "a" is listed twice'],

@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { canonicalTag, ListedError, normalizeTag, spellTag, parseDateValue, readFrontMatter, readImageOverrides, readTypographyInput, resolveNow, SLUG_RE } from '../api.js';
+import { canonicalTag, ListedError, normalizeTag, spellTag, parseDateValue, readFrontMatter, readImageOverrides, readTypographyInput, refusedTagMessage, resolveNow, SLUG_RE } from '../api.js';
 
 export { parseDateValue, resolveNow };
 
@@ -222,10 +222,7 @@ function parseInto(file, text, slug, kind, dir, options, errors) {
     rawTags.forEach((tag, index) => {
       const normalized = normalizeTag(tag);
       if (normalized === undefined) {
-        fail(
-          `tags[${index}]`,
-          `"${tag}" must be a slash separated path whose segments are made of letters, digits, spaces, ".", "_" and "-"`,
-        );
+        fail(`tags[${index}]`, refusedTagMessage(tag));
       } else if (!tags.includes(normalized)) {
         tags.push(normalized);
         tagSpellings.push(spellTag(tag));

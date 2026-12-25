@@ -10,6 +10,7 @@ import { contactLinks } from './contacts.js';
 import { discoveredBy, entriesOf } from './discover.js';
 import { indexUrl, isSection } from './items.js';
 import { photosOf } from './photos.js';
+import { postsAbout, warnWithoutBlog } from './posts.js';
 import { textsOf } from './prepare.js';
 import { createPrices, priceOf } from './prices.js';
 
@@ -122,6 +123,7 @@ async function writeItem(ctx, item, prices) {
       sections,
       entries: catalog.entryPages ? entries.map((entry) => ({ ...summaryOf(entry), price: prices.priceView(entry), unpublished: !entry.published })) : [],
       contacts: contactsFor(ctx, item.title),
+      ...postsAbout(ctx, item),
       searchable,
       ...assets,
       styles: [...STYLES, ...assets.styles],
@@ -188,6 +190,7 @@ export async function pages(ctx) {
   /** @type {Map<unknown, Record<string, unknown>>} */
   const written = new Map();
   const prices = createPrices(ctx);
+  warnWithoutBlog(ctx, items);
   for (const item of items) {
     if (isSection(catalog, item)) continue;
     for (const entry of await writeItem(ctx, item, prices)) written.set(entry.slug, entry);

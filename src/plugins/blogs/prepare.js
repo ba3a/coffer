@@ -6,7 +6,7 @@
 
 import { relative, resolve, sep } from 'node:path';
 
-import { escapeHtml, loadTracks, resolvePostTypography, typesetTitle } from '../api.js';
+import { escapeHtml, isTagWithin, loadTracks, normalizeTag, resolvePostTypography, typesetTitle } from '../api.js';
 import { discoveredBy } from './discover.js';
 import { addedTo, pageAdditions } from './extensions.js';
 import { isPublished } from './posts.js';
@@ -36,12 +36,16 @@ import { postView, seriesViews } from './views.js';
  * @property {boolean} published False for a post that is only built because of preview mode.
  * @property {string | null} card The picture of the post in link previews; null until the page of the post is written.
  * @property {number} readingMinutes
- * @property {readonly { path: string, name: string, url: string }[]} tagLinks
+ * @property {readonly TagLink[]} tagLinks
  * @property {boolean} draft
  * @property {boolean} unpublished The opposite of `published`.
  * @property {import('./views.js').SeriesView | null} series
  * @property {'summary' | 'full'} index How list pages show the post.
  */
+
+/** A tag and its page. @typedef {Readonly<{ path: string, name: string, url: string }>} TagLink */
+
+/** `file` is the absolute path. A post that is not a draft is scheduled. @typedef {Readonly<{ title: string, file: string, draft: boolean }>} UnpublishedPost */
 
 /**
  * The service `posts` of one blog.
@@ -52,6 +56,10 @@ import { postView, seriesViews } from './views.js';
  * @property {(file: string) => PostView | undefined} byFile A relative path is read from the folder of the configuration file.
  * @property {(post: Pick<PostView, 'url'>) => Readonly<import('../../feeds.js').FeedEntry> | undefined} feedEntry The feed
  *   entry of a published post; undefined until its page is written, and for another post.
+ * @property {(tag: string) => TagLink | undefined} tagLink The page of a tag, also of the parent of one; undefined when the
+ *   blog has no such page. The tag may be as an author writes it.
+ * @property {(tag: string) => readonly UnpublishedPost[]} unpublishedPosts The drafts and scheduled posts with the tag or
+ *   one below it, newest first, also those that the build does not write.
  */
 
 /**
@@ -144,6 +152,10 @@ export async function prepare(ctx) {
     return seriesRead;
   };
 
+  /** @param {string} path @returns {TagLink} */
+  const linkOf = (path) => Object.freeze({ path, name: tagName(path, tagMeta.meta), url: tagUrl(blogUrl(blog), ctx.site.urls.tags, path) });
+  const hasTag = (/** @type {Post} */ post, /** @type {string} */ path) => post.tags.some((tag) => isTagWithin(tag, path));
+
   const { fields, adders } = addedTo(ctx);
   const views = new Map(
     selected.map((post) => {
@@ -170,11 +182,7 @@ export async function prepare(ctx) {
           return cards.get(post) ?? null;
         },
         readingMinutes: /** @type {RenderedPost} */ (rendered.get(post)).readingMinutes,
-        tagLinks: Object.freeze(
-          post.tags.map((path) =>
-            Object.freeze({ path, name: tagName(path, tagMeta.meta), url: tagUrl(blogUrl(blog), ctx.site.urls.tags, path) }),
-          ),
-        ),
+        tagLinks: Object.freeze(post.tags.map(linkOf)),
         draft: post.draft,
         unpublished: !published,
         get series() {
@@ -197,6 +205,15 @@ export async function prepare(ctx) {
       return all.find((view) => resolve(view.file) === wanted);
     },
     feedEntry: (post) => feedEntries.get(post.url),
+    tagLink: (tag) => {
+      const path = normalizeTag(tag);
+      return path !== undefined && selected.some((post) => hasTag(post, path)) ? linkOf(path) : undefined;
+    },
+    unpublishedPosts: (tag) => {
+      const path = normalizeTag(tag);
+      const waiting = path === undefined ? [] : found.filter((post) => hasTag(post, path) && !isPublished(post, { now: ctx.mode.now }));
+      return Object.freeze(waiting.map(({ title, file, draft }) => Object.freeze({ title, file, draft })));
+    },
   };
   /** @type {BlogBuild} */
   const data = {
@@ -219,7 +236,7 @@ export async function prepare(ctx) {
           postUrl(blog, post.slug),
           /** @type {RenderedPost} */ (rendered.get(post)).readingMinutes,
           !isPublished(post, { now: ctx.mode.now }),
-          post.tags.map((path) => ({ path, name: tagName(path, tagMeta.meta), url: tagUrl(blogUrl(blog), ctx.site.urls.tags, path) })),
+          post.tags.map(linkOf),
           null,
           blog.index.type,
         ),

@@ -6,7 +6,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { basename, dirname, relative } from 'node:path';
 
-import { listItemFiles, posix, readFrontMatter, readItems, sortItems, unknownFieldMessage, validateFields } from '../api.js';
+import { listItemFiles, normalizeTag, posix, readFrontMatter, readItems, refusedTagMessage, sortItems, unknownFieldMessage, validateFields } from '../api.js';
 import { PRICE_FIELDS, checkPrice } from './prices.js';
 
 /** @typedef {import('./config.js').CatalogConfig} CatalogConfig */
@@ -30,6 +30,7 @@ const ITEM_FIELDS = Object.freeze([
   { key: 'summary', type: 'string' },
   { key: 'order', type: 'number' },
   { key: 'listed', type: 'boolean' },
+  { key: 'tags', type: 'list' },
   { key: 'draft', type: 'boolean' },
   { key: 'date', type: 'datetime' },
   ...PRICE_FIELDS,
@@ -38,7 +39,6 @@ const ITEM_FIELDS = Object.freeze([
 /** Every front-matter key of the specification, also of the parts that are not there yet: a field must not take one. */
 export const RESERVED_KEYS = Object.freeze([
   ...ITEM_FIELDS.map(({ key }) => key),
-  'tags',
   ...['components', 'optional'],
   ...['available', 'order_from', 'order_by', 'notice'],
 ]);
@@ -55,6 +55,19 @@ export const indexUrl = ({ prefix }) => (prefix === '' ? '/' : `/${prefix}/`);
 export const isSection = (catalog, item) => item.card !== null && !catalog.entryPages;
 
 /**
+ * What is wrong with the tags of an item (section 8).
+ *
+ * @param {CatalogConfig} catalog
+ * @param {Record<string, unknown>} values
+ * @returns {string[]}
+ */
+function checkTags(catalog, values) {
+  const tags = /** @type {string[]} */ (values.tags ?? []);
+  if (tags.length > 0 && values.in !== undefined && !catalog.entryPages) return ['tags: the item has no page, because "entryPages" is false'];
+  return tags.flatMap((tag, index) => (normalizeTag(tag) === undefined ? [`tags[${index}]: ${refusedTagMessage(tag)}`] : []));
+}
+
+/**
  * The folder of the catalog, for the shared code.
  *
  * @param {CatalogConfig} catalog
@@ -68,7 +81,7 @@ export const folderOf = (catalog) => ({
   specs: [...ITEM_FIELDS, ...catalog.fields],
   drafts: true,
   body: 'optional',
-  problemsOf: ({ data }) => checkPrice(data, catalog.decimals).errors,
+  problemsOf: ({ values, data }) => [...checkTags(catalog, values), ...checkPrice(data, catalog.decimals).errors],
   url: (slug, values) => {
     const { in: card } = values();
     return card === undefined || catalog.entryPages ? `${indexUrl(catalog)}${slug}/` : `${indexUrl(catalog)}${card}/#${slug}`;
