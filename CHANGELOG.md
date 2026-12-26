@@ -10,6 +10,8 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 ## Unreleased
 
+## 0.7.1 - 2026-12-26
+
 ### Changed
 
 - Catalogs with a basket: a draft without a price no longer fails the build. It gives a warning, so that a new item of the editor does not stop the site. An item that is published still needs a price or `ask: true`. Documented in `docs/catalogs.md`.
