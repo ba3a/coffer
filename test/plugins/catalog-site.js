@@ -34,9 +34,9 @@ export const BASKET = [CONTACTS, 'basket: { send: [telegram, whatsapp, email], d
 /**
  * @param {string} root A folder that the test removes.
  * @param {Record<string, string>} items By slug.
- * @param {{ keys?: string[], site?: string[], now?: Date, theme?: Record<string, string> }} [options] `keys` are lines of the catalog, `site` those of the site.
+ * @param {{ keys?: string[], site?: string[], now?: Date, theme?: Record<string, string>, drafts?: boolean }} [options] `keys` are lines of the catalog, `site` those of the site.
  */
-export async function build(root, items, { keys = BASKET, site = [], now = NOW, theme = {} } = {}) {
+export async function build(root, items, { keys = BASKET, site = [], now = NOW, theme = {}, drafts = false } = {}) {
   const dir = mkdtempSync(join(root, 'site-'));
   const config = [
     'sites:',
@@ -66,7 +66,7 @@ export async function build(root, items, { keys = BASKET, site = [], now = NOW, 
   let report;
   const loaded = loadConfig({ configPath: join(dir, 'coffer.yaml') });
   const out = join(dir, 'out');
-  const [result] = await buildSites(loaded, { out, cacheDir: join(dir, 'cache'), now, onReport: (data) => (report = data) });
+  const [result] = await buildSites(loaded, { out, cacheDir: join(dir, 'cache'), now, drafts, onReport: (data) => (report = data) });
   return {
     config: loaded,
     out,

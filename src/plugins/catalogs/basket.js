@@ -72,6 +72,7 @@ export const basketWords = (t) => ({
   take: t('catalogs.kit_offer_take'),
   takeKit: t('catalogs.kit_offer_take_one'),
   dayEarly: t('catalogs.day_early'),
+  dayIncomplete: t('catalogs.day_incomplete'),
   allergensMissing: t('catalogs.allergens_missing'),
   changed: t('catalogs.basket_changed'),
   copied: t('catalogs.copied'),

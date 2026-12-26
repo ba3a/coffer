@@ -12,7 +12,7 @@ import { openBasket, readStored } from '../../src/plugins/catalogs/assets/basket
 import { priceText } from '../../src/plugins/catalogs/assets/order.js';
 import { FakeDocument } from '../helpers/dom.js';
 import { line } from './catalog-offers.js';
-import { ITEMS, NOW, build, item, temporaryRoot } from './catalog-site.js';
+import { BASKET, ITEMS, NOW, build, item, temporaryRoot } from './catalog-site.js';
 
 /** @typedef {import('../helpers/dom.js').FakeElement} FakeElement */
 /** @typedef {import('./catalog-offers.js').StoredLine} StoredLine */
@@ -286,6 +286,41 @@ describe('the control of an item', () => {
     }
   });
 
+  it('is one of several on the page of a card, and each adds its own entry', async () => {
+    const entries = {
+      care: item('Care'),
+      oil: item('Oil', ['in: care', 'order: 1', 'price: 12', 'extras: { Lid: 3 }']),
+      cake: item('Cake', ['in: care', 'order: 2', 'rate: 8', 'unit: kg', 'min: 1']),
+      wax: item('Wax', ['in: care', 'order: 3', 'price: 5', 'extras: { Lid: 1 }', 'order_by: 2026-06-10']),
+      set: item('Kit', ['in: care', 'order: 4', 'price: 15', 'components: [oil, wax]']),
+    };
+    const sections = await build(root, entries, { keys: ['entryPages: false', ...BASKET] });
+    const storage = storageWith();
+    const page = await open(sections.page('shop/care'), { storage });
+    const forms = page.document.querySelectorAll('.catalog-add');
+    assert.deepEqual(forms.map((form) => form.dataset.offer), ['oil', 'cake', 'wax', 'set']);
+    const [oil, cake, wax, set] = forms;
+    const buttons = () => forms.map((form) => form.querySelector('button')?.textContent);
+    const statuses = () => forms.map((form) => form.querySelector('.catalog-status')?.textContent);
+    const field = (/** @type {FakeElement} */ form, /** @type {string} */ name) => form.elements.find((each) => each.name === name) ?? assert.fail(name);
+
+    await field(wax, 'extra').tick();
+    await field(cake, 'amount').type('2');
+    await field(oil, 'count').type('3');
+    assert.deepEqual(buttons(), ['€36', '€16', '€6', '€15'].map((price) => `Add to basket: ${price}`));
+    await wax.fire('submit');
+    assert.deepEqual(statuses(), ['', '', 'Added to the basket.', '']);
+    await cake.fire('submit');
+    await set.fire('submit');
+    assert.deepEqual(storage.lines(), [line('wax', 1, { extras: ['Lid'] }), line('cake', 1, { amount: 2 }), line('set')]);
+    assert.equal(page.link(), 'Basket (3)');
+
+    // The orders of one entry close: the others keep their control.
+    page.clock.now = Date.UTC(2026, 5, 11);
+    await page.happen('pageshow');
+    assert.deepEqual(forms.map((form) => form.isShown), [true, true, false, true]);
+  });
+
   it('works until the page is left when the storage is blocked, and says so', async () => {
     const wax = await openItem('wax', { storage: null });
     assert.equal(wax.find('.catalog-basket-blocked').isShown, true);
@@ -449,6 +484,27 @@ describe('the page of the basket', () => {
     assert.equal(page.find('[id="basket-day-problem"]').textContent, '');
     await page.send('telegram');
     assert.equal(page.opened.length, 1);
+  });
+
+  it('stops sending and copying while the day is not complete', async () => {
+    /** @type {string[]} */
+    const copied = [];
+    const page = await openBasketPage(basketPage, { storage: storageWith([line('wax')]), clipboard: { writeText: async (text) => void copied.push(text) } });
+    const [day, problem] = [page.field('day'), page.find('[id="basket-day-problem"]')];
+    day.validity.badInput = true;
+    // Another field does not take away what is typed.
+    await page.field('comment').type('Hello');
+    await page.send('telegram');
+    await page.find('.catalog-copy').click();
+    assert.deepEqual([page.opened, copied], [[], []]);
+    assert.equal(problem.textContent, 'Write the whole day, or clear the field.');
+    assert.equal(day.getAttribute('aria-invalid'), 'true');
+    assert.equal(page.document.activeElement, day);
+    await day.type('2026-06-20');
+    assert.equal(problem.textContent, '');
+    assert.equal(day.getAttribute('aria-invalid'), null);
+    await page.send('telegram');
+    assert.match(decodeURIComponent(page.opened[0]), /\nDay: June 20, 2026/);
   });
 
   it('counts the days in the time zone of the site', async () => {

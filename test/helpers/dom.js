@@ -41,6 +41,8 @@ export class FakeElement {
     this.typed = undefined;
     /** @type {boolean | undefined} */
     this.ticked = undefined;
+    /** Whether the user typed what the browser cannot read, such as a day without a year: the value is then empty. */
+    this.validity = { badInput: false };
   }
 
   /** @param {string} name */
@@ -73,6 +75,8 @@ export class FakeElement {
   }
   set min(/** @type {string} */ value) {
     this.setAttribute('min', value);
+    // Chrome empties a date that is not complete, also when the value is the same.
+    this.validity.badInput = false;
   }
   get min() {
     return this.getAttribute('min') ?? '';
@@ -181,6 +185,7 @@ export class FakeElement {
   /** Types in a field, or chooses an option. @param {string} value */
   async type(value) {
     this.value = value;
+    this.validity.badInput = false;
     await this.fire('input');
   }
   /** @param {boolean} checked */

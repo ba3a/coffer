@@ -142,6 +142,8 @@ A wrong value fails the build. An unknown key gives a warning. Each message name
 
 With `entryPages: true`, an entry keeps its address when you move it to another card. A link to the Markdown file of an item becomes its address, from any text of the site.
 
+A link can also lead to a heading in the text of an item. An entry with a page has the usual ids: `bowl.md#care` leads to the heading "Care". With `entryPages: false`, several entries share a page, so the id starts with the slug of the entry and a colon: `bowl.md#bowl:care`. In the text of the entry itself, write `#care`.
+
 ### Pictures
 
 An item has no key for pictures: they are in its text. The rules for [pictures](images.md) and for the [location and camera data](location-policy.md) of a post apply.
@@ -164,6 +166,7 @@ An item has one form of price:
 | By agreement | `ask: true` | `ask: true` | "Price by agreement" |
 
 - **By amount.** `rate` is the price of one `unit`. `price` is a constant part, which is added once. `min` and `max` are the smallest and the largest amount, and `step` (default 1) is the distance between two amounts. Without `max` there is no upper limit.
+- **By size.** Each size needs a price. A size without one, such as `sizes: { Small: 12, Large: }`, fails the build.
 - **Two forms** in one item, such as `sizes` with `ask`, fail the build.
 - The language of the site decides how a price is written.
 
@@ -176,7 +179,7 @@ extras: { Engraved initials: 6, A shape of your own: }
 
 A card shows its own price. Without one, it lists its entries with their prices, at most 6. With `entryPages: false` it shows the lowest price of its entries, as "from €12".
 
-Without a basket, an item can have no price at all, and its page shows none. With a basket, each entry and each card without entries needs a price, or `ask: true`.
+Without a basket, an item can have no price at all, and its page shows none. With a basket, each entry and each card without entries needs a price, or `ask: true`, before you publish it. A draft without one gives a warning.
 
 ### Incomplete prices
 
@@ -245,7 +248,7 @@ With `tags: [workshop/boxes]`, the page of an item lists the newest posts with t
 | `delivery` | none | Ways to receive an order, shown as a choice. |
 | `allergens` | `false` | Adds the checkbox "I have allergies". While it is ticked, the buyer must name the allergens before sending. |
 
-On the page of an item, a buyer chooses the amount or the size, the extras and the count. The page of the basket has the lines, the total, a field for something that is not in the catalog, the wanted day, the way to receive the order and a comment. The earliest day is today plus the longest `notice` in the basket.
+On the page of an item, a buyer chooses the amount or the size, the extras and the count. The page of the basket has the lines, the total, a field for something that is not in the catalog, the wanted day, the way to receive the order and a comment. The earliest day is today plus the longest `notice` in the basket. An earlier day, or one that is not complete, stops the sending with a message at the field.
 
 When the lines hold every component of a kit that can be ordered and has a saving, the page offers the kit. The buyer decides: the page never changes a line by itself.
 

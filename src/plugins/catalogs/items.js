@@ -135,7 +135,10 @@ export function readCatalog(ctx, options) {
     for (const { slug, file, values } of found) {
       // An entry with a problem of its own does not say its card, so a card can seem to have none.
       const isOffer = values.in !== undefined || (!withEntries.has(slug) && written.size === found.length);
-      if (isOffer && isWithoutPrice(values)) ctx.report.error(shown(file), 'the item has no price; write one, or "ask: true"');
+      if (!isOffer || !isWithoutPrice(values)) continue;
+      // A draft is not finished: a new one has no price yet, and must not stop the build of the site.
+      if (values.draft === true) ctx.report.warning(shown(file), 'the item has no price; write one, or "ask: true", before you publish it');
+      else ctx.report.error(shown(file), 'the item has no price; write one, or "ask: true"');
     }
   }
 

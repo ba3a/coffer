@@ -202,6 +202,24 @@ describe('creating an item', () => {
   });
 });
 
+describe('a new item', () => {
+  it('can have the title "Index" beside an introduction, and is opened, but not made twice', async () => {
+    const introduction = read('content/shop/index.md');
+    const made = await create('Index', { in: 'oils' });
+    assert.equal(made.status, 201, made.text);
+    assert.equal(read('content/shop/index.md'), introduction);
+    assert.equal((await call(api('index'))).body.text, '---\ntitle: Index\nin: oils\ndraft: true\n---\n');
+    assert.equal((await create('Index')).status, 409);
+  });
+
+  it('has a warning, and no error, while it has no price in a catalog with a basket', async () => {
+    assert.equal((await create('Beeswax')).status, 201);
+    const { text } = (await call(api('beeswax'))).body;
+    assert.deepEqual((await edit('beeswax', {})).problems, [{ field: null, kind: 'warning', message: 'the item has no price; write one, or "ask: true", before you publish it' }]);
+    assert.deepEqual((await edit('beeswax', {}, { text: text.replace('draft: true\n', '') })).problems, [{ field: null, message: 'the item has no price; write one, or "ask: true"' }]);
+  });
+});
+
 describe('the form of an item', () => {
   it('has a control for every key and every configured field, the rarer ones under More fields', async () => {
     const form = await page('oil');

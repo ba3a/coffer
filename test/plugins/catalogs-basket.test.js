@@ -162,6 +162,18 @@ describe('a wrong item of a catalog with a basket', () => {
     assert.match(message, /content\/shop\/alone\.md the item has no price; write one, or "ask: true"/);
   });
 
+  it('can be a draft without a price: the build warns, and shows no control', async () => {
+    const draft = item('Alone', ['draft: true']);
+    const built = await build(root, { alone: draft, oil: ITEMS.oil });
+    const message = 'content/shop/alone.md the item has no price; write one, or "ask: true", before you publish it';
+    assert.deepEqual(built.warnings.filter((each) => each.includes('no price')), [message]);
+    const preview = await build(root, { alone: draft, oil: ITEMS.oil }, { drafts: true });
+    assert.doesNotMatch(preview.page('shop/alone'), /class="catalog-(?:add|price)"/);
+    assert.doesNotMatch(preview.page('shop/basket'), /"slug":"alone"/);
+    // A date does not make it unfinished: it is published without another change.
+    assert.match(await errorOf({ alone: item('Alone', ['date: 2099-01-01']) }), /alone\.md the item has no price; write one, or "ask: true"/);
+  });
+
   it('has a rate without a unit, and the build names the key', async () => {
     assert.match(await errorOf({ cake: item('Cake', ['rate: 8', 'min: 1']) }), /cake\.md unit: is required with "rate"/);
   });

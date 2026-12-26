@@ -81,6 +81,7 @@ catalogs:
   something_else_hint: A thing that is not in the catalog.
   day: Wanted day
   day_early: "The earliest day is {day}."
+  day_incomplete: Write the whole day, or clear the field.
   delivery: How to receive the order
   delivery_none: Not chosen
   allergies: I have allergies

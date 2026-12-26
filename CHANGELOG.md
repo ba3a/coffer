@@ -10,6 +10,16 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 ## Unreleased
 
+### Changed
+
+- Catalogs with a basket: a draft without a price no longer fails the build. It gives a warning, so that a new item of the editor does not stop the site. An item that is published still needs a price or `ask: true`. Documented in `docs/catalogs.md`.
+
+### Fixed
+
+- The basket of a catalog left out a wanted day that was not complete, such as one without a year, without a word, and typing in another field could empty it. Now the day stays, and the sending stops with a message at the field. Documented in `docs/catalogs.md`.
+- **New item** in the editor refused the title "Index" in a catalog with an introduction, and said that the item already exists.
+- The documentation names all values of `use` in the manifest, the address of a heading in an entry without a page, and the error for a size without a price. See `docs/images.md` and `docs/catalogs.md`.
+
 ## 0.7.0 - 2026-12-26
 
 ### Added

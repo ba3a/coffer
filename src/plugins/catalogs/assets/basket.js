@@ -137,6 +137,8 @@ openPage(({ data, basket, update }) => {
   /** What is wrong with a field, or an empty text. */
   const problemOf = {
     day: (lines) => {
+      // The browser gives no value for a day that is not complete or does not exist.
+      if (day.validity.badInput) return words.dayIncomplete;
       const earliest = earliestDay(todayIn(data.timezone), lines);
       return day.value !== '' && day.value < earliest ? fill(words.dayEarly, { day: dayText(earliest, texts) }) : '';
     },
@@ -161,7 +163,9 @@ openPage(({ data, basket, update }) => {
   /** Shows what depends on the fields too. */
   function showOrder(lines) {
     if (allergic) part('.catalog-basket-allergens').hidden = !allergic.checked;
-    day.min = earliestDay(todayIn(data.timezone), lines);
+    const earliest = earliestDay(todayIn(data.timezone), lines);
+    // Only when it changes: Chrome then empties a date that is not complete.
+    if (day.min !== earliest) day.min = earliest;
     showProblems(lines, false);
     const text = orderMessage(orderOf(lines), texts);
     messageArea.hidden = text === '';

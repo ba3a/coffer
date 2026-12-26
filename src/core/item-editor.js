@@ -324,8 +324,9 @@ export function createItem(ectx, folder, { title: given, values }, { extra = {},
   if (!isRealPathInside(ectx.paths.contentDir, dir)) throw new EditorInputError([`${noun} "${id}": a link leads the folder outside contentDir`]);
   const exists = () => new EditorInputError([`an item with the slug "${slug}" already exists in "${id}"`], { conflict: true });
   mkdirSync(dir, { recursive: true });
-  // Without the letter case, as the slugs of a folder are unique.
-  if (readdirSync(dir).some((name) => [slug, `${slug}.md`].includes(name.toLowerCase()))) throw exists();
+  // Without the letter case, as the slugs of a folder are unique. A name that is not an item takes no slug.
+  const names = readdirSync(dir).map((name) => name.toLowerCase());
+  if (names.some((name) => [slug, `${slug}.md`].includes(name) && !folder.ignore?.includes(name))) throw exists();
   try {
     mkdirSync(place);
   } catch (error) {

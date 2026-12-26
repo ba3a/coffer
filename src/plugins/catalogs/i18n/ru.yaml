@@ -83,6 +83,7 @@ catalogs:
   something_else_hint: То, чего нет в каталоге.
   day: Желаемый день
   day_early: "Самый ранний день — {day}."
+  day_incomplete: Укажите дату полностью или очистите поле.
   delivery: Способ получения
   delivery_none: Не выбран
   allergies: У меня аллергия

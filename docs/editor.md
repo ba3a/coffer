@@ -167,7 +167,7 @@ An item that is one `{slug}.md` file has no folder. When you add a file, the edi
 
 The list page has one group for each [catalog](catalogs.md). An entry follows its card and shows as `{card} / {title}`.
 
-**New item** asks for a catalog, a title, the card and the required fields. Leave the card empty to make a new card. The new item is a draft in `{dir}/{slug}/index.md`.
+**New item** asks for a catalog, a title, the card and the required fields. Leave the card empty to make a new card. The new item is a draft in `{dir}/{slug}/index.md`. In a catalog with a basket, the form warns until the item has a price or `ask: true`; without one it cannot be published.
 
 The form has a control for every key of an item, and for the `fields` of the catalog. You change prices, sizes, extras and kits without YAML:
 
