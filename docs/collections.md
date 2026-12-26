@@ -1,6 +1,6 @@
 # Collections
 
-A collection is a content type without code: a gallery, a portfolio, a reading list. You describe the fields of its items in `coffer.yaml`. coffer builds a page for each item and an index of them.
+A collection is a content type without code: a gallery, a portfolio, a reading list. You describe the fields of its items in `coffer.yaml`. coffer builds a page for each item and an index of them. For things with prices, use a [catalog](catalogs.md).
 
 The [example site](../README.md) has a collection of this kind, a gallery of photographs. This is its part of `example/coffer.yaml`:
 
@@ -184,4 +184,4 @@ A theme that replaces the item template as a whole must keep `data-pagefind-body
 
 ## Navigation
 
-With `nav: true`, the navigation has an entry with the `title` of the collection, which leads to its index. It comes after the blogs and the CV, and before the search entries. Entries of several collections are in the order of `collections`.
+With `nav: true`, the navigation has an entry with the `title` of the collection, which leads to its index. It comes after the blogs and the CV, and before the [catalogs](catalogs.md) and the search entries. Entries of several collections are in the order of `collections`.

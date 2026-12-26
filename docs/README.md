@@ -22,6 +22,7 @@ coffer is a static site engine for people who make things and write about them. 
 - [Links, images and the build report](links.md): link and image resolution, errors that stop the build, and the report.
 - [Share summary](sharing.md): a copy-friendly summary of a post for sharing by hand.
 - [Collections](collections.md): content types described in `coffer.yaml`, such as a gallery, with their fields and pages.
+- [Catalogs](catalogs.md): a showcase or a small shop, with prices, kits and a basket that writes a message.
 - [Plugins](plugins.md): how features are turned on and off, how to write a plugin, and the plugin API (experimental).
 
 ## Images, maps and media

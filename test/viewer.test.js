@@ -270,7 +270,9 @@ test('pages without images load none of the viewer', async () => {
       const html = page(result, entry.file);
       assert.ok(!html.includes('viewer'), `${entry.file} mentions the viewer`);
       assert.ok(!html.includes('photoswipe'), `${entry.file} loads PhotoSwipe`);
-      assert.ok(!html.includes('application/json'), entry.file);
+      // The pages of a catalog have data of their own, for the basket.
+      const data = html.match(/<script type="application\/json"[^>]*>/g) ?? [];
+      assert.deepEqual(data.filter((tag) => !tag.includes('class="catalog-data"')), [], entry.file);
     }
   });
 });

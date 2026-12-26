@@ -94,7 +94,7 @@ After the one-time setup, you start the editor on your computer with one command
 
 ![The post editor showing the example site: the text of a post on the left and the finished page on the right.](editor.png)
 
-The editor uses Markdown: plain text with a few marks, such as `**bold**`. It is not a word processor, and it does not delete posts. In releases after 0.6.1, you can pick from the tags you already use, change every setting of a post in a form, and give a post a new address. A post that is already online keeps its old address working too. A button there makes a carousel, a row of pictures that readers flip through, from the pictures you click. In releases after 0.5.5, it also adds and edits the entries of your own collections, such as a gallery or a reading list. In releases after 0.5.2, you can drop a video file into a post too, and the editor puts the video in the text for you.
+The editor uses Markdown: plain text with a few marks, such as `**bold**`. It is not a word processor, and it does not delete posts. In releases after 0.6.1, you can pick from the tags you already use, change every setting of a post in a form, and give a post a new address. A post that is already online keeps its old address working too. A button there makes a carousel, a row of pictures that readers flip through, from the pictures you click. In releases after 0.5.5, it also adds and edits the entries of your own collections, such as a gallery or a reading list. In releases after 0.6.2, it also adds and edits the things in your shop, with their prices. In releases after 0.5.2, you can drop a video file into a post too, and the editor puts the video in the text for you.
 
 <div class="section-marker" id="features"></div>
 
@@ -109,6 +109,7 @@ The editor uses Markdown: plain text with a few marks, such as `**bold**`. It is
 - **🎬 Videos that wait for a click.** Link a YouTube or Vimeo video, among others. By default their player loads only when a reader clicks.
 - **🔎 Search and subscriptions.** Readers can search your posts, or follow new ones in a feed reader.
 - **🗂️ Your own kinds of pages.** In releases after 0.5.5, you can add your own kinds of pages, such as a photo gallery, with a few lines of settings, and fill them in the same editor as your posts. Readers can follow them in a feed reader, and the menu can link to them.
+- **🧺 A shop window.** In releases after 0.6.2, you can show the things you make, with photos and prices. If you want, visitors can fill a basket. It writes the order as a message, and they send it to you by Telegram, WhatsApp or email. The site takes no payment. If you add WhatsApp, everyone can see your phone number.
 - **🧩 Room for more.** In releases after 0.5.5, a developer can write a plugin, a small add-on that gives your site a new feature.
 - **🏷️ Topics and series.** Sort posts by topic and subtopic. Link the parts of a long story in order.
 - **🕒 Write now, publish later.** Give a post a future date, and it waits for that day.
@@ -135,7 +136,8 @@ coffer is a static site engine. It turns a folder of Markdown and photos into pl
 - **Originals out of git.** A lock file goes into git, the content into an S3-compatible store such as Cloudflare R2, and git hooks keep them in step.
 - **Project documentation.** Guides pulled from the project's own repository, plus a reference generated from its source.
 - **Several project sections.** In releases after 0.5.5, `projects` can be a list, such as `made` and `games`. Each section has its own address, page of projects and navigation entry. The home page shows the featured projects of the first one.
-- **Features off by name.** In releases after 0.5.5, `disable: [home, cv]` on a site turns off `blogs`, `home`, `projects`, `cv` or `collections`. Their settings and files stay.
+- **Features off by name.** In releases after 0.5.5, `disable: [home, cv]` on a site turns off `blogs`, `home`, `projects`, `cv` or `collections`; in releases after 0.6.2, also `catalogs`. Their settings and files stay.
+- **Catalogs.** In releases after 0.6.2, `catalogs` describes a showcase or a small shop. A price is fixed, by amount, by size, a range or by agreement, with extras. A kit names its components, and coffer calculates the saving. `order_from` and `order_by` open and close the orders of an item. The basket is a script: it keeps slugs, choices and counts in `localStorage`, and opens a Telegram, WhatsApp or email address with the message. The site cannot know whether the message was sent. Without JavaScript, the pages still show every price and contact. [Catalogs](../docs/catalogs.md)
 - **Plugin API (experimental).** In releases after 0.5.5, `plugins` in `coffer.yaml` loads a plugin from a path or a package. It imports `coffer/plugin` and can add pages, settings, navigation entries, feed links, commands, dev routes and documents for the editor. A plugin is code that runs with your rights. [Plugins](../docs/plugins.md)
 - **Blogs and feeds.** A tag tree with a page for every subtree, series, full-post index pages if you want them, and Atom feeds per blog, tag, series and project.
 - **Animations.** In releases after 0.4.0, animated GIF, APNG and WebP originals are published as animated WebP with every frame, delay and the loop count. GIF, APNG and lossless WebP stay lossless. A press kit download of an APNG stays a PNG file. They are never resized. `images.maxAnimationPixels` limits their size. Under `prefers-reduced-motion: reduce`, pages show a still of the first frame, without JavaScript.
@@ -270,7 +272,7 @@ The `build-info.json` this site serves, as it was on 2 December 2026. Every buil
 
 ## Build the example site
 
-You need Node.js 24 or newer and git. The optional deployment setup also needs the GitHub CLI `gh`, signed in, and accounts at GitHub and Cloudflare. The example is a made-up woodworker's journal (in releases after 0.5.5, with a photo gallery), and it builds from a fresh clone with no other setup.
+You need Node.js 24 or newer and git. The optional deployment setup also needs the GitHub CLI `gh`, signed in, and accounts at GitHub and Cloudflare. The example is a made-up woodworker's journal (in releases after 0.5.5, with a photo gallery; in releases after 0.6.2, with a small shop), and it builds from a fresh clone with no other setup.
 
 ```bash
 git clone https://github.com/ba3a/coffer.git
@@ -297,13 +299,13 @@ npm install git+https://github.com/ba3a/coffer.git#v0.6.2
 ```console
 $ npx coffer build --config example/coffer.yaml
 warning: workshop: content/projects/kerfcalc/project.yaml: docs.reference: "Kerf.spacing" (Functions) has no documentation
-workshop: 6 post(s), 32 page(s) -> …/dist/workshop
+workshop: 6 post(s), 44 page(s) -> …/dist/workshop
 Posts publishing exact locations (2)
   content/journal/mountain-weekend.md: 1 image(s)
   content/journal/ridge-walk/index.md: 1 image(s), 1 track(s)
 
 $ npx coffer check --config example/coffer.yaml
-workshop: 34 page(s), 13 feed(s), 29 image(s) checked, no failures
+workshop: 46 page(s), 13 feed(s), 46 image(s) checked, no failures
 ```
 
 To start your own site with 0.6.2, run `git checkout v0.6.2` in the clone, which has the main branch. Then copy `example/coffer.yaml` and `example/content`, and change the names and the texts. Pin a release tag, not the main branch.
@@ -341,7 +343,7 @@ Yes, while your computer runs the editor and both are on the same network. Start
 
 ### Does it need a server or JavaScript?
 
-No server and no database. The output is plain files, and reading a page needs no JavaScript. Search does need it, and the search page says so without it.
+No server and no database. The output is plain files, and reading a page needs no JavaScript. Search does need it, and the search page says so without it. So does the basket of a shop, in releases after 0.6.2; the prices and contacts show without it.
 
 ### Where can I host it?
 

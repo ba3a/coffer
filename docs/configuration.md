@@ -51,7 +51,7 @@ A file can list several sites. Each site is built on its own, with its own langu
 | `media` | no       | Where the original photos and videos are kept when they stay out of git, and which files they are (see [`media`](#media) below and [Media originals](media.md)). Without it nothing changes. |
 | `plugins` | no     | External plugins to load, see [`plugins`](#plugins). A plugin is code that runs on your computer. |
 
-Unknown keys are errors everywhere in the file, so a misspelled key never passes silently. For a key of a site, the message names the features that can own keys: `sites[0]: unknown key "titel" (no loaded plugin owns it; loaded plugins: blogs, collections, projects, cv, home)`. The names of your [plugins](#plugins) follow these.
+Unknown keys are errors everywhere in the file, so a misspelled key never passes silently. For a key of a site, the message names the features that can own keys: `sites[0]: unknown key "titel" (no loaded plugin owns it; loaded plugins: blogs, collections, catalogs, projects, cv, home)`. The names of your [plugins](#plugins) follow these.
 
 ## `plugins`
 
@@ -131,13 +131,14 @@ A plugin that cannot load fails the command, and no plugin is skipped. The error
 | `analytics`      | no       | none         | An optional analytics snippet, a third-party script in production builds only (see [Analytics](analytics.md)). |
 | `projects`       | no       | none         | Where the site's projects live. Without it the site has no projects.                                                                                         |
 | `collections`    | no       | `[]`         | Content types described in the configuration, such as a gallery. Each can have a feed, search entries and a navigation entry, see [Collections](collections.md). |
+| `catalogs`       | no       | `[]`         | Things that you make, with prices, kits and an optional basket that writes a message, see [Catalogs](catalogs.md). |
 | `maxMediaFileBytes` | no    | 25 MiB (26214400) | The largest media file in bytes that a build publishes: an image variant, viewer or still file, a press kit download or SVG logo, a local video, a trailer or a brand file. A larger file fails the build; the message names the file, its size and the limit. A positive integer, or `null` for no limit. Without it the limit is the one of the deployment strategy in `deploy` (25 MiB for `cloudflare-pages`), or 25 MiB without a `deploy` block. See [Size limit of media files](#size-limit-of-media-files). |
 | `deploy`         | no       | none         | How the site is deployed (see [`deploy`](#deploy) below). Without it nothing deploys.                                                                       |
 | `disable`        | no       | `[]`         | Features to turn off, see [`disable`](#disable). |
 
 ## `disable`
 
-A list of features that the site does not build: `blogs`, `home`, `projects`, `cv`, `collections` and the names of your [plugins](#plugins). Their settings and files can stay, so you can switch a feature off and on again.
+A list of features that the site does not build: `blogs`, `home`, `projects`, `cv`, `collections`, `catalogs` and the names of your [plugins](#plugins). Their settings and files can stay, so you can switch a feature off and on again.
 
 ```yaml
 disable: [home, cv]
@@ -150,6 +151,7 @@ disable: [home, cv]
 | `projects` | The projects and their documentation. | `projects`, `urls.projects`, `urls.docs` |
 | `cv` | The CV page and its downloads, from `cv.yaml`. | `urls.cv` |
 | `collections` | Every [collection](collections.md). | `collections` |
+| `catalogs` | Every [catalog](catalogs.md), with its basket. | `catalogs` |
 
 - A disabled feature publishes no page and has no navigation entry. `coffer new`, `coffer docs fetch`, the editor and `coffer rebuild-needed` skip disabled blogs and projects.
 - The build warns once for each key of a disabled feature that the site still has: `sites[0].blogs: not used, because the plugin "blogs" is disabled`. The keys are still checked.
@@ -157,7 +159,7 @@ disable: [home, cv]
 - A disabled plugin does not run, but coffer still loads its code.
 - A name that is no loaded plugin, a name written twice and a value that is not a list fail the configuration.
 - With every feature disabled, the build writes the 404 page, `robots.txt`, `sitemap.xml`, the theme assets, the manifest and `build-info.json`.
-- When nothing is published at `/` (`home` is disabled and no blog has an empty `prefix`), the build warns: `sites[0]: nothing is published at /`. The default theme then links to no page at `/`: the navigation has no home entry, the site title is plain text and the 404 page has no link to the home page. The CV names its own page as the address of the person. [`coffer deploy verify`](deploy.md#coffer-deploy-verify) does not request the home page. A `base.njk` or `404.njk` of your theme that still links to `/` makes `coffer check` and `coffer deploy` fail; put the link inside `{% if rootPublished %}`.
+- When nothing is published at `/` (`home` is disabled, and no blog and no catalog has an empty `prefix`), the build warns: `sites[0]: nothing is published at /`. The default theme then links to no page at `/`: the navigation has no home entry, the site title is plain text and the 404 page has no link to the home page. The CV names its own page as the address of the person. [`coffer deploy verify`](deploy.md#coffer-deploy-verify) does not request the home page. A `base.njk` or `404.njk` of your theme that still links to `/` makes `coffer check` and `coffer deploy` fail; put the link inside `{% if rootPublished %}`.
 
 ## `collections`
 
@@ -173,6 +175,20 @@ collections:
 ```
 
 [Collections](collections.md) describes every key, the field types, the pages and the templates.
+
+## `catalogs`
+
+A list of catalogs. Each entry has an `id` and a `currency`:
+
+```yaml
+catalogs:
+  - id: shop
+    currency: EUR
+    contacts: { telegram: lathe_example }
+    basket: { send: [telegram] }
+```
+
+A contact is public: `whatsapp` publishes your phone number. [Catalogs](catalogs.md) describes every key, the prices, the kits and the basket.
 
 ## Size limit of media files
 

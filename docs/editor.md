@@ -1,8 +1,8 @@
 # The editor
 
-`coffer dev --edit` serves an editor for blog posts, [collection items](#collection-items) and the documents of [plugins](plugins.md#editor-api) in your browser. You write Markdown on the left and see the real page, built by coffer in your theme, on the right. You can drop photos and videos on it, put them in the post, and publish the post with one button.
+`coffer dev --edit` serves an editor for blog posts, [collection items](#collection-items), [catalog items](#catalog-items) and the documents of [plugins](plugins.md#editor-api) in your browser. You write Markdown on the left and see the real page, built by coffer in your theme, on the right. You can drop photos and videos on it, put them in the post, and publish the post with one button.
 
-The editor is part of [`coffer dev`](authoring.md#the-live-preview-coffer-dev). It runs on your machine and is never part of a build. It changes posts, [collection items](#collection-items) and the documents of plugins: not projects, the home page, `tags.yaml` or `coffer.yaml`.
+The editor is part of [`coffer dev`](authoring.md#the-live-preview-coffer-dev). It runs on your machine and is never part of a build. It changes posts, [collection items](#collection-items), [catalog items](#catalog-items) and the documents of plugins: not projects, the home page, `tags.yaml` or `coffer.yaml`.
 
 ## Starting it
 
@@ -69,7 +69,7 @@ Type another slug and press **Rename** or Enter. The field offers a slug made fr
 - **Publish** then also commits the removal of the old folder or file.
 - A slug that another post has is refused, and so is one that differs from the old slug only in case. Correct the errors of the front matter before you rename.
 
-The slug of a collection item cannot be changed in the editor.
+The slug of a collection or catalog item cannot be changed in the editor.
 
 ## Images
 
@@ -163,9 +163,25 @@ An item that is one `{slug}.md` file has no folder. When you add a file, the edi
 
 **Publish** works as for a post. It commits the folder or the file of the item, and nothing else; after a convert also the removal of `{slug}.md`. A file outside the folder of the item, such as `../boat.jpg`, is not committed: commit it in git yourself. It also refuses a link in the item folder that leads outside it. The editor does not open an item that it reaches through a link.
 
+## Catalog items
+
+The list page has one group for each [catalog](catalogs.md). An entry follows its card and shows as `{card} / {title}`.
+
+**New item** asks for a catalog, a title, the card and the required fields. Leave the card empty to make a new card. The new item is a draft in `{dir}/{slug}/index.md`.
+
+The form has a control for every key of an item, and for the `fields` of the catalog. You change prices, sizes, extras and kits without YAML:
+
+- **Sizes with prices**, **Extras with prices** and **Optional components with prices** are text areas with one `name: price` per line. The last colon divides them. Leave the price out for an extra by agreement. For an optional component, the name is its slug.
+- **Components of a kit** offers the items with a fixed price. Add the same item twice when the kit holds two.
+- The keys for a price by amount, a price range and the availability are under **More fields**.
+
+A problem shows beside the form. A warning, such as that of an [incomplete price](catalogs.md#incomplete-prices), looks different and does not stop **Publish**. Pictures, the conversion to a folder and **Publish** work as for a [collection item](#collection-items), but there is no cover: the photos come from the text.
+
+The introduction of a catalog, `{dir}/index.md`, is not in the list. Edit it in a text editor.
+
 ## The editor API
 
-The API through which a plugin makes its documents editable (`editor.kinds`, see `coffer/plugin`) is experimental. It can change in a minor release. The built-in `blogs` and `collections` plugins use it.
+The API through which a plugin makes its documents editable (`editor.kinds`, see `coffer/plugin`) is experimental. It can change in a minor release. The built-in plugins `blogs`, `collections` and `catalogs` use it.
 
 ## Limits
 

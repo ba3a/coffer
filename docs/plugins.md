@@ -1,6 +1,6 @@
 # Plugins
 
-A plugin is one folder with one entry module. It adds a feature to a site: it reads its settings and files, claims addresses and writes pages. The features of coffer are plugins too: `blogs`, `home`, `projects`, `cv` and `collections`.
+A plugin is one folder with one entry module. It adds a feature to a site: it reads its settings and files, claims addresses and writes pages. The features of coffer are plugins too: `blogs`, `home`, `projects`, `cv`, `collections` and `catalogs`.
 
 > **A plugin is code that runs with your rights.** It can read, change and delete your files, and it can use the network. It runs in the build, in `coffer dev` and in every other command that reads `coffer.yaml`, the git hooks included. Commands that only list commands load it too: `coffer`, `coffer help`, `-h`, `--help` and a mistyped command. They find `coffer.yaml` in the working folder or a parent folder. Add only a plugin that you trust.
 
@@ -17,6 +17,7 @@ A built-in plugin needs no `plugins` entry. Its trigger turns it on for a site:
 | `projects` | the site key `projects` | one for each [section](projects.md#several-sections) |
 | `cv` | the file `cv.yaml` in the content folder | one |
 | `collections` | the site key `collections` | one for each [collection](collections.md) |
+| `catalogs` | the site key `catalogs` | one for each [catalog](catalogs.md) |
 
 An external plugin is turned on by the site key equal to its `name`, or on every site with `trigger: 'always'`. The site key [`disable`](configuration.md#disable) turns off any plugin.
 
@@ -181,7 +182,7 @@ Each hook is optional. A `PluginHook` gets `ctx` and can be async. `config` and 
 | `pages(ctx)` | Claims addresses and writes pages, feeds and files. |
 | `finish(ctx)` | Runs after every page is written. It can write more files. |
 
-Each phase runs for every instance before the next phase starts. A provider runs before its users, except in `discover`, where the plugins of `extendedBy` run first. Instances of one plugin are in configuration order. Unrelated plugins run in the order `blogs`, `collections`, `projects`, `cv`, `home`, then the order of `plugins`. A cycle fails the build.
+Each phase runs for every instance before the next phase starts. A provider runs before its users, except in `discover`, where the plugins of `extendedBy` run first. Instances of one plugin are in configuration order. Unrelated plugins run in the order `blogs`, `collections`, `catalogs`, `projects`, `cv`, `home`, then the order of `plugins`. A cycle fails the build.
 
 A disabled external plugin does not run, and coffer does not check its settings.
 
@@ -333,7 +334,7 @@ A template can hold `{% slot "name", data %}`. A filler is `(data, ctx) => html`
 
 `nav` and `core.feeds` give lists, not HTML. They run before `discover`, and their `ctx` has `instance`, `instances`, `t` and `site` only.
 
-- A `nav` entry is `{ rank, url }` and one of `key` (a UI string) or `label`. Entries are in the order of `rank`: home 0, projects 20, blogs 30, CV 40, collections 50, blog search 60.
+- A `nav` entry is `{ rank, url }` and one of `key` (a UI string) or `label`. Entries are in the order of `rank`: home 0, projects 20, blogs 30, CV 40, collections and catalogs 50, blog search 60.
 - A `core.feeds` entry is `{ url, title }`.
 
 A plugin can add its own slots, named `{name}.{place}`, to its templates.
@@ -342,7 +343,7 @@ A plugin can add its own slots, named `{name}.{place}`, to its templates.
 
 A surface is a kind of text that shows media. A plugin declares its surfaces and renders only those. `SurfaceOptions` are `viewer` (pictures open in the viewer, default `true`), `followsPageImage` (every picture of the text loads lazily, default `false`), `plain` (the loader accepts plain Markdown only, default `false`) and `notConvertible` (why a picture cannot become a video, default `null`). `{ text: false }` is a file that is not a text.
 
-The built-in surfaces are `post-body`, `post-cover`, `home-page`, `cv-page`, `project-page`, `landing-file`, `guide`, `readme-section`, `press-kit-short`, `press-kit-long` and `collection-item`. The id of an external surface is `{name}:{id}`; in `ctx` use the id as declared.
+The built-in surfaces are `post-body`, `post-cover`, `home-page`, `cv-page`, `project-page`, `landing-file`, `guide`, `readme-section`, `press-kit-short`, `press-kit-long`, `collection-item` and `catalog-item`. The id of an external surface is `{name}:{id}`; in `ctx` use the id as declared.
 
 ### Commands
 
@@ -517,7 +518,7 @@ Refuse links in the folder of a document in `publishChecks`, as the sample does:
 
 ### Items of a folder
 
-These functions serve a plugin that keeps its content as items in one folder, as `collections` does. An item is `{dir}/{slug}.md` or `{dir}/{slug}/index.md`. The plugin describes the folder with an `ItemFolder`:
+These functions serve a plugin that keeps its content as items in one folder, as `collections` and `catalogs` do. An item is `{dir}/{slug}.md` or `{dir}/{slug}/index.md`. The plugin describes the folder with an `ItemFolder`:
 
 | Member | Meaning |
 | --- | --- |

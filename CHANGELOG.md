@@ -10,6 +10,22 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 ## Unreleased
 
+### Added
+
+- Catalogs: a showcase or a small shop of the things that you make, described under the site key `catalogs`. A catalog has cards, entries that belong to them, photos, contacts and prices: fixed, by amount, by size, from, a range or by agreement, with extras. Kits show their saving. An item can have the days when its orders open and close, and lists the posts with its tags. An optional basket writes a message, which the buyer sends by Telegram, WhatsApp or email. The site stays static: it takes no payment and stores no order. **A WhatsApp contact publishes your phone number.** `disable: [catalogs]` turns the catalogs off. Documented in `docs/catalogs.md`.
+- The editor (`coffer dev --edit`) lists, creates, edits and publishes the cards and entries of a catalog. Prices, sizes, extras and kits have controls, so you write no YAML. Documented in `docs/editor.md`.
+- The example site has a shop at `/shop/`: a catalog with a kit, an extra, a seasonal item and a basket.
+- Collections: the field type `amounts` holds names with a number each, such as `{ Lid: 3, Engraving: }`. The page shows a list, and the editor a text area with one `name: number` per line. Documented in `docs/collections.md`.
+- Collections: the member `name` of a field is its label as plain text. It wins over `label`, which names a UI string. Documented in `docs/collections.md`.
+- Plugins: `ctx.links.target` accepts an address with a fragment, such as `/shop/card/#oil`, for a text that is a section of a page. Documented in `docs/plugins.md`.
+- Plugins: the service `posts` has `tagLink(tag)`, the page of a tag, and `unpublishedPosts(tag)`, the drafts and scheduled posts with a tag. Documented in `docs/plugins.md`.
+- Plugins: a document of the editor can have `warnings(text)`, which the form shows and which do not stop Publish. A list field with `repeat` can have the same value more than once. Documented in `docs/plugins.md`.
+- Plugins: `coffer/plugin` exports the code for items in a folder that `collections` and `catalogs` use, such as `readItems`, `listItems`, `createItem` and `fieldViews`, and the helpers `isBlankValue`, `isTagWithin` and `refusedTagMessage`. Documented in `docs/plugins.md`.
+
+### Changed
+
+- The warning about a `home.md` that is not used names the plugin and the instance that write the front page: `/path/to/content/home.md: not used, because the plugin "catalogs" (instance "shop") writes the home page of the site, "/"`. Before, it always named a blog. Documented in `docs/home.md`.
+
 ### Fixed
 
 - A date or time that the clock skips, when summer time starts in a time zone west of Greenwich, is no longer read as an hour before the gap. A post dated on a day that starts at 01:00, such as 6 September 2026 in Santiago, was published on the evening before and showed that date.

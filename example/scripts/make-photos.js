@@ -31,6 +31,7 @@
 //   shown in the walnut box post, so the example build shows an animation.
 // - gallery/*/lid.jpg, spoon.jpg, stool.jpg: the pictures of the gallery
 //   collection, one item folder each. They carry no metadata.
+// - shop/*/*.jpg: the pictures of the shop, a catalog. They carry no metadata.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -232,6 +233,51 @@ const galleryPictures = {
     <ellipse cx="600" cy="300" rx="260" ry="90" fill="#e6c590"/>`),
 };
 
+/** A bottle of oil and a round tin of wax, seen from the front. */
+const BOTTLE = `
+    <rect x="330" y="150" width="70" height="70" fill="#3b2a1d"/>
+    <path d="M320 220 H 410 V 290 Q 470 310 470 370 V 660 H 260 V 370 Q 260 310 320 290 Z" fill="#c98f2e"/>
+    <rect x="280" y="420" width="170" height="150" rx="6" fill="#f3e7cb"/>`;
+const TIN = `
+    <rect x="640" y="470" width="320" height="190" rx="14" fill="#b9bfc4"/>
+    <ellipse cx="800" cy="470" rx="160" ry="46" fill="#f0d58a"/>`;
+
+/** The pictures of the shop, by path below the content directory. */
+const shopPictures = {
+  'shop/keepsake-box/closed.jpg': benchSvg('#4f6b5c', 7, `
+    <rect x="280" y="330" width="640" height="300" rx="10" fill="#6b4630"/>
+    <rect x="260" y="270" width="680" height="80" rx="10" fill="#5a3a26"/>
+    <circle cx="600" cy="310" r="20" fill="#c9a24b"/>`),
+  'shop/keepsake-box/open.jpg': benchSvg('#4f6b5c', 7, `
+    <polygon points="280,330 920,330 960,150 320,150" fill="#7d5539"/>
+    <rect x="280" y="330" width="640" height="60" fill="#2f1f15"/>
+    <rect x="280" y="390" width="640" height="240" rx="10" fill="#6b4630"/>`),
+  'shop/pencil-box/pencils.jpg': benchSvg('#6d6a86', 19, `
+    <rect x="180" y="300" width="840" height="230" rx="14" fill="#d8b27a"/>
+    <rect x="220" y="340" width="760" height="150" rx="6" fill="#8a6a48"/>
+    <rect x="250" y="365" width="560" height="34" fill="#dd6b4d"/>
+    <rect x="300" y="430" width="620" height="34" fill="#e0b04a"/>`),
+  'shop/spoon/spoon.jpg': benchSvg('#8a6a48', 33, `
+    <path d="M480 370 H 1010 V 430 H 480 Z" fill="#9c6b34"/>
+    <ellipse cx="360" cy="400" rx="170" ry="115" fill="#a8743a"/>
+    <ellipse cx="355" cy="400" rx="120" ry="74" fill="#7a5230"/>`),
+  'shop/spoon/pair.jpg': benchSvg('#8a6a48', 33, `
+    <path d="M480 250 H 1010 V 310 H 480 Z" fill="#9c6b34"/>
+    <ellipse cx="360" cy="280" rx="150" ry="95" fill="#a8743a"/>
+    <path d="M190 520 H 720 V 580 H 190 Z" fill="#d8b27a"/>
+    <ellipse cx="840" cy="550" rx="150" ry="95" fill="#e6c590"/>`),
+  'shop/oil/bottle.jpg': benchSvg('#5e7a8a', 45, `<g transform="translate(235 0)">${BOTTLE}</g>`),
+  'shop/wax/tin.jpg': benchSvg('#5e7a8a', 52, `<g transform="translate(-200 -90)">${TIN}</g>`),
+  'shop/care-kit/kit.jpg': benchSvg('#5e7a8a', 60, `${BOTTLE}${TIN}`),
+  'shop/candle-holder/candles.jpg': benchSvg('#33405c', 71, `
+    <rect x="200" y="540" width="800" height="110" rx="16" fill="#9c6b34"/>
+    <rect x="290" y="330" width="60" height="210" fill="#f3e7cb"/>
+    <rect x="480" y="330" width="60" height="210" fill="#f3e7cb"/>
+    <rect x="670" y="330" width="60" height="210" fill="#f3e7cb"/>
+    <rect x="860" y="330" width="60" height="210" fill="#f3e7cb"/>
+    <path d="M320 230 Q 352 290 320 325 Q 288 290 320 230 Z" fill="#f0a368"/>`),
+};
+
 /**
  * @param {string} relativePath Path below the content directory.
  * @param {Buffer} data
@@ -345,4 +391,4 @@ save(
     .toBuffer(),
 );
 
-for (const [path, svg] of Object.entries(galleryPictures)) save(path, await jpegOf(svg));
+for (const [path, svg] of Object.entries({ ...galleryPictures, ...shopPictures })) save(path, await jpegOf(svg));

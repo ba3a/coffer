@@ -727,6 +727,24 @@ test('the manifest records every image with its original, its page and its outpu
       ['content/gallery/crooked-spoon/spoon.jpg', '/photos/crooked-spoon/', 'body'],
       ['content/gallery/three-legged-stool/stool.jpg', '/photos/three-legged-stool/', 'body'],
       ['content/gallery/walnut-box-lid/lid.jpg', '/photos/walnut-box-lid/', 'body'],
+      // The cards of the shop show the photos of their own item, else the first one of each entry.
+      ['content/shop/candle-holder/candles.jpg', '/shop/', 'card'],
+      ['content/shop/care-kit/kit.jpg', '/shop/', 'card'],
+      ['content/shop/keepsake-box/closed.jpg', '/shop/', 'card'],
+      ['content/shop/oil/bottle.jpg', '/shop/', 'card'],
+      ['content/shop/pencil-box/pencils.jpg', '/shop/', 'card'],
+      ['content/shop/spoon/pair.jpg', '/shop/', 'card'],
+      ['content/shop/spoon/spoon.jpg', '/shop/', 'card'],
+      ['content/shop/wax/tin.jpg', '/shop/', 'card'],
+      ['content/shop/candle-holder/candles.jpg', '/shop/candle-holder/', 'body'],
+      ['content/shop/care-kit/kit.jpg', '/shop/care-kit/', 'body'],
+      ['content/shop/keepsake-box/closed.jpg', '/shop/keepsake-box/', 'body'],
+      ['content/shop/keepsake-box/open.jpg', '/shop/keepsake-box/', 'body'],
+      ['content/shop/oil/bottle.jpg', '/shop/oil/', 'body'],
+      ['content/shop/pencil-box/pencils.jpg', '/shop/pencil-box/', 'body'],
+      ['content/shop/spoon/pair.jpg', '/shop/spoon/', 'body'],
+      ['content/shop/spoon/spoon.jpg', '/shop/spoon/', 'body'],
+      ['content/shop/wax/tin.jpg', '/shop/wax/', 'body'],
     ],
   );
   const [joint] = result.manifest.images;
@@ -751,16 +769,16 @@ test('a second build reuses the cached images', async () => {
     // the poster of the example video, the two card pictures of the example projects and the two screenshots
     // of the example game; then the press kit of the game: thumbnails of its PNG logo and its photograph, and
     // four full-resolution downloads; and the picture in the guides of the example tool; and the animation in the walnut box post;
-    // and the three pictures of the gallery, whose index cards and item pages share one result.
-    assert.deepEqual(first.images, { generated: 22, reused: 0 });
+    // and the three pictures of the gallery and the nine of the shop, whose index cards and item pages share one result.
+    assert.deepEqual(first.images, { generated: 31, reused: 0 });
     const cacheDir = join(root, '.cache', 'images');
     const cached = readdirSync(cacheDir).sort();
-    assert.equal(cached.length, 22);
+    assert.equal(cached.length, 31);
     const times = new Map(cached.map((name) => [name, statSync(join(cacheDir, name, 'info.json')).mtimeMs]));
     const published = listFiles(first.outDir).filter((name) => name.startsWith('img/'));
 
     const second = await build(root);
-    assert.deepEqual(second.images, { generated: 0, reused: 22 });
+    assert.deepEqual(second.images, { generated: 0, reused: 31 });
     assert.deepEqual(readdirSync(cacheDir).sort(), cached);
     for (const [name, time] of times) assert.equal(statSync(join(cacheDir, name, 'info.json')).mtimeMs, time, name);
     assert.deepEqual(listFiles(second.outDir).filter((name) => name.startsWith('img/')), published, 'the output is the same');
@@ -769,7 +787,7 @@ test('a second build reuses the cached images', async () => {
     // A replaced photo is processed again, once for each way it is published; the others stay cached.
     addFiles(root, { 'content/journal/first-dovetail/marking-gauge.jpg': await solidImage(1000, 600) });
     const third = await build(root);
-    assert.deepEqual(third.images, { generated: 2, reused: 20 });
+    assert.deepEqual(third.images, { generated: 2, reused: 29 });
   });
 });
 

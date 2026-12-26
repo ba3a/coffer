@@ -342,8 +342,10 @@ test('the sitemap lists exactly the published canonical pages, and robots.txt po
   const result = sharedBuild;
   const { manifest } = result;
   const listed = sitemapLocations(readFileSync(join(result.outDir, 'sitemap.xml'), 'utf8'));
+  // The basket of a catalog is the page of one visitor, so the sitemap leaves it out, like the search.
+  const unlisted = ['not-found', 'search', 'catalog-basket'];
   const expected = manifest.pages
-    .filter((entry) => entry.type !== 'not-found' && entry.type !== 'search')
+    .filter((entry) => !unlisted.includes(entry.type))
     .map((entry) => `${SITE}${entry.url}`)
     .sort();
   assert.deepEqual([...listed].sort(), expected);

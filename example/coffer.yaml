@@ -35,3 +35,22 @@ sites:
         feed: true
         search: true
         nav: true
+    catalogs:
+      - id: shop
+        dir: content/shop
+        prefix: shop
+        title: Shop
+        nav: true
+        currency: EUR
+        fields:
+          - { key: wood, type: string }
+          - { key: care, type: text, name: Care and use }
+        contacts:
+          telegram: tove_marlowe_example
+          whatsapp: "12025550100"
+          instagram: tove.marlowe.example
+          email: orders@tove-marlowe.example
+        basket:
+          send: [telegram, whatsapp, email]
+          delivery: [Pickup at the shed, By post]
+          allergens: true

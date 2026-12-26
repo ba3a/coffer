@@ -16,6 +16,7 @@ The screenshot shows the home page and a post of the example site that ships wit
 - **Tags** that form a tree, built from the tags you use, with a page for every subtree, counts and optional display names. See [Tags](docs/tags.md).
 - **Series** with "part n of m", previous and next links and a series page. See [Series](docs/series.md).
 - **Projects** as content: a registry of what you make, a page per project, a showcase on the home page, and templates for tools and games (including press kits). See [Projects](docs/projects.md).
+- **Catalogs** of what you make, with prices, kits and a basket that writes a chat message for the buyer to send. See [Catalogs](docs/catalogs.md).
 - **Project documentation** pulled from the project's own repository: guides rendered in your theme, a generated reference, links from guides to reference pages, and a README section on the project page. See [Project documentation](docs/project-docs.md) and [Documentation sources](docs/docs-sources.md).
 - **Images** resized and compressed at build time, with originals that never reach the published site. See [Images](docs/images.md), [Carousels](docs/carousels.md) and [The image viewer](docs/viewer.md).
 - **Videos** from YouTube, Vimeo, PeerTube, Rutube, VK Video, hosts you describe and files beside the post, with chapters, links to a time and previews fetched at build time. By default a page loads the host's player only when the reader clicks, and without JavaScript a video is a link to the host. See [Videos](docs/videos.md).
@@ -71,7 +72,7 @@ Putting the site online is optional. In the folder of the site, double-click `bo
 
 ### The example site
 
-The example site is a made-up woodworker's journal with a photo gallery. It builds from a fresh clone with no other setup.
+The example site is a made-up woodworker's journal with a photo gallery and a small shop. It builds from a fresh clone with no other setup.
 
 ```
 git clone <the address of this repository>

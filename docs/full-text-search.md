@@ -19,6 +19,7 @@ After all HTML is written, the build indexes once per site:
 
 - the **published posts** of every blog: the body of the post (`.post-body`), with the post's `<h1>` as the title. Drafts and posts dated in the future are not indexed, also not in a preview build with `--drafts`;
 - the **published items** of every [collection](collections.md#search) with `search: true`, with the filter `collection` = its id;
+- the **published items** of every [catalog](catalogs.md#configuration) with `search: true`, with the filter `catalog` = its id. No search page of the default theme shows them;
 - the **guides** of every project that has documentation (the documentation pages written through the `docs.njk` template). Generated reference pages are not themed pages and are not indexed.
 
 Pagefind indexes only what a page marks with `data-pagefind-body`. The default theme marks:

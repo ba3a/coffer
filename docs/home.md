@@ -43,9 +43,15 @@ A site without `home.md` still gets a home page. Its heading is the site's title
 4. The latest posts of the **first blog** in the site's `blogs` list, newest first, each with its date and summary, and a link to the whole blog. A draft or a future-dated post appears only in a preview build (`--drafts`) and is marked there.
 5. The secondary links.
 
-### A blog at the root of the site
+### Another page at the root of the site
 
-A blog whose `prefix` is empty has its index at `/`, which is the address of the home page. The blog index wins: the home page is not written, and the build reports a warning that names `home.md`, the plugin and the blog.
+A blog or a [catalog](catalogs.md) whose `prefix` is empty has its index at `/`, which is the address of the home page. That index wins: the home page is not written. When the site has a `home.md`, the build warns that it is not used, and names the plugin and its instance:
+
+```text
+/path/to/content/home.md: not used, because the plugin "catalogs" (instance "shop") writes the home page of the site, "/"
+```
+
+Remove `home.md`, or give the blog or the catalog a `prefix`. A catalog has an introduction of its own, `{dir}/index.md`.
 
 ### Templates
 

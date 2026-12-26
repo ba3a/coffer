@@ -207,6 +207,18 @@ test('the manifest is written and lists the pages and the posts', async () => {
         '/photos/crooked-spoon/',
         '/photos/three-legged-stool/',
         '/photos/walnut-box-lid/',
+        '/shop/',
+        '/shop/basket/',
+        '/shop/boxes/',
+        '/shop/candle-holder/',
+        '/shop/care-kit/',
+        '/shop/care/',
+        '/shop/cloth/',
+        '/shop/keepsake-box/',
+        '/shop/oil/',
+        '/shop/pencil-box/',
+        '/shop/spoon/',
+        '/shop/wax/',
       ],
     );
     assert.deepEqual(
@@ -254,6 +266,24 @@ test('the manifest is written and lists the pages and the posts', async () => {
         ['content/gallery/crooked-spoon/spoon.jpg', '/photos/crooked-spoon/', 'body'],
         ['content/gallery/three-legged-stool/stool.jpg', '/photos/three-legged-stool/', 'body'],
         ['content/gallery/walnut-box-lid/lid.jpg', '/photos/walnut-box-lid/', 'body'],
+        // The cards of the shop show the photos of their own item, else the first one of each entry.
+        ['content/shop/candle-holder/candles.jpg', '/shop/', 'card'],
+        ['content/shop/care-kit/kit.jpg', '/shop/', 'card'],
+        ['content/shop/keepsake-box/closed.jpg', '/shop/', 'card'],
+        ['content/shop/oil/bottle.jpg', '/shop/', 'card'],
+        ['content/shop/pencil-box/pencils.jpg', '/shop/', 'card'],
+        ['content/shop/spoon/pair.jpg', '/shop/', 'card'],
+        ['content/shop/spoon/spoon.jpg', '/shop/', 'card'],
+        ['content/shop/wax/tin.jpg', '/shop/', 'card'],
+        ['content/shop/candle-holder/candles.jpg', '/shop/candle-holder/', 'body'],
+        ['content/shop/care-kit/kit.jpg', '/shop/care-kit/', 'body'],
+        ['content/shop/keepsake-box/closed.jpg', '/shop/keepsake-box/', 'body'],
+        ['content/shop/keepsake-box/open.jpg', '/shop/keepsake-box/', 'body'],
+        ['content/shop/oil/bottle.jpg', '/shop/oil/', 'body'],
+        ['content/shop/pencil-box/pencils.jpg', '/shop/pencil-box/', 'body'],
+        ['content/shop/spoon/pair.jpg', '/shop/spoon/', 'body'],
+        ['content/shop/spoon/spoon.jpg', '/shop/spoon/', 'body'],
+        ['content/shop/wax/tin.jpg', '/shop/wax/', 'body'],
       ],
     );
     assert.equal(manifest.site.id, 'workshop');
@@ -284,7 +314,7 @@ test('coffer build with --out, --now and --drafts builds the example from the co
       { encoding: 'utf8', cwd: tmpdir() },
     );
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /workshop: 6 post\(s\), 32 page\(s\)/);
+    assert.match(result.stdout, /workshop: 6 post\(s\), 44 page\(s\)/);
     assert.equal(existsSync(join(out, 'workshop', 'journal', 'spring-open-house')), false);
 
     const preview = spawnSync(
@@ -293,7 +323,7 @@ test('coffer build with --out, --now and --drafts builds the example from the co
       { encoding: 'utf8', cwd: tmpdir() },
     );
     assert.equal(preview.status, 0, preview.stderr);
-    assert.match(preview.stdout, /workshop: 8 post\(s\), 36 page\(s\)/);
+    assert.match(preview.stdout, /workshop: 8 post\(s\), 48 page\(s\)/);
     assert.ok(existsSync(join(out, 'workshop', 'journal', 'spring-open-house', 'index.html')));
   } finally {
     rmSync(out, { recursive: true, force: true });
@@ -637,5 +667,65 @@ test('the example gallery has an index, item pages, a feed, search entries and a
         assert.deepEqual([exif, xmp, iptc, icc], [undefined, undefined, undefined, undefined], path);
       }
     }
+  });
+});
+
+test('the example shop has cards with entries, a kit, an extra, a seasonal item, posts and a basket', async () => {
+  await withExample({}, (site, manifest) => {
+    const [shop, ...others] = /** @type {any[]} */ (/** @type {any} */ (manifest).catalogs);
+    assert.deepEqual(others, []);
+    assert.deepEqual([shop.id, shop.url, shop.basket], ['shop', '/shop/', '/shop/basket/']);
+    const items = Object.fromEntries(shop.items.map((/** @type {any} */ item) => [item.slug, item]));
+    assert.deepEqual(
+      Object.fromEntries(Object.entries(items).map(([slug, item]) => [slug, [item.in, item.priceForm]])),
+      {
+        boxes: [null, null],
+        'keepsake-box': ['boxes', 'range'],
+        'pencil-box': ['boxes', 'size'],
+        care: [null, null],
+        oil: ['care', 'fixed'],
+        wax: ['care', 'fixed'],
+        cloth: ['care', 'fixed'],
+        'care-kit': ['care', 'fixed'],
+        spoon: [null, 'fixed'],
+        'candle-holder': [null, 'fixed'],
+      },
+    );
+    assert.deepEqual(items['care-kit'].kit, { components: [{ slug: 'oil', count: 1 }, { slug: 'wax', count: 1 }], optional: ['cloth'] });
+    assert.deepEqual(items['candle-holder'].orders, { state: 'early', opens: '2099-09-30T22:00:00.000Z', closes: '2099-12-10T23:00:00.000Z', notice: 5 });
+
+    // The index: the cards in their order, with the prices of their entries.
+    const index = page(site, '/shop/');
+    assert.match(index, /<h1>From the\s+Workshop<\/h1>/);
+    assert.deepEqual([...index.matchAll(/<h2><a href="([^"]+)">/g)].map((match) => match[1]), ['/shop/boxes/', '/shop/care/', '/shop/spoon/', '/shop/candle-holder/']);
+    assert.match(index, /<a href="\/shop\/pencil-box\/">Pencil box<\/a>\s*<span class="catalog-price catalog-price-size">from €28<\/span>/);
+    assert.match(page(site, '/'), /<a href="\/shop\/"[^>]*>Shop<\/a>/);
+
+    // The kit has a saving, and an optional component for less than its usual price.
+    const kit = page(site, '/shop/care-kit/');
+    assert.match(kit, /You save<\/th><td class="catalog-kit-price">€4<\/td>/);
+    assert.match(kit, /Polishing cloth<\/a>: €3 \(usually €4\)/);
+    assert.match(page(site, '/shop/oil/'), /<a href="\/shop\/care-kit\/">Oil and wax<\/a>/);
+
+    // The extras; one has no price.
+    const spoon = page(site, '/shop/spoon/');
+    assert.match(spoon, /<li>Engraved initials: €6<\/li>\s*<li>A shape of your own: by agreement<\/li>/);
+    assert.match(spoon, /data-offer="spoon"/);
+
+    // The seasonal item cannot be ordered yet.
+    const seasonal = page(site, '/shop/candle-holder/');
+    assert.match(seasonal, /Orders from Oct 1, 2099/);
+    assert.match(seasonal, /Order by Dec 10, 2099/);
+    assert.doesNotMatch(seasonal, /data-offer=/);
+
+    // The posts below the tag of the item, newest first.
+    const posts = /<section class="catalog-posts"[\s\S]*?<\/section>/.exec(page(site, '/shop/keepsake-box/'))?.[0] ?? '';
+    assert.deepEqual([...posts.matchAll(/<a href="([^"]+)">/g)].map((match) => match[1]), ['/journal/walnut-box/', '/journal/first-dovetail/', '/journal/tags/workshop/boxes/']);
+
+    const basket = page(site, '/shop/basket/');
+    assert.deepEqual([...basket.matchAll(/data-send="([^"]+)"/g)].map((match) => match[1]), ['telegram', 'whatsapp', 'email']);
+    assert.match(basket, /<option value="By post">/);
+    assert.match(basket, /name="allergens"/);
+    assert.match(basket, /href="https:\/\/wa\.me\/12025550100\?text=/);
   });
 });
