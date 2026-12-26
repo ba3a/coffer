@@ -25,7 +25,7 @@ import { UnsafePathError, assertSafeName } from './safe-path.js';
 const CREATE_FIELD_MEMBERS = { key: true, type: true, required: true, default: true, values: true, of: true, name: true, label: true, placeholder: true };
 
 /** The members of a field of the front-matter form, checked in the same way. @type {Record<keyof import('../plugins/api.js').EditorField, true>} */
-const EDITOR_FIELD_MEMBERS = { ...CREATE_FIELD_MEMBERS, first: true, extra: true, keepEmpty: true, fields: true };
+const EDITOR_FIELD_MEMBERS = { ...CREATE_FIELD_MEMBERS, first: true, extra: true, keepEmpty: true, repeat: true, fields: true };
 
 /** The types of the fields of a group. */
 const GROUP_TYPES = ['string', 'number', 'boolean', 'enum', 'list'];
@@ -451,9 +451,9 @@ function checkDocument(document, fail) {
   }
   if (body !== 'required' && body !== 'optional' && body !== 'none') fail('locate: "body" must be "required", "optional" or "none"');
   if (typeof files !== 'function') fail('locate: "files" must be a function');
-  const { flat, root, check, titleSettings } = /** @type {Record<string, unknown>} */ (document);
+  const { flat, root, check, warnings, titleSettings } = /** @type {Record<string, unknown>} */ (document);
   if (root !== undefined && (typeof root !== 'string' || !isAbsolute(root))) fail('locate: "root" must be an absolute path');
-  for (const [name, value] of Object.entries({ check, titleSettings })) {
+  for (const [name, value] of Object.entries({ check, warnings, titleSettings })) {
     if (value !== undefined && typeof value !== 'function') fail(`locate: "${name}" must be a function`);
   }
   if (flat !== undefined && typeof flat !== 'boolean') fail('locate: "flat" must be true or false');
@@ -581,10 +581,11 @@ function checkFields(fields, fail, from) {
     if (first !== undefined && typeof first !== 'boolean') fail(`${from}: "first" of "${key}" must be true or false`);
     const unknown = Object.keys(/** @type {object} */ (field)).find((member) => !Object.hasOwn(members, member));
     if (unknown !== undefined) fail(`${from}: "${key}" has the unknown member "${unknown}"`);
-    const { fields: inner, extra, keepEmpty } = /** @type {Record<string, unknown>} */ (field);
+    const { fields: inner, extra, keepEmpty, repeat } = /** @type {Record<string, unknown>} */ (field);
     if (!isType(type) && (create || type !== 'group')) fail(`${from}: "${key}" has no known "type"`);
     if (extra !== undefined && typeof extra !== 'boolean') fail(`${from}: "extra" of "${key}" must be true or false`);
     if (keepEmpty !== undefined && (typeof keepEmpty !== 'boolean' || type !== 'list')) fail(`${from}: "keepEmpty" of "${key}" is for a "list" only, and must be true or false`);
+    if (repeat !== undefined && (typeof repeat !== 'boolean' || type !== 'list')) fail(`${from}: "repeat" of "${key}" is for a "list" only, and must be true or false`);
     if ((type === 'group') !== (inner !== undefined)) fail(`${from}: "fields" of "${key}" is for a "group", which needs it`);
     if (type === 'group') {
       if (first === true || fallbackOf(field) !== undefined || placeholder !== undefined) fail(`${from}: the group "${key}" cannot have "first", "default" or "placeholder"`);

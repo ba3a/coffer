@@ -11,7 +11,9 @@ export const FORM_DELAY = 300;
 /** The value of each control by field key: a boolean of a checkbox, the values of the controls of a group by their key, else a text. @typedef {Record<string, any>} FormValues */
 
 /**
- * @typedef {{ field: string | null, message: string }} FieldProblem
+ * One problem of the text. Without `kind` it is an error.
+ *
+ * @typedef {{ field: string | null, message: string, kind?: 'warning' }} FieldProblem
  */
 
 /**

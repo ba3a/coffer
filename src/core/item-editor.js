@@ -209,6 +209,35 @@ export function listItems(ectx, folder, arrange) {
 }
 
 /**
+ * The fields of an item as the form takes them. As in the form of a post, only
+ * a checkbox needs its default: it writes `false` over a default of `true`.
+ *
+ * @param {readonly import('./fields.js').FieldSpec[]} specs
+ * @returns {import('../plugins/api.js').EditorField[]}
+ */
+export function itemFormFields(specs) {
+  return specs.map(({ default: fallback, required, ...spec }) => ({
+    ...spec,
+    // A field with a default needs no value in the file.
+    ...(required !== undefined && { required: required && fallback === undefined }),
+    ...(spec.type === 'boolean' && fallback !== undefined && { default: fallback }),
+  }));
+}
+
+/**
+ * The required fields beside the title. A field with a default needs no value,
+ * and a file is added on the page of the item: one that does not exist has none.
+ *
+ * @param {readonly import('./fields.js').FieldSpec[]} specs
+ * @returns {import('../plugins/api.js').CreateField[]}
+ */
+export function itemCreateFields(specs) {
+  return specs
+    .filter((spec) => !['title', 'draft'].includes(spec.key) && spec.required === true && spec.default === undefined && fileTypeOf(spec) === undefined)
+    .map((spec) => ({ ...spec }));
+}
+
+/**
  * The document of one item.
  *
  * @param {EditorContext} ectx

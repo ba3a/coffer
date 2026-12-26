@@ -43,3 +43,11 @@ test('a new value is added as typed, and a known one as it is written already', 
 test('a fixed list gives back what it does not know', () => {
   assert.deepEqual(addTokens([], 'joinery, zebra', OFFERS, true), { tokens: ['joinery'], refused: ['zebra'] });
 });
+
+test('a list with repeat offers and adds a value that is chosen already', () => {
+  assert.deepEqual(addTokens(['joinery'], 'JOINERY, x, X', OFFERS, false, true).tokens, ['joinery', 'joinery', 'x', 'x']);
+  assert.deepEqual(addTokens(['joinery'], 'joinery, zebra', OFFERS, true, true), { tokens: ['joinery', 'joinery'], refused: ['zebra'] });
+  assert.deepEqual(names(matchingOffers(OFFERS, ['joinery'], 'join', true)), ['joinery']);
+  assert.equal(isNew('x', OFFERS, ['x'], true), true);
+  assert.equal(isNew('joinery', OFFERS, [], true), false);
+});

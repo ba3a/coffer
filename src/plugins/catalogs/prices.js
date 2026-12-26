@@ -85,7 +85,7 @@ export function checkPrice(data, decimals) {
 }
 
 /**
- * The price of an item without errors.
+ * The price of an item. One with errors, such as a rate without a unit, only has the right form.
  *
  * @param {Readonly<Record<string, any>>} values
  * @returns {Price | null} Null for an item without a price, or with one that is incomplete.
@@ -95,7 +95,7 @@ export function priceOf(values) {
   const { price, rate, unit, min, max = null, step = 1, sizes, from, up_to: upTo, ask } = values;
   if (ask === true) return { form: 'agreement' };
   if (isWritten(sizes)) return { form: 'size', sizes: Object.entries(sizes) };
-  if (rate !== undefined) return { form: 'amount', price: price ?? 0, rate, unit: unit.trim(), min, max, step };
+  if (rate !== undefined) return { form: 'amount', price: price ?? 0, rate, unit: (unit ?? '').trim(), min, max, step };
   if (price === undefined) return null;
   if (upTo !== undefined) return { form: 'range', price, upTo };
   return { form: from === true ? 'from' : 'fixed', price };

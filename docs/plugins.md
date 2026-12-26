@@ -397,12 +397,14 @@ An `EditorDocument`:
 | `files()` | The absolute paths that Publish commits: `file`, and files and folders in `mediaDir`. |
 | `root` | The folder that must hold `file`, when it can be outside the project. |
 | `check(text)` | The problems of a text. Without it: YAML errors and the checks of the fields. |
+| `warnings(text)` | What the author should know about a text, such as a key without an effect. The form shows each message beside its field, in another style than an error. A warning does not stop Publish. Without it there are none. |
 | `titleSettings(text)` | The title line: `{ title, lang, typography }` or `null`. |
 
 A `CreateField` is a `FieldSpec` with an optional `placeholder`. An `EditorField` adds `first`: the field is written before the other keys, in a fixed format; a field of `amounts` cannot have it. The key `more` is taken. It also adds:
 
 - `extra`: the field is folded under **More fields**.
 - `keepEmpty`: a list that the author empties is written as `[]`, for a key whose absence means something else.
+- `repeat`: a list can have the same value more than once. The control then also offers and adds a value that is chosen already. Without it, the control adds each value once.
 - The type `group`, with `fields`: a key whose value is a mapping. Its fields have the types `string`, `number`, `boolean`, `enum` and `list`. An empty control writes no key.
 
 A `date` or `datetime` field has the picker of the browser; with a `placeholder` it is typed.
@@ -530,7 +532,7 @@ These functions serve a plugin that keeps its content as items in one folder, as
 
 | Export | Does |
 | --- | --- |
-| `readItems(ctx, folder)` | Reads and checks every item, and reports the problems. Returns a list of `FolderItem`: `slug`, `kind`, `file`, `url`, `title`, `date`, `draft`, `published`, `values`, `body` and `bodyLine`. |
+| `readItems(ctx, folder, { readText })` | Reads and checks every item, and reports the problems. Returns a list of `FolderItem`: `slug`, `kind`, `file`, `url`, `title`, `date`, `draft`, `published`, `values`, `body` and `bodyLine`. `readText(file)` gives the text of a file, when it is not that on disk. |
 | `listItemFiles(folder, fail)` | The files of the items: `slug`, `kind` and `file`. It calls `fail(path, message)` for a link that leads out of the folder. |
 | `sortItems(items, { by, order }, specs, { lang, timezone })` | The items by the value of a field, then by slug. Items without a value come last. |
 | `fileTypeOf(spec)` | `'image'` or `'file'` for a field, or a list, that names files; else `undefined`. |
@@ -548,6 +550,8 @@ These functions serve a plugin that keeps its content as items in one folder, as
 | `findItem(ectx, folder, id)` | The place of one item: `slug`, `kind`, `file` and `folder`. It refuses an item that is reached through a link. |
 | `listItems(ectx, folder, arrange)` | For `list` of an editor kind. `arrange` gets a list of `ListedItem` (`slug`, `file`, `title`, `date`, `values`) and returns every item in the order of the list. It can change a title. |
 | `locateItem(ectx, folder, id, surface)` | For `locate`. |
+| `itemFormFields(specs)` | For `fields`. The field specs as the form takes them: a field with a default is not required, and only a `boolean` keeps its default. |
+| `itemCreateFields(specs)` | For `createFields`. The required fields that a new item must have, without `title`, `draft`, files and fields with a default. |
 | `createItem(ectx, folder, { title, values }, { extra, slugProblem })` | For `create`. Writes `{slug}/index.md`. `extra` has more keys for the front matter, and `slugProblem(slug)` can return why a slug is refused. |
 | `convertItem(ectx, folder, id)` | For `convert`. |
 | `itemPublishChecks(ectx, folder, id)` | For `publishChecks`. Refuses links that lead out of the folder of the item. |

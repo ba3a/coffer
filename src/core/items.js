@@ -144,9 +144,10 @@ export function dateOf(value, timezone) {
  *
  * @param {any} ctx The context of a hook.
  * @param {ItemFolder} folder
+ * @param {{ readText?: (file: string) => string }} [options] `readText` gives the text of a file, when it is not that on disk.
  * @returns {FolderItem[]} Every item, also the drafts and the scheduled ones, in the order of the file names.
  */
-export function readItems(ctx, folder) {
+export function readItems(ctx, folder, { readText = (file) => readFileSync(file, 'utf8') } = {}) {
   const { configDir, contentDir } = ctx.paths;
   const { timezone } = ctx.site;
   const { noun, id, dir, specs, drafts } = folder;
@@ -181,7 +182,7 @@ export function readItems(ctx, folder) {
 
     /** @type {string[]} */
     const unread = [];
-    const parts = readFrontMatter(shown(file), readFileSync(file, 'utf8'), unread);
+    const parts = readFrontMatter(shown(file), readText(file), unread);
     for (const line of unread) ctx.report.error(undefined, line);
     if (parts === undefined) continue;
     const { values, problems, unknown } = validateFields(specs, parts.data, { timezone });

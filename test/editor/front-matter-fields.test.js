@@ -19,6 +19,8 @@ import { repeatedAmounts } from '../../src/editor/front-matter.js';
 import { definePlugin, escapeHtml } from '../../src/plugins/api.js';
 import { POST_KEYS } from '../../src/plugins/blogs/fields.js';
 import { postKind } from '../../src/plugins/blogs/editor/kind.js';
+import { Translator } from '../../src/render/i18n.js';
+import { FakeDocument } from '../helpers/dom.js';
 import { fieldsOfPage } from '../helpers/form-fields.js';
 
 const postFields = () => postKind.fields(/** @type {any} */ ({ instance: { options: {} } }), 'a');
@@ -408,6 +410,8 @@ test('a field of the form that the host cannot show is refused', () => {
     [[{ key: 'more', type: 'string' }], /the key "more" is the name of the YAML box/],
     [[{ key: 'a', type: 'string', first: 1 }], /"first" of "a" must be true or false/],
     [[{ key: 'a', type: 'string', hidden: true }], /"a" has the unknown member "hidden"/],
+    [[{ key: 'a', type: 'string', repeat: true }], /"repeat" of "a" is for a "list" only/],
+    [[{ key: 'a', type: 'list', repeat: 'yes' }], /"repeat" of "a" is for a "list" only, and must be true or false/],
   ])) {
     const loaded = loadConfig({ configPath: join(dir, 'coffer.yaml'), plugins: [shelf(fields), extra] });
     const target = editorKinds({ site: loaded.sites[0], config: loaded, root: dir }).find((other) => other.plugin === 'shelf');
@@ -435,4 +439,83 @@ test('every request of the page names the field set that the page carries', asyn
   form.edit({ title: 'x' });
   await form.flush();
   assert.deepEqual(sent.map(({ fields, text }) => [fields, text]), [['the set', 'text'], ['the set', 'text']]);
+});
+
+/** The test kind with other members of its document. @param {object} members */
+async function openWith(members) {
+  const kind = book(dir);
+  const shelf = definePlugin({ name: 'shelf', apiVersion: 1, instances: 'many', editor: { kinds: { book: { ...kind, locate: () => ({ ...kind.locate(), ...members }) } } } });
+  const loaded = loadConfig({ configPath: join(dir, 'coffer.yaml'), plugins: [shelf, extra] });
+  const usual = editor;
+  editor = createEditorHandler({ token: 'secret', site: loaded.sites[0], root: dir, config: () => loaded });
+  try {
+    const html = await page('shelf/books/book/dune');
+    const response = await askForm('shelf/books/book/dune', html, { text: '---\ntitle: Dune\n---\n' });
+    return { html, status: response.status, body: /** @type {any} */ (await response.json()) };
+  } finally {
+    editor.close();
+    editor = usual;
+  }
+}
+
+test('the warnings of a document come with their field and kind, after the errors', async () => {
+  const { body } = await openWith({ check: () => ['title: is short'], warnings: () => ['the_list[0]: is unusual', 'other: is unknown', 'a note'] });
+  assert.deepEqual(body.problems, [
+    { field: 'title', message: 'title: is short' },
+    { field: 'the_list', message: 'the_list[0]: is unusual', kind: 'warning' },
+    { field: 'more', message: 'other: is unknown', kind: 'warning' },
+    { field: null, message: 'a note', kind: 'warning' },
+  ]);
+});
+
+test('wrong warnings of a plugin are refused with its name', async () => {
+  for (const [warnings, message] of /** @type {[any, RegExp][]} */ ([
+    [() => 'text', /plugin "shelf".*warnings must return a list of texts/],
+    [async () => [], /plugin "shelf".*warnings must return a list of texts/],
+  ])) {
+    const { status, body } = await openWith({ warnings });
+    assert.ok(status >= 400);
+    assert.match(body.error, message);
+  }
+  const kind = book(dir);
+  const shelf = definePlugin({ name: 'shelf', apiVersion: 1, instances: 'many', editor: { kinds: { book: { ...kind, locate: () => /** @type {any} */ ({ ...kind.locate(), warnings: ['x'] }) } } } });
+  const loaded = loadConfig({ configPath: join(dir, 'coffer.yaml'), plugins: [shelf, extra] });
+  const target = editorKinds({ site: loaded.sites[0], config: loaded, root: dir }).find((other) => other.plugin === 'shelf');
+  assert.throws(() => target?.locate('dune'), /"warnings" must be a function/);
+});
+
+test('a warning is shown apart from the errors, and does not mark its control as invalid', async (t) => {
+  const { mountFrontMatterForm } = await import(new URL('../../src/editor/assets/front-matter-dom.js', import.meta.url).href);
+  /** @type {import('../../src/plugins/api.js').EditorField[]} */
+  const fields = [{ key: 'title', type: 'string' }, { key: 'price', type: 'number' }, { key: 'unit', type: 'string', extra: true }];
+  const document = new FakeDocument(frontMatterForm(fields, new Translator({ lang: 'en', themeDir: null })));
+  Object.assign(globalThis, { document });
+  t.after(() => Reflect.deleteProperty(globalThis, 'document'));
+  const find = (/** @type {string} */ selector) => /** @type {any} */ (document.querySelector(selector));
+  /** @type {any[]} */
+  let problems = [
+    { field: 'price', message: 'price: is wrong' },
+    { field: 'unit', message: 'unit: has no effect', kind: 'warning' },
+  ];
+  const form = mountFrontMatterForm({
+    root: find('[data-fields]'),
+    call: async () => ({ text: '', parsed: true, form: { title: 'A', price: 'x', unit: 'kg' }, more: '', problems }),
+    getText: () => '',
+    replaceText: () => {},
+  });
+  await form.load();
+  assert.equal(find('[data-warning-for="unit"]').textContent, 'unit: has no effect');
+  assert.equal(find('[data-warning-for="unit"]').hidden, false);
+  assert.equal(find('[data-error-for="unit"]').hidden, true);
+  assert.equal(find('[data-field="unit"]').getAttribute('aria-invalid'), null);
+  assert.equal(find('[data-field="price"]').getAttribute('aria-invalid'), 'true');
+  assert.equal(find('[data-warning-for="price"]').hidden, true);
+  assert.equal(find('[data-fm-errors]').textContent, 'price: is wrong');
+  assert.equal(find('[data-fm-warnings]').textContent, 'unit: has no effect');
+  // A folded field with a warning is not hidden.
+  assert.equal(find('[data-fm-extra]').open, true);
+  problems = [];
+  await form.load();
+  assert.equal(find('[data-warning-for="unit"]').hidden, true);
+  assert.equal(find('[data-fm-warnings]').hidden, true);
 });

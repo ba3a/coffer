@@ -42,7 +42,7 @@ export { itemMediaLookup } from '../core/item-media.js';
 export { fieldViews, itemTextsOnPage, renderItemTexts } from '../core/item-fields.js';
 export { cardPicture, createFilePublisher } from '../core/item-files.js';
 export { instanceTemplate, namedInstance, readFieldSpecs, readInstancePrefix, readItemsDir } from '../core/item-config.js';
-export { convertItem, createItem, findItem, itemPublishChecks, listItems, locateItem } from '../core/item-editor.js';
+export { convertItem, createItem, findItem, itemCreateFields, itemFormFields, itemPublishChecks, listItems, locateItem } from '../core/item-editor.js';
 export { authorFlowList } from '../core/author-yaml.js';
 export { fileForUrl, posix, writeOutput } from '../core/output.js';
 export { PROJECTS_POST_FIELD, projectsNamedBy, unknownProjectMessage, validateProjects } from '../core/post-projects.js';
@@ -228,6 +228,8 @@ export class EditorInputError extends Error {
  * @property {(text: string) => string[]} [check] The problems of a text of the document. It may run after the file is
  *   gone. Without it the editor reports YAML errors and the problems of
  *   `validateFields` with its fields.
+ * @property {(text: string) => string[]} [warnings] What the author should know about a text that has no error for it,
+ *   such as a key without an effect. The form shows them beside their fields. They do not stop Publish. Not async.
  * @property {(text: string) => { title?: string, lang?: string, typography?: object } | null} [titleSettings] What the
  *   title line shows and typesets with, before the instance and the site. Null, or no `title`, takes that of the front matter.
  */
@@ -258,6 +260,7 @@ export class EditorInputError extends Error {
  * field stays where it is in the YAML, and its text changes only with its value.
  * A field with `extra` is folded under **More fields**. A list with `keepEmpty` is
  * written as `[]` when the author empties it, for a key whose absence means something else.
+ * A list with `repeat` can have the same value more than once; without it the control adds each value once.
  * A field of `amounts` cannot have `first`.
  *
  * A `group` is a key whose value is a mapping: it has a control for each of its
@@ -267,7 +270,7 @@ export class EditorInputError extends Error {
  *
  * A member that is not of this type is refused. The key `more` is taken.
  *
- * @typedef {Omit<CreateField, 'type'> & { type: CreateField['type'] | 'group', fields?: CreateField[], first?: boolean, extra?: boolean, keepEmpty?: boolean }} EditorField
+ * @typedef {Omit<CreateField, 'type'> & { type: CreateField['type'] | 'group', fields?: CreateField[], first?: boolean, extra?: boolean, keepEmpty?: boolean, repeat?: boolean }} EditorField
  */
 
 /**

@@ -3,6 +3,7 @@
 import { definePlugin } from '../api.js';
 import { config } from './config.js';
 import { discover } from './discover.js';
+import { itemKind } from './editor.js';
 import { navEntries } from './nav.js';
 import { pages } from './pages.js';
 import { prepare } from './prepare.js';
@@ -23,4 +24,5 @@ export default definePlugin({
   discover,
   prepare,
   pages,
+  editor: { kinds: { item: itemKind } },
 });

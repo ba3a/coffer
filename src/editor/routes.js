@@ -219,7 +219,7 @@ async function restoreApi(address, request, response, known, nounOf) {
  * Answers `POST api/{plugin}/{instance}/{kind}/{id}/front-matter`. `fields` is the field set that the page carries; a set
  * that is not the server's gets 409. With `text` alone it reads the values of the form and
  * the other YAML out of the text. With `form` and `more` as well it writes them into the text and returns the new text.
- * Both answer with the problems of the text, sorted by field, and `typesetTitle`, the title as the page shows it.
+ * Both answer with the problems of the text, sorted by field, those of the kind `warning` last, and `typesetTitle`, the title as the page shows it.
  * Nothing is written to disk: the save is the editor's own.
  *
  * @param {() => import('./documents.js').OpenDocument} open
@@ -247,7 +247,11 @@ async function frontMatterApi(open, id, request, response) {
     json(response, 200, {
       text,
       ...readFrontMatter(text, fields),
-      problems: [...repeatedAmounts(text, fields), ...fieldProblems(found.check(text), fields)],
+      problems: [
+        ...repeatedAmounts(text, fields),
+        ...fieldProblems(found.check(text), fields),
+        ...fieldProblems(found.warnings(text), fields).map((warning) => ({ ...warning, kind: 'warning' })),
+      ],
       typesetTitle: found.typesetTitle(text),
     });
   } catch (error) {

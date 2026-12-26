@@ -34,6 +34,7 @@ export function mountTokenPicker(root) {
   const input = /** @type {HTMLInputElement} */ (root.querySelector('input'));
   const label = root.dataset.pickerLabel ?? '';
   const fixed = root.dataset.fixed !== undefined;
+  const repeat = root.dataset.repeat !== undefined;
   /** @type {Offer[]} */
   let offers = JSON.parse(root.dataset.suggestions ?? '[]');
   /** The lines of the open list. @type {{ value: string, node: HTMLElement }[]} */
@@ -90,8 +91,8 @@ export function mountTokenPicker(root) {
     if (entry.disabled) return;
     const typed = entry.value.trim();
     /** @type {{ value: string, name: string, note?: string }[]} */
-    const shown = matchingOffers(offers, chosen(), typed).map(({ value, label: note }) => ({ value, name: value, note }));
-    if (!fixed && isNew(typed, offers, chosen())) shown.push({ value: typed, name: `Add \u201c${typed}\u201d` });
+    const shown = matchingOffers(offers, chosen(), typed, repeat).map(({ value, label: note }) => ({ value, name: value, note }));
+    if (!fixed && isNew(typed, offers, chosen(), repeat)) shown.push({ value: typed, name: `Add \u201c${typed}\u201d` });
     lines = shown.map(({ value, name, note }, index) => {
       const node = element('span', 'token-line');
       node.id = `${listId}-${index}`;
@@ -119,7 +120,7 @@ export function mountTokenPicker(root) {
 
   /** Adds a value and keeps the list open for the next one. @param {string} typed */
   function take(typed) {
-    const { tokens, refused } = addTokens(chosen(), typed, offers, fixed);
+    const { tokens, refused } = addTokens(chosen(), typed, offers, fixed, repeat);
     entry.value = joinTokens(refused);
     entry.setCustomValidity(refused.length === 0 ? '' : `Not one of: ${offers.map(({ value }) => value).join(', ')}`);
     write(tokens);

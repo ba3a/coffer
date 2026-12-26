@@ -80,6 +80,14 @@ function control(field, { suggestions = {}, coverField }, group) {
 }
 
 /**
+ * The places for the errors and the warnings of a field.
+ *
+ * @param {string} key Of the field, or `more`.
+ */
+const problemBoxes = (key) =>
+  `<span class="fm-error" data-error-for="${escapeHtml(key)}" hidden></span><span class="fm-warning" data-warning-for="${escapeHtml(key)}" hidden></span>`;
+
+/**
  * The attributes of the element around the input of a list, which
  * `assets/token-picker-dom.js` makes a picker of.
  *
@@ -88,11 +96,11 @@ function control(field, { suggestions = {}, coverField }, group) {
  * @param {readonly { value: string, label?: string }[] | undefined} offered
  * @returns {string}
  */
-export function pickerData({ of, values }, label, offered) {
+export function pickerData({ of, values, repeat }, label, offered) {
   const fixed = of === 'enum';
   const items = fixed ? (values ?? []).map((value) => ({ value })) : of === 'boolean' ? [{ value: 'true' }, { value: 'false' }] : offered ?? [];
   const files = of === 'file' ? ' data-offers="file"' : '';
-  return ` data-picker-label="${escapeHtml(label)}" data-suggestions="${escapeHtml(JSON.stringify(items))}"${fixed ? ' data-fixed' : ''}${files}`;
+  return ` data-picker-label="${escapeHtml(label)}" data-suggestions="${escapeHtml(JSON.stringify(items))}"${fixed ? ' data-fixed' : ''}${repeat === true ? ' data-repeat' : ''}${files}`;
 }
 
 /**
@@ -103,21 +111,20 @@ export function pickerData({ of, values }, label, offered) {
  * @returns {string}
  */
 function labelled(field, words, options, group) {
-  const key = escapeHtml(field.key);
   const text = labelOf(field, words);
   const label = escapeHtml(text);
   // The problems of a group are under the group.
-  const error = group === undefined ? `<span class="fm-error" data-error-for="${key}" hidden></span>` : '';
+  const problems = group === undefined ? problemBoxes(field.key) : '';
   if (field.type === 'group') {
     const inner = (field.fields ?? []).map((one) => labelled(one, words, options, field.key)).join('\n');
-    return `<fieldset class="fm-group"><legend>${label}</legend>\n<div class="fm-fields">\n${inner}\n</div>${error}</fieldset>`;
+    return `<fieldset class="fm-group"><legend>${label}</legend>\n<div class="fm-fields">\n${inner}\n</div>${problems}</fieldset>`;
   }
   const input = control(field, options, group);
-  if (field.type === 'boolean' && group === undefined) return `<label class="fm-check">${input} ${label}${error}</label>`;
+  if (field.type === 'boolean' && group === undefined) return `<label class="fm-check">${input} ${label}${problems}</label>`;
   // No label element: it would send a click on a chip to the first button in it.
   if (field.type === 'list') {
     const offered = options.suggestions?.[group === undefined ? field.key : `${group}.${field.key}`];
-    return `<div class="fm-field"${pickerData(field, text, offered)}><span>${label}</span> ${input}${error}</div>`;
+    return `<div class="fm-field"${pickerData(field, text, offered)}><span>${label}</span> ${input}${problems}</div>`;
   }
   const main = group === undefined && (field.key === 'title' || field.key === 'summary');
   const wide = main ? ` fm-${field.key}` : MULTILINE_TYPES.has(field.type) ? ' fm-wide' : '';
@@ -125,7 +132,7 @@ function labelled(field, words, options, group) {
     main && field.key === 'title' && field.type === 'string'
       ? '<span class="fm-typeset" data-typeset-title aria-label="Title as the page shows it" hidden></span>'
       : '';
-  return `<label class="fm-field${wide}">${label} ${input}${typeset}${error}</label>`;
+  return `<label class="fm-field${wide}">${label} ${input}${typeset}${problems}</label>`;
 }
 
 /**
@@ -171,13 +178,14 @@ ${extra.join('\n')}
 `;
   return `<section id="front-matter" class="front-matter" aria-label="Front matter" data-fields="${escapeHtml(fieldSet(fields))}">
 <ul data-fm-errors class="fm-errors" role="alert" aria-label="Problems of the front matter" hidden></ul>
+<ul data-fm-warnings class="fm-warnings" role="status" aria-label="Warnings about the front matter" hidden></ul>
 <div class="fm-fields">
 ${shown.join('\n')}
 </div>
 ${folded}<details data-fm-more class="fm-more">
 <summary>More front matter (YAML)</summary>
 <textarea data-more rows="6" spellcheck="false" aria-label="More front matter, as YAML" disabled></textarea>
-<span class="fm-error" data-error-for="more" hidden></span>
+${problemBoxes('more')}
 </details>
 </section>
 `;

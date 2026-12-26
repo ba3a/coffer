@@ -87,3 +87,35 @@ catalogs:
   allergens: Allergens
   allergens_missing: Write your allergens, or clear the box above.
   comment: Comment
+  kind: Items
+  kind_noun: item
+  kind_new: New item
+  kind_instance: Catalog
+  kind_create: Create item
+  field:
+    title: "Title"
+    in: "Card"
+    in_new: "Card (none for a new card)"
+    summary: "Summary"
+    order: "Position, lower first"
+    listed: "Show in the price list of the card"
+    tags: "Tags of posts to list"
+    draft: "Draft"
+    date: "Date"
+    price: "Price"
+    rate: "Price of one unit"
+    unit: "Unit, such as kg"
+    min: "Smallest amount"
+    max: "Largest amount"
+    step: "Step of the amount"
+    sizes: "Sizes with prices"
+    from: "The price is the lowest one"
+    up_to: "Highest price of a range"
+    ask: "Price by agreement"
+    extras: "Extras with prices"
+    components: "Components of a kit"
+    optional: "Optional components with prices"
+    available: "Available now"
+    order_from: "First day to order"
+    order_by: "Last day to order"
+    notice: "Days needed to make it"

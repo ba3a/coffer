@@ -162,6 +162,10 @@ describe('a wrong item of a catalog with a basket', () => {
     assert.match(message, /content\/shop\/alone\.md the item has no price; write one, or "ask: true"/);
   });
 
+  it('has a rate without a unit, and the build names the key', async () => {
+    assert.match(await errorOf({ cake: item('Cake', ['rate: 8', 'min: 1']) }), /cake\.md unit: is required with "rate"/);
+  });
+
   it('is not a card whose only entry has a problem of its own', async () => {
     const message = await errorOf({ card: item('Card'), entry: item('Entry', ['in: card', 'price: x']) });
     assert.match(message, /entry\.md price: must be a number/);

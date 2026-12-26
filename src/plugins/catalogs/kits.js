@@ -39,7 +39,7 @@ const optionalOf = ({ values }) => /** @type {Record<string, number | null>} */ 
 export const isKit = (item) => componentsOf(item).length > 0;
 
 /** The fixed price of an item, or null when it has none. @param {Pick<Item, 'values'>} item */
-function fixedPriceOf({ values }) {
+export function fixedPriceOf({ values }) {
   const price = priceOf(values);
   return price?.form === 'fixed' ? price.price : null;
 }

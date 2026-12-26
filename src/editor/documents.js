@@ -30,6 +30,7 @@ export { realFolder };
  * @property {KindTarget} target
  * @property {import('../plugins/api.js').EditorDocument} document
  * @property {(text: string) => string[]} check The problems of a text of this document.
+ * @property {(text: string) => string[]} warnings What the author should know about a text, without an error; none for a kind that gives none.
  * @property {(text: string) => string} typesetTitle The title of a text as the page shows it; empty without one.
  */
 
@@ -82,15 +83,16 @@ export function openDocument(site, targets, address, config) {
   const fail = (problem) => {
     throw new PluginError(`plugin "${plugin}": the editor kind "${kind}": ${problem}`);
   };
+  /** @param {unknown} texts @param {string} of @returns {string[]} */
+  const textsOf = (texts, of) => {
+    if (!Array.isArray(texts) || !texts.every((text) => typeof text === 'string')) fail(`${of} must return a list of texts`);
+    return /** @type {string[]} */ (texts);
+  };
   return {
     target,
     document,
-    check: (text) => {
-      if (document.check === undefined) return frontMatterProblems(file, text, target.fields(id), site.timezone);
-      const problems = /** @type {unknown} */ (document.check(text));
-      if (!Array.isArray(problems) || !problems.every((problem) => typeof problem === 'string')) fail('check must return a list of texts');
-      return /** @type {string[]} */ (problems);
-    },
+    check: (text) => (document.check === undefined ? frontMatterProblems(file, text, target.fields(id), site.timezone) : textsOf(document.check(text), 'check')),
+    warnings: (text) => (document.warnings === undefined ? [] : textsOf(document.warnings(text), 'warnings')),
     typesetTitle: (text) => {
       const own = /** @type {any} */ (document.titleSettings?.(text));
       if (own !== undefined && own !== null && (typeof own !== 'object' || typeof own.then === 'function')) {

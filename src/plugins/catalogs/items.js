@@ -26,7 +26,7 @@ import { PRICE_FIELDS, checkPrice, isWithoutPrice } from './prices.js';
 /** The introduction of a catalog: like an item without a page. @typedef {FolderItem} Introduction */
 
 /** @type {readonly FieldSpec[]} */
-const ITEM_FIELDS = Object.freeze([
+export const ITEM_FIELDS = Object.freeze([
   { key: 'title', type: 'string', required: true },
   { key: 'in', type: 'string' },
   { key: 'summary', type: 'string' },
@@ -53,6 +53,12 @@ export const indexUrl = ({ prefix }) => (prefix === '' ? '/' : `/${prefix}/`);
 
 /** The last part of the address of the basket: no item has this slug when there is one. */
 const BASKET_SLUG = 'basket';
+
+/** Whether a slug is the address of the basket. Without the letter case: where the file system ignores it, the two would be one folder of the output. @param {CatalogConfig} catalog @param {string} slug */
+export const isBasketSlug = (catalog, slug) => catalog.basket !== null && slug.toLowerCase() === BASKET_SLUG;
+
+/** Whether an entry that is a section cannot have a slug, because every page has it as an id. @param {string} slug */
+export const isPageId = (slug) => PAGE_IDS.includes(slug);
 
 /** The address of the page of the basket. @param {Pick<CatalogConfig, 'prefix'>} catalog */
 export const basketUrl = (catalog) => `${indexUrl(catalog)}${BASKET_SLUG}/`;
@@ -106,18 +112,17 @@ export const unbuiltReason = ({ waitsFor }) => (waitsFor === null ? undefined : 
  * Reads and checks the items. A problem is reported, and an item with one is not returned.
  *
  * @param {any} ctx
+ * @param {Parameters<typeof readItems>[2]} [options]
  * @returns {Item[]} Also the drafts and the scheduled ones, in the order of the catalog.
  */
-export function readCatalog(ctx) {
+export function readCatalog(ctx, options) {
   const catalog = /** @type {CatalogConfig} */ (ctx.instance.options);
   const folder = folderOf(catalog);
   const shown = (/** @type {string} */ path) => posix(relative(ctx.paths.configDir, path));
-  const read = readItems(ctx, folder);
+  const read = readItems(ctx, folder, options);
   if (read.length === 0) return [];
-  // Without the letter case: where the file system ignores it, the two would be one folder of the output.
-  const isBasket = (/** @type {string} */ slug) => catalog.basket !== null && slug.toLowerCase() === BASKET_SLUG;
-  for (const { slug, file } of read) if (isBasket(slug)) ctx.report.error(shown(file), `slug: "${slug}" is the address of the basket; rename the item`);
-  const found = read.filter(({ slug }) => !isBasket(slug));
+  for (const { slug, file } of read) if (isBasketSlug(catalog, slug)) ctx.report.error(shown(file), `slug: "${slug}" is the address of the basket; rename the item`);
+  const found = read.filter(({ slug }) => !isBasketSlug(catalog, slug));
   for (const { file, values } of found) {
     for (const message of checkPrice(values, catalog.decimals).warnings) ctx.report.warning(shown(file), message);
   }
@@ -150,7 +155,7 @@ export function readCatalog(ctx) {
       else if (!written.has(slug)) ctx.report.error(shown(item.file), `in: no card "${slug}" in the catalog "${catalog.id}"`);
       continue;
     }
-    if (!catalog.entryPages && PAGE_IDS.includes(item.slug)) {
+    if (!catalog.entryPages && isPageId(item.slug)) {
       ctx.report.error(shown(item.file), `slug: "${item.slug}" is an id that every page has, and the entry is a section with that id; rename the item`);
       continue;
     }
@@ -175,11 +180,13 @@ export function readCatalog(ctx) {
 /**
  * By `order`, then by title. An item without `order` comes last.
  *
- * @param {Item[]} items
+ * @template {{ slug: string, values: Record<string, unknown> }} T
+ * @param {readonly T[]} items
  * @param {any} site
+ * @returns {T[]}
  */
-function inOrder(items, site) {
-  const orderOf = (/** @type {Item} */ item) => /** @type {number | undefined} */ (item.values.order) ?? Infinity;
+export function inOrder(items, site) {
+  const orderOf = (/** @type {T} */ item) => /** @type {number | undefined} */ (item.values.order) ?? Infinity;
   const byTitle = sortItems(items, { by: 'title', order: 'asc' }, ITEM_FIELDS, site);
   // The sort is stable; two items without "order" are equal, and their difference is not a number.
   return byTitle.sort((a, b) => orderOf(a) - orderOf(b) || 0);

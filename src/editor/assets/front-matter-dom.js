@@ -29,8 +29,14 @@ export function mountFrontMatterForm({ root, call, getText, replaceText, onError
   const inputs = /** @type {HTMLInputElement[]} */ ([...root.querySelectorAll('[data-field]')]);
   const more = /** @type {HTMLTextAreaElement} */ (root.querySelector('[data-more]'));
   const typeset = /** @type {HTMLElement | null} */ (root.querySelector('[data-typeset-title]'));
-  const top = /** @type {HTMLElement} */ (root.querySelector('[data-fm-errors]'));
-  const errorBoxes = /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll('[data-error-for]'));
+  const errors = {
+    top: /** @type {HTMLElement} */ (root.querySelector('[data-fm-errors]')),
+    boxes: [.../** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll('[data-error-for]'))].map((box) => ({ box, field: box.dataset.errorFor ?? '' })),
+  };
+  const warnings = {
+    top: /** @type {HTMLElement} */ (root.querySelector('[data-fm-warnings]')),
+    boxes: [.../** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll('[data-warning-for]'))].map((box) => ({ box, field: box.dataset.warningFor ?? '' })),
+  };
   const details = /** @type {HTMLDetailsElement | null} */ (root.querySelector('[data-fm-more]'));
   const extra = /** @type {HTMLDetailsElement | null} */ (root.querySelector('[data-fm-extra]'));
   const pickers = [.../** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll('[data-suggestions]'))].map(mountTokenPicker);
@@ -60,6 +66,28 @@ export function mountFrontMatterForm({ root, call, getText, replaceText, onError
   }
 
   /**
+   * Shows the messages at the top and under each field.
+   *
+   * @param {typeof errors} places
+   * @param {ReturnType<typeof groupProblems>} messages
+   */
+  function showMessages({ top, boxes }, { all, byField }) {
+    for (const { box, field } of boxes) {
+      const own = byField[field] ?? [];
+      box.textContent = own.join('\n');
+      box.hidden = own.length === 0;
+    }
+    top.replaceChildren(
+      ...all.map((message) => {
+        const item = document.createElement('li');
+        item.textContent = message;
+        return item;
+      }),
+    );
+    top.hidden = all.length === 0;
+  }
+
+  /**
    * @param {FormState} state
    * @param {'text' | 'form'} source
    */
@@ -78,15 +106,13 @@ export function mountFrontMatterForm({ root, call, getText, replaceText, onError
       typeset.textContent = line;
       typeset.hidden = line === '';
     }
-    const { all, byField } = groupProblems(state.problems);
-    for (const box of errorBoxes) {
-      const messages = byField[/** @type {string} */ (box.dataset.errorFor)] ?? [];
-      box.textContent = messages.join('\n');
-      box.hidden = messages.length === 0;
-    }
+    const found = groupProblems(state.problems.filter(({ kind }) => kind !== 'warning'));
+    const warned = groupProblems(state.problems.filter(({ kind }) => kind === 'warning'));
+    showMessages(errors, found);
+    showMessages(warnings, warned);
     for (const element of [...inputs, more]) {
       const field = element.dataset.field ?? 'more';
-      if (Object.hasOwn(byField, field)) element.setAttribute('aria-invalid', 'true');
+      if (Object.hasOwn(found.byField, field)) element.setAttribute('aria-invalid', 'true');
       else element.removeAttribute('aria-invalid');
     }
     for (const picker of pickers) picker.refresh();
@@ -94,16 +120,9 @@ export function mountFrontMatterForm({ root, call, getText, replaceText, onError
     showSet(state);
     if (typeof state.form.title === 'string') onTitle(state.form.title);
     // A problem in the YAML text opens it, so it is not hidden.
-    if (details && (byField.more ?? []).length > 0) details.open = true;
-    if (extra && Object.keys(JSON.parse(extra.dataset.fmExtra || '{}')).some((key) => Object.hasOwn(byField, key))) extra.open = true;
-    top.replaceChildren(
-      ...all.map((message) => {
-        const item = document.createElement('li');
-        item.textContent = message;
-        return item;
-      }),
-    );
-    top.hidden = all.length === 0;
+    const hasProblem = (/** @type {string} */ field) => Object.hasOwn(found.byField, field) || Object.hasOwn(warned.byField, field);
+    if (details && hasProblem('more')) details.open = true;
+    if (extra && Object.keys(JSON.parse(extra.dataset.fmExtra || '{}')).some(hasProblem)) extra.open = true;
   }
 
   // The server refuses a request of a page whose fields are no longer its own.
