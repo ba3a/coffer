@@ -10,6 +10,8 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 ## Unreleased
 
+## 0.7.0 - 2026-12-26
+
 ### Added
 
 - Catalogs: a showcase or a small shop of the things that you make, described under the site key `catalogs`. A catalog has cards, entries that belong to them, photos, contacts and prices: fixed, by amount, by size, from, a range or by agreement, with extras. Kits show their saving. An item can have the days when its orders open and close, and lists the posts with its tags. An optional basket writes a message, which the buyer sends by Telegram, WhatsApp or email. The site stays static: it takes no payment and stores no order. **A WhatsApp contact publishes your phone number.** `disable: [catalogs]` turns the catalogs off. Documented in `docs/catalogs.md`.
