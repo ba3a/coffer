@@ -398,6 +398,20 @@ test('dates: daylight saving time is respected', () => {
   assert.equal(winter.dateOnly, false);
 });
 
+test('dates: a time that the clock skips is after the gap, on either side of UTC', () => {
+  const at = (/** @type {string} */ value, /** @type {string} */ zone) => {
+    const parsed = parseDateValue(value, zone);
+    return 'error' in parsed ? parsed.error : parsed.date.toISOString();
+  };
+  // In Santiago and Cairo the day starts at 01:00.
+  assert.equal(at('2026-09-06', 'America/Santiago'), '2026-09-06T04:00:00.000Z');
+  assert.equal(at('2026-04-24', 'Africa/Cairo'), '2026-04-23T22:00:00.000Z');
+  assert.equal(at('2026-03-08T02:30', 'America/New_York'), '2026-03-08T07:30:00.000Z');
+  assert.equal(at('2026-03-29T02:30', 'Europe/Berlin'), '2026-03-29T01:30:00.000Z');
+  // The clock goes back to 23:00: the new day starts after the second hour.
+  assert.equal(at('2026-04-05', 'America/Santiago'), '2026-04-05T04:00:00.000Z');
+});
+
 test('dates: an explicit offset or Z overrides the site timezone', () => {
   for (const [value, iso] of [
     ['2024-05-01T10:00:00Z', '2024-05-01T10:00:00.000Z'],

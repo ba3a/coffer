@@ -5,7 +5,7 @@
  */
 
 import { isMapping } from '../api.js';
-import { decimalsIn, lowestOf, priceOfExtra, priceText, sumText } from './assets/order.js';
+import { decimalsIn, lowestOf, moneyText, priceOfExtra, priceText, sumText } from './assets/order.js';
 
 /** @typedef {import('./assets/order.js').Price} Price */
 /** @typedef {import('./assets/order.js').PriceFormat} PriceFormat */
@@ -63,7 +63,7 @@ export function checkPrice(data, decimals) {
     const value = numberOf(key);
     if (value !== undefined) checkMoney(key, value);
   }
-  for (const key of ['sizes', 'extras']) {
+  for (const key of ['sizes', 'extras', 'optional']) {
     const amounts = data[key];
     if (!isMapping(amounts)) continue;
     for (const [name, value] of Object.entries(amounts)) {
@@ -185,6 +185,9 @@ export function createPrices(ctx) {
         extras: Object.entries(/** @type {Record<string, number | null>} */ (values.extras ?? {})).map(textOf),
       };
     },
+
+    /** @param {bigint} units */
+    moneyView: (units) => moneyText(units, format),
 
     /** The lowest known price of some items, as "from {price}". @param {readonly Priced[]} items @returns {PriceView | null} */
     lowestView: (items) => {

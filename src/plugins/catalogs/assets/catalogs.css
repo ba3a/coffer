@@ -100,3 +100,24 @@ main > .catalog-cards {
 .catalog-fields ul {
   margin: 0;
 }
+
+.catalog-availability {
+  margin: 0.25rem 0 0;
+}
+
+.catalog-kit-price {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.catalog-kit tfoot th {
+  font-weight: 400;
+}
+
+.catalog-kit tfoot .catalog-kit-own > * {
+  font-weight: 600;
+}
+
+.catalog-kit summary {
+  cursor: pointer;
+}

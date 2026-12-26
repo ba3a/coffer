@@ -19,3 +19,25 @@ catalogs:
   more: "и ещё {n}"
   posts: Записи
   all_posts: "Все записи по тегам:"
+  available_not: Сейчас недоступно
+  order_from: "Заказы с {date}"
+  order_by: "Заказать можно до {date} включительно"
+  order_closed: Приём заказов закрыт
+  notice:
+    one: "Заказывайте за {n} день"
+    few: "Заказывайте за {n} дня"
+    many: "Заказывайте за {n} дней"
+    other: "Заказывайте за {n} дня"
+  kit_components: В этом наборе
+  kit_component: Состав
+  kit_count: Количество
+  kit_price: Цена
+  kit_details: "Подробнее: {title}"
+  kit_sum: По отдельности
+  kit_own_price: Цена набора
+  kit_saving: Экономия
+  kit_optional: Можно добавить
+  kit_usual: "обычно {price}"
+  kits: В наборе
+  kit_saves: "Экономия {price}"
+  kit_with: "Вместе с:"

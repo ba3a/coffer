@@ -7,6 +7,7 @@
 import { relative } from 'node:path';
 
 import { BuildError, RESERVED_OUTPUT_NAMES, posix } from '../api.js';
+import { orderMoments } from './availability.js';
 import { indexUrl, isSection, readCatalog, readIntroduction, unbuiltReason } from './items.js';
 
 /** @typedef {import('./items.js').Item} Item */
@@ -15,7 +16,8 @@ import { indexUrl, isSection, readCatalog, readIntroduction, unbuiltReason } fro
  * @typedef {object} Discovered
  * @property {import('./items.js').Introduction | null} introduction
  * @property {Item[]} items The items that the build writes, in the order of the catalog.
- * @property {Date[]} rebuildAt The dates of the items that are published once their date comes.
+ * @property {Date[]} rebuildAt The dates of the items that are published once their date comes, and the moments when the
+ *   orders of the published ones open and close.
  */
 
 /** @type {WeakMap<object, Discovered>} By the context of the instance. */
@@ -64,6 +66,9 @@ export function discover(ctx) {
     introduction,
     items: built,
     // A draft waits for its author, not for its date, and so does an entry of a draft.
-    rebuildAt: items.flatMap((item) => (item.date !== null && !item.draft && item.card?.draft !== true ? [item.date] : [])),
+    rebuildAt: items.flatMap((item) => [
+      ...(item.date !== null && !item.draft && item.card?.draft !== true ? [item.date] : []),
+      ...(item.published ? orderMoments(item, ctx.site.timezone) : []),
+    ]),
   });
 }

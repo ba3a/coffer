@@ -62,6 +62,16 @@ export { addressPath };
  * @property {(src: string, what?: 'image' | 'video') => { file: string } | { error: string } | null} locate The file an address names (an image unless `what` says video); `{ error }` for one that fails the build; null for an address that is left as it is or names nothing. For a video, a file of a repository that is not there is `{ error }` with a message that starts `missing video`; a content lookup gives null.
  */
 
+/** @typedef {{ line: number, column: number }} Position Where the text names a picture or a video. */
+
+/**
+ * How the problems of the pictures of a text are reported.
+ *
+ * @typedef {object} PictureFindings
+ * @property {(position: Position, message: string) => void} error
+ * @property {(position: Position, message: string) => void} warn
+ */
+
 /**
  * A video of a text with what its figure shows besides the video itself.
  *
@@ -257,6 +267,31 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
   });
 
   /**
+   * Reports the problems of the pictures of a text, each once per place and message.
+   *
+   * @param {string} shown How findings name the text's file.
+   * @param {Set<string>} reported The findings so far; new ones are added.
+   * @returns {PictureFindings}
+   */
+  const findingsOf = (shown, reported) => {
+    /** @param {'error' | 'warning'} kind @param {Position} position @param {string} message */
+    const isNew = (kind, { line, column }, message) => {
+      const key = JSON.stringify([kind, shown, line, column, message]);
+      if (reported.has(key)) return false;
+      reported.add(key);
+      return true;
+    };
+    return {
+      error: (position, message) => {
+        if (isNew('error', position, message)) report.addError({ site: site.id, file: shown, ...position, message });
+      },
+      warn: (position, message) => {
+        if (isNew('warning', position, message)) warnings.push(`${shown}:${position.line}:${position.column}: ${message}`);
+      },
+    };
+  };
+
+  /**
    * Processes and publishes an image of a text, the way a Markdown image is:
    * under the page's metadata policy, listed in the manifest with the use
    * `body`. A problem is reported with the position of the image.
@@ -264,23 +299,16 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
    * @param {object} image
    * @param {string} image.file Absolute path of the original.
    * @param {string} image.src The address as written in the text.
-   * @param {string} image.shown How findings name the text's file.
-   * @param {number} image.line
-   * @param {number} image.column
+   * @param {Position} image.position
+   * @param {PictureFindings} image.findings
    * @param {string} pageUrl Site-relative URL of the page the text appears on.
    * @param {PageImages} page Decides the metadata policy of the image.
    * @param {string | null} notConvertible Why this use cannot show a video; null when a large animation becomes one.
    * @returns {Promise<{ processed: import('../images/pipeline.js').ProcessedImage, standIn: import('../images/pipeline.js').ImageFile } | null>} The image and the variant that stands in for it; null when the image cannot be made, and the problem is reported.
    */
-  const processBodyImage = async ({ file, src, shown, line, column }, pageUrl, page, notConvertible) => {
+  const processBodyImage = async ({ file, src, position, findings }, pageUrl, page, notConvertible) => {
     if (!IMAGE_EXTENSIONS.includes(extname(file).toLowerCase())) {
-      report.addError({
-        site: site.id,
-        file: shown,
-        line,
-        column,
-        message: `unsupported image format '${src}' (use ${IMAGE_FORMAT_NAMES})`,
-      });
+      findings.error(position, `unsupported image format '${src}' (use ${IMAGE_FORMAT_NAMES})`);
       return null;
     }
     try {
@@ -289,7 +317,7 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
       return { processed, standIn: publishImage(processed, pageUrl, 'body', page, policy) };
     } catch (error) {
       if (!(error instanceof ImageError)) throw error;
-      report.addError({ site: site.id, file: shown, line, column, message: `image '${src}': ${error.message}` });
+      findings.error(position, `image '${src}': ${error.message}`);
       return null;
     }
   };
@@ -321,20 +349,22 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
    * @param {Lookup} lookup
    * @param {string} pageUrl
    * @param {PageImages} page
+   * @param {PictureFindings} findings
    * @returns {import('../markdown/render.js').ImageOptions}
    */
-  const imageOptions = (surface, { shown, locate }, pageUrl, page) => {
+  const imageOptions = (surface, { locate }, pageUrl, page, findings) => {
     /** @param {import('../markdown/render.js').ImageRequest} request */
     const make = async ({ src, alt, line, column, convertible }) => {
-      if (alt.trim() === '') warnings.push(`${shown}:${line}:${column}: the image "${src}" has no alt text`);
+      const position = { line, column };
+      if (alt.trim() === '') findings.warn(position, `the image "${src}" has no alt text`);
       const located = locate(src);
       if (located === null) return null;
       if ('error' in located) {
-        report.addError({ site: site.id, file: shown, line, column, message: located.error });
+        findings.error(position, located.error);
         return null;
       }
       const refused = surface.notConvertible ?? (convertible ? null : 'it is inside a link');
-      const done = await processBodyImage({ file: located.file, src, shown, line, column }, pageUrl, page, refused);
+      const done = await processBodyImage({ file: located.file, src, position, findings }, pageUrl, page, refused);
       if (done === null) return null;
       const image = responsiveImage(done);
       return surface.viewer ? image : { ...image, viewer: undefined };
@@ -497,13 +527,15 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
    * @param {Lookup} lookup
    * @param {string} pageUrl
    * @param {PageImages} page Decides the metadata policy of a poster.
+   * @param {PictureFindings} findings
    * @returns {Promise<ResolvedVideo[]>}
    */
-  const resolveVideos = async (videos, { shown, locate }, pageUrl, page) => {
+  const resolveVideos = async (videos, { shown, locate }, pageUrl, page, findings) => {
     /** @type {ResolvedVideo[]} */
     const resolved = [];
     for (const video of videos) {
       const { poster, line, column } = video;
+      const position = { line, column };
       /** @type {ResolvedVideo['preview']} */
       let preview = null;
       /** @type {string | null} */
@@ -514,10 +546,10 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
         if (located === null || ('error' in located && located.error.startsWith('missing image '))) {
           fail(`${shown}:${line}:${column}: poster "${poster}" does not exist`);
         } else if ('error' in located) {
-          report.addError({ site: site.id, file: shown, line, column, message: `poster: ${located.error}` });
+          findings.error(position, `poster: ${located.error}`);
         } else {
-          const done = await processBodyImage({ file: located.file, src: poster, shown, line, column }, pageUrl, page, 'it is the poster of a video');
-          if (done?.processed.animation) report.addError({ site: site.id, file: shown, line, column, message: `poster "${poster}" ${ANIMATED_POSTER}` });
+          const done = await processBodyImage({ file: located.file, src: poster, position, findings }, pageUrl, page, 'it is the poster of a video');
+          if (done?.processed.animation) findings.error(position, `poster "${poster}" ${ANIMATED_POSTER}`);
           else if (done !== null) preview = stillStandIn(done.processed);
         }
       } else if (video.match !== null) {
@@ -528,7 +560,7 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
             images.publish(found.image, outDir);
             preview = stillStandIn(found.image);
           } else {
-            warnings.push(`${shown}:${line}:${column}: video "${video.src}": preview not fetched: ${found.warning}`);
+            findings.warn(position, `video "${video.src}": preview not fetched: ${found.warning}`);
           }
         }
       }
@@ -546,17 +578,20 @@ export function createTextMedia({ site, configDir, outDir, report, warnings, ima
    * @param {Lookup} differences.lookup Where a relative address is looked up.
    * @param {string} differences.pageUrl Site-relative URL of the page the text appears on; its files are published under it.
    * @param {PageImages} differences.page Decides the metadata policy.
+   * @param {Set<string>} [differences.reported] The picture findings reported so far. Media that share the set report a finding
+   *   once, such as those of a text that two pages show.
    * @returns {TextMedia}
    */
-  const mediaFor = (id, { lookup, pageUrl, page }) => {
+  const mediaFor = (id, { lookup, pageUrl, page, reported = new Set() }) => {
     const surface = Object.hasOwn(surfaces, id) ? surfaces[id] : undefined;
     if (!surface?.text) throw new TypeError(`"${id}" is not a Markdown text of SURFACES`);
+    const findings = findingsOf(lookup.shown, reported);
     return {
       surface: id,
-      images: surface.images ? imageOptions(surface, lookup, pageUrl, page) : undefined,
+      images: surface.images ? imageOptions(surface, lookup, pageUrl, page, findings) : undefined,
       video: videoOptions(surface, lookup, pageUrl, page),
       resolveVideos: async (videos) => {
-        const resolved = await resolveVideos(videos, lookup, pageUrl, page);
+        const resolved = await resolveVideos(videos, lookup, pageUrl, page, findings);
         for (const entry of resolved) resolvedVideos.push({ page: pageUrl, resolved: entry });
         return resolved;
       },

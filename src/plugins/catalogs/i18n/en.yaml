@@ -19,3 +19,23 @@ catalogs:
   more: "and {n} more"
   posts: Posts
   all_posts: "All posts by tag:"
+  available_not: Not available now
+  order_from: "Orders from {date}"
+  order_by: "Order by {date}"
+  order_closed: Orders are closed
+  notice:
+    one: "Order {n} day ahead"
+    other: "Order {n} days ahead"
+  kit_components: In this kit
+  kit_component: Component
+  kit_count: Count
+  kit_price: Price
+  kit_details: "About {title}"
+  kit_sum: Bought separately
+  kit_own_price: Price of the kit
+  kit_saving: You save
+  kit_optional: Can be added
+  kit_usual: "usually {price}"
+  kits: In a kit
+  kit_saves: "You save {price}"
+  kit_with: "Together with:"

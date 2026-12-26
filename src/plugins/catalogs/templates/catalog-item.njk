@@ -9,6 +9,8 @@
 <h1>{{ page.heading or page.title }}</h1>
 {% set price = item.price %}
 {% include "catalog-price.njk" %}
+{% set availability = item.availability %}
+{% include "catalog-availability.njk" %}
 {% set post = item %}
 {% include "partials/banner.njk" %}
 </header>
@@ -20,12 +22,19 @@
 {% block fields %}
 {{ show.list(fields) }}
 {% endblock %}
+{% block components %}
+{% set kit = item.kit %}
+{% set level = 2 %}
+{% include "catalog-kit.njk" %}
+{% endblock %}
 {% block entries %}
 {% for entry in sections %}
 <section class="catalog-entry" id="{{ entry.slug }}"{% if searchable and entry.unpublished %} data-pagefind-ignore{% endif %}>
 <h2>{{ entry.heading or entry.title }}</h2>
 {% set price = entry.price %}
 {% include "catalog-price.njk" %}
+{% set availability = entry.availability %}
+{% include "catalog-availability.njk" %}
 {% set post = entry %}
 {% include "partials/banner.njk" %}
 {% if entry.summary %}
@@ -37,8 +46,13 @@
 </div>
 {% endif %}
 {{ show.list(entry.fields) }}
+{% set level = 3 %}
+{% set kit = entry.kit %}
+{% include "catalog-kit.njk" %}
 {{ show.options('sizes', entry.sizes) }}
 {{ show.options('extras', entry.extras) }}
+{% set kits = entry.kits %}
+{% include "catalog-kits.njk" %}
 </section>
 {% endfor %}
 {% if entries.length %}
@@ -59,6 +73,11 @@
 {% block options %}
 {{ show.options('sizes', item.sizes) }}
 {{ show.options('extras', item.extras) }}
+{% endblock %}
+{% block kits %}
+{% set kits = item.kits %}
+{% set level = 2 %}
+{% include "catalog-kits.njk" %}
 {% endblock %}
 {% block contacts %}
 {% include "catalog-contacts.njk" %}

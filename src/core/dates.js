@@ -45,7 +45,9 @@ function zoneOffset(instant, timeZone) {
 }
 
 /**
- * Turns a wall-clock time in a time zone into an instant.
+ * Turns a wall-clock time in a time zone into an instant. A time that the clock
+ * skips is read with the offset before the change, so it is after the gap: a day
+ * that starts with a gap starts where the gap ends.
  *
  * @param {number} wall The wall-clock time read as if it were UTC.
  * @param {string} timeZone
@@ -53,7 +55,8 @@ function zoneOffset(instant, timeZone) {
  */
 function wallToInstant(wall, timeZone) {
   const guess = wall - zoneOffset(wall, timeZone);
-  return wall - zoneOffset(guess, timeZone);
+  const instant = wall - zoneOffset(guess, timeZone);
+  return instant + zoneOffset(instant, timeZone) === wall ? instant : Math.max(guess, instant);
 }
 
 /**

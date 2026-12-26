@@ -143,6 +143,8 @@ export function createPluginMembers(core) {
   let unjudged = false;
   /** The texts whose findings are reported. @type {Set<string>} */
   const reported = new Set();
+  /** The findings about pictures that each instance reported, by owner. @type {Map<string, Set<string>>} */
+  const reportedPictures = new Map();
   /** The first page source of each file that `pageImagesOf` gave. @type {Map<string, import('./text-media.js').PageImages>} */
   const pageSources = new Map();
 
@@ -287,7 +289,10 @@ export function createPluginMembers(core) {
         if (typeof lookup?.locate !== 'function') fail('ctx.media.forText needs "lookup", such as ctx.media.contentLookup(file)');
         if (typeof page?.policyFor !== 'function') fail('ctx.media.forText needs "page", such as ctx.images.pageImagesOf(file)');
         const url = address(pageUrl, 'ctx.media.forText: "pageUrl"', 'page');
-        const made = core.textMedia.mediaFor(/** @type {any} */ (surface), { lookup, pageUrl: url, page });
+        // A text that is on two pages reports its pictures once. Each instance reports its own.
+        const own = reportedPictures.get(owner) ?? new Set();
+        reportedPictures.set(owner, own);
+        const made = core.textMedia.mediaFor(/** @type {any} */ (surface), { lookup, pageUrl: url, page, reported: own });
         medias.set(made, { pageUrl: url, videos: new Map() });
         return made;
       },

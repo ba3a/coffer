@@ -5,17 +5,22 @@
 
 import { relative } from 'node:path';
 
-import { createFilePublisher, excerptOf, fieldViews, instanceTemplate, itemTextsOnPage, posix, typesetTitle } from '../api.js';
+import { basePathOf, createFilePublisher, excerptOf, fieldViews, instanceTemplate, itemTextsOnPage, mapHtmlUrls, posix, typesetTitle, withBasePath } from '../api.js';
+import { availabilityOf, availabilityView, stateNow } from './availability.js';
 import { contactLinks } from './contacts.js';
 import { discoveredBy, entriesOf } from './discover.js';
 import { indexUrl, isSection } from './items.js';
+import { isKit, kitOf } from './kits.js';
 import { photosOf } from './photos.js';
 import { postsAbout, warnWithoutBlog } from './posts.js';
-import { textsOf } from './prepare.js';
+import { componentIdPrefix, componentTextsOf, textsOf } from './prepare.js';
 import { createPrices, priceOf } from './prices.js';
 
 /** @typedef {import('./items.js').Item} Item */
 /** @typedef {import('./config.js').CatalogConfig} CatalogConfig */
+
+/** @typedef {import('./kits.js').Kit} Kit */
+/** @typedef {import('./kits.js').Component} Component */
 
 /** The prices of the catalog, as the templates show them. @typedef {ReturnType<typeof createPrices>} Prices */
 
@@ -37,46 +42,143 @@ const stateOf = (item) => {
 };
 
 /**
+ * What the pages of one catalog share.
+ *
+ * @typedef {object} Shared
+ * @property {Prices} prices
+ * @property {Map<Item, Kit>} kits
+ * @property {(pageUrl: string) => ReturnType<typeof createFilePublisher>} publisherOf The one publisher of the files of a page.
+ */
+
+/** @param {any} ctx @returns {Shared} */
+function createShared(ctx) {
+  const { items } = discoveredBy(ctx);
+  /** @type {Map<string, ReturnType<typeof createFilePublisher>>} */
+  const publishers = new Map();
+  return {
+    prices: createPrices(ctx),
+    kits: new Map(items.filter(isKit).map((kit) => [kit, kitOf(ctx.instance.options, kit, items)])),
+    publisherOf: (pageUrl) => {
+      const publisher = publishers.get(pageUrl) ?? createFilePublisher(ctx, pageUrl, 'catalog-file');
+      publishers.set(pageUrl, publisher);
+      return publisher;
+    },
+  };
+}
+
+/** A component of a kit: `price` is that of all its pieces. @param {Component} component @param {Prices} prices */
+const componentView = ({ item, count, units }, prices) => ({ ...summaryOf(item), count, price: prices.moneyView(units) });
+
+/** The saving of a kit, or null for none. @param {Kit} kit @param {Prices} prices */
+const savingView = ({ saving }, prices) => (saving > 0n ? prices.moneyView(saving) : null);
+
+/**
+ * The kits that always hold an item, each with its other components.
+ *
+ * @param {Item} item
+ * @param {Shared} shared
+ */
+const kitsWith = (item, { kits, prices }) =>
+  [...kits].filter(([, kit]) => kit.components.some((component) => component.item === item)).map(([own, kit]) => ({
+    ...summaryOf(own),
+    price: prices.priceView(own),
+    saving: savingView(kit, prices),
+    others: kit.components.filter((component) => component.item !== item).map((component) => componentView(component, prices)),
+  }));
+
+/** What the manifest says about the orders of an item. @param {any} ctx @param {Item} item */
+function ordersOf(ctx, item) {
+  const { opens, closes } = availabilityOf(item.values, ctx.site.timezone);
+  const text = (/** @type {number | null} */ moment) => (moment === null ? null : new Date(moment).toISOString());
+  return { state: stateNow(ctx, item), opens: text(opens), closes: text(closes), notice: item.values.notice ?? null };
+}
+
+/**
  * Writes the page of an item, with the entries that are sections of it.
  *
  * @param {any} ctx
  * @param {Item} item
- * @param {Prices} prices
+ * @param {Shared} shared
  * @returns {Promise<Record<string, unknown>[]>} The manifest entries of the items on the page.
  */
-async function writeItem(ctx, item, prices) {
+async function writeItem(ctx, item, shared) {
   const catalog = /** @type {CatalogConfig} */ (ctx.instance.options);
   const { site } = ctx;
+  const { prices, kits, publisherOf } = shared;
   const entries = entriesOf(discoveredBy(ctx).items, item);
   const onPage = [item, ...(catalog.entryPages ? [] : entries)];
-  const texts = onPage.map((each) => textsOf(ctx, each));
-  const html = itemTextsOnPage(texts);
-  const publisher = createFilePublisher(ctx, item.pageUrl, 'catalog-file');
-  const shown = [];
-  const listed = [];
-  for (const [index, each] of onPage.entries()) {
-    const { page } = texts[index];
-    /** @type {Map<string, { field: string, source: string, url: string, file: string }>} */
-    const files = new Map();
-    const fields = await fieldViews({
+  // The components of a kit are below its own fields.
+  const texts = onPage.flatMap((each) => [textsOf(ctx, each), ...componentTextsOf(ctx, each)]);
+  const rendered = itemTextsOnPage(texts);
+  const htmlOf = new Map(texts.map((each, index) => [each, rendered[index]]));
+  const fieldsHtml = (/** @type {typeof texts[number]} */ own) => /** @type {Map<string, string>} */ (htmlOf.get(own)?.fields);
+
+  /**
+   * The fields of an item. Its files are beside its own page, also when the page of a kit links to them.
+   *
+   * @param {Item} each
+   * @param {Map<string, string>} html Its rendered fields on this page.
+   * @param {(field: string, published: { url: string, source: string }) => void} [onFile]
+   */
+  const fieldsOf = (each, html, onFile = () => {}) =>
+    fieldViews({
       fields: catalog.fields,
       values: each.values,
-      html: html[index].fields,
+      html,
       publish: async (field, value) => {
-        const published = await publisher({ file: each.file, page }, field, value);
-        files.set(published.url, { field, source: published.source, url: published.url, file: published.url.slice(1) });
+        const published = await publisherOf(each.pageUrl)({ file: each.file, page: textsOf(ctx, each).page }, field, value);
+        onFile(field, published);
         return published;
       },
       t: ctx.t,
       timezone: site.timezone,
     });
+
+  /** The table of a kit, or null for an item that is none. @param {Item} each */
+  const kitView = async (each) => {
+    const kit = kits.get(each);
+    if (kit === undefined) return null;
+    const own = componentTextsOf(ctx, each);
+    const components = [];
+    for (const [index, component] of kit.components.entries()) {
+      const { item: part } = component;
+      // A link to an id that the fields do not have leads to the page of the component.
+      const inKit = (/** @type {string} */ url) =>
+        url.startsWith('#') && !url.startsWith(`#${componentIdPrefix(each, part)}`) ? withBasePath(`${part.pageUrl}${url}`, basePathOf(site.baseUrl)) : url;
+      const html = new Map([...fieldsHtml(own[index])].map(([key, text]) => [key, mapHtmlUrls(text, inKit)]));
+      components.push({ ...componentView(component, prices), fields: await fieldsOf(part, html) });
+    }
+    return {
+      components,
+      sum: prices.moneyView(kit.sum),
+      price: prices.moneyView(kit.price),
+      saving: savingView(kit, prices),
+      optional: kit.optional.map(({ item: added, price, usual }) => ({
+        ...summaryOf(added),
+        price: prices.moneyView(price),
+        usual: usual > price ? prices.moneyView(usual) : null,
+      })),
+    };
+  };
+
+  const shown = [];
+  const listed = [];
+  for (const each of onPage) {
+    const own = textsOf(ctx, each);
+    const kit = kits.get(each);
+    /** @type {Map<string, { field: string, source: string, url: string, file: string }>} */
+    const files = new Map();
+    const fields = await fieldsOf(each, fieldsHtml(own), (field, { source, url }) => files.set(url, { field, source, url, file: url.slice(1) }));
     shown.push({
       ...summaryOf(each),
       ...stateOf(each),
       heading: typesetTitle(each.title, site.resolvedTypography),
       price: prices.priceView(each),
-      content: html[index].body,
+      availability: availabilityView(ctx, each),
+      content: htmlOf.get(own)?.body ?? '',
       fields,
+      kit: await kitView(each),
+      kits: kitsWith(each, shared),
       ...prices.optionsView(each),
     });
     listed.push({
@@ -90,6 +192,10 @@ async function writeItem(ctx, item, prices) {
       draft: each.draft,
       published: each.published,
       priceForm: priceOf(each.values)?.form ?? null,
+      kit: kit
+        ? { components: kit.components.map((component) => ({ slug: component.item.slug, count: component.count })), optional: kit.optional.map((added) => added.item.slug) }
+        : null,
+      orders: ordersOf(ctx, each),
       files: [...files.values()],
     });
   }
@@ -97,7 +203,7 @@ async function writeItem(ctx, item, prices) {
   const [own, ...sections] = shown;
   const assets = ctx.media.pageAssets(texts.flatMap((each) => each.shown));
   const summary = /** @type {string | undefined} */ (item.values.summary);
-  const description = summary || excerptOf(texts[0].body?.html ?? '');
+  const description = summary || excerptOf(textsOf(ctx, item).body?.html ?? '');
   const searchable = catalog.search && item.published;
   ctx.output.page({
     url: item.pageUrl,
@@ -189,15 +295,15 @@ export async function pages(ctx) {
   const { items, rebuildAt } = discoveredBy(ctx);
   /** @type {Map<unknown, Record<string, unknown>>} */
   const written = new Map();
-  const prices = createPrices(ctx);
+  const shared = createShared(ctx);
   warnWithoutBlog(ctx, items);
   for (const item of items) {
     if (isSection(catalog, item)) continue;
-    for (const entry of await writeItem(ctx, item, prices)) written.set(entry.slug, entry);
+    for (const entry of await writeItem(ctx, item, shared)) written.set(entry.slug, entry);
   }
-  await writeIndex(ctx, prices);
+  await writeIndex(ctx, shared.prices);
   ctx.manifest.set('catalogs', [{ id: catalog.id, prefix: catalog.prefix, url: indexUrl(catalog), items: items.map(({ slug }) => written.get(slug)) }]);
 
-  // An item that waits for its date: the site must be built again then.
+  // An item waits for its date, or its orders open or close: the site must be built again then.
   for (const date of rebuildAt) ctx.buildInfo.rebuildAt(date);
 }

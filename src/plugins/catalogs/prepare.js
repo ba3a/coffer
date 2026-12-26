@@ -8,12 +8,28 @@ import { relative } from 'node:path';
 import { itemMediaLookup, posix, renderItemTexts } from '../api.js';
 import { discoveredBy, entriesOf } from './discover.js';
 import { folderOf, indexUrl, isSection } from './items.js';
+import { isKit, kitOf } from './kits.js';
 
 /** @typedef {import('./items.js').Item} Item */
 /** The texts of an item, and what decides the metadata policy of its files. @typedef {import('../api.js').ItemTexts & { page: any }} ItemTexts */
 
 /** @type {WeakMap<object, Map<Item | import('./items.js').Introduction, ItemTexts>>} By the context of the instance. */
 const prepared = new WeakMap();
+
+/** @type {WeakMap<object, Map<Item, ItemTexts[]>>} By the context of the instance. */
+const preparedComponents = new WeakMap();
+
+/**
+ * What the ids of the fields of a component start with on the page of a kit. That page can have two kits with the same
+ * component, and the component itself.
+ *
+ * @param {Item} kit
+ * @param {Item} component
+ */
+export const componentIdPrefix = (kit, component) => `${kit.slug}:${component.slug}:`;
+
+/** The texts of the fields of each component, for the page of the kit. @param {object} ctx @param {Item} item @returns {ItemTexts[]} None for an item that is no kit. */
+export const componentTextsOf = (ctx, item) => preparedComponents.get(ctx)?.get(item) ?? [];
 
 /** @param {object} ctx @param {Item | import('./items.js').Introduction} item */
 export const textsOf = (ctx, item) => /** @type {ItemTexts} */ (prepared.get(ctx)?.get(item));
@@ -74,4 +90,22 @@ export async function prepare(ctx) {
     }
   }
   prepared.set(ctx, texts);
+
+  // The page of a kit shows the fields of its components too. They come after every text, which has the link check.
+  /** @type {Map<Item, ItemTexts[]>} */
+  const ofComponents = new Map();
+  for (const kit of items.filter(isKit)) {
+    const rendered = [];
+    for (const { item } of kitOf(catalog, kit, items).components) {
+      const { page } = /** @type {ItemTexts} */ (texts.get(item));
+      const media = ctx.media.forText('catalog-item', { lookup: itemMediaLookup(ctx, folder, item.file), pageUrl: kit.pageUrl, page });
+      const own = await renderItemTexts({ ...item, body: '' }, catalog.fields, {
+        idPrefix: (key) => `${componentIdPrefix(kit, item)}${key}:`,
+        render: (source, options) => ctx.media.renderText('catalog-item', source, media, { ...options, leadingImage: true, headingShift: 1, linkCheck: false }),
+      });
+      rendered.push({ ...own, page });
+    }
+    ofComponents.set(kit, rendered);
+  }
+  preparedComponents.set(ctx, ofComponents);
 }

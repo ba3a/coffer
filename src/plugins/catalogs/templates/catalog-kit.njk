@@ -1,0 +1,45 @@
+{# What a kit holds: `kit` has `components`, `sum`, `price`, `saving` and `optional`, or is empty for an item that is no kit. `level` is that of its headings. The price of a component is that of all its pieces. #}
+{% import "catalog-fields.njk" as show %}
+{% if kit %}
+<section class="catalog-kit">
+<h{{ level }}>{{ 'catalogs.kit_components' | t }}</h{{ level }}>
+<table>
+<thead>
+<tr><th scope="col">{{ 'catalogs.kit_component' | t }}</th><th scope="col">{{ 'catalogs.kit_count' | t }}</th><th scope="col">{{ 'catalogs.kit_price' | t }}</th></tr>
+</thead>
+{% for component in kit.components %}
+<tbody>
+<tr><th scope="row"><a href="{{ component.url | url }}">{{ component.title }}</a></th><td>× {{ component.count }}</td><td class="catalog-kit-price">{{ component.price }}</td></tr>
+{% if component.summary or component.fields.length %}
+<tr>
+<td colspan="3">
+<details>
+<summary>{{ 'catalogs.kit_details' | t({ title: component.title }) }}</summary>
+{% if component.summary %}
+<p class="catalog-summary">{{ component.summary }}</p>
+{% endif %}
+{{ show.list(component.fields) }}
+</details>
+</td>
+</tr>
+{% endif %}
+</tbody>
+{% endfor %}
+<tfoot>
+<tr><th scope="row" colspan="2">{{ 'catalogs.kit_sum' | t }}</th><td class="catalog-kit-price">{{ kit.sum }}</td></tr>
+<tr class="catalog-kit-own"><th scope="row" colspan="2">{{ 'catalogs.kit_own_price' | t }}</th><td class="catalog-kit-price">{{ kit.price }}</td></tr>
+{% if kit.saving %}
+<tr class="catalog-kit-saving"><th scope="row" colspan="2">{{ 'catalogs.kit_saving' | t }}</th><td class="catalog-kit-price">{{ kit.saving }}</td></tr>
+{% endif %}
+</tfoot>
+</table>
+{% if kit.optional.length %}
+<h{{ level }}>{{ 'catalogs.kit_optional' | t }}</h{{ level }}>
+<ul class="catalog-kit-optional">
+{% for added in kit.optional %}
+<li><a href="{{ added.url | url }}">{{ added.title }}</a>: {{ added.price }}{% if added.usual %} ({{ 'catalogs.kit_usual' | t({ price: added.usual }) }}){% endif %}</li>
+{% endfor %}
+</ul>
+{% endif %}
+</section>
+{% endif %}

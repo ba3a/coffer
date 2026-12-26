@@ -122,7 +122,7 @@ describe('a catalog below a prefix', () => {
         'oils/index.md': item(['title: Oils & more', 'summary: For wood.', 'order: 2'], `${CAROUSEL}\n\n## Care\n\nSee [the table oil](../table-oil.md).`),
         'oils/a.png': await solidImage(40, 30, 'png', '#0000ff'),
         'oils/b.png': await solidImage(40, 30, 'png', '#ff0000'),
-        'wax/index.md': item(['title: Wax', 'order: 1', 'colour: red', 'available: false']),
+        'wax/index.md': item(['title: Wax', 'order: 1', 'colour: red']),
         'zinc.md': item(['title: Alpha']),
         'table-oil.md': item(['title: Table oil', 'in: oils', 'summary: Slow.', 'storage: Cool.', 'note: "## Note"', 'food: true', 'sheet: sheet.pdf'], 'Two coats.'),
         'sheet.pdf': '%PDF-1.4\n',
@@ -155,10 +155,9 @@ describe('a catalog below a prefix', () => {
     assert.match(entry, /data-pagefind-filter="catalog:finishes"/);
   });
 
-  it('warns about an unknown key, also one of a later step', () => {
+  it('warns about an unknown key', () => {
     assert.deepEqual(built.warnings, [
       'content/finishes/wax/index.md colour: unknown front-matter key; it is ignored',
-      'content/finishes/wax/index.md available: unknown front-matter key; it is ignored',
     ]);
   });
 
@@ -209,6 +208,8 @@ describe('a catalog below a prefix', () => {
       draft: false,
       published: true,
       priceForm: null,
+      kit: null,
+      orders: { state: 'open', opens: null, closes: null, notice: null },
       files: [{ field: 'sheet', source: 'content/finishes/sheet.pdf', url: '/finishes/table-oil/sheet.pdf', file: 'finishes/table-oil/sheet.pdf' }],
     });
   });

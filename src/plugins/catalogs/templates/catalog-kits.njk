@@ -1,0 +1,26 @@
+{# The kits that hold an item: `kits` is a list of `title`, `url`, `price`, `saving` and `others`, the other components. `level` is that of its heading. #}
+{% if kits.length %}
+<section class="catalog-kits" data-pagefind-ignore>
+<h{{ level }}>{{ 'catalogs.kits' | t }}</h{{ level }}>
+<ul>
+{% for kit in kits %}
+<li>
+<a href="{{ kit.url | url }}">{{ kit.title }}</a>
+{% set price = kit.price %}
+{% include "catalog-price.njk" %}
+{% if kit.saving %}
+<p class="catalog-kits-saving">{{ 'catalogs.kit_saves' | t({ price: kit.saving }) }}</p>
+{% endif %}
+{% if kit.others.length %}
+<p>{{ 'catalogs.kit_with' | t }}</p>
+<ul>
+{% for other in kit.others %}
+<li><a href="{{ other.url | url }}">{{ other.title }}</a>{% if other.count > 1 %} × {{ other.count }}{% endif %}: {{ other.price }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+</li>
+{% endfor %}
+</ul>
+</section>
+{% endif %}

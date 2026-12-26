@@ -10,6 +10,10 @@ Every release is a git tag named `v` followed by the version, for example `v0.1.
 
 ## Unreleased
 
+### Fixed
+
+- A date or time that the clock skips, when summer time starts in a time zone west of Greenwich, is no longer read as an hour before the gap. A post dated on a day that starts at 01:00, such as 6 September 2026 in Santiago, was published on the evening before and showed that date.
+
 ## 0.6.2 - 2026-12-24
 
 ### Added

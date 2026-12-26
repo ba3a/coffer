@@ -1,5 +1,6 @@
 /**
- * The arithmetic and the texts of the prices of a catalog (specs/catalogs.md, section 5.2).
+ * The arithmetic and the texts of the prices of a catalog, the saving of a kit, and whether an offer can be ordered
+ * (specs/catalogs.md, sections 5.2, 6 and 7).
  *
  * The build and the browser use this one file, so they cannot disagree. It therefore imports nothing, and gets the
  * parts of a formatted price and the words from the build.
@@ -120,6 +121,38 @@ export function sumOf(parts) {
   let units = null;
   for (const part of parts) if (part.units !== null) units = (units ?? 0n) + part.units;
   return { units, open: parts.some(({ open }) => open) };
+}
+
+/**
+ * What the components of a kit cost one by one, and how much less the kit costs. All have the fixed form.
+ *
+ * @param {number} price The price of the kit.
+ * @param {readonly { price: number, count: number }[]} components
+ * @param {number} decimals
+ * @returns {{ sum: bigint, saving: bigint }} In units. A saving of zero or less is none.
+ */
+export function kitSaving(price, components, decimals) {
+  const sum = components.reduce((total, each) => total + unitsOf(each.price, decimals) * BigInt(each.count), 0n);
+  return { sum, saving: sum - unitsOf(price, decimals) };
+}
+
+/**
+ * When an offer can be ordered, in milliseconds since the epoch. It is plain data, which the build makes in the time
+ * zone of the site.
+ *
+ * @typedef {object} Availability
+ * @property {boolean} available
+ * @property {number | null} opens The first moment to order.
+ * @property {number | null} closes The first moment after the last day to order.
+ */
+
+/** @typedef {'open' | 'unavailable' | 'early' | 'closed'} OrderState `early` is before the orders open. */
+
+/** Whether an offer can be ordered, and why not. @param {Availability} availability @param {number} now @returns {OrderState} */
+export function orderState({ available, opens, closes }, now) {
+  if (!available) return 'unavailable';
+  if (closes !== null && now >= closes) return 'closed';
+  return opens !== null && now < opens ? 'early' : 'open';
 }
 
 /** The lowest price of one piece in units, or null when it is not known. @param {Price} price @param {number} decimals */

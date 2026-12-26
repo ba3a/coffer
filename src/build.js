@@ -304,8 +304,19 @@ export const MANIFEST_VERSION = 1;
  * @property {string} id
  * @property {string} prefix Empty for a catalog on the front page.
  * @property {string} url Site-relative URL of the index, ending in a slash.
- * @property {(ManifestCollectionItem & { in: string | null })[]} items The built cards and entries, in the order of the catalog. `in` is the
- *   slug of the card of an entry. The `url` of an entry without a page of its own is that of its card with a fragment.
+ * @property {(ManifestCollectionItem & ManifestOffer)[]} items The built cards and entries, in the order of the catalog. The `url` of an
+ *   entry without a page of its own is that of its card with a fragment.
+ */
+
+/**
+ * What a catalog adds to an item.
+ *
+ * @typedef {object} ManifestOffer
+ * @property {string | null} in The slug of the card of an entry.
+ * @property {'fixed' | 'amount' | 'size' | 'from' | 'range' | 'agreement' | null} priceForm Null for an item that shows no price.
+ * @property {{ components: { slug: string, count: number }[], optional: string[] } | null} kit The slugs of what a kit holds, and of what can be added.
+ * @property {{ state: 'open' | 'unavailable' | 'early' | 'closed', opens: string | null, closes: string | null, notice: number | null }} orders
+ *   Whether the item could be ordered at `now`, and the ISO 8601 moments when its orders open and close.
  */
 
 /**

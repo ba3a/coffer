@@ -7,6 +7,8 @@ import { readFileSync, statSync } from 'node:fs';
 import { basename, dirname, relative } from 'node:path';
 
 import { listItemFiles, normalizeTag, posix, readFrontMatter, readItems, refusedTagMessage, sortItems, unknownFieldMessage, validateFields } from '../api.js';
+import { AVAILABILITY_FIELDS, checkAvailability } from './availability.js';
+import { KIT_FIELDS, checkKit, kitWarnings } from './kits.js';
 import { PRICE_FIELDS, checkPrice } from './prices.js';
 
 /** @typedef {import('./config.js').CatalogConfig} CatalogConfig */
@@ -34,14 +36,12 @@ const ITEM_FIELDS = Object.freeze([
   { key: 'draft', type: 'boolean' },
   { key: 'date', type: 'datetime' },
   ...PRICE_FIELDS,
+  ...KIT_FIELDS,
+  ...AVAILABILITY_FIELDS,
 ]);
 
-/** Every front-matter key of the specification, also of the parts that are not there yet: a field must not take one. */
-export const RESERVED_KEYS = Object.freeze([
-  ...ITEM_FIELDS.map(({ key }) => key),
-  ...['components', 'optional'],
-  ...['available', 'order_from', 'order_by', 'notice'],
-]);
+/** Every front-matter key of an item: a field must not take one. */
+export const RESERVED_KEYS = Object.freeze(ITEM_FIELDS.map(({ key }) => key));
 
 const INTRODUCTION = 'index.md';
 
@@ -81,7 +81,7 @@ export const folderOf = (catalog) => ({
   specs: [...ITEM_FIELDS, ...catalog.fields],
   drafts: true,
   body: 'optional',
-  problemsOf: ({ values, data }) => [...checkTags(catalog, values), ...checkPrice(data, catalog.decimals).errors],
+  problemsOf: ({ values, data }) => [...checkTags(catalog, values), ...checkPrice(data, catalog.decimals).errors, ...checkAvailability(values)],
   url: (slug, values) => {
     const { in: card } = values();
     return card === undefined || catalog.entryPages ? `${indexUrl(catalog)}${slug}/` : `${indexUrl(catalog)}${card}/#${slug}`;
@@ -141,6 +141,14 @@ export function readCatalog(ctx) {
     }
     const waitsFor = item.published ? card.waitsFor : item;
     items.push({ ...item, card, pageUrl: catalog.entryPages ? item.url : card.url, waitsFor, published: waitsFor === null });
+  }
+
+  const readable = new Map(items.map((item) => [item.slug, item]));
+  for (const item of items) {
+    // An item with a problem of its own is there, and the kit says nothing about it.
+    const errors = checkKit(catalog, item, (slug) => readable.get(slug) ?? (written.has(slug) ? null : undefined));
+    for (const message of errors) ctx.report.error(shown(item.file), message);
+    if (errors.length === 0) for (const message of kitWarnings(ctx, item, readable)) ctx.report.warning(shown(item.file), message);
   }
   return inOrder(items, ctx.site);
 }

@@ -1,0 +1,4 @@
+{# Whether an item can be ordered: `availability` has `state` and `texts`. #}
+{% for text in availability.texts %}
+<p class="catalog-availability catalog-availability-{{ availability.state }}">{{ text }}</p>
+{% endfor %}
