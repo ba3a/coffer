@@ -7,14 +7,15 @@ import { relative } from 'node:path';
 
 import { basePathOf, createFilePublisher, excerptOf, fieldViews, instanceTemplate, itemTextsOnPage, mapHtmlUrls, posix, typesetTitle, withBasePath } from '../api.js';
 import { availabilityOf, availabilityView, stateNow } from './availability.js';
+import { basketWords, controlId, dayMonths, messageWords, offersOf, pageData, pageWords } from './basket.js';
 import { contactLinks } from './contacts.js';
 import { discoveredBy, entriesOf } from './discover.js';
-import { indexUrl, isSection } from './items.js';
+import { basketUrl, indexUrl, isSection } from './items.js';
 import { isKit, kitOf } from './kits.js';
 import { photosOf } from './photos.js';
 import { postsAbout, warnWithoutBlog } from './posts.js';
 import { componentIdPrefix, componentTextsOf, textsOf } from './prepare.js';
-import { createPrices, priceOf } from './prices.js';
+import { createPrices, priceFormat, priceOf, priceWords } from './prices.js';
 
 /** @typedef {import('./items.js').Item} Item */
 /** @typedef {import('./config.js').CatalogConfig} CatalogConfig */
@@ -47,6 +48,8 @@ const stateOf = (item) => {
  * @typedef {object} Shared
  * @property {Prices} prices
  * @property {Map<Item, Kit>} kits
+ * @property {Map<string, import('./basket.js').PageOffer>} offers What the basket can hold, by slug; none without a basket.
+ * @property {(item: Item) => boolean} canAdd Whether the item has a control that adds it to the basket.
  * @property {(pageUrl: string) => ReturnType<typeof createFilePublisher>} publisherOf The one publisher of the files of a page.
  */
 
@@ -55,9 +58,13 @@ function createShared(ctx) {
   const { items } = discoveredBy(ctx);
   /** @type {Map<string, ReturnType<typeof createFilePublisher>>} */
   const publishers = new Map();
+  const kits = new Map(items.filter(isKit).map((kit) => [kit, kitOf(ctx.instance.options, kit, items)]));
+  const offers = offersOf(ctx, items, kits);
   return {
     prices: createPrices(ctx),
-    kits: new Map(items.filter(isKit).map((kit) => [kit, kitOf(ctx.instance.options, kit, items)])),
+    kits,
+    offers,
+    canAdd: (item) => offers.has(item.slug) && stateNow(ctx, item) === 'open',
     publisherOf: (pageUrl) => {
       const publisher = publishers.get(pageUrl) ?? createFilePublisher(ctx, pageUrl, 'catalog-file');
       publishers.set(pageUrl, publisher);
@@ -78,13 +85,55 @@ const savingView = ({ saving }, prices) => (saving > 0n ? prices.moneyView(savin
  * @param {Item} item
  * @param {Shared} shared
  */
-const kitsWith = (item, { kits, prices }) =>
+const kitsWith = (item, { kits, prices, canAdd }) =>
   [...kits].filter(([, kit]) => kit.components.some((component) => component.item === item)).map(([own, kit]) => ({
     ...summaryOf(own),
     price: prices.priceView(own),
     saving: savingView(kit, prices),
-    others: kit.components.filter((component) => component.item !== item).map((component) => componentView(component, prices)),
+    others: kit.components
+      .filter((component) => component.item !== item)
+      // `control` is the one that adds the other component too, or null.
+      .map((component) => ({ ...componentView(component, prices), control: canAdd(item) && canAdd(component.item) ? controlId(item) : null })),
   }));
+
+/**
+ * The control that adds an item to the basket, or null when it has none.
+ *
+ * @param {Item} item
+ * @param {Shared} shared
+ */
+function controlOf(item, { kits, prices, canAdd }) {
+  if (!canAdd(item)) return null;
+  const price = priceOf(item.values);
+  return {
+    id: controlId(item),
+    slug: item.slug,
+    amount: price?.form === 'amount' ? price : null,
+    ...prices.optionsView(item),
+    optional: (kits.get(item)?.optional ?? []).filter((added) => canAdd(added.item)).map((added) => ({ slug: added.item.slug, title: added.item.title, price: prices.moneyView(added.price) })),
+  };
+}
+
+/**
+ * The basket as every page of the catalog shows it, or null without one.
+ *
+ * @param {any} ctx
+ * @param {readonly unknown[]} [offers] Those that the page can add.
+ * @param {object} [more] More data for the script of the page.
+ */
+function basketOnPage(ctx, offers = [], more = {}) {
+  const catalog = /** @type {CatalogConfig} */ (ctx.instance.options);
+  if (catalog.basket === null) return null;
+  const data = {
+    key: `coffer-catalog-${ctx.site.id}-${catalog.id}`,
+    format: priceFormat(ctx.site.lang, catalog.currency, catalog.decimals),
+    prices: priceWords(ctx.t),
+    words: pageWords(ctx.t),
+    offers,
+    ...more,
+  };
+  return { url: basketUrl(catalog), data: pageData(data) };
+}
 
 /** What the manifest says about the orders of an item. @param {any} ctx @param {Item} item */
 function ordersOf(ctx, item) {
@@ -104,7 +153,7 @@ function ordersOf(ctx, item) {
 async function writeItem(ctx, item, shared) {
   const catalog = /** @type {CatalogConfig} */ (ctx.instance.options);
   const { site } = ctx;
-  const { prices, kits, publisherOf } = shared;
+  const { prices, kits, offers, publisherOf } = shared;
   const entries = entriesOf(discoveredBy(ctx).items, item);
   const onPage = [item, ...(catalog.entryPages ? [] : entries)];
   // The components of a kit are below its own fields.
@@ -179,6 +228,7 @@ async function writeItem(ctx, item, shared) {
       fields,
       kit: await kitView(each),
       kits: kitsWith(each, shared),
+      control: controlOf(each, shared),
       ...prices.optionsView(each),
     });
     listed.push({
@@ -201,6 +251,10 @@ async function writeItem(ctx, item, shared) {
   }
 
   const [own, ...sections] = shown;
+  // Also what the controls can add to the item.
+  const addable = shown.flatMap(({ slug, control, kits: around }) =>
+    control === null ? [] : [slug, ...control.optional.map((added) => added.slug), ...around.flatMap(({ others }) => others.filter((other) => other.control !== null).map((other) => other.slug))],
+  );
   const assets = ctx.media.pageAssets(texts.flatMap((each) => each.shown));
   const summary = /** @type {string | undefined} */ (item.values.summary);
   const description = summary || excerptOf(textsOf(ctx, item).body?.html ?? '');
@@ -229,6 +283,7 @@ async function writeItem(ctx, item, shared) {
       sections,
       entries: catalog.entryPages ? entries.map((entry) => ({ ...summaryOf(entry), price: prices.priceView(entry), unpublished: !entry.published })) : [],
       contacts: contactsFor(ctx, item.title),
+      basket: basketOnPage(ctx, [...new Set(addable)].map((slug) => offers.get(slug))),
       ...postsAbout(ctx, item),
       searchable,
       ...assets,
@@ -282,9 +337,49 @@ async function writeIndex(ctx, prices) {
       catalog: { id: catalog.id, title: catalog.title, url },
       cards,
       contacts: contactsFor(ctx, title),
+      basket: basketOnPage(ctx),
       ...assets,
       styles: [...STYLES, ...assets.styles],
       page: { title, heading: typesetTitle(title, site.resolvedTypography), description, content: body?.html ?? '' },
+    },
+  });
+}
+
+/**
+ * Writes the page of the basket. It holds the data of every offer, so an old basket shows the prices of today.
+ *
+ * @param {any} ctx
+ * @param {import('./config.js').BasketConfig} basket
+ * @param {Shared} shared
+ */
+function writeBasket(ctx, { send, delivery, allergens }, { offers }) {
+  const catalog = /** @type {CatalogConfig} */ (ctx.instance.options);
+  const url = basketUrl(catalog);
+  const title = ctx.t('catalogs.basket');
+  ctx.output.page({
+    url,
+    type: 'catalog-basket',
+    template: instanceTemplate(ctx, 'basket', 'catalog-basket.njk'),
+    sitemap: false,
+    assets: false,
+    meta: { title, description: ctx.site.description },
+    data: {
+      catalog: { id: catalog.id, title: catalog.title, url: indexUrl(catalog) },
+      basket: basketOnPage(ctx, [...offers.values()], {
+        basketWords: basketWords(ctx.t),
+        message: messageWords(ctx.t),
+        months: dayMonths(ctx.site.lang),
+        timezone: ctx.site.timezone,
+        // The subject of a letter.
+        title: catalog.title,
+        send: Object.fromEntries(send.map((kind) => [kind, catalog.contacts[kind]])),
+      }),
+      send,
+      delivery,
+      allergens,
+      contacts: contactsFor(ctx, catalog.title),
+      styles: STYLES,
+      page: { title, description: ctx.site.description, content: '' },
     },
   });
 }
@@ -302,7 +397,8 @@ export async function pages(ctx) {
     for (const entry of await writeItem(ctx, item, shared)) written.set(entry.slug, entry);
   }
   await writeIndex(ctx, shared.prices);
-  ctx.manifest.set('catalogs', [{ id: catalog.id, prefix: catalog.prefix, url: indexUrl(catalog), items: items.map(({ slug }) => written.get(slug)) }]);
+  if (catalog.basket !== null) writeBasket(ctx, catalog.basket, shared);
+  ctx.manifest.set('catalogs', [{ id: catalog.id, prefix: catalog.prefix, url: indexUrl(catalog), basket: catalog.basket && basketUrl(catalog), items: items.map(({ slug }) => written.get(slug)) }]);
 
   // An item waits for its date, or its orders open or close: the site must be built again then.
   for (const date of rebuildAt) ctx.buildInfo.rebuildAt(date);

@@ -1,0 +1,35 @@
+{# What adds an item to the basket: `control` has `id`, `slug`, `amount`, `sizes`, `extras` and `optional`, or is empty for an item that cannot be ordered. The script shows it, writes the price of the line in the button, and shows the last text when the orders have closed since the build. #}
+{% if control %}
+<form class="catalog-add" id="{{ control.id }}" data-offer="{{ control.slug }}" data-pagefind-ignore hidden>
+{% if control.amount %}
+<label>{{ 'catalogs.amount' | t({ unit: control.amount.unit }) }} <input type="number" name="amount" value="{{ control.amount.min }}" min="{{ control.amount.min }}"{% if control.amount.max !== null %} max="{{ control.amount.max }}"{% endif %} step="{{ control.amount.step }}" inputmode="decimal" required></label>
+{% endif %}
+{% if control.sizes.length %}
+<label>{{ 'catalogs.size' | t }} <select name="size">
+{% for size in control.sizes %}
+<option value="{{ size.name }}">{{ size.name }}: {{ size.price }}</option>
+{% endfor %}
+</select></label>
+{% endif %}
+{% if control.extras.length %}
+<fieldset>
+<legend>{{ 'catalogs.extras' | t }}</legend>
+{% for extra in control.extras %}
+<label class="catalog-choice"><input type="checkbox" name="extra" value="{{ extra.name }}"> <span>{{ extra.name }}: {{ extra.price }}</span></label>
+{% endfor %}
+</fieldset>
+{% endif %}
+{% if control.optional.length %}
+<fieldset>
+<legend>{{ 'catalogs.kit_optional' | t }}</legend>
+{% for added in control.optional %}
+<label class="catalog-choice"><input type="checkbox" name="optional" value="{{ added.slug }}"> <span>{{ added.title }}: {{ added.price }}</span></label>
+{% endfor %}
+</fieldset>
+{% endif %}
+<label>{{ 'catalogs.count' | t }} <input type="number" name="count" value="1" min="1" step="1" inputmode="numeric" required></label>
+<button type="submit">{{ 'catalogs.add' | t }}</button>
+<p class="catalog-status" role="status"></p>
+</form>
+<p class="catalog-add-closed" data-pagefind-ignore hidden>{{ 'catalogs.order_closed' | t }}</p>
+{% endif %}

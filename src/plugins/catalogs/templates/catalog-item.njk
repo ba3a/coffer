@@ -3,6 +3,7 @@
 {% import "catalog-fields.njk" as show %}
 
 {% block main %}
+{% include "catalog-basket-link.njk" %}
 <article class="post catalog-item"{% if searchable %} data-pagefind-body data-pagefind-filter="catalog:{{ catalog.id }}"{% endif %}>
 <header class="post-header">
 <p{% if searchable %} data-pagefind-ignore{% endif %}><a href="{{ catalog.url | url }}">{{ catalog.title }}</a>{% if card %} / <a href="{{ card.url | url }}">{{ card.title }}</a>{% endif %}</p>
@@ -53,6 +54,8 @@
 {{ show.options('extras', entry.extras) }}
 {% set kits = entry.kits %}
 {% include "catalog-kits.njk" %}
+{% set control = entry.control %}
+{% include "catalog-add.njk" %}
 </section>
 {% endfor %}
 {% if entries.length %}
@@ -78,6 +81,10 @@
 {% set kits = item.kits %}
 {% set level = 2 %}
 {% include "catalog-kits.njk" %}
+{% endblock %}
+{% block basket %}
+{% set control = item.control %}
+{% include "catalog-add.njk" %}
 {% endblock %}
 {% block contacts %}
 {% include "catalog-contacts.njk" %}
@@ -111,4 +118,11 @@
 {% endif %}
 {% endblock %}
 </article>
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+{% if basket %}
+<script type="module" src="{{ '/assets/catalogs/add.js' | url }}"></script>
+{% endif %}
 {% endblock %}

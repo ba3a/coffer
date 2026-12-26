@@ -70,8 +70,15 @@ export function dayText(day, { format, months }) {
 /** One line of the message: a break in a text must not make a line that looks like another part. @param {string} text */
 const oneLine = (text) => text.replace(/[\s\u0085]+/gu, ' ').trim();
 
-/** What is ordered, its price and its additions. @param {AvailableLine} read @param {MessageTexts} texts */
-function lineText({ line, offer, sum, extras, optional }, { format, prices, words }) {
+/**
+ * The texts of a line: the page of the basket and the message show the same.
+ *
+ * @param {AvailableLine} read
+ * @param {MessageTexts} texts
+ * @returns {{ title: string, choice: string, price: string, additions: string }} `choice` is the amount or the size and
+ *   the count, after the title. An empty text is one that the line does not have.
+ */
+export function lineTexts({ line, offer, sum, extras, optional }, { format, prices, words }) {
   const { price, title } = offer;
   const choice = price.form === 'amount' ? `, ${amountText(/** @type {number} */ (line.amount), format)} ${price.unit}` : price.form === 'size' ? `, ${line.size}` : '';
   const count = line.count > 1 ? ` × ${amountText(line.count, format)}` : '';
@@ -79,7 +86,13 @@ function lineText({ line, offer, sum, extras, optional }, { format, prices, word
     ...(optional.length > 0 ? [fill(words.optional, { names: optional.map((each) => each.title).join(', ') })] : []),
     ...extras.map(([name, each]) => `${name}: ${sumText(priceOfExtra(each, format.decimals), format, prices)}`),
   ];
-  return `${title}${choice}${count}: ${sumText(sum, format, prices)}${additions.length > 0 ? ` (${additions.join('; ')})` : ''}`;
+  return { title, choice: `${choice}${count}`, price: sumText(sum, format, prices), additions: additions.join('; ') };
+}
+
+/** What is ordered, its price and its additions. @param {AvailableLine} read @param {MessageTexts} texts */
+function lineText(read, texts) {
+  const { title, choice, price, additions } = lineTexts(read, texts);
+  return `${title}${choice}: ${price}${additions === '' ? '' : ` (${additions})`}`;
 }
 
 /**

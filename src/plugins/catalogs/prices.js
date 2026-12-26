@@ -101,6 +101,9 @@ export function priceOf(values) {
   return { form: from === true ? 'from' : 'fixed', price };
 }
 
+/** Whether an item says nothing about its price. An incomplete price says something. @param {Readonly<Record<string, any>>} values */
+export const isWithoutPrice = (values) => priceOf(values) === null && withoutEffect(values).length === 0;
+
 /**
  * How a language writes a price.
  *

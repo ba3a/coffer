@@ -1,4 +1,4 @@
-{# The kits that hold an item: `kits` is a list of `title`, `url`, `price`, `saving` and `others`, the other components. `level` is that of its heading. #}
+{# The kits that hold an item: `kits` is a list of `title`, `url`, `price`, `saving` and `others`, the other components. One with a `control` has a checkbox that adds it with the item; the script shows it. `level` is that of its heading. #}
 {% if kits.length %}
 <section class="catalog-kits" data-pagefind-ignore>
 <h{{ level }}>{{ 'catalogs.kits' | t }}</h{{ level }}>
@@ -15,7 +15,9 @@
 <p>{{ 'catalogs.kit_with' | t }}</p>
 <ul>
 {% for other in kit.others %}
-<li><a href="{{ other.url | url }}">{{ other.title }}</a>{% if other.count > 1 %} × {{ other.count }}{% endif %}: {{ other.price }}</li>
+<li><a href="{{ other.url | url }}">{{ other.title }}</a>{% if other.count > 1 %} × {{ other.count }}{% endif %}: {{ other.price }}{% if other.control %}
+<label class="catalog-choice" hidden><input type="checkbox" name="other" value="{{ other.slug }}" data-count="{{ other.count }}" form="{{ other.control }}"> <span>{{ 'catalogs.add_other' | t({ title: other.title }) }}</span></label>
+{% endif %}</li>
 {% endfor %}
 </ul>
 {% endif %}

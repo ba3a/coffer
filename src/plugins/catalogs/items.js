@@ -9,7 +9,7 @@ import { basename, dirname, relative } from 'node:path';
 import { listItemFiles, normalizeTag, posix, readFrontMatter, readItems, refusedTagMessage, sortItems, unknownFieldMessage, validateFields } from '../api.js';
 import { AVAILABILITY_FIELDS, checkAvailability } from './availability.js';
 import { KIT_FIELDS, checkKit, kitWarnings } from './kits.js';
-import { PRICE_FIELDS, checkPrice } from './prices.js';
+import { PRICE_FIELDS, checkPrice, isWithoutPrice } from './prices.js';
 
 /** @typedef {import('./config.js').CatalogConfig} CatalogConfig */
 /** @typedef {import('../api.js').FolderItem} FolderItem */
@@ -50,6 +50,12 @@ const PAGE_IDS = ['main', 'coffer-viewer'];
 
 /** The address of the index page. @param {Pick<CatalogConfig, 'prefix'>} catalog */
 export const indexUrl = ({ prefix }) => (prefix === '' ? '/' : `/${prefix}/`);
+
+/** The last part of the address of the basket: no item has this slug when there is one. */
+const BASKET_SLUG = 'basket';
+
+/** The address of the page of the basket. @param {Pick<CatalogConfig, 'prefix'>} catalog */
+export const basketUrl = (catalog) => `${indexUrl(catalog)}${BASKET_SLUG}/`;
 
 /** Whether an entry is a section of the page of its card. @param {CatalogConfig} catalog @param {Pick<Item, 'card'>} item */
 export const isSection = (catalog, item) => item.card !== null && !catalog.entryPages;
@@ -106,14 +112,27 @@ export function readCatalog(ctx) {
   const catalog = /** @type {CatalogConfig} */ (ctx.instance.options);
   const folder = folderOf(catalog);
   const shown = (/** @type {string} */ path) => posix(relative(ctx.paths.configDir, path));
-  const found = readItems(ctx, folder);
-  if (found.length === 0) return [];
+  const read = readItems(ctx, folder);
+  if (read.length === 0) return [];
+  // Without the letter case: where the file system ignores it, the two would be one folder of the output.
+  const isBasket = (/** @type {string} */ slug) => catalog.basket !== null && slug.toLowerCase() === BASKET_SLUG;
+  for (const { slug, file } of read) if (isBasket(slug)) ctx.report.error(shown(file), `slug: "${slug}" is the address of the basket; rename the item`);
+  const found = read.filter(({ slug }) => !isBasket(slug));
   for (const { file, values } of found) {
     for (const message of checkPrice(values, catalog.decimals).warnings) ctx.report.warning(shown(file), message);
   }
   const bySlug = new Map(found.map((item) => [item.slug, item]));
   // A card with a problem of its own is there, and its entries say nothing about it.
   const written = new Set(listItemFiles(folder, () => {}).map(({ slug }) => slug));
+
+  if (catalog.basket !== null) {
+    const withEntries = new Set(found.map(({ values }) => values.in));
+    for (const { slug, file, values } of found) {
+      // An entry with a problem of its own does not say its card, so a card can seem to have none.
+      const isOffer = values.in !== undefined || (!withEntries.has(slug) && written.size === found.length);
+      if (isOffer && isWithoutPrice(values)) ctx.report.error(shown(file), 'the item has no price; write one, or "ask: true"');
+    }
+  }
 
   /** @type {Map<string, Item>} */
   const cards = new Map();

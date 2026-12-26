@@ -80,7 +80,7 @@ export const MANIFEST_VERSION = 1;
  * @typedef {object} ManifestPage
  * @property {string} url Site-relative URL, ending in a slash.
  * @property {string} file Path of the HTML file, relative to the site's output directory.
- * @property {'home' | 'not-found' | 'blog-index' | 'post' | 'tag-index' | 'tag' | 'search' | 'series' | 'project-index' | 'project' | 'docs' | 'cv' | 'collection-index' | 'collection-item' | 'catalog-index' | 'catalog-item'} type
+ * @property {'home' | 'not-found' | 'blog-index' | 'post' | 'tag-index' | 'tag' | 'search' | 'series' | 'project-index' | 'project' | 'docs' | 'cv' | 'collection-index' | 'collection-item' | 'catalog-index' | 'catalog-item' | 'catalog-basket'} type
  * @property {string} title
  */
 
@@ -304,6 +304,7 @@ export const MANIFEST_VERSION = 1;
  * @property {string} id
  * @property {string} prefix Empty for a catalog on the front page.
  * @property {string} url Site-relative URL of the index, ending in a slash.
+ * @property {string | null} basket Site-relative URL of the page of the basket; null without one.
  * @property {(ManifestCollectionItem & ManifestOffer)[]} items The built cards and entries, in the order of the catalog. The `url` of an
  *   entry without a page of its own is that of its card with a fragment.
  */

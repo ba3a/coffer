@@ -1,0 +1,71 @@
+{% extends "base.njk" %}
+
+{% block main %}
+<p><a href="{{ catalog.url | url }}">{{ catalog.title }}</a></p>
+{% block heading %}
+<h1>{{ page.title }}</h1>
+{% endblock %}
+{% set current = true %}
+{% include "catalog-basket-link.njk" %}
+{# The script hides this sentence and shows the basket. #}
+<p class="catalog-basket-off">{{ 'catalogs.basket_off' | t }}</p>
+{% block basket %}
+<div class="catalog-basket" hidden>
+<section class="catalog-basket-order">
+<h2 tabindex="-1">{{ 'catalogs.basket_lines' | t }}</h2>
+<p class="catalog-basket-empty">{{ 'catalogs.basket_empty' | t }}</p>
+<ul class="catalog-basket-lines"></ul>
+<p class="catalog-basket-total" aria-live="polite"></p>
+</section>
+<section class="catalog-basket-kits" hidden>
+<h2>{{ 'catalogs.basket_kits' | t }}</h2>
+<ul></ul>
+</section>
+{# The site keeps nothing that the buyer writes here, and the browser must not either. #}
+<form class="catalog-basket-details" autocomplete="off">
+<h2>{{ 'catalogs.basket_details' | t }}</h2>
+<label>{{ 'catalogs.something_else' | t }} <textarea name="other" rows="2" aria-describedby="basket-other-hint"></textarea></label>
+<p class="catalog-hint" id="basket-other-hint">{{ 'catalogs.something_else_hint' | t }}</p>
+<label>{{ 'catalogs.day' | t }} <input type="date" name="day" aria-describedby="basket-day-problem"></label>
+<p class="catalog-problem" id="basket-day-problem" role="alert"></p>
+{% if delivery.length %}
+<label>{{ 'catalogs.delivery' | t }} <select name="delivery">
+<option value="">{{ 'catalogs.delivery_none' | t }}</option>
+{% for way in delivery %}
+<option value="{{ way }}">{{ way }}</option>
+{% endfor %}
+</select></label>
+{% endif %}
+{% if allergens %}
+<label class="catalog-choice"><input type="checkbox" name="allergic"> <span>{{ 'catalogs.allergies' | t }}</span></label>
+<div class="catalog-basket-allergens" hidden>
+<label>{{ 'catalogs.allergens' | t }} <textarea name="allergens" rows="2" aria-describedby="basket-allergens-problem"></textarea></label>
+<p class="catalog-problem" id="basket-allergens-problem" role="alert"></p>
+</div>
+{% endif %}
+<label>{{ 'catalogs.comment' | t }} <textarea name="comment" rows="3"></textarea></label>
+</form>
+<section class="catalog-basket-message" hidden>
+<h2>{{ 'catalogs.basket_message' | t }}</h2>
+<pre aria-live="polite"></pre>
+<p class="catalog-hint">{{ 'catalogs.basket_note' | t }}</p>
+<p class="catalog-basket-buttons">
+{% for kind in send %}
+<button type="button" data-send="{{ kind }}"{% if loop.first %} class="catalog-main"{% endif %}>{{ 'catalogs.basket_send' | t({ contact: ('catalogs.' ~ kind) | t }) }}</button>
+{% endfor %}
+<button type="button" class="catalog-copy">{{ 'catalogs.basket_copy' | t }}</button>
+</p>
+</section>
+<p class="catalog-status" role="status"></p>
+<p><button type="button" class="catalog-basket-clear">{{ 'catalogs.basket_clear' | t }}</button></p>
+</div>
+{% endblock %}
+{% block contacts %}
+{% include "catalog-contacts.njk" %}
+{% endblock %}
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script type="module" src="{{ '/assets/catalogs/basket.js' | url }}"></script>
+{% endblock %}

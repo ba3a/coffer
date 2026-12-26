@@ -4,6 +4,7 @@
 {% block heading %}
 <h1>{{ page.heading or page.title }}</h1>
 {% endblock %}
+{% include "catalog-basket-link.njk" %}
 {% block introduction %}
 {% if page.content %}
 <div class="post-body">
@@ -33,4 +34,7 @@
 {% block scripts %}
 {{ super() }}
 <script type="module" src="{{ '/assets/catalogs/cards.js' | url }}"></script>
+{% if basket %}
+<script type="module" src="{{ '/assets/catalogs/add.js' | url }}"></script>
+{% endif %}
 {% endblock %}

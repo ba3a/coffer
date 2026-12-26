@@ -57,6 +57,7 @@ describe('the configuration of a catalog', () => {
       fields: [],
       latestPosts: 5,
       contacts: {},
+      basket: null,
     });
   });
 
@@ -72,8 +73,13 @@ describe('the configuration of a catalog', () => {
       fields: [{ key: 'storage', type: 'text', name: 'Storage' }, { key: 'sheet', type: 'file' }],
       latestPosts: 0,
       contacts: { telegram: 'lathe_example', whatsapp: '15550100', instagram: 'lathe.example', email: 'hello@lathe.example' },
+      basket: { send: ['whatsapp', 'telegram'], delivery: ['Pickup', 'By agreement'], allergens: true },
     };
     assert.deepEqual(optionsOf({ ...written, dir: 'content/things' }), { id: 'finishes', dir: resolve('content/things'), ...written });
+  });
+
+  it('has a basket with a list to send only', () => {
+    assert.deepEqual(optionsOf({ contacts: { email: 'hello@lathe.example' }, basket: { send: ['email'] } }).basket, { send: ['email'], delivery: [], allergens: false });
   });
 
   it('takes the decimals of the currency, and an empty prefix', () => {
@@ -83,13 +89,13 @@ describe('the configuration of a catalog', () => {
 });
 
 describe('a wrong catalog', () => {
-  const allowed = 'id, dir, prefix, title, nav, search, currency, decimals, entryPages, fields, latestPosts, contacts';
+  const allowed = 'id, dir, prefix, title, nav, search, currency, decimals, entryPages, fields, latestPosts, contacts, basket';
   const field = (/** @type {string} */ key) => ({ fields: [{ key, type: 'string' }] });
+  const basket = (/** @type {Record<string, unknown>} */ changes) => ({ contacts: { telegram: 'lathe' }, basket: { send: ['telegram'], ...changes } });
   const contact = (/** @type {Record<string, unknown>} */ contacts) => ({ contacts });
   /** @type {[string, Record<string, unknown>, string][]} */
   const cases = [
     ['an unknown key', { colour: 'red' }, `colour: unknown key (expected one of: ${allowed})`],
-    ['the key of a later step', { basket: {} }, `basket: unknown key (expected one of: ${allowed})`],
     ['dir outside contentDir', { dir: 'elsewhere' }, 'dir: must be a folder inside contentDir, which "elsewhere" is not'],
     ['a prefix that is no string', { prefix: 7 }, 'prefix: must be a string'],
     ['a prefix with a slash at the end', { prefix: 'a/' }, 'prefix: must not start or end with a slash'],
@@ -116,6 +122,19 @@ describe('a wrong catalog', () => {
     ['a whatsapp number with zeros at the start', contact({ whatsapp: '0015550100' }), 'contacts.whatsapp: must be the international number, digits only, without "+" and zeros at the start'],
     ['a whatsapp number without quotes', contact({ whatsapp: 15550100 }), 'contacts.whatsapp: must be written as a string, in quotes'],
     ['a wrong email', contact({ email: 'lathe' }), 'contacts.email: must be an email address'],
+    ['a basket that is no mapping', { basket: true }, 'basket: must be a mapping'],
+    ['an unknown key of the basket', basket({ colour: 'red' }), 'basket.colour: unknown key (expected one of: send, delivery, allergens)'],
+    ['a basket that sends nowhere', basket({ send: undefined }), 'basket.send: is required'],
+    ['a basket with an empty list to send', basket({ send: [] }), 'basket.send: must name a contact'],
+    ['a list to send that is none', basket({ send: 'telegram' }), 'basket.send: must be a list'],
+    ['a contact that takes no message', basket({ send: ['instagram'] }), 'basket.send[0]: must be one of: telegram, whatsapp, email'],
+    ['a contact to send that is not there', basket({ send: ['telegram', 'email'] }), 'basket.send[1]: "email" is not in "contacts"'],
+    ['a contact to send that is there twice', basket({ send: ['telegram', 'telegram'] }), 'basket.send[1]: "telegram" is listed twice'],
+    ['a contact to send that is wrong itself, once', { ...basket({}), contacts: { telegram: '@lathe' } }, 'contacts.telegram: must be a user name without "@", made of letters, digits and "_"'],
+    ['delivery that is no list', basket({ delivery: 'Pickup' }), 'basket.delivery: must be a list'],
+    ['a way of delivery that is no text', basket({ delivery: ['Pickup', 7] }), 'basket.delivery[1]: must be a non-empty string'],
+    ['a way of delivery that is there twice', basket({ delivery: ['Pickup', ' Pickup '] }), 'basket.delivery[1]: "Pickup" is listed twice'],
+    ['allergens that is no switch', basket({ allergens: 'yes' }), 'basket.allergens: must be true or false'],
   ];
   for (const [name, changes, problem] of cases) {
     it(`refuses ${name}`, () => assert.deepEqual(problemsOf(changes), [problem]));

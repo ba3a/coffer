@@ -48,3 +48,44 @@ catalogs:
   message_delivery: "Способ получения: {delivery}"
   message_allergens: "Аллергены: {allergens}"
   message_comment: "Комментарий: {comment}"
+  basket: Корзина
+  basket_link: "Корзина ({n})"
+  basket_off: "Корзине нужен JavaScript, а здесь он не работает. Чтобы заказать, напишите по одному из контактов ниже."
+  basket_blocked: "Этот браузер не сохраняет корзину: она пропадёт, когда вы уйдёте со страницы."
+  basket_lines: Ваш заказ
+  basket_empty: Корзина пуста.
+  basket_gone: Больше недоступно
+  basket_remove: Убрать
+  basket_remove_line: "Убрать: {title}"
+  basket_kits: Наборы дешевле
+  basket_details: Подробности
+  basket_message: Ваше сообщение
+  basket_note: Кнопка откроет чат или письмо с этим сообщением, а отправите его вы. Корзина останется, пока вы её не очистите.
+  basket_send: "Отправить: {contact}"
+  basket_copy: Скопировать сообщение
+  basket_changed: Заказ изменился. Проверьте сообщение и попробуйте снова.
+  basket_clear: Очистить корзину
+  copied: Скопировано.
+  copy_failed: Браузер не скопировал сообщение. Выделите его и скопируйте сами.
+  amount: "Количество, {unit}"
+  size: Размер
+  count: Сколько штук
+  add: Добавить в корзину
+  add_price: "Добавить в корзину: {price}"
+  add_other: "Добавить и это: {title}"
+  added: Добавлено в корзину.
+  kit_offer: "Набор «{title}» дешевле на {saving}"
+  kit_offer_many: "Набор «{title}» × {n} дешевле на {saving}"
+  kit_offer_with: "(плюс {names})"
+  kit_offer_take: Взять набор
+  kit_offer_take_one: "Взять набор: {title}"
+  something_else: Что-то ещё
+  something_else_hint: То, чего нет в каталоге.
+  day: Желаемый день
+  day_early: "Самый ранний день — {day}."
+  delivery: Способ получения
+  delivery_none: Не выбран
+  allergies: У меня аллергия
+  allergens: Аллергены
+  allergens_missing: Напишите, на что у вас аллергия, или снимите отметку выше.
+  comment: Комментарий

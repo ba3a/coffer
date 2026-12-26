@@ -1,0 +1,6 @@
+{# The link to the basket, and the data for its script: `basket` has `url` and `data`, or is empty for a catalog without a basket. The script shows the link with the number of lines. With `current`, the page is that of the basket. #}
+{% if basket %}
+<p class="catalog-basket-link" data-pagefind-ignore hidden><a href="{{ basket.url | url }}"{% if current %} aria-current="page"{% endif %}>{{ 'catalogs.basket' | t }}</a></p>
+<p class="catalog-basket-blocked" role="status" data-pagefind-ignore hidden>{{ 'catalogs.basket_blocked' | t }}</p>
+<script type="application/json" class="catalog-data">{{ basket.data | safe }}</script>
+{% endif %}

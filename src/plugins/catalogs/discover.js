@@ -8,7 +8,7 @@ import { relative } from 'node:path';
 
 import { BuildError, RESERVED_OUTPUT_NAMES, posix } from '../api.js';
 import { orderMoments } from './availability.js';
-import { indexUrl, isSection, readCatalog, readIntroduction, unbuiltReason } from './items.js';
+import { basketUrl, indexUrl, isSection, readCatalog, readIntroduction, unbuiltReason } from './items.js';
 
 /** @typedef {import('./items.js').Item} Item */
 
@@ -44,6 +44,8 @@ export function discover(ctx) {
   const url = indexUrl(catalog);
   if (prefix !== '') ctx.urls.claimPrefix(url, { source: shown(dir) });
   ctx.urls.claim(url, { source: shown(dir), type: 'catalog-index' });
+
+  if (catalog.basket !== null) ctx.urls.claim(basketUrl(catalog), { source: shown(dir), type: 'catalog-basket' });
 
   const introduction = readIntroduction(ctx);
   const items = readCatalog(ctx);

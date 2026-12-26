@@ -121,3 +121,132 @@ main > .catalog-cards {
 .catalog-kit summary {
   cursor: pointer;
 }
+
+/* The basket. The scripts show and hide its parts with the attribute "hidden". */
+.catalog-add[hidden],
+.catalog-kits .catalog-choice[hidden],
+.catalog-add [hidden],
+.catalog-basket [hidden] {
+  display: none;
+}
+
+.catalog-add,
+.catalog-basket-details {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 28rem;
+  margin: 1.5rem 0;
+}
+
+.catalog-add > *,
+.catalog-basket-details > * {
+  min-width: 0;
+  margin: 0;
+}
+
+.catalog-add fieldset {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--coffer-border);
+  border-radius: 4px;
+}
+
+.catalog-add input:not([type="checkbox"]),
+.catalog-add select,
+.catalog-basket-details input:not([type="checkbox"]),
+.catalog-basket-details select,
+.catalog-basket-details textarea {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--coffer-muted);
+  border-radius: 4px;
+  background: var(--coffer-bg);
+  color: var(--coffer-text);
+  font: inherit;
+}
+
+.catalog-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+}
+
+.catalog-choice > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.catalog-choice input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.catalog-add button,
+.catalog-basket button {
+  min-height: 2.75rem;
+  padding: 0.25rem 1rem;
+  border: 1px solid var(--coffer-muted);
+  border-radius: 4px;
+  background: var(--coffer-bg);
+  color: var(--coffer-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.catalog-add button,
+.catalog-basket .catalog-main {
+  border-color: var(--coffer-accent);
+  background: var(--coffer-accent);
+  color: var(--coffer-bg);
+}
+
+.catalog-basket-lines,
+.catalog-basket-kits ul {
+  padding: 0;
+  list-style: none;
+}
+
+.catalog-basket-lines li,
+.catalog-basket-kits li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--coffer-border);
+}
+
+.catalog-basket-lines li > :first-child,
+.catalog-basket-kits li > :first-child {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.catalog-basket-gone,
+.catalog-hint {
+  color: var(--coffer-muted);
+}
+
+.catalog-basket-total {
+  font-weight: 600;
+}
+
+.catalog-problem {
+  font-weight: 600;
+}
+
+.catalog-basket-message pre {
+  font-family: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.catalog-basket-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

@@ -1,11 +1,13 @@
 /** The configuration of one catalog (specs/catalogs.md, section 3). */
 
 import {
+  isMapping,
   namedInstance,
   readFieldSpecs,
   readFlag,
   readInstancePrefix,
   readItemsDir,
+  readList,
   readMapping,
   readString,
   rejectUnknownKeys,
@@ -16,6 +18,17 @@ import { RESERVED_KEYS } from './items.js';
 /** @typedef {import('../api.js').FieldSpec} FieldSpec */
 
 /** @typedef {Partial<Record<'telegram' | 'whatsapp' | 'email' | 'instagram', string>>} Contacts */
+
+/** A contact that can take a message of the basket. @typedef {'telegram' | 'whatsapp' | 'email'} SendContact */
+
+/**
+ * The basket of a catalog.
+ *
+ * @typedef {object} BasketConfig
+ * @property {SendContact[]} send Where a message can go; the first is the main button.
+ * @property {string[]} delivery Ways to receive an order.
+ * @property {boolean} allergens Whether the page asks for allergens.
+ */
 
 /**
  * One catalog of a site.
@@ -33,9 +46,10 @@ import { RESERVED_KEYS } from './items.js';
  * @property {FieldSpec[]} fields Facts about an item.
  * @property {number} latestPosts How many posts an item lists.
  * @property {Contacts} contacts
+ * @property {BasketConfig | null} basket Null for a catalog without a basket.
  */
 
-const KEYS = ['id', 'dir', 'prefix', 'title', 'nav', 'search', 'currency', 'decimals', 'entryPages', 'fields', 'latestPosts', 'contacts'];
+const KEYS = ['id', 'dir', 'prefix', 'title', 'nav', 'search', 'currency', 'decimals', 'entryPages', 'fields', 'latestPosts', 'contacts', 'basket'];
 
 const MAX_DECIMALS = 3;
 
@@ -72,6 +86,40 @@ function readContacts(entry, problems) {
     else problems.add(`contacts.${name}`, problem);
   }
   return contacts;
+}
+
+/** The contacts that open with a text. @type {readonly SendContact[]} */
+const SEND = ['telegram', 'whatsapp', 'email'];
+
+/**
+ * @param {Record<string, unknown>} entry
+ * @param {ProblemSink} problems
+ * @returns {BasketConfig | null}
+ */
+function readBasket(entry, problems) {
+  const raw = readMapping(entry, 'basket', '', problems);
+  if (!raw) return null;
+  rejectUnknownKeys(raw, ['send', 'delivery', 'allergens'], 'basket', problems);
+  /** The texts of a list, each once. @param {string} key @param {(value: string) => string | undefined} problemOf */
+  const readTexts = (key, problemOf) => {
+    /** @type {string[]} */
+    const texts = [];
+    for (const [index, value] of readList(raw, key, 'basket', problems).entries()) {
+      const text = typeof value === 'string' ? value.trim() : '';
+      const problem = text === '' ? 'must be a non-empty string' : (problemOf(text) ?? (texts.includes(text) ? `"${text}" is listed twice` : undefined));
+      if (problem === undefined) texts.push(text);
+      else problems.add(`basket.${key}[${index}]`, problem);
+    }
+    return texts;
+  };
+  // A contact with a problem of its own is there.
+  const { contacts } = entry;
+  const hasContact = (/** @type {string} */ name) => isMapping(contacts) && contacts[name] !== undefined && contacts[name] !== null;
+  const isSend = (/** @type {string} */ name) => /** @type {readonly string[]} */ (SEND).includes(name);
+  if (raw.send === undefined || raw.send === null) problems.add('basket.send', 'is required');
+  else if (Array.isArray(raw.send) && raw.send.length === 0) problems.add('basket.send', 'must name a contact');
+  const send = readTexts('send', (name) => (!isSend(name) ? `must be one of: ${SEND.join(', ')}` : hasContact(name) ? undefined : `"${name}" is not in "contacts"`));
+  return { send: /** @type {SendContact[]} */ (send), delivery: readTexts('delivery', () => undefined), allergens: readFlag(raw, 'allergens', 'basket', problems) };
 }
 
 /**
@@ -133,5 +181,6 @@ export function config(entry, ctx) {
     fields,
     latestPosts: readWholeNumber(entry, 'latestPosts', MAX_LATEST_POSTS, 5, problems),
     contacts: readContacts(entry, problems),
+    basket: readBasket(entry, problems),
   };
 }

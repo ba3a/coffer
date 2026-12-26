@@ -46,3 +46,44 @@ catalogs:
   message_delivery: "Delivery: {delivery}"
   message_allergens: "Allergens: {allergens}"
   message_comment: "Comment: {comment}"
+  basket: Basket
+  basket_link: "Basket ({n})"
+  basket_off: "The basket needs JavaScript, which does not run here. To order, use one of the contacts below."
+  basket_blocked: "This browser does not keep the basket: it is lost when you leave this page."
+  basket_lines: Your order
+  basket_empty: The basket is empty.
+  basket_gone: No longer available
+  basket_remove: Remove
+  basket_remove_line: "Remove: {title}"
+  basket_kits: Kits that cost less
+  basket_details: Details
+  basket_message: Your message
+  basket_note: The button opens a chat or a letter with this message. You send it there. The basket stays until you empty it.
+  basket_send: "Send: {contact}"
+  basket_copy: Copy the message
+  basket_changed: The order has changed. Check the message and try again.
+  basket_clear: Empty the basket
+  copied: Copied.
+  copy_failed: The browser did not copy the message. Select it and copy it yourself.
+  amount: "Amount, {unit}"
+  size: Size
+  count: Count
+  add: Add to basket
+  add_price: "Add to basket: {price}"
+  add_other: "Add this too: {title}"
+  added: Added to the basket.
+  kit_offer: "The kit {title} costs {saving} less"
+  kit_offer_many: "The kit {title} × {n} costs {saving} less"
+  kit_offer_with: "(with {names})"
+  kit_offer_take: Take the kit
+  kit_offer_take_one: "Take the kit: {title}"
+  something_else: Something else
+  something_else_hint: A thing that is not in the catalog.
+  day: Wanted day
+  day_early: "The earliest day is {day}."
+  delivery: How to receive the order
+  delivery_none: Not chosen
+  allergies: I have allergies
+  allergens: Allergens
+  allergens_missing: Write your allergens, or clear the box above.
+  comment: Comment
