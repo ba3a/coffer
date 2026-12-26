@@ -39,3 +39,10 @@ catalogs:
   kits: In a kit
   kit_saves: "You save {price}"
   kit_with: "Together with:"
+  message_greeting: "Hello! I would like to order:"
+  message_optional: "with {names}"
+  message_total: "Approximate total: {price}"
+  message_day: "Day: {day}"
+  message_delivery: "Delivery: {delivery}"
+  message_allergens: "Allergens: {allergens}"
+  message_comment: "Comment: {comment}"

@@ -41,3 +41,10 @@ catalogs:
   kits: В наборе
   kit_saves: "Экономия {price}"
   kit_with: "Вместе с:"
+  message_greeting: "Здравствуйте! Хочу заказать:"
+  message_optional: "плюс {names}"
+  message_total: "Примерная сумма: {price}"
+  message_day: "День: {day}"
+  message_delivery: "Способ получения: {delivery}"
+  message_allergens: "Аллергены: {allergens}"
+  message_comment: "Комментарий: {comment}"
